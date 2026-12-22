@@ -15,14 +15,13 @@ public class ResolveAlertHandler(
         if (alert is null)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.NotFound);
 
-        var resolution = command.Resolution!;
         var now = clock.GetUtcNow();
-        var resolved = alert.Resolve(command.Actor.Id, resolution, now);
+        var resolved = alert.Resolve(command.Actor.Id, command.Resolution, now);
         if (resolved.IsFailure)
             return resolved.Error;
 
         await repository.SaveChangesAsync(cancel);
 
-        return new ResolveAlertResponse(alert.Id, alert.Status, command.Actor.Id, resolution, now);
+        return new ResolveAlertResponse(alert.Id, alert.Status, command.Actor.Id, alert.Resolution!, now);
     }
 }

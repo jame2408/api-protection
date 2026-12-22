@@ -37,7 +37,6 @@ Feature: 管理安全警報
     When  Security Admin 嘗試解決 "alert-1"
     Then  操作失敗，錯誤原因為「Alert 已解決，無法再操作」
 
-  @ignore
   Scenario: 未提供 resolution — 拒絕解決
     Given SecurityAlert "alert-1" 狀態為 Open
     When  Security Admin 解決 "alert-1"，resolution 為空

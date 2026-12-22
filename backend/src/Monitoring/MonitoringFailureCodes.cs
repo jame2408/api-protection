@@ -10,6 +10,7 @@ public static class MonitoringFailureCodes
     public const string ValidationErrorCooldownNotPositive = "VALIDATION_ERROR:cooldown_not_positive";
     public const string ValidationErrorNoUpdateFields = "VALIDATION_ERROR:no_update_fields";
     public const string ValidationErrorIsActiveRequired = "VALIDATION_ERROR:is_active_required";
+    public const string ValidationErrorResolutionRequired = "VALIDATION_ERROR:resolution_required";
     public const string ValidationErrorNameEmpty = "VALIDATION_ERROR:name_empty";
     public const string ValidationErrorNameTooLong = "VALIDATION_ERROR:name_too_long";
 }

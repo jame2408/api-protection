@@ -61,10 +61,13 @@ public class SecurityAlert : AggregateRoot<Guid>
         if (Status == AlertStatus.Resolved)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.InvalidStateTransition);
 
+        if (string.IsNullOrWhiteSpace(resolution))
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorResolutionRequired);
+
         Status = AlertStatus.Resolved;
         ResolvedBy = actorId;
         ResolvedAt = now;
-        Resolution = resolution;
+        Resolution = resolution.Trim();
         return this;
     }
 
