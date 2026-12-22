@@ -1,4 +1,5 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.KeyLifecycle.Domain.Exceptions;
 using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.KeyLifecycle.ExpireKey;
@@ -32,18 +33,34 @@ public class ExpireKeyScanHandler(
 
         var dueKeys = await keyRepository.GetExpiredNonTerminalAsync(now, cancel);
 
+        // 衝突時 repository 會清掉追蹤狀態，所以只留識別碼，逐把重讀。
+        var targets = dueKeys.Select(k => (k.Id, k.TenantId)).ToList();
+
         var processedCount = 0;
-        foreach (var key in dueKeys)
+        var conflicted = new List<Guid>();
+        foreach (var (keyId, tenantId) in targets)
         {
+            var key = await keyRepository.GetByIdAsync(keyId, tenantId, cancel);
+            if (key is null || key.Status is ApiKeyStatus.Revoked or ApiKeyStatus.Expired)
+                continue;
+
             // Active → Expired only this round (ApiKey.Expire's doc comment carries the
             // Locked → Revoked deferral to scenario 46).
             key.Expire(now);
-            await keyRepository.UpdateAsync(key, cancel);
-            processedCount++;
+            try
+            {
+                await keyRepository.UpdateAsync(key, cancel);
+                processedCount++;
+            }
+            catch (KeyWriteConflictException)
+            {
+                // 下一輪掃描會再撿到；這把不能擋住後面的。
+                conflicted.Add(keyId);
+            }
         }
 
         // Always Ok (ExpireKeyScanResponse.cs) — zero transitions from an empty due set is a
         // successful scan, not a failure.
-        return new ExpireKeyScanResponse(processedCount);
+        return new ExpireKeyScanResponse(processedCount, conflicted);
     }
 }

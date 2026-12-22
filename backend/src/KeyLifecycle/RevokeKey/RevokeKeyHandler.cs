@@ -23,24 +23,17 @@ public class RevokeKeyHandler(
         if (apiKey.Status is ApiKeyStatus.Revoked or ApiKeyStatus.Expired)
             return FailureProvider.CreateFailure(RevokeKeyFailureCodes.KeyInTerminalState);
 
-        // 4. Capture previous status + successor link, transition, persist
+        // 4. Capture previous status + successor link, transition, persist.
+        //    Rotating → Revoked also clears the successor's predecessor link (design-doc.md T6),
+        //    in the same save so a write conflict cannot leave half of it behind. A missing
+        //    successor points at data corruption outside this scenario's scope, so we skip it.
         var previousStatus = apiKey.Status;
-        var successorId = apiKey.SuccessorKeyId;
+        var successor = apiKey.SuccessorKeyId is { } successorId
+            ? await keyRepository.GetByIdAsync(successorId, command.TenantId, cancel)
+            : null;
         apiKey.Revoke(command.Reason, command.RevokedBy);
+        successor?.ClearPredecessorLink();
         await keyRepository.UpdateAsync(apiKey, cancel);
-
-        // 5. Rotating → Revoked also clears the successor's predecessor link (design-doc.md T6).
-        //    A missing successor points at data corruption outside this scenario's scope, so we
-        //    skip silently rather than fail the revoke that already succeeded.
-        if (successorId is not null)
-        {
-            var successor = await keyRepository.GetByIdAsync(successorId.Value, command.TenantId, cancel);
-            if (successor is not null)
-            {
-                successor.ClearPredecessorLink();
-                await keyRepository.UpdateAsync(successor, cancel);
-            }
-        }
 
         return new RevokeKeyResponse(
             KeyId: apiKey.Id,

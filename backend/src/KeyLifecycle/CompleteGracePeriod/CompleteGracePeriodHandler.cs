@@ -35,22 +35,19 @@ public class CompleteGracePeriodHandler(
         // the response needs it.
         var successorKeyId = key.SuccessorKeyId!.Value;
 
-        key.CompleteGracePeriod(now);
-
-        await keyRepository.UpdateAsync(key, cancel);
-
         // detailed-design C9 side effect "清除雙向關聯" — CompleteGracePeriod only clears this
         // key's own SuccessorKeyId; the successor's PredecessorKeyId is the other half, cleared
         // here the same way RevokeKeyHandler clears it for its analogous Rotating → Revoked
-        // transition (RevokeKeyHandler.cs step 5, design-doc.md T6). A missing successor points at
+        // transition (RevokeKeyHandler.cs step 4, design-doc.md T6). A missing successor points at
         // data corruption outside this scenario's scope, so we skip silently rather than fail the
-        // completion that already succeeded.
+        // completion.
         var successor = await keyRepository.GetByIdAsync(successorKeyId, command.TenantId, cancel);
-        if (successor is not null)
-        {
-            successor.ClearPredecessorLink();
-            await keyRepository.UpdateAsync(successor, cancel);
-        }
+
+        key.CompleteGracePeriod(now);
+        successor?.ClearPredecessorLink();
+
+        // 同一次存檔寫入兩把，衝突時不會只完成一半。
+        await keyRepository.UpdateAsync(key, cancel);
 
         return new CompleteGracePeriodResponse(key.Id, successorKeyId);
     }

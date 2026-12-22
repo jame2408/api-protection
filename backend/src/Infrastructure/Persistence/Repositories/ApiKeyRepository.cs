@@ -1,4 +1,5 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.KeyLifecycle.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
@@ -71,6 +72,11 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository
         try
         {
             await db.SaveChangesAsync(cancel);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            db.ChangeTracker.Clear();
+            throw new KeyWriteConflictException(apiKey.Id, ex);
         }
         catch
         {

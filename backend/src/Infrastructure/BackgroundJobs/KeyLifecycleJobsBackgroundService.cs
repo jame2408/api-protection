@@ -22,6 +22,8 @@ public sealed class KeyLifecycleJobsBackgroundService(
                 var result = await services.GetRequiredService<IExpireKeyScanHandler>().HandleAsync(cancel);
                 if (result.IsFailure)
                     logger.LogError("Key expiry scan failed: {Code}", result.Error.Code);
+                else
+                    LogConflicts("Key expiry scan", result.Value.ConflictedKeyIds);
             },
             cancel);
 
@@ -33,7 +35,15 @@ public sealed class KeyLifecycleJobsBackgroundService(
                     .HandleAsync(cancel);
                 if (result.IsFailure)
                     logger.LogError("Grace period scan failed: {Code}", result.Error.Code);
+                else
+                    LogConflicts("Grace period scan", result.Value.ConflictedKeyIds);
             },
             cancel);
+    }
+
+    private void LogConflicts(string job, IReadOnlyList<Guid> keyIds)
+    {
+        foreach (var keyId in keyIds)
+            logger.LogWarning("{Job} left key {KeyId} for the next round: write conflict", job, keyId);
     }
 }

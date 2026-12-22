@@ -1,4 +1,5 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.KeyLifecycle.Domain.Exceptions;
 using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
@@ -22,17 +23,25 @@ public class CompleteGracePeriodScanHandler(
         var rotatingKeys = await keyRepository.GetRotatingAsync(cancel);
 
         var completedCount = 0;
-        foreach (var key in rotatingKeys)
+        var conflicted = new List<Guid>();
+        foreach (var command in rotatingKeys.Select(k => new CompleteGracePeriodCommand(k.Id, k.TenantId)).ToList())
         {
-            var result = await completeGracePeriodHandler.HandleAsync(
-                new CompleteGracePeriodCommand(key.Id, key.TenantId), cancel);
+            try
+            {
+                var result = await completeGracePeriodHandler.HandleAsync(command, cancel);
 
-            if (result.IsSuccess)
-                completedCount++;
+                if (result.IsSuccess)
+                    completedCount++;
+            }
+            catch (KeyWriteConflictException)
+            {
+                // 下一輪掃描會再撿到；這把不能擋住後面的。
+                conflicted.Add(command.KeyId);
+            }
         }
 
         // Always Ok (CompleteGracePeriodScanResponse.cs) — zero completions from an empty or
         // all-guarded-out Rotating set is a successful scan, not a failure.
-        return new CompleteGracePeriodScanResponse(completedCount);
+        return new CompleteGracePeriodScanResponse(completedCount, conflicted);
     }
 }

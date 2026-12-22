@@ -8,5 +8,6 @@ namespace ApiKeyManagement.KeyLifecycle.ExpireKey;
 // produce a KeyRevoked event, not KeyExpired, so a count named "ExpiredCount" would misdescribe
 // that branch once it lands.
 public record ExpireKeyScanResponse(
-    int ProcessedCount
+    int ProcessedCount,
+    IReadOnlyList<Guid> ConflictedKeyIds
 );

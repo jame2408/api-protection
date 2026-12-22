@@ -248,7 +248,7 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         {
             Interlocked.Increment(ref _graceRuns);
             return Task.FromResult<Result<CompleteGracePeriodScanResponse, Failure>>(
-                new CompleteGracePeriodScanResponse(0));
+                new CompleteGracePeriodScanResponse(0, []));
         }
     }
 }

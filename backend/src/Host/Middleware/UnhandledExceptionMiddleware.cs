@@ -1,3 +1,4 @@
+using ApiKeyManagement.KeyLifecycle.Domain.Exceptions;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.EntityFrameworkCore;
@@ -46,7 +47,7 @@ public partial class UnhandledExceptionMiddleware(
     private static string CodeOf(Exception exception) => exception switch
     {
         BadHttpRequestException => HostMiddlewareFailureCodes.ValidationError,
-        DbUpdateConcurrencyException => HostMiddlewareFailureCodes.Conflict,
+        DbUpdateConcurrencyException or KeyWriteConflictException => HostMiddlewareFailureCodes.Conflict,
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
             => HostMiddlewareFailureCodes.Conflict,
         _ => HostMiddlewareFailureCodes.InternalError,
