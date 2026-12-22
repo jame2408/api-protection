@@ -57,6 +57,16 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"金鑰 ""(.*)"" 的 AccessPolicy 存在，ipAllowlist 為 \[(.*)\]")]
+    public async Task GivenKeyHasPolicyWithAllowlist(string keyAlias, string entries)
+    {
+        await GivenKeyHasPolicy(keyAlias);
+
+        var policy = await Db.AccessPolicies.SingleAsync(p => p.KeyId == _ctx.SeededKeys[keyAlias]);
+        Db.Entry(policy).Property(p => p.IpAllowlist).CurrentValue = ParseList(entries);
+        await Db.SaveChangesAsync();
+    }
+
     // 覆寫前一個 Given 已 seed 的金鑰狀態，不重新 seed（否則會丟掉它的 policy）。
     [Given(@"""(.*)"" 狀態為 (Active|Expired|Revoked)(?:（非終態）)?")]
     public async Task GivenKeyStatusIs(string keyAlias, ApiKeyStatus status)
@@ -98,6 +108,10 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
     [When(@"Consumer 將 ""(.*)"" 的 IP 白名單更新為 \[(.*)\]")]
     public Task WhenConsumerUpdatesAllowlist(string keyAlias, string entries)
         => PutPolicyAsync(keyAlias, "ip-allowlist", new { ipAllowlist = ParseList(entries) });
+
+    [When(@"Consumer 將 ""(.*)"" 的 IP 白名單更新為空集合")]
+    public Task WhenConsumerClearsAllowlist(string keyAlias)
+        => PutPolicyAsync(keyAlias, "ip-allowlist", new { ipAllowlist = Array.Empty<string>() });
 
     // -------------------------------------------------------------------------
     // Then
@@ -170,6 +184,21 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         root.GetProperty("after").EnumerateObject().Select(p => p.Name).Should().Equal("ipAllowlist");
         Strings(root.GetProperty("before").GetProperty("ipAllowlist")).Should().BeEmpty();
         Strings(root.GetProperty("after").GetProperty("ipAllowlist")).Should().Equal(policy.IpAllowlist);
+    }
+
+    [Then(@"AccessPolicy 的 ipAllowlist 更新為空集合（不限制 IP）")]
+    public async Task ThenAllowlistIsEmpty()
+    {
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await SeededPolicyAsync()).IpAllowlist.Should().BeEmpty();
+    }
+
+    [Then(@"系統產生 PolicyUpdated 事件")]
+    public async Task ThenPolicyUpdatedIsPublished()
+    {
+        var policy = await SeededPolicyAsync();
+        using var payload = Db.RequireOutboxEvent("PolicyUpdated", policy.Id);
+        Strings(payload.RootElement.GetProperty("changedFields")).Should().Equal("ipAllowlist");
     }
 
     private Task<AccessPolicyEntity> SeededPolicyAsync()

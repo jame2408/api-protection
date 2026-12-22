@@ -10,7 +10,6 @@ Feature: 更新 IP 白名單
     Then  AccessPolicy 的 ipAllowlist 更新為 ["192.168.1.0/24", "10.0.0.0/8"]
     And   系統產生 PolicyUpdated 事件，changedFields 包含 "ipAllowlist"，含 before 和 after
 
-  @ignore
   Scenario: 清空白名單 — 回到預設開放
     Given 金鑰 "key-A" 的 AccessPolicy 存在，ipAllowlist 為 ["192.168.1.0/24"]
     And   "key-A" 狀態為 Active
