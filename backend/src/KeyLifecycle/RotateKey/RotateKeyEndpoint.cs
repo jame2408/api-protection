@@ -1,4 +1,5 @@
 using System.Xml;
+using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -12,8 +13,7 @@ public static class RotateKeyEndpoint
 
     // gracePeriod is an ISO 8601 duration string (e.g. "PT24H") per api-spec.md §3.2.4 —
     // System.Text.Json has no built-in Duration converter, so it's parsed at the boundary via
-    // XmlConvert.ToTimeSpan(). No scenario in this wave covers a malformed value, so there is no
-    // try-catch / VALIDATION_ERROR wrapping here (scope discipline).
+    // XmlConvert.ToTimeSpan().
     public record Request(string? GracePeriod);
 
     public static void Map(IEndpointRouteBuilder app)
@@ -28,12 +28,17 @@ public static class RotateKeyEndpoint
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
+                if (!TryParseDuration(request.GracePeriod, out var gracePeriod))
+                {
+                    return ApiProblem.FromFailure(
+                        FailureProvider.CreateFailure(RotateKeyFailureCodes.ValidationErrorGracePeriodInvalid),
+                        httpContext);
+                }
+
                 var command = new RotateKeyCommand(
                     TenantId: tenantId,
                     KeyId: keyId,
-                    GracePeriod: request.GracePeriod is null
-                        ? null
-                        : XmlConvert.ToTimeSpan(request.GracePeriod),
+                    GracePeriod: gracePeriod,
                     ActorConsumerId: httpContext.User.RestrictedConsumerId());
 
                 var result = await handler.HandleAsync(command, cancel);
@@ -52,5 +57,22 @@ public static class RotateKeyEndpoint
             // enforced in RotateKeyHandler (ActorConsumerId guard), red-driven by
             // "Consumer 輪替非自身金鑰 — 拒絕" (defect-repro companion scenario).
             .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin"));
+    }
+
+    private static bool TryParseDuration(string? text, out TimeSpan? duration)
+    {
+        duration = null;
+        if (text is null)
+            return true;
+
+        try
+        {
+            duration = XmlConvert.ToTimeSpan(text);
+            return true;
+        }
+        catch (Exception ex) when (ex is FormatException or OverflowException)
+        {
+            return false;
+        }
     }
 }

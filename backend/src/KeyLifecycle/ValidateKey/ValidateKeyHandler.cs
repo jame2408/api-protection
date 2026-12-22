@@ -27,7 +27,7 @@ public class ValidateKeyHandler(
     {
         // Layer 1（格式檢查）置於方法最前面：漏斗層序即成本序（design-doc.md §6.2.1），
         // 前綴／長度／checksum 不需 I/O，能在雜湊運算與 DB 往返之前擋掉明顯不合法的輸入。
-        if (!ApiKeyFormat.IsWellFormed(command.ApiKey))
+        if (command.ApiKey is null || !ApiKeyFormat.IsWellFormed(command.ApiKey))
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyFormatInvalid);
         }

@@ -31,6 +31,12 @@ public class RotateKeyHandler(
         if (command.ActorConsumerId is not null && command.ActorConsumerId != keyA.ConsumerId)
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.Forbidden);
 
+        if (command.GracePeriod is { } grace
+            && (grace <= TimeSpan.Zero || grace > TimeSpan.FromDays(ApiKey.GetMaxValidityDays())))
+        {
+            return FailureProvider.CreateFailure(RotateKeyFailureCodes.ValidationErrorGracePeriodInvalid);
+        }
+
         // 3. Guard: status = Active
         if (keyA.Status != ApiKeyStatus.Active)
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.InvalidStateTransition);

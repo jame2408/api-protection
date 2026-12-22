@@ -13,6 +13,9 @@ public class CreateApiKeyHandler(
     TimeProvider clock
 ) : ICreateApiKeyHandler
 {
+    private const int MaxNameLength = 200;
+    private const int MaxEnvironmentLength = 50;
+
     public async Task<Result<CreateApiKeyResponse, Failure>> HandleAsync(
         CreateApiKeyCommand command, CancellationToken cancel = default)
     {
@@ -20,6 +23,12 @@ public class CreateApiKeyHandler(
         var validation = await consumerValidator.ValidateAsync(command.TenantId, command.ConsumerId, cancel);
         if (!validation.IsValid)
             return FailureProvider.CreateFailure(validation.ErrorCode!);
+
+        // 長度上限與欄位定義一致；缺漏的欄位在這裡是 null。
+        if (string.IsNullOrWhiteSpace(command.Name) || command.Name.Length > MaxNameLength)
+            return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorNameInvalid);
+        if (string.IsNullOrWhiteSpace(command.Environment) || command.Environment.Length > MaxEnvironmentLength)
+            return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorEnvironmentInvalid);
 
         // 2 之後的「先查後寫」在同一 Consumer + Environment 下序列化。
         return await keyRepository.InConsumerScopeAsync(
@@ -44,7 +53,7 @@ public class CreateApiKeyHandler(
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.KeyNameDuplicate);
 
         // 4. Guard: scopes
-        if (command.Scopes.Count == 0)
+        if (command.Scopes is not { Count: > 0 })
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorScopesEmpty);
 
         var allScopesExist = await scopeRegistry.AllExistAsync(command.Scopes, cancel);

@@ -45,6 +45,7 @@ public partial class UnhandledExceptionMiddleware(
 
     private static string CodeOf(Exception exception) => exception switch
     {
+        BadHttpRequestException => HostMiddlewareFailureCodes.ValidationError,
         DbUpdateConcurrencyException => HostMiddlewareFailureCodes.Conflict,
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
             => HostMiddlewareFailureCodes.Conflict,

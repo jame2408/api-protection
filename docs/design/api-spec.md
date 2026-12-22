@@ -657,6 +657,7 @@ JWT Claims：
 | INVALID_STATE_TRANSITION | 409 | 金鑰狀態非 Active |
 | ROTATION_IN_PROGRESS | 409 | 同 Consumer + Environment 下已有 Rotating 金鑰（INV-4） |
 | KEY_ALREADY_EXPIRED | 409 | 金鑰已到期，無法輪替 |
+| VALIDATION_ERROR | 400 | `gracePeriod` 格式錯誤、非正值或超過 365 天 |
 
 ---
 

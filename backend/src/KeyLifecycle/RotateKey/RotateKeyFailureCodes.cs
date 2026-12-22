@@ -21,4 +21,5 @@ public static class RotateKeyFailureCodes
     // guard order) — api-spec.md §3.2.4 Errors 表既有列，rotate 第二個專屬碼
     // （FailureStatusMap 註冊 409）。
     public const string KeyAlreadyExpired = "KEY_ALREADY_EXPIRED";
+    public const string ValidationErrorGracePeriodInvalid = "VALIDATION_ERROR:grace_period_invalid";
 }
