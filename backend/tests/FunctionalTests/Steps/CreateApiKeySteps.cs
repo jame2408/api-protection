@@ -40,7 +40,7 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
     public async Task GivenTenantIsActive(string tenantId)
     {
         _ctx.CurrentTenantId = tenantId;
-        Db.Tenants.Add(new Tenant(tenantId, TenantStatus.Active));
+        _ctx.AddSeedTenant(tenantId);
         await Db.SaveChangesAsync();
     }
 
@@ -55,7 +55,7 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
     public async Task GivenTenantIsSuspended(string tenantId)
     {
         _ctx.CurrentTenantId = tenantId;
-        Db.Tenants.Add(new Tenant(tenantId, TenantStatus.Suspended));
+        _ctx.AddSeedTenant(tenantId, TenantStatus.Suspended);
         await Db.SaveChangesAsync();
     }
 
@@ -70,7 +70,7 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
     public async Task GivenConsumerDoesNotBelongToTenant(string consumerId, string tenantId)
     {
         _ctx.CurrentTenantId = tenantId;
-        Db.Tenants.Add(new Tenant(tenantId, TenantStatus.Active));
+        _ctx.AddSeedTenant(tenantId);
         // Consumer exists but belongs to a different tenant — this scenario must test
         // cross-tenant isolation, not mere absence of the consumer row.
         Db.Consumers.Add(new Consumer(consumerId, "tenant-OTHER"));
@@ -193,7 +193,7 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
             return;
 
         _ctx.CurrentTenantId = "tenant-A";
-        Db.Tenants.Add(new Tenant("tenant-A", TenantStatus.Active));
+        _ctx.AddSeedTenant("tenant-A");
         Db.Consumers.Add(new Consumer(consumerId, "tenant-A"));
         Db.ScopeRegistryEntries.Add(new ScopeRegistryEntry("any:read"));
         await Db.SaveChangesAsync();

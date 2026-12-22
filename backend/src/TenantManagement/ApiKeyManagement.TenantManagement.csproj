@@ -1,9 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <ProjectReference Include="..\SharedKernel\ApiKeyManagement.SharedKernel.csproj" />
+    <ProjectReference Include="..\SharedWeb\ApiKeyManagement.SharedWeb.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

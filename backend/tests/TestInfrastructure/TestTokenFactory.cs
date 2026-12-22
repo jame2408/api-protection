@@ -28,6 +28,11 @@ public static class TestTokenFactory
         string sub = "security-admin-1", string? name = null) =>
         CreateToken(sub, role: "SecurityAdmin", tenantId: null, consumerId: null, name);
 
+    /// <summary>PlatformAdmin token — platform-wide, carries no tenantId (api-spec.md §2.1).</summary>
+    public static string CreatePlatformAdminToken(
+        string sub = "platform-admin-1", string? name = null) =>
+        CreateToken(sub, role: "PlatformAdmin", tenantId: null, consumerId: null, name);
+
     /// <summary>TenantAdmin token — scoped to a single tenant's own resources.</summary>
     public static string CreateTenantAdminToken(
         string sub = "tenant-admin-1", string tenantId = "tenant-1", string? name = null) =>

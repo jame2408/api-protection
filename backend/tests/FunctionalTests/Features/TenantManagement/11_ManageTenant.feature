@@ -3,7 +3,6 @@ Feature: 管理租戶
 
   # === C1: CreateTenant ===
 
-  @ignore
   Scenario: 成功建立租戶
     Given 沒有名為 "Acme Corp" 的租戶
     When  Platform Admin 建立租戶，name 為 "Acme Corp"

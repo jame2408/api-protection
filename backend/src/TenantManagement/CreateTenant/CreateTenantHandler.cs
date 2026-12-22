@@ -1,0 +1,21 @@
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TenantManagement.Domain;
+
+namespace ApiKeyManagement.TenantManagement.CreateTenant;
+
+public class CreateTenantHandler(
+    ITenantRepository repository,
+    TimeProvider clock
+) : ICreateTenantHandler
+{
+    public async Task<Result<CreateTenantResponse, Failure>> HandleAsync(
+        CreateTenantCommand command, CancellationToken cancel = default)
+    {
+        var tenant = Tenant.Create(Guid.NewGuid().ToString(), command.Name, clock.GetUtcNow());
+
+        repository.Add(tenant);
+        await repository.SaveChangesAsync(cancel);
+
+        return new CreateTenantResponse(tenant.Id, tenant.Name, tenant.Status, tenant.CreatedAt);
+    }
+}

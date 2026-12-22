@@ -38,7 +38,7 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
     public async Task GivenKeyHasNoPolicyYet(string keyAlias)
     {
         _ctx.CurrentTenantId = "tenant-A";
-        Db.Tenants.Add(new Tenant("tenant-A", TenantStatus.Active));
+        _ctx.AddSeedTenant("tenant-A");
         Db.Consumers.Add(new Consumer("consumer-1", "tenant-A"));
         Db.ScopeRegistryEntries.Add(new ScopeRegistryEntry("any:read"));
         await Db.SaveChangesAsync();

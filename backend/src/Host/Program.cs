@@ -69,6 +69,7 @@ app.UseAuthorization();
 
 app.MapKeyLifecycleEndpoints();
 app.MapAccessPolicyEndpoints();
+app.MapTenantManagementEndpoints();
 
 app.Run();
 
