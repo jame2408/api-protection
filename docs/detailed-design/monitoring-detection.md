@@ -198,6 +198,12 @@ MetricsAggregator:
     GEO_DISTANCE        = 最近兩筆不同 sourceIp 的地理距離
 ```
 
+**實作具體化：**
+
+- 遙測：`IValidationTelemetry`（非阻塞）→ 有界通道（滿則丟最舊）→ 背景批次寫入 Redis Sorted Set（每鍵一組，保留 24 小時、上限 500,000 筆；超過上限的高流量金鑰在長窗口的請求速率會偏低）。同一批次另累加每分鐘請求數，並更新 `ApiKeys.LastUsedAt`。查無金鑰的嘗試沒有 keyId，不記錄。
+- `AUTH_FAILURE_RATE` 在窗口內少於 10 筆嘗試時不量測，避免單次失敗即 100%。
+- `GEO_DISTANCE`：可定位的相鄰嘗試中，不同 IP 兩兩的最大 haversine 距離；IP 位置由設定 `GeoIp:Networks` 解析。
+
 ### 4.3 規則評估
 
 ```
@@ -232,6 +238,8 @@ Detection Engine 觸發 Lock action 時，遵循 Integration Spec §4.6 的契�
    失敗 → 重試策略（3 次指數退避 → DLQ + Critical 告警）
 ```
 
+重試指首次呼叫之後再試 3 次（間隔 1s／2s／4s）。耗盡後寫入 `LockRequestDeadLetters`，背景工作每 30 秒重試到成功。金鑰不存在視為完成並通知。Alert 與其事件先同一交易落庫，之後才執行 action；`GEO_DISTANCE` 規則發布 `ImpossibleTravelDetected`，其餘發布 `AnomalyDetected`。
+
 ---
 
 ## 5. UsageBaseline（計算模型）
@@ -264,6 +272,14 @@ UsageBaseline {
 
 ---
 
+**狀態與計算（實作具體化）：**
+
+- 狀態 Observing → Active（首次計算後）；KeyLocked 進入 Paused，KeyUnlocked 回到暫停前狀態；KeyRevoked／KeyExpired／KeyGracePeriodExpired 進入 Archived（終態）。事件以 eventId 去重（`ProcessedEvents`）。
+- 每小時計算一次：觀察滿 7 天者，取最近 7 天的每分鐘請求數（無流量的分鐘計 0，暫停期間的分鐘排除），得平均值與 nearest-rank P95，單位 RPS。
+- 基線不存在或值為 0 時，基線型規則不觸發。
+
+---
+
 ## 6. Repository 介面
 
 ```
@@ -286,7 +302,7 @@ UsageBaselineRepository {
 }
 ```
 
-**備註：** DetectionRule 和 SecurityAlert 不帶 tenantId — DetectionRule 是全局配置（所有租戶共用），SecurityAlert 透過 keyId 間接關聯租戶。
+**備註：** DetectionRule 是全局配置（所有租戶共用），不帶 tenantId；SecurityAlert 冗餘保存 tenantId 供查詢隔離與事件信封使用。
 
 ---
 
