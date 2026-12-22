@@ -125,6 +125,11 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
     public Task WhenConsumerTriesToUpdateAllowlist(string keyAlias)
         => PutPolicyAsync(keyAlias, "ip-allowlist", new { ipAllowlist = ParseList("\"192.168.1.0/24\"") });
 
+    // 本步驟不帶 alias：沿用 Given seed 的唯一金鑰。
+    [When(@"Consumer 將 IP 白名單更新為 \[(.*)\]")]
+    public Task WhenConsumerUpdatesSeededAllowlist(string entries)
+        => WhenConsumerUpdatesAllowlist(_ctx.SeededKeys.Keys.Single(), entries);
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
@@ -221,6 +226,7 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         {
             ["Policy 不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
             ["金鑰已在終態，無法修改 Policy"] = (HttpStatusCode.Conflict, "KEY_IN_TERMINAL_STATE"),
+            ["CIDR 格式不合法"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:cidr_invalid"),
         };
         var (status, errorCode) = map[reason];
 

@@ -26,7 +26,20 @@ public class UpdateIpAllowlistHandler(
         if (key.IsTerminal)
             return FailureProvider.CreateFailure(PolicyFailureCodes.KeyInTerminalState);
 
-        policy.UpdateIpAllowlist(command.IpAllowlist, clock.GetUtcNow());
+        if (command.IpAllowlist is null)
+            return FailureProvider.CreateFailure(PolicyFailureCodes.ValidationErrorIpAllowlistRequired);
+
+        var ranges = new List<CidrRange>(command.IpAllowlist.Count);
+        foreach (var entry in command.IpAllowlist)
+        {
+            var range = CidrRange.Parse(entry);
+            if (range.IsFailure)
+                return range.Error;
+
+            ranges.Add(range.Value);
+        }
+
+        policy.UpdateIpAllowlist(ranges, clock.GetUtcNow());
         await repository.SaveChangesAsync(cancel);
 
         return new UpdateIpAllowlistResponse(policy.Id, policy.KeyId, policy.IpAllowlist);

@@ -9,4 +9,7 @@ public static class PolicyFailureCodes
     public const string Forbidden = "FORBIDDEN";
 
     public const string KeyInTerminalState = "KEY_IN_TERMINAL_STATE";
+
+    public const string ValidationErrorIpAllowlistRequired = "VALIDATION_ERROR:ip_allowlist_required";
+    public const string ValidationErrorCidrInvalid = "VALIDATION_ERROR:cidr_invalid";
 }

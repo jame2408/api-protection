@@ -37,8 +37,9 @@ public class AccessPolicy : AggregateRoot<Guid>
     }
 
     /// <summary>Full replacement. An unchanged set raises no event.</summary>
-    public void UpdateIpAllowlist(IReadOnlyList<string> entries, DateTimeOffset now)
+    public void UpdateIpAllowlist(IReadOnlyList<CidrRange> ranges, DateTimeOffset now)
     {
+        var entries = ranges.Select(range => range.Value).Distinct(StringComparer.Ordinal).ToList();
         if (IpAllowlist.ToHashSet(StringComparer.Ordinal).SetEquals(entries))
         {
             return;
