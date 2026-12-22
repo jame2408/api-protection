@@ -18,6 +18,8 @@ public static class AccessPolicyModule
         [AccessPolicyFailureCodes.PolicyAlreadyExists] = new(StatusCodes.Status409Conflict, "Policy Already Exists"),
         [PolicyFailureCodes.WildcardCidrForbidden] =
             new(StatusCodes.Status422UnprocessableEntity, "Wildcard CIDR Forbidden"),
+        [PolicyFailureCodes.BurstLimitInvalid] =
+            new(StatusCodes.Status422UnprocessableEntity, "Burst Limit Invalid"),
     });
 
     public static IServiceCollection AddAccessPolicyModule(this IServiceCollection services)

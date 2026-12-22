@@ -26,6 +26,9 @@ public record RateLimitConfig(int QuotaLimit, string QuotaPeriod, int RateLimit,
         if (rateLimit <= 0)
             return FailureProvider.CreateFailure(PolicyFailureCodes.ValidationErrorRateLimit);
 
+        if (burstLimit < rateLimit)
+            return FailureProvider.CreateFailure(PolicyFailureCodes.BurstLimitInvalid);
+
         return new RateLimitConfig(quotaLimit, quotaPeriod, rateLimit, burstLimit);
     }
 

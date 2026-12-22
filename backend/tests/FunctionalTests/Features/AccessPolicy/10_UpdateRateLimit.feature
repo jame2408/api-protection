@@ -31,7 +31,6 @@ Feature: 更新速率限制
     When  Consumer 更新速率限制：rateLimit -1
     Then  更新失敗，錯誤原因為「rateLimit 必須大於 0」
 
-  @ignore
   Scenario: burstLimit 小於 rateLimit — 拒絕更新
     When  Consumer 更新速率限制：rateLimit 100, burstLimit 50
     Then  更新失敗，錯誤原因為「burstLimit 必須大於或等於 rateLimit」
