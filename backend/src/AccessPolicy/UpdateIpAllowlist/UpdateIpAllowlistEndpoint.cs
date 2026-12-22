@@ -23,7 +23,11 @@ public static class UpdateIpAllowlistEndpoint
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
-                var command = new UpdateIpAllowlistCommand(tenantId, keyId, request.IpAllowlist);
+                var command = new UpdateIpAllowlistCommand(
+                    tenantId,
+                    keyId,
+                    request.IpAllowlist,
+                    httpContext.User.FindFirst("consumerId")?.Value);
 
                 var result = await handler.HandleAsync(command, cancel);
 

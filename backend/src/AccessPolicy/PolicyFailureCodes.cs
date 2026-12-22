@@ -4,4 +4,9 @@ public static class PolicyFailureCodes
 {
     // api-spec.md §3.3「金鑰或策略不存在」— 共用碼（§2.2）。
     public const string PolicyNotFound = "NOT_FOUND";
+
+    // Consumer 限自身金鑰（api-spec.md §3.3 Authorization 列）。
+    public const string Forbidden = "FORBIDDEN";
+
+    public const string KeyInTerminalState = "KEY_IN_TERMINAL_STATE";
 }

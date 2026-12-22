@@ -2,6 +2,7 @@ using ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
 using ApiKeyManagement.KeyLifecycle.CreateApiKey;
 using ApiKeyManagement.KeyLifecycle.ExpireKey;
 using ApiKeyManagement.KeyLifecycle.LockKey;
+using ApiKeyManagement.KeyLifecycle.Queries;
 using ApiKeyManagement.KeyLifecycle.ResumeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeLeakedKeys;
@@ -38,6 +39,7 @@ public static class KeyLifecycleModule
     public static IServiceCollection AddKeyLifecycleModule(this IServiceCollection services)
     {
         services.AddSingleton(FailureStatuses);
+        services.AddScoped<IKeyStatusQuery, KeyStatusQuery>();
         services.AddScoped<ICreateApiKeyHandler, CreateApiKeyHandler>();
         services.AddScoped<IRevokeKeyHandler, RevokeKeyHandler>();
         services.AddScoped<IRotateKeyHandler, RotateKeyHandler>();

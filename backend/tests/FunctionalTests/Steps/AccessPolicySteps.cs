@@ -220,6 +220,7 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         var map = new Dictionary<string, (HttpStatusCode Status, string ErrorCode)>
         {
             ["Policy 不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
+            ["金鑰已在終態，無法修改 Policy"] = (HttpStatusCode.Conflict, "KEY_IN_TERMINAL_STATE"),
         };
         var (status, errorCode) = map[reason];
 
