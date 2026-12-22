@@ -17,7 +17,8 @@ namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
 /// </summary>
 public class ValidateKeyHandler(
     IApiKeyRepository keyRepository,
-    IApiKeyHasher hasher
+    IApiKeyHasher hasher,
+    TimeProvider clock
 ) : IValidateKeyHandler
 {
     public async Task<Result<ValidateKeyResponse, Failure>> HandleAsync(
@@ -55,7 +56,9 @@ public class ValidateKeyHandler(
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyRevoked);
         }
 
-        if (apiKey.Status == ApiKeyStatus.Expired)
+        // 日期述詞與狀態並列：到期掃描是非同步 job，正確性不得依賴它已經跑過。
+        var now = clock.GetUtcNow();
+        if (apiKey.Status == ApiKeyStatus.Expired || apiKey.ExpiresAt <= now)
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyExpired);
         }

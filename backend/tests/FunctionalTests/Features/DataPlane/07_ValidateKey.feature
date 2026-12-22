@@ -54,7 +54,6 @@ Feature: 金鑰驗證（Data Plane）
     Then  驗證失敗，errorCode 為 "KEY_REVOKED"，httpStatusHint 為 401
 
   # 以下兩條：到期掃描尚未處理時，正確性由日期判斷承擔，不依賴 job 時效。
-  @ignore
   Scenario: 金鑰已過 expiresAt 但尚未被到期掃描處理 — 拒絕驗證
     Given 金鑰 "key-A" 狀態為 Active
     And   當前時間已超過 "key-A" 的 expiresAt
