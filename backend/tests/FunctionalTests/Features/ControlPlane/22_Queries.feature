@@ -3,7 +3,6 @@ Feature: 查詢端點
 
   # --- 租戶（§3.1.2） ---
 
-  @ignore
   Scenario: Platform Admin 查詢租戶 — 回傳租戶資料
     Given 租戶 "tenant-A" 狀態為 Active
     And   操作者為 Platform Admin

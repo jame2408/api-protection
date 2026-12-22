@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 151 / 170  
-**下一個：** `22_Queries.feature`：Platform Admin 查詢租戶 — 回傳租戶資料
+**已通過：** 152 / 170  
+**下一個：** `22_Queries.feature`：查詢不存在的租戶 — 404
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。
