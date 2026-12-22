@@ -60,6 +60,14 @@ State:    isActive 更新
 Event:    無 Domain Event
 ```
 
+**驗證邊界**（違反者回 `VALIDATION_ERROR`）：
+
+- `name`：去頭尾空白後非空、至多 200 字元；重複回 `RULE_NAME_DUPLICATE`。
+- `window`：ISO 8601 duration，大於 0 且不超過 24 小時。
+- 靜態門檻 `value` ≥ 0；基線門檻 `multiplier` > 0、`baseline` ∈ P95／AVG，且只允許搭配 `REQUEST_RATE`。
+- `action` 只收 `Lock`／`Notify`；`cooldown` > 0。
+- `AUTH_FAILURE_RATE` 的門檻單位是百分比（0–100）。
+
 ---
 
 ## 2. Entity: SecurityAlert
@@ -105,6 +113,8 @@ Guard:
 State:    status → Resolved
 Event:    無 Domain Event
 ```
+
+Guard 依序檢查：Alert 存在（以 tenantId＋alertId 定位）→ 狀態 → resolution 非空；狀態不符回 `INVALID_STATE_TRANSITION`。Alert 保存 acknowledgedBy／At、resolvedBy／At 與 resolution。
 
 ### 2.3 不變條件
 

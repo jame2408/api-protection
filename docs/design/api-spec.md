@@ -1148,7 +1148,7 @@ JWT Claims：
 }
 ```
 
-> Full replacement — 所有欄位皆須提供（`name` 不可變更）。
+> 部分更新：`condition`／`action`／`cooldown` 至少提供一項，未提供者保持原值（`condition` 為整體替換；`name` 不可變更）。
 
 **Response `200 OK`：**
 
@@ -1168,7 +1168,7 @@ JWT Claims：
 | errorCode | HTTP | 條件 |
 |:----------|:-----|:-----|
 | NOT_FOUND | 404 | Rule 不存在 |
-| VALIDATION_ERROR | 400 | condition 結構不合法、cooldown ≤ 0 |
+| VALIDATION_ERROR | 400 | 未提供任何欄位、condition 結構不合法、action 不支援、cooldown ≤ 0 |
 
 ---
 
