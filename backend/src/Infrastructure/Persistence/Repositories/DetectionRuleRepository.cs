@@ -1,4 +1,5 @@
 using ApiKeyManagement.Monitoring.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
 
@@ -6,6 +7,9 @@ public class DetectionRuleRepository(AppDbContext db) : IDetectionRuleRepository
 {
     public void Add(DetectionRule rule)
         => db.DetectionRules.Add(rule);
+
+    public Task<bool> ExistsByNameAsync(string name, CancellationToken cancel = default)
+        => db.DetectionRules.AnyAsync(r => r.Name == name, cancel);
 
     public Task SaveChangesAsync(CancellationToken cancel = default)
         => db.SaveChangesAsync(cancel);

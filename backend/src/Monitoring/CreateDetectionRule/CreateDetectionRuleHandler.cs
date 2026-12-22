@@ -20,6 +20,9 @@ public class CreateDetectionRuleHandler(
         if (name.Length > MaxNameLength)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorNameTooLong);
 
+        if (await repository.ExistsByNameAsync(name, cancel))
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.RuleNameDuplicate);
+
         var condition = RuleCondition.Create(command.Condition!);
         if (condition.IsFailure)
             return condition.Error;

@@ -12,7 +12,6 @@ Feature: 管理偵測規則
     When  Security Admin 建立偵測規則，name 為空
     Then  建立失敗，錯誤原因為「規則名稱不可為空」
 
-  @ignore
   Scenario: 規則名稱重複 — 拒絕建立
     Given 已存在名為 "high-failure-rate" 的偵測規則
     When  Security Admin 建立名為 "high-failure-rate" 的偵測規則
