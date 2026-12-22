@@ -2,7 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
+using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.Monitoring.Domain;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 
 namespace ApiKeyManagement.FunctionalTests.Steps;
@@ -14,6 +17,9 @@ public class DetectionRuleSteps(FunctionalTestContext ctx)
 
     private readonly FunctionalTestContext _ctx = ctx;
 
+    private AppDbContext Db =>
+        _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+
     // -------------------------------------------------------------------------
     // Given
     // -------------------------------------------------------------------------
@@ -22,6 +28,13 @@ public class DetectionRuleSteps(FunctionalTestContext ctx)
     public static void GivenNoRuleNamed(string name)
     {
         // no-op: rule is absent from DB by default
+    }
+
+    [Given(@"已存在名為 ""(.*)"" 的偵測規則")]
+    public async Task GivenRuleNamed(string name)
+    {
+        Db.DetectionRules.Add(SeedRule(name));
+        await Db.SaveChangesAsync();
     }
 
     // -------------------------------------------------------------------------
@@ -33,6 +46,21 @@ public class DetectionRuleSteps(FunctionalTestContext ctx)
         string name, string metric, int window, string @operator, int threshold, string action, int cooldown)
         => PostRuleAsync(RuleBody(
             name, metric, $"PT{window}M", @operator, threshold, action, $"PT{cooldown}M"));
+
+    // 以下場景各只違反一個欄位，其餘取合法值。
+    [When(@"Security Admin 建立偵測規則，name 為空")]
+    public Task WhenSecurityAdminCreatesUnnamedRule() => PostRuleAsync(ValidRuleBody(name: string.Empty));
+
+    [When(@"Security Admin 建立名為 ""(.*)"" 的偵測規則")]
+    public Task WhenSecurityAdminCreatesRuleNamed(string name) => PostRuleAsync(ValidRuleBody(name: name));
+
+    [When(@"Security Admin 建立偵測規則，metric 為不支援的類型 ""(.*)""")]
+    public Task WhenSecurityAdminCreatesRuleWithMetric(string metric)
+        => PostRuleAsync(ValidRuleBody(metric: metric));
+
+    [When(@"Security Admin 建立偵測規則，cooldown 為 (\d+)")]
+    public Task WhenSecurityAdminCreatesRuleWithCooldown(int cooldown)
+        => PostRuleAsync(ValidRuleBody(cooldown: $"PT{cooldown}S"));
 
     // -------------------------------------------------------------------------
     // Then
@@ -70,6 +98,20 @@ public class DetectionRuleSteps(FunctionalTestContext ctx)
             action,
             cooldown,
         };
+
+    private static object ValidRuleBody(
+        string name = "rule-1", string metric = "AUTH_FAILURE_RATE", string cooldown = "PT30M")
+        => RuleBody(name, metric, "PT5M", "GT", 50, "Lock", cooldown);
+
+    private static DetectionRule SeedRule(string name)
+        => DetectionRule.Create(
+            name,
+            new RuleCondition(
+                MetricType.AuthFailureRate, TimeSpan.FromMinutes(5), RuleOperator.Gt,
+                new RuleThreshold(ThresholdType.Static, 50)),
+            RuleAction.Lock,
+            TimeSpan.FromMinutes(30),
+            DateTimeOffset.UtcNow);
 
     private async Task PostRuleAsync(object body)
     {

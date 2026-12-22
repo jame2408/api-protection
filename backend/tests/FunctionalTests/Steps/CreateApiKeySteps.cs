@@ -360,6 +360,10 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
             ["超過最大允許有效期"] = (HttpStatusCode.UnprocessableEntity, "EXPIRES_AT_EXCEEDS_MAX"),
             ["租戶名稱不可為空"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:name_empty"),
             ["租戶名稱已存在"] = (HttpStatusCode.Conflict, "TENANT_NAME_DUPLICATE"),
+            ["規則名稱不可為空"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:name_empty"),
+            ["規則名稱已存在"] = (HttpStatusCode.Conflict, "RULE_NAME_DUPLICATE"),
+            ["condition 結構不合法"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:condition_invalid"),
+            ["cooldown 必須大於 0"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:cooldown_not_positive"),
         };
 
         var entry = map.First(kv => reason.StartsWith(kv.Key, StringComparison.Ordinal));

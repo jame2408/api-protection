@@ -8,7 +8,6 @@ Feature: 管理偵測規則
     When  Security Admin 建立偵測規則：name "high-failure-rate", metric AUTH_FAILURE_RATE, window 5min, operator GT, threshold 50%, action Lock, cooldown 30min
     Then  規則建立成功，isActive 為 true
 
-  @ignore
   Scenario: 規則名稱為空 — 拒絕建立
     When  Security Admin 建立偵測規則，name 為空
     Then  建立失敗，錯誤原因為「規則名稱不可為空」
