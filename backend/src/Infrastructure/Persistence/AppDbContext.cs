@@ -35,6 +35,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<AuditExportJob> AuditExportJobs => Set<AuditExportJob>();
 
     public DbSet<DetectionRule> DetectionRules => Set<DetectionRule>();
+    public DbSet<SecurityAlert> SecurityAlerts => Set<SecurityAlert>();
 
     // ITenantQueryContext implementation
     IQueryable<Tenant> ITenantQueryContext.Tenants => Tenants;

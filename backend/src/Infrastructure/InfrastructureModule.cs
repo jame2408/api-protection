@@ -43,6 +43,7 @@ public static class InfrastructureModule
         services.AddScoped<IAuditEntryRepository, AuditEntryRepository>();
         services.AddScoped<IAuditExportJobRepository, AuditExportJobRepository>();
         services.AddScoped<IDetectionRuleRepository, DetectionRuleRepository>();
+        services.AddScoped<ISecurityAlertRepository, SecurityAlertRepository>();
         services.AddSingleton<INotificationSender, LogNotificationSender>();
 
         // ADR-017: HMAC-SHA256 + pepper key hasher; options validation runs at first resolution (fail-fast).

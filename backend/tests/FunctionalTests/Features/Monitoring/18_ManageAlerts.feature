@@ -3,7 +3,6 @@ Feature: 管理安全警報
 
   # === C4: AcknowledgeAlert ===
 
-  @ignore
   Scenario: 確認 Alert（Open → Acknowledged）
     Given SecurityAlert "alert-1" 狀態為 Open
     When  Security Admin 確認 "alert-1"
