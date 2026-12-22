@@ -17,7 +17,10 @@ public class ResolveAlertHandler(
 
         var resolution = command.Resolution!;
         var now = clock.GetUtcNow();
-        alert.Resolve(command.Actor.Id, resolution, now);
+        var resolved = alert.Resolve(command.Actor.Id, resolution, now);
+        if (resolved.IsFailure)
+            return resolved.Error;
+
         await repository.SaveChangesAsync(cancel);
 
         return new ResolveAlertResponse(alert.Id, alert.Status, command.Actor.Id, resolution, now);

@@ -56,12 +56,16 @@ public class SecurityAlert : AggregateRoot<Guid>
         DateTimeOffset detectedAt)
         => new(Guid.NewGuid(), tenantId, ruleId, keyId, severity, details, detectedAt);
 
-    public void Resolve(string actorId, string resolution, DateTimeOffset now)
+    public Result<SecurityAlert, Failure> Resolve(string actorId, string? resolution, DateTimeOffset now)
     {
+        if (Status == AlertStatus.Resolved)
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.InvalidStateTransition);
+
         Status = AlertStatus.Resolved;
         ResolvedBy = actorId;
         ResolvedAt = now;
         Resolution = resolution;
+        return this;
     }
 
     public Result<SecurityAlert, Failure> Acknowledge(string actorId, DateTimeOffset now)

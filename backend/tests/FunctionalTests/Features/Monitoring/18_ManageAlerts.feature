@@ -32,7 +32,6 @@ Feature: 管理安全警報
     When  Security Admin 嘗試確認 "alert-1"
     Then  確認失敗，錯誤原因為「只有 Open 狀態的 Alert 可以確認」
 
-  @ignore
   Scenario: 已 Resolved — 拒絕任何操作
     Given SecurityAlert "alert-1" 狀態為 Resolved
     When  Security Admin 嘗試解決 "alert-1"
