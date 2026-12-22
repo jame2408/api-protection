@@ -25,7 +25,7 @@ public class RotateKeyHandler(
         // 2. Guard: ownership (api-spec.md §3.2.4 Authorization row: Consumer（限自身金鑰）).
         //    Authorization logically precedes state validation, but needs keyA.ConsumerId, so it
         //    lands here — right after the exists guard, before status. ActorConsumerId is null
-        //    for TenantAdmin/SecurityAdmin tokens (no consumerId claim), so only Consumer actors
+        //    for every role but Consumer (decided by role, not by claim presence), so only Consumers
         //    are held to the "own key" restriction — role policy (RequireRole) already narrowed
         //    the endpoint to TenantAdmin/Consumer upstream (RotateKeyEndpoint.cs).
         if (command.ActorConsumerId is not null && command.ActorConsumerId != keyA.ConsumerId)

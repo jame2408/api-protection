@@ -34,10 +34,7 @@ public static class RotateKeyEndpoint
                     GracePeriod: request.GracePeriod is null
                         ? null
                         : XmlConvert.ToTimeSpan(request.GracePeriod),
-                    // MapInboundClaims=false (Program.cs) keeps this the raw JWT claim name —
-                    // TestTokenFactory only writes "consumerId" for Consumer tokens, so
-                    // TenantAdmin/SecurityAdmin naturally read null here.
-                    ActorConsumerId: httpContext.User.FindFirst("consumerId")?.Value);
+                    ActorConsumerId: httpContext.User.RestrictedConsumerId());
 
                 var result = await handler.HandleAsync(command, cancel);
 
