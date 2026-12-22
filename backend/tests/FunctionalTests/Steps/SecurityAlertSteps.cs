@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
@@ -17,6 +18,7 @@ public class SecurityAlertSteps(FunctionalTestContext ctx)
 
     private readonly FunctionalTestContext _ctx = ctx;
     private readonly Dictionary<string, Guid> _alertIds = [];
+    private string _resolution = string.Empty;
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -46,6 +48,9 @@ public class SecurityAlertSteps(FunctionalTestContext ctx)
     public Task WhenSecurityAdminAcknowledges(string alias)
         => _ctx.PostNoBodyAndCaptureAsync(AlertUrl(alias, "acknowledge"));
 
+    [When(@"Security Admin 解決 ""([^""]*)""，resolution 為「(.*)」")]
+    public Task WhenSecurityAdminResolves(string alias, string resolution) => ResolveAsync(alias, resolution);
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
@@ -60,6 +65,27 @@ public class SecurityAlertSteps(FunctionalTestContext ctx)
         doc.RootElement.GetProperty("acknowledgedAt").GetDateTimeOffset().Should().Be(FrozenNow);
         alert.AcknowledgedBy.Should().Be("security-admin-1");
         alert.AcknowledgedAt.Should().Be(FrozenNow);
+    }
+
+    [Then(@"""([^""]*)"" 狀態變為 Resolved")]
+    public async Task ThenAlertIsResolved(string alias)
+    {
+        var alert = await RequireStatusAsync(alias, "Resolved");
+
+        using var doc = JsonDocument.Parse(_ctx.ResponseBody!);
+        doc.RootElement.GetProperty("resolvedBy").GetString().Should().Be("security-admin-1");
+        doc.RootElement.GetProperty("resolution").GetString().Should().Be(_resolution);
+        doc.RootElement.GetProperty("resolvedAt").GetDateTimeOffset().Should().Be(FrozenNow);
+        alert.ResolvedBy.Should().Be("security-admin-1");
+        alert.Resolution.Should().Be(_resolution);
+        alert.ResolvedAt.Should().Be(FrozenNow);
+    }
+
+    private async Task ResolveAsync(string alias, string resolution)
+    {
+        _resolution = resolution;
+        _ctx.Response = await _ctx.Client.PostAsJsonAsync(AlertUrl(alias, "resolve"), new { resolution });
+        _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
     }
 
     private async Task<SecurityAlert> RequireStatusAsync(string alias, string status)

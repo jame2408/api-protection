@@ -10,7 +10,6 @@ Feature: 管理安全警報
 
   # === C5: ResolveAlert ===
 
-  @ignore
   Scenario: 從 Open 直接解決 Alert
     Given SecurityAlert "alert-1" 狀態為 Open
     When  Security Admin 解決 "alert-1"，resolution 為「誤報，該金鑰為內部測試」

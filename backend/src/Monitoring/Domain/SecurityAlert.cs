@@ -56,6 +56,14 @@ public class SecurityAlert : AggregateRoot<Guid>
         DateTimeOffset detectedAt)
         => new(Guid.NewGuid(), tenantId, ruleId, keyId, severity, details, detectedAt);
 
+    public void Resolve(string actorId, string resolution, DateTimeOffset now)
+    {
+        Status = AlertStatus.Resolved;
+        ResolvedBy = actorId;
+        ResolvedAt = now;
+        Resolution = resolution;
+    }
+
     public void Acknowledge(string actorId, DateTimeOffset now)
     {
         Status = AlertStatus.Acknowledged;
