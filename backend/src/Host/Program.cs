@@ -6,6 +6,7 @@ using ApiKeyManagement.Infrastructure;
 using ApiKeyManagement.Infrastructure.BackgroundJobs;
 using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.KeyLifecycle;
+using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.SharedWeb;
 using ApiKeyManagement.TenantManagement;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -25,6 +26,7 @@ builder.Services.AddTenantManagementModule();
 builder.Services.AddKeyLifecycleModule();
 builder.Services.AddAccessPolicyModule();
 builder.Services.AddAuditModule();
+builder.Services.AddMonitoringModule();
 
 // ADR-024 §1: control-plane JWT auth. Signing key has one source — configuration
 // "Jwt:SigningKey" (Base64, HMAC-SHA256, >= 32 bytes) — fail-loud at startup if missing;
@@ -79,6 +81,7 @@ app.MapKeyLifecycleEndpoints();
 app.MapAccessPolicyEndpoints();
 app.MapTenantManagementEndpoints();
 app.MapAuditEndpoints();
+app.MapMonitoringEndpoints();
 
 app.Run();
 

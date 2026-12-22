@@ -3,7 +3,6 @@ Feature: 管理偵測規則
 
   # === C1: CreateRule ===
 
-  @ignore
   Scenario: 成功建立偵測規則
     Given 沒有名為 "high-failure-rate" 的偵測規則
     When  Security Admin 建立偵測規則：name "high-failure-rate", metric AUTH_FAILURE_RATE, window 5min, operator GT, threshold 50%, action Lock, cooldown 30min

@@ -6,6 +6,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Infrastructure.Persistence.Repositories;
 using ApiKeyManagement.Infrastructure.Security;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,7 @@ public static class InfrastructureModule
         services.AddScoped<IScopeRegistry, ScopeRegistryService>();
         services.AddScoped<IAuditEntryRepository, AuditEntryRepository>();
         services.AddScoped<IAuditExportJobRepository, AuditExportJobRepository>();
+        services.AddScoped<IDetectionRuleRepository, DetectionRuleRepository>();
         services.AddSingleton<INotificationSender, LogNotificationSender>();
 
         // ADR-017: HMAC-SHA256 + pepper key hasher; options validation runs at first resolution (fail-fast).

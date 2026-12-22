@@ -4,6 +4,7 @@ using ApiKeyManagement.AccessPolicy.Domain;
 using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Infrastructure.Events;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +33,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<AuditExportJob> AuditExportJobs => Set<AuditExportJob>();
+
+    public DbSet<DetectionRule> DetectionRules => Set<DetectionRule>();
 
     // ITenantQueryContext implementation
     IQueryable<Tenant> ITenantQueryContext.Tenants => Tenants;

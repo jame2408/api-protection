@@ -40,6 +40,7 @@
     <ProjectReference Include="..\..\src\AccessPolicy\ApiKeyManagement.AccessPolicy.csproj" />
     <ProjectReference Include="..\..\src\TenantManagement\ApiKeyManagement.TenantManagement.csproj" />
     <ProjectReference Include="..\..\src\Audit\ApiKeyManagement.Audit.csproj" />
+    <ProjectReference Include="..\..\src\Monitoring\ApiKeyManagement.Monitoring.csproj" />
     <ProjectReference Include="..\TestInfrastructure\ApiKeyManagement.TestInfrastructure.csproj" />
   </ItemGroup>
 
