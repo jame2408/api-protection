@@ -29,6 +29,8 @@ public class ApiKeyManagementWebApplicationFactory : WebApplicationFactory<Progr
         // ASP.NET Core env vars (format: Key__NestedKey) override all appsettings files.
         Environment.SetEnvironmentVariable("ConnectionStrings__Default", _postgresConnectionString);
         Environment.SetEnvironmentVariable("RabbitMq__Host", _rabbitMqConnectionString);
+        // ADR-032 §5: no background services; steps call the relay / handlers directly.
+        Environment.SetEnvironmentVariable("BackgroundJobs__Enabled", "false");
         // ADR-032: consumer retries finish quickly in tests (dead-letter path included).
         Environment.SetEnvironmentVariable("RabbitMq__ConsumerRetryInterval", "00:00:00.050");
         // ADR-017: fake pepper for functional tests (not a secret — same pattern as connection strings above).

@@ -1,0 +1,33 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ApiKeyManagement.Infrastructure.BackgroundJobs;
+
+/// <summary>Configuration section "BackgroundJobs".</summary>
+public sealed class BackgroundJobOptions
+{
+    public const string SectionName = "BackgroundJobs";
+
+    public bool Enabled { get; set; } = true;
+    public TimeSpan OutboxRelayInterval { get; set; } = TimeSpan.FromSeconds(1);
+    public TimeSpan KeyLifecycleInterval { get; set; } = TimeSpan.FromMinutes(1);
+}
+
+public static class BackgroundJobsModule
+{
+    public static IServiceCollection AddBackgroundJobs(
+        this IServiceCollection services, IConfiguration configuration)
+    {
+        var section = configuration.GetSection(BackgroundJobOptions.SectionName);
+        services.AddOptions<BackgroundJobOptions>().Bind(section);
+
+        // 不用 section.Get：值為 null 時 binder 會把 Enabled 綁成 false。
+        if (!section.GetValue(nameof(BackgroundJobOptions.Enabled), true))
+            return services;
+
+        services.AddHostedService<OutboxRelayBackgroundService>();
+        services.AddHostedService<KeyLifecycleJobsBackgroundService>();
+
+        return services;
+    }
+}

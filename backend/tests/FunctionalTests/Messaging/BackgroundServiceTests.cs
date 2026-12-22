@@ -1,0 +1,146 @@
+using ApiKeyManagement.FunctionalTests.Infrastructure;
+using ApiKeyManagement.Infrastructure.BackgroundJobs;
+using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
+using ApiKeyManagement.KeyLifecycle.ExpireKey;
+using ApiKeyManagement.SharedKernel.Domain;
+using FluentAssertions;
+using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+namespace ApiKeyManagement.FunctionalTests.Messaging;
+
+/// <summary>ADR-032 §4–5: background services only schedule; tests drive them with a short interval.</summary>
+[Collection(MessagingTestGroup.Name)]
+public class BackgroundServiceTests(MessagingFixture fixture)
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+
+    private static readonly IOptions<BackgroundJobOptions> FastJobs = Options.Create(new BackgroundJobOptions
+    {
+        OutboxRelayInterval = TimeSpan.FromMilliseconds(20),
+        KeyLifecycleInterval = TimeSpan.FromMilliseconds(20)
+    });
+
+    [Fact]
+    public async Task KeyLifecycleJobs_RunBothScansEveryRound_EvenWhenOneThrows()
+    {
+        var scans = new FakeScans();
+        await using var services = new ServiceCollection()
+            .AddSingleton<IExpireKeyScanHandler>(scans)
+            .AddSingleton<ICompleteGracePeriodScanHandler>(scans)
+            .BuildServiceProvider();
+        using var job = new KeyLifecycleJobsBackgroundService(
+            services.GetRequiredService<IServiceScopeFactory>(), FastJobs,
+            NullLogger<KeyLifecycleJobsBackgroundService>.Instance);
+
+        await job.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => Task.FromResult(scans is { ExpireRuns: >= 2, GraceRuns: >= 2 }));
+        await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
+
+        job.ExecuteTask!.IsCompleted.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task OutboxRelayJob_PublishesPendingRows()
+    {
+        var keyId = await SeedPendingEventAsync();
+        using var job = CreateRelayJob(fixture.Factory.Services.GetRequiredService<IBusControl>());
+
+        await job.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(async () => (await RowAsync(keyId)).ProcessedAt is not null);
+        await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
+    }
+
+    [Fact]
+    public async Task OutboxRelayJob_WhileTheBusIsNotHealthy_DoesNotSpendAttempts()
+    {
+        var keyId = await SeedPendingEventAsync();
+        // 從未啟動的 bus 等同 broker 連不上：不得因此把事件推進死信。
+        using var job = CreateRelayJob(Bus.Factory.CreateUsingRabbitMq(cfg => cfg.Host(fixture.RabbitMqUri)));
+
+        await job.StartAsync(CancellationToken.None);
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
+
+        var row = await RowAsync(keyId);
+        row.ProcessedAt.Should().BeNull();
+        row.Attempts.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData("false", 0)]
+    public void AddBackgroundJobs_IsEnabledUnlessConfiguredOff(string? enabled, int hostedServices)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["BackgroundJobs:Enabled"] = enabled })
+            .Build();
+
+        var services = new ServiceCollection().AddBackgroundJobs(configuration);
+
+        services.Count(d => d.ServiceType == typeof(IHostedService)).Should().Be(hostedServices);
+    }
+
+    private OutboxRelayBackgroundService CreateRelayJob(IBusControl bus) => new(
+        fixture.Factory.Services.GetRequiredService<IServiceScopeFactory>(), bus, FastJobs,
+        NullLogger<OutboxRelayBackgroundService>.Instance);
+
+    private async Task<Guid> SeedPendingEventAsync()
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.OutboxMessages.ExecuteDeleteAsync();
+        var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = "tenant-jobs" };
+        var key = ctx.AddSeedKey($"key-{Guid.NewGuid():N}", withPolicy: false);
+        await db.SaveChangesAsync();
+
+        return key.Id;
+    }
+
+    private async Task<OutboxMessage> RowAsync(Guid keyId)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxMessages.AsNoTracking()
+            .SingleAsync(m => m.AggregateId == keyId.ToString());
+    }
+
+    private static async Task WaitUntilAsync(Func<Task<bool>> condition)
+    {
+        var deadline = DateTime.UtcNow + Timeout;
+        while (!await condition())
+        {
+            DateTime.UtcNow.Should().BeBefore(deadline, "the background service should have acted by now");
+            await Task.Delay(20);
+        }
+    }
+
+    private sealed class FakeScans : IExpireKeyScanHandler, ICompleteGracePeriodScanHandler
+    {
+        private int _expireRuns;
+        private int _graceRuns;
+
+        public int ExpireRuns => Volatile.Read(ref _expireRuns);
+        public int GraceRuns => Volatile.Read(ref _graceRuns);
+
+        Task<Result<ExpireKeyScanResponse, Failure>> IExpireKeyScanHandler.HandleAsync(CancellationToken cancel)
+        {
+            Interlocked.Increment(ref _expireRuns);
+            throw new InvalidOperationException("scan failed");
+        }
+
+        Task<Result<CompleteGracePeriodScanResponse, Failure>> ICompleteGracePeriodScanHandler.HandleAsync(
+            CancellationToken cancel)
+        {
+            Interlocked.Increment(ref _graceRuns);
+            return Task.FromResult<Result<CompleteGracePeriodScanResponse, Failure>>(
+                new CompleteGracePeriodScanResponse(0));
+        }
+    }
+}
