@@ -3,7 +3,6 @@ Feature: 授權邊界
 
   # --- 租戶隔離（§2.1 TenantId 交叉驗證） ---
 
-  @ignore
   Scenario: TenantAdmin 撤銷其他租戶的金鑰 — 拒絕
     Given 金鑰 "key-A" 狀態為 Active
     And   操作者為租戶 "tenant-B" 的 TenantAdmin

@@ -40,7 +40,7 @@ public class SuspendKeySteps(FunctionalTestContext ctx)
     [Given(@"操作者為一般 Consumer")]
     public void GivenOperatorIsConsumerWithoutSuspendPermission()
     {
-        _ctx.AuthenticateAs(TestTokenFactory.CreateConsumerToken());
+        _ctx.AuthenticateAs(TestTokenFactory.CreateConsumerToken(tenantId: _ctx.CurrentTenantId));
     }
 
     [Given(@"操作者具備恢復權限")]

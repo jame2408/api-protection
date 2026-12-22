@@ -103,7 +103,8 @@ public class RotateKeySteps(FunctionalTestContext ctx)
         // consumerId claim must match the seed's ConsumerId (RevokeKeySteps.CreateSeedKey:
         // "any-consumer"), otherwise the ownership guard (RotateKeyHandler) rejects it as
         // non-self rotation.
-        _ctx.AuthenticateAs(TestTokenFactory.CreateConsumerToken(consumerId: "any-consumer"));
+        _ctx.AuthenticateAs(TestTokenFactory.CreateConsumerToken(
+            tenantId: _ctx.CurrentTenantId, consumerId: "any-consumer"));
 
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             $"/api/v1/tenants/{_ctx.CurrentTenantId}/keys/{keyId}/rotate",
@@ -121,7 +122,8 @@ public class RotateKeySteps(FunctionalTestContext ctx)
         // consumerId claim must match the seed's ConsumerId (RevokeKeySteps.CreateSeedKey:
         // "any-consumer"), otherwise the ownership guard (RotateKeyHandler) rejects it as
         // non-self rotation.
-        _ctx.AuthenticateAs(TestTokenFactory.CreateConsumerToken(consumerId: "any-consumer"));
+        _ctx.AuthenticateAs(TestTokenFactory.CreateConsumerToken(
+            tenantId: _ctx.CurrentTenantId, consumerId: "any-consumer"));
 
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             $"/api/v1/tenants/{_ctx.CurrentTenantId}/keys/{keyId}/rotate",

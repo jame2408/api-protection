@@ -77,11 +77,13 @@ app.UseMiddleware<UnhandledExceptionMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapKeyLifecycleEndpoints();
-app.MapAccessPolicyEndpoints();
-app.MapTenantManagementEndpoints();
-app.MapAuditEndpoints();
-app.MapMonitoringEndpoints();
+// ADR-033 §2: 所有端點都掛在帶租戶隔離的群組下，新端點預設受保護。
+var api = app.MapTenantScopedGroup();
+api.MapKeyLifecycleEndpoints();
+api.MapAccessPolicyEndpoints();
+api.MapTenantManagementEndpoints();
+api.MapAuditEndpoints();
+api.MapMonitoringEndpoints();
 
 app.Run();
 
