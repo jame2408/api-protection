@@ -45,6 +45,10 @@ public class DetectionRuleSteps(FunctionalTestContext ctx)
     [Given(@"偵測規則 ""([^""]*)"" 存在，threshold 為 (\d+)%")]
     public Task GivenRuleExistsWithThreshold(string alias, int threshold) => SeedRuleAsync(alias, threshold);
 
+    [Given(@"偵測規則 ""([^""]*)"" 存在，isActive 為 (true|false)")]
+    public Task GivenRuleExistsWithActivation(string alias, bool isActive)
+        => SeedRuleAsync(alias, isActive: isActive);
+
     [Given(@"偵測規則 ""([^""]*)"" 不存在")]
     public void GivenRuleDoesNotExist(string alias)
     {
@@ -91,6 +95,12 @@ public class DetectionRuleSteps(FunctionalTestContext ctx)
     public Task WhenSecurityAdminUpdatesWindowNegative(string alias, int minutes)
         => PutRuleAsync(alias, new { condition = ConditionBody($"-PT{minutes}M", 50) });
 
+    [When(@"Security Admin 將 ""([^""]*)"" 設為(停用|啟用)")]
+    public Task WhenSecurityAdminToggles(string alias, string state) => ToggleRuleAsync(alias, state == "啟用");
+
+    [When(@"Security Admin 嘗試切換 ""([^""]*)""")]
+    public Task WhenSecurityAdminTriesToToggle(string alias) => ToggleRuleAsync(alias, false);
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
@@ -135,6 +145,27 @@ public class DetectionRuleSteps(FunctionalTestContext ctx)
         rule.Condition.Threshold.Value.Should().Be(threshold);
     }
 
+    [Then(@"""([^""]*)"" 的 isActive 變為 (true|false)")]
+    public async Task ThenActivationIs(string alias, bool isActive)
+    {
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var doc = JsonDocument.Parse(_ctx.ResponseBody!);
+        var root = doc.RootElement;
+        root.GetProperty("ruleId").GetGuid().Should().Be(_ruleIds[alias]);
+        root.GetProperty("name").GetString().Should().Be(alias);
+        root.GetProperty("isActive").GetBoolean().Should().Be(isActive);
+
+        var rule = await Db.DetectionRules.AsNoTracking().SingleAsync(r => r.Id == _ruleIds[alias]);
+        rule.IsActive.Should().Be(isActive);
+    }
+
+    private async Task ToggleRuleAsync(string alias, bool isActive)
+    {
+        _ctx.Response = await _ctx.Client.PostAsJsonAsync($"{RulesUrl}/{_ruleIds[alias]}/toggle", new { isActive });
+        _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
+    }
+
     private static object ConditionBody(string window, double threshold)
         => new
         {
@@ -144,9 +175,10 @@ public class DetectionRuleSteps(FunctionalTestContext ctx)
             threshold = new { type = "static", value = threshold },
         };
 
-    private async Task SeedRuleAsync(string alias, double threshold = 50)
+    private async Task SeedRuleAsync(string alias, double threshold = 50, bool isActive = true)
     {
         var rule = SeedRule(alias, threshold);
+        rule.SetActive(isActive);
         Db.DetectionRules.Add(rule);
         await Db.SaveChangesAsync();
         _ruleIds[alias] = rule.Id;

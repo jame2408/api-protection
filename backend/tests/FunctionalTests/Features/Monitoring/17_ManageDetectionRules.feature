@@ -49,7 +49,6 @@ Feature: 管理偵測規則
 
   # === C3: ToggleRule ===
 
-  @ignore
   Scenario: 停用偵測規則
     Given 偵測規則 "rule-1" 存在，isActive 為 true
     When  Security Admin 將 "rule-1" 設為停用

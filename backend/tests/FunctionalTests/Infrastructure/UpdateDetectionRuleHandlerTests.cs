@@ -1,5 +1,6 @@
 using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.Monitoring.ToggleDetectionRule;
 using ApiKeyManagement.Monitoring.UpdateDetectionRule;
 using FluentAssertions;
 
@@ -31,6 +32,16 @@ public class UpdateDetectionRuleHandlerTests
         var result = await HandleAsync(action, cooldown);
 
         result.Error.Code.Should().Be(errorCode);
+        _repository.Saved.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Toggle_WithoutIsActive_IsRejected()
+    {
+        var result = await new ToggleDetectionRuleHandler(_repository).HandleAsync(
+            new ToggleDetectionRuleCommand(_repository.Rule.Id, null));
+
+        result.Error.Code.Should().Be(MonitoringFailureCodes.ValidationErrorIsActiveRequired);
         _repository.Saved.Should().BeFalse();
     }
 

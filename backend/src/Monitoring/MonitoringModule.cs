@@ -1,4 +1,5 @@
 using ApiKeyManagement.Monitoring.CreateDetectionRule;
+using ApiKeyManagement.Monitoring.ToggleDetectionRule;
 using ApiKeyManagement.Monitoring.UpdateDetectionRule;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
@@ -21,6 +22,7 @@ public static class MonitoringModule
         services.AddSingleton(FailureStatuses);
         services.AddScoped<ICreateDetectionRuleHandler, CreateDetectionRuleHandler>();
         services.AddScoped<IUpdateDetectionRuleHandler, UpdateDetectionRuleHandler>();
+        services.AddScoped<IToggleDetectionRuleHandler, ToggleDetectionRuleHandler>();
         return services;
     }
 
@@ -28,6 +30,7 @@ public static class MonitoringModule
     {
         CreateDetectionRuleEndpoint.Map(app);
         UpdateDetectionRuleEndpoint.Map(app);
+        ToggleDetectionRuleEndpoint.Map(app);
         return app;
     }
 }

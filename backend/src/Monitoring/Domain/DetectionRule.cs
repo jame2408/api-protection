@@ -37,6 +37,8 @@ public class DetectionRule : Entity<Guid>
         string name, RuleCondition condition, RuleAction action, TimeSpan cooldown, DateTimeOffset now)
         => new(Guid.NewGuid(), name, condition, action, cooldown, now);
 
+    public void SetActive(bool isActive) => IsActive = isActive;
+
     public void Update(RuleCondition? condition, RuleAction? action, TimeSpan? cooldown)
     {
         Condition = condition ?? Condition;

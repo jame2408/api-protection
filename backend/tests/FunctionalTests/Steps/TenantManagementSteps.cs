@@ -207,6 +207,7 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         {
             ["租戶狀態非 Suspended"] = (HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION"),
             ["租戶不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
+            ["規則不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
         };
         var (status, errorCode) = map[reason];
 
