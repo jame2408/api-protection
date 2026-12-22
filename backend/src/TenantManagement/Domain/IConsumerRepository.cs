@@ -6,7 +6,8 @@ public interface IConsumerRepository
 
     Task<Consumer?> GetAsync(string consumerId, string tenantId, CancellationToken cancel = default);
 
-    Task<bool> ExistsByNameAsync(string name, string tenantId, CancellationToken cancel = default);
+    Task<bool> ExistsByNameAsync(
+        string name, string tenantId, string? excludeConsumerId = null, CancellationToken cancel = default);
 
     Task SaveChangesAsync(CancellationToken cancel = default);
 }

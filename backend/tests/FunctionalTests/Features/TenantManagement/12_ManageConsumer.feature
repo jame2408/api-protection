@@ -36,7 +36,6 @@ Feature: 管理 Consumer
     When  Tenant Admin 以 "tenant-B" 身份嘗試更新 "consumer-1"
     Then  更新失敗，錯誤原因為「Consumer 不屬於該租戶」
 
-  @ignore
   Scenario: 更新名稱與同 Tenant 下其他 Consumer 重複 — 拒絕更新
     Given "tenant-A" 內已有 Consumer "order-service" 和 "payment-service"
     When  Tenant Admin 將 "payment-service" 的 name 更新為 "order-service"

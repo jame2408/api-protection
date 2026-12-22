@@ -62,7 +62,8 @@ public class TenantGuardTests
         public void Add(Consumer consumer)
             => throw new InvalidOperationException("Add must not be reached.");
 
-        public Task<bool> ExistsByNameAsync(string name, string tenantId, CancellationToken cancel = default)
+        public Task<bool> ExistsByNameAsync(
+            string name, string tenantId, string? excludeConsumerId = null, CancellationToken cancel = default)
             => throw new InvalidOperationException("ExistsByName must not be reached.");
 
         public Task<Consumer?> GetAsync(string consumerId, string tenantId, CancellationToken cancel = default)

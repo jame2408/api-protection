@@ -79,6 +79,16 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         // no-op: consumer is absent from DB by default
     }
 
+    [Given(@"""([^""]*)"" 內已有 Consumer ""([^""]*)"" 和 ""([^""]*)""")]
+    public async Task GivenTwoConsumers(string tenantId, string first, string second)
+    {
+        _ctx.CurrentTenantId = tenantId;
+        _ctx.AddSeedTenant(tenantId);
+        _ctx.AddSeedConsumer(first, tenantId);
+        _ctx.AddSeedConsumer(second, tenantId);
+        await Db.SaveChangesAsync();
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -139,6 +149,10 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     [When(@"Tenant Admin 以 ""([^""]*)"" 身份嘗試更新 ""([^""]*)""")]
     public Task WhenOtherTenantAdminTriesToUpdate(string tenantId, string consumerId)
         => PutConsumerAsync(tenantId, consumerId, "any-consumer", "any");
+
+    [When(@"Tenant Admin 將 ""([^""]*)"" 的 name 更新為 ""([^""]*)""")]
+    public Task WhenTenantAdminRenames(string consumerId, string name)
+        => PutConsumerAsync(_ctx.CurrentTenantId, consumerId, name, "any");
 
     // -------------------------------------------------------------------------
     // Then

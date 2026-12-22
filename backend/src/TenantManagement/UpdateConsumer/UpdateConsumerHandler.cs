@@ -17,6 +17,9 @@ public class UpdateConsumerHandler(IConsumerRepository repository) : IUpdateCons
         if (name.IsFailure)
             return name.Error;
 
+        if (await repository.ExistsByNameAsync(name.Value, command.TenantId, consumer.Id, cancel))
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.ConsumerNameDuplicate);
+
         var updated = consumer.Update(name.Value, command.Description);
         if (updated.IsFailure)
             return updated.Error;
