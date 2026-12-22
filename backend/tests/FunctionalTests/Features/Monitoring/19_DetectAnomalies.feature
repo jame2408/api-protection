@@ -30,7 +30,6 @@ Feature: 異常偵測與自動防禦
 
   # --- 不觸發 ---
 
-  @ignore
   Scenario: 指標未超過閾值 — 不觸發
     Given 偵測規則 "high-failure-rate" 為啟用狀態：threshold 50%
     And   金鑰 "key-A" 在過去 5 分鐘內驗證失敗率為 30%

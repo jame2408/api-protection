@@ -72,6 +72,11 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
         }
     }
 
+    // 只給門檻的場景沿用第一條場景的其餘條件。
+    [Given(@"偵測規則 ""([^""]*)"" 為啟用狀態：threshold (\d+)%")]
+    public Task GivenActiveFailureRateRule(string name, int threshold)
+        => GivenActiveRule(name, "AUTH_FAILURE_RATE", 5, "GT", threshold, "Lock");
+
     [Given(@"金鑰 ""([^""]*)"" 在過去 (\d+) 分鐘內驗證失敗率為 (\d+)%")]
     public async Task GivenFailureRate(string alias, int minutes, int percent)
     {
@@ -182,6 +187,14 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
         payload.GetProperty("timeDelta").GetString().Should().Be("PT30S");
         (await Db.OutboxMessages.AsNoTracking().AnyAsync(m => m.EventType == "AnomalyDetected"))
             .Should().BeFalse();
+    }
+
+    [Then(@"不建立 SecurityAlert，不執行任何 action")]
+    public async Task ThenNothingHappens()
+    {
+        (await Db.SecurityAlerts.AsNoTracking().AnyAsync()).Should().BeFalse();
+        (await Db.ApiKeys.AsNoTracking().ToListAsync())
+            .Should().OnlyContain(k => k.Status == ApiKeyStatus.Active);
     }
 
     // -------------------------------------------------------------------------
