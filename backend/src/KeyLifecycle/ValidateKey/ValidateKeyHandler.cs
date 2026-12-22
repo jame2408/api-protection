@@ -23,16 +23,9 @@ public class ValidateKeyHandler(
     public async Task<Result<ValidateKeyResponse, Failure>> HandleAsync(
         ValidateKeyCommand command, CancellationToken cancel = default)
     {
-        // Layer 1（格式檢查）置於方法最前面，早於 Layer 4 的 ComputeHash 與資料庫查找——漏斗
-        // 層序即成本序（design-doc.md §6.2.1「每一層的成本遞增，先用便宜的檢查過濾明顯無效的
-        // 請求」）：字串前綴比對是 O(1) 且零 I/O，能在雜湊運算與 DB 往返之前擋掉明顯不合法的
-        // 輸入。本輪只實作前綴檢查（rawKey 必須以 "apk_" 起頭，ApiKey.GenerateKeyMaterial 的
-        // 格式規格）。
-        //
-        // DEFERRAL：長度與 checksum 檢查目前無任何場景覆蓋（api-spec.md §4.1 的
-        // KEY_FORMAT_INVALID 列雖寫「前綴/長度/checksum 不合法」，但本輪只有前綴有場景驅動）。
-        // 若要補齊需依 ADR-030 另行產出對應場景（使用者裁決）——不得自行補建無場景的檢查。
-        if (!command.ApiKey.StartsWith("apk_", StringComparison.Ordinal))
+        // Layer 1（格式檢查）置於方法最前面：漏斗層序即成本序（design-doc.md §6.2.1），
+        // 前綴／長度／checksum 不需 I/O，能在雜湊運算與 DB 往返之前擋掉明顯不合法的輸入。
+        if (!ApiKeyFormat.IsWellFormed(command.ApiKey))
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyFormatInvalid);
         }

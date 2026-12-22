@@ -17,8 +17,8 @@ public class CompleteGracePeriodScanHandler(
         CancellationToken cancel = default)
     {
         // Query filters by Status only — the deadline predicate lives solely in the per-key
-        // handler's guard (deferred this round, CompleteGracePeriodHandler.cs), so this scan
-        // currently delegates every Rotating key it finds.
+        // handler's guard (CompleteGracePeriodHandler.cs), so this scan delegates every
+        // Rotating key it finds.
         var rotatingKeys = await keyRepository.GetRotatingAsync(cancel);
 
         var completedCount = 0;

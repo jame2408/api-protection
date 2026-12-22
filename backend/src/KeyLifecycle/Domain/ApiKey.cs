@@ -304,18 +304,14 @@ public class ApiKey : AggregateRoot<Guid>
             "sandbox" => "sbx",
             _ => environment.ToLowerInvariant()[..Math.Min(4, environment.Length)]
         };
-        var prefix = $"apk_{tenantAbbr}_{envAbbr}";
+        var prefix = $"{ApiKeyFormat.Prefix}{tenantAbbr}_{envAbbr}";
 
         // random body: 32 hex chars (128-bit entropy — ADR-017 Implementation Rule 1)
         var randomBytes = RandomNumberGenerator.GetBytes(16);
         var randomHex = Convert.ToHexString(randomBytes).ToLowerInvariant();
 
-        // checksum: first 4 hex chars of SHA256 of the combined
         var combined = $"{prefix}_{randomHex}";
-        var checksumBytes = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(combined));
-        var checksum = Convert.ToHexString(checksumBytes)[..4].ToLowerInvariant();
-
-        var rawKey = $"{combined}_{checksum}";
+        var rawKey = $"{combined}_{ApiKeyFormat.ComputeChecksum(combined)}";
 
         // hash: HMAC-SHA256 + server-side pepper (ADR-017 Implementation Rule 3)
         var keyHash = hasher.ComputeHash(rawKey);

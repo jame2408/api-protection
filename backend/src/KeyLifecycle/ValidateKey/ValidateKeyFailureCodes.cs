@@ -7,8 +7,6 @@ public static class ValidateKeyFailureCodes
     public const string KeyNotFound = "KEY_NOT_FOUND";
 
     // Wire value matches api-spec.md §4.1 錯誤碼表 KEY_FORMAT_INVALID row (Layer 1: 格式檢查).
-    // 本輪只實作前綴檢查（見 ValidateKeyHandler 開頭的 Layer 1 guard）；長度／checksum 檢查
-    // 尚無場景覆蓋，deferred — 同一處註解記載。
     public const string KeyFormatInvalid = "KEY_FORMAT_INVALID";
 
     // errorCode → httpStatusHint 的映射見 ValidateKeyFailureMapping，不在此類——「宣告即映射」：

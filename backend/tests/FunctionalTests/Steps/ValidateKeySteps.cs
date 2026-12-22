@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
@@ -17,9 +18,9 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
 {
     private readonly FunctionalTestContext _ctx = ctx;
 
-    // "一個前綴不合法的金鑰字串" Given 到 When 之間的暫存 — 本場景不 seed 任何金鑰，沒有
-    // SeededRawKeys 可查（RevokeKeySteps._leakedPrefix 同型先例）。
-    private string? _invalidPrefixKeyString;
+    // 不落庫的金鑰字串在 Given 到 When 之間的暫存 — 這類場景沒有 SeededRawKeys 可查
+    // （RevokeKeySteps._leakedPrefix 同型先例）。
+    private string? _unseededKeyString;
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -58,17 +59,36 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
-    // -------------------------------------------------------------------------
-    // Given
-    // -------------------------------------------------------------------------
-
-    // 本場景不 seed 任何金鑰（07_ValidateKey.feature 場景註解）：Layer 1 是純字串前綴檢查，
-    // 不需要任何已存在的 ApiKey 列。任何不以 "apk_" 起頭的字串都合乎「前綴不合法」的前提，
-    // 固定值即可、無需隨機化。
+    // Layer 1 場景不 seed 任何金鑰。除前綴外一切合法（含對新前綴重算的 checksum）——否則
+    // checksum 檢查會一併攔下它，拿掉前綴檢查本場景仍綠。
     [Given(@"一個前綴不合法的金鑰字串")]
     public void GivenAKeyStringWithInvalidPrefix()
     {
-        _invalidPrefixKeyString = "not_a_valid_prefix_key_string";
+        var body = "xyz_" + CreateUnpersistedRawKey()[ApiKeyFormat.Prefix.Length..^5];
+        _unseededKeyString = $"{body}_{ApiKeyFormat.ComputeChecksum(body)}";
+    }
+
+    [Given(@"一個 checksum 不合法的金鑰字串")]
+    public void GivenAKeyStringWithInvalidChecksum()
+    {
+        var rawKey = CreateUnpersistedRawKey();
+        var lastChar = rawKey[^1] == '0' ? '1' : '0';
+        _unseededKeyString = rawKey[..^1] + lastChar;
+    }
+
+    // 走正式產生路徑但不落庫：格式與 checksum 由 domain 決定，不在測試端另抄一份格式。
+    private string CreateUnpersistedRawKey()
+    {
+        var (_, rawKey) = ApiKey.Create(
+            consumerId: "any-consumer",
+            tenantId: "tenant-A",
+            name: "unpersisted",
+            environment: "Production",
+            scopes: ["orders:read"],
+            expiresAt: DateTimeOffset.UtcNow.AddDays(30),
+            policyId: Guid.NewGuid(),
+            hasher: _ctx.ServiceScope!.ServiceProvider.GetRequiredService<IApiKeyHasher>());
+        return rawKey;
     }
 
     // -------------------------------------------------------------------------
@@ -96,17 +116,16 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
     }
 
     // Distinct step text from WhenGatewayCallsValidate ("以 "(.*)" 的完整金鑰" points at a
-    // seeded alias) — this scenario has no seed to alias, it sends the raw Given string as-is
-    // (07_ValidateKey.feature "金鑰格式不合法" 場景).
+    // seeded alias) — Layer 1 scenarios have no seed to alias, they send the Given string as-is.
     [When(@"Gateway 以該金鑰字串、來源 IP ""(.*)""、requestedScope ""(.*)"" 呼叫驗證")]
-    public async Task WhenGatewayCallsValidateWithInvalidPrefixString(string sourceIp, string requestedScope)
+    public async Task WhenGatewayCallsValidateWithUnseededString(string sourceIp, string requestedScope)
     {
         _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken());
 
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             ValidateKeyEndpoint.Route,
             new ValidateKeyEndpoint.Request(
-                ApiKey: _invalidPrefixKeyString!,
+                ApiKey: _unseededKeyString!,
                 SourceIp: sourceIp,
                 RequestedScope: requestedScope,
                 RequestId: null));

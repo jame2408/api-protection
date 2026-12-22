@@ -31,7 +31,6 @@ Feature: 金鑰驗證（Data Plane）
     When  Gateway 以該金鑰字串、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
     Then  驗證失敗，errorCode 為 "KEY_FORMAT_INVALID"，httpStatusHint 為 401
 
-  @ignore
   Scenario: 金鑰 checksum 不合法 — 拒絕驗證
     Given 一個 checksum 不合法的金鑰字串
     When  Gateway 以該金鑰字串、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
