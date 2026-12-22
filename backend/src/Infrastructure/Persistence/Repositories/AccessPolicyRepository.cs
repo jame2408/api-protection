@@ -12,6 +12,11 @@ public class AccessPolicyRepository(AppDbContext db) : IAccessPolicyRepository
         Guid keyId, string tenantId, CancellationToken cancel = default)
         => db.AccessPolicies.FirstOrDefaultAsync(p => p.KeyId == keyId && p.TenantId == tenantId, cancel);
 
+    public Task<ApiKeyManagement.AccessPolicy.Domain.AccessPolicy?> ReadByKeyIdAsync(
+        Guid keyId, string tenantId, CancellationToken cancel = default)
+        => db.AccessPolicies.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.KeyId == keyId && p.TenantId == tenantId, cancel);
+
     public Task SaveChangesAsync(CancellationToken cancel = default)
         => db.SaveChangesAsync(cancel);
 

@@ -8,6 +8,9 @@ public interface IAccessPolicyRepository
     // Tracked — caller mutates and persists via SaveChangesAsync.
     Task<AccessPolicy?> GetByKeyIdAsync(Guid keyId, string tenantId, CancellationToken cancel = default);
 
+    // Untracked — validation hot path only reads.
+    Task<AccessPolicy?> ReadByKeyIdAsync(Guid keyId, string tenantId, CancellationToken cancel = default);
+
     Task SaveChangesAsync(CancellationToken cancel = default);
 
     Task<bool> ExistsForKeyAsync(Guid keyId, CancellationToken cancel = default);

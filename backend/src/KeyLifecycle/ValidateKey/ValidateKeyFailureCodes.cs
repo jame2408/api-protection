@@ -18,6 +18,9 @@ public static class ValidateKeyFailureCodes
     // api-spec.md §4.1 KEY_REVOKED（Layer 2）。
     public const string KeyRevoked = "KEY_REVOKED";
 
+    // api-spec.md §4.1 IP_NOT_ALLOWED（Layer 3）。
+    public const string IpNotAllowed = "IP_NOT_ALLOWED";
+
     // api-spec.md §4.1 SCOPE_INSUFFICIENT（Layer 5）。
     public const string ScopeInsufficient = "SCOPE_INSUFFICIENT";
 

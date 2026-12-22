@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 77 / 78  
-**下一個：** `07_ValidateKey.feature` — 來源 IP 不在白名單 — 拒絕驗證
+**已通過：** 78 / 78  
+**下一個：** 無（佇列清空）
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 

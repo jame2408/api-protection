@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
@@ -16,6 +17,7 @@ namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
 public class ValidateKeyHandler(
     IApiKeyRepository keyRepository,
     IApiKeyHasher hasher,
+    IAccessPolicyReader accessPolicyReader,
     TimeProvider clock
 ) : IValidateKeyHandler
 {
@@ -68,7 +70,13 @@ public class ValidateKeyHandler(
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyInactive);
         }
 
-        // Layer 3（IP 白名單）尚無實作：AccessPolicy 側的 ipAllowlist 尚未供驗證路徑讀取。
+        // Layer 3（IP 白名單）。每把金鑰都應有 policy；查無屬資料異常，fail-closed 拒絕，
+        // 不當成「無限制」放行。
+        var policy = await accessPolicyReader.EvaluateAsync(apiKey.Id, apiKey.TenantId, command.SourceIp, cancel);
+        if (policy is null || !policy.SourceIpAllowed)
+        {
+            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.IpNotAllowed);
+        }
 
         // Layer 5（權限檢查）：完全相符，不做萬用字元或前綴展開。
         if (!apiKey.Scopes.Contains(command.RequestedScope, StringComparer.Ordinal))

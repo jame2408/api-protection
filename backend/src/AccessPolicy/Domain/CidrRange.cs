@@ -41,6 +41,8 @@ public sealed record CidrRange
         return new CidrRange($"{address}/{prefix}");
     }
 
+    public bool Contains(IPAddress address) => IPNetwork.Parse(Value).Contains(address);
+
     private static Failure Invalid()
         => FailureProvider.CreateFailure(PolicyFailureCodes.ValidationErrorCidrInvalid);
 

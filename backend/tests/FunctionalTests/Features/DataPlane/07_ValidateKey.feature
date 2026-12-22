@@ -95,7 +95,6 @@ Feature: 金鑰驗證（Data Plane）
   # 留待第二刀——第一刀只查 KeyLifecycle 側欄位，漏斗第 3 層先走「無白名單即放行」。
   # 實作順序因此與漏斗層序脫鉤，屬刻意安排。
 
-  @ignore
   Scenario: 來源 IP 不在白名單 — 拒絕驗證
     Given 金鑰 "key-A" 狀態為 Active
     And   "key-A" 的 IP 白名單為 ["203.0.113.42"]

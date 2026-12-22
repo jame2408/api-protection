@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ApiKeyManagement.AccessPolicy.Domain;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
@@ -55,6 +56,19 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
         // as a tracked entity keeps this Given composable with whichever prior Given ran.
         var key = await Db.ApiKeys.SingleAsync(k => k.Id == _ctx.SeededKeys[keyAlias]);
         Db.Entry(key).Property(k => k.Scopes).CurrentValue = scopes;
+
+        await Db.SaveChangesAsync();
+    }
+
+    // 覆寫 seed 好的 policy；以 production 的正規化形式寫入（裸 IP → /32）。
+    [Given(@"""(.*)"" 的 IP 白名單為 \[(.*)\]")]
+    public async Task GivenKeyHasIpAllowlist(string keyAlias, string entries)
+    {
+        var policy = await Db.AccessPolicies.SingleAsync(p => p.KeyId == _ctx.SeededKeys[keyAlias]);
+        Db.Entry(policy).Property(p => p.IpAllowlist).CurrentValue = JsonSerializer
+            .Deserialize<string[]>($"[{entries}]")!
+            .Select(entry => CidrRange.Parse(entry).Value.Value)
+            .ToList();
 
         await Db.SaveChangesAsync();
     }

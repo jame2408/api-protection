@@ -1,4 +1,5 @@
-﻿using ApiKeyManagement.AccessPolicy.Domain.Events;
+﻿using System.Net;
+using ApiKeyManagement.AccessPolicy.Domain.Events;
 using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.AccessPolicy.Domain;
@@ -63,6 +64,31 @@ public class AccessPolicy : AggregateRoot<Guid>
         RateLimitConfig = config;
 
         AddUpdatedEvent("rateLimitConfig", new(RateLimitConfig: before), new(RateLimitConfig: config), now);
+    }
+
+    /// <summary>
+    /// An empty allowlist means unrestricted. Otherwise an unparseable source is rejected.
+    /// </summary>
+    public bool AllowsSourceIp(string? sourceIp)
+    {
+        if (IpAllowlist.Count == 0)
+        {
+            return true;
+        }
+
+        if (!IPAddress.TryParse(sourceIp, out var address))
+        {
+            return false;
+        }
+
+        // dual-stack 監聽下的 IPv4 來源會以 ::ffff:a.b.c.d 呈現。
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        return IpAllowlist.Any(entry => CidrRange.Parse(entry) is { IsSuccess: true } range
+            && range.Value.Contains(address));
     }
 
     private void AddUpdatedEvent(string changedField, PolicyChanges before, PolicyChanges after, DateTimeOffset now)

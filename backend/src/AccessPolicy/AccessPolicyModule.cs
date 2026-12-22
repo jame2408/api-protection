@@ -27,6 +27,7 @@ public static class AccessPolicyModule
         services.AddSingleton(FailureStatuses);
         services.AddScoped<IAccessPolicyService, AccessPolicyService>();
         services.AddScoped<PolicyUpdateGuard>();
+        services.AddScoped<IAccessPolicyReader, AccessPolicyReader>();
         services.AddScoped<IUpdateIpAllowlistHandler, UpdateIpAllowlistHandler>();
         services.AddScoped<IUpdateRateLimitHandler, UpdateRateLimitHandler>();
         return services;
