@@ -222,6 +222,7 @@ public class SuspendKeySteps(FunctionalTestContext ctx)
             // Production code uses *FailureCodes.* constants; this map intentionally
             // re-states the strings so a constant value drift would surface as a test failure.
             ["金鑰狀態非 Active"] = (HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION"),
+            ["租戶狀態非 Active"] = (HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION"),
             ["暫停操作僅限人為操作"] = (HttpStatusCode.UnprocessableEntity, "HUMAN_ACTOR_REQUIRED"),
             ["權限不足"] = (HttpStatusCode.Forbidden, "FORBIDDEN"),
             ["必須提供暫停原因"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:reason_empty"),

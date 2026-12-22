@@ -24,7 +24,6 @@ Feature: 管理租戶
     When  Platform Admin 暫停 "tenant-A"，reason 為「違反使用條款」
     Then  "tenant-A" 的 status 變為 Suspended
 
-  @ignore
   Scenario: 租戶非 Active — 拒絕暫停
     Given 租戶 "tenant-A" status 為 Suspended
     When  Platform Admin 暫停 "tenant-A"

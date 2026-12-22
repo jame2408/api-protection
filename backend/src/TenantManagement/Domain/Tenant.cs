@@ -31,6 +31,9 @@ public class Tenant : AggregateRoot<string>
         if (string.IsNullOrWhiteSpace(reason))
             return FailureProvider.CreateFailure(TenantManagementFailureCodes.ValidationErrorReasonEmpty);
 
+        if (Status != TenantStatus.Active)
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.InvalidStateTransition);
+
         Status = TenantStatus.Suspended;
         SuspensionReason = reason.Trim();
         return this;

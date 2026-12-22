@@ -68,6 +68,11 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         return PostTenantActionAsync(tenantId, "suspend", new { reason });
     }
 
+    // 本場景只在乎失敗原因，reason 取合法值。
+    [When(@"Platform Admin 暫停 ""([^""]*)""")]
+    public Task WhenPlatformAdminSuspends(string tenantId)
+        => WhenPlatformAdminSuspends(tenantId, "違反使用條款");
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
