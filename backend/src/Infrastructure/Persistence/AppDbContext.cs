@@ -58,6 +58,28 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     }
 #pragma warning restore CA1725
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnsureAuditTrailIsAppendOnly();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+#pragma warning disable CA1725
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancel = default)
+    {
+        EnsureAuditTrailIsAppendOnly();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancel);
+    }
+#pragma warning restore CA1725
+
+    // WORM 的第一層；繞過 ChangeTracker 的操作由資料庫 trigger 擋下。
+    // 走到這裡代表程式錯誤而非業務情境，所以用例外。
+    private void EnsureAuditTrailIsAppendOnly()
+    {
+        if (ChangeTracker.Entries<AuditEntry>().Any(e => e.State == EntityState.Modified))
+            throw new InvalidOperationException("審計記錄不可修改");
+    }
+
     private void HarvestDomainEventsIntoOutbox()
     {
         var entries = ChangeTracker.Entries<IHasDomainEvents>()

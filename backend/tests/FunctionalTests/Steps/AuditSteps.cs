@@ -24,6 +24,7 @@ public class AuditSteps(FunctionalTestContext ctx)
 
     private DomainEventEnvelope _envelope = null!;
     private Result<RecordAuditEntryResponse, Failure> _result;
+    private readonly List<Exception?> _rejections = [];
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -99,6 +100,14 @@ public class AuditSteps(FunctionalTestContext ctx)
             "KeyUnlocked", Guid.NewGuid().ToString(), "ApiKey", new { }, tenantId: string.Empty);
     }
 
+    [Given(@"AuditEntry ""(.*)"" 已寫入")]
+    public async Task GivenEntryWritten(string entryAlias)
+    {
+        _envelope = HandmadeEnvelope(
+            "KeyUnlocked", Guid.NewGuid().ToString(), "ApiKey", new { }, eventId: EventIdOf(entryAlias));
+        (await DeliverAsync(_envelope)).Value.Recorded.Should().BeTrue();
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -123,6 +132,21 @@ public class AuditSteps(FunctionalTestContext ctx)
         _result = await DeliverAsync(_envelope);
     }
 
+    // WORM 有兩層：DbContext 擋 EF 追蹤的變更，資料庫 trigger 擋繞過 EF 的 SQL。
+    [When(@"任何操作嘗試修改 ""(.*)"" 的內容")]
+    public async Task WhenSomethingTriesToModify(string entryAlias)
+    {
+        var id = EventIdOf(entryAlias);
+        _rejections.Add(await AttemptAsync(async db =>
+        {
+            var entry = await db.AuditEntries.SingleAsync(e => e.EventId == id);
+            db.Entry(entry).Property(e => e.Reason).CurrentValue = "tampered";
+            await db.SaveChangesAsync();
+        }));
+        _rejections.Add(await AttemptAsync(db => db.Database.ExecuteSqlAsync(
+            $"""UPDATE "AuditEntries" SET "Reason" = 'tampered' WHERE "EventId" = {id}""")));
+    }
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
@@ -134,6 +158,14 @@ public class AuditSteps(FunctionalTestContext ctx)
         _result.IsFailure.Should().BeTrue();
         _result.Error.Code.Should().Be("AUDIT_TENANT_ID_MISSING");
         (await Db.AuditEntries.CountAsync()).Should().Be(0);
+    }
+
+    [Then(@"操作被拒絕，錯誤原因為「(審計記錄.*)」")]
+    public async Task ThenRejectedBecause(string reason)
+    {
+        _rejections.Should().HaveCount(2).And.OnlyContain(e => e != null && e.Message.Contains(reason));
+        var entry = await SingleEntryAsync();
+        entry.Reason.Should().BeNull();
     }
 
     [Then(@"不建立新的 AuditEntry，直接 ACK")]
@@ -271,6 +303,21 @@ public class AuditSteps(FunctionalTestContext ctx)
         _ctx.InScopedHandlerAsync<IRecordAuditEntryHandler,
             Result<RecordAuditEntryResponse,
                 Failure>>(handler => handler.HandleAsync(envelope));
+
+    private async Task<Exception?> AttemptAsync(Func<AppDbContext, Task> operation)
+    {
+        using var scope = _ctx.ServiceScope!.ServiceProvider
+            .GetRequiredService<IServiceScopeFactory>().CreateScope();
+        try
+        {
+            await operation(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+    }
 
     private Task<AuditEntry> SingleEntryAsync() => Db.AuditEntries.AsNoTracking().SingleAsync();
 }
