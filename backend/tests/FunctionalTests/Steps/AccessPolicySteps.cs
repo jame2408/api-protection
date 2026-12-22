@@ -4,6 +4,7 @@ using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.CreateApiKey;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TenantManagement.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,8 @@ namespace ApiKeyManagement.FunctionalTests.Steps;
 public class AccessPolicySteps(FunctionalTestContext ctx)
 {
     private readonly FunctionalTestContext _ctx = ctx;
+
+    private CreatePolicyResult? _createResult;
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -32,6 +35,14 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         Db.Tenants.Add(new Tenant("tenant-A", TenantStatus.Active));
         Db.Consumers.Add(new Consumer("consumer-1", "tenant-A"));
         Db.ScopeRegistryEntries.Add(new ScopeRegistryEntry("any:read"));
+        await Db.SaveChangesAsync();
+    }
+
+    [Given(@"金鑰 ""(.*)"" 已關聯一個 AccessPolicy")]
+    public async Task GivenKeyAlreadyHasPolicy(string keyAlias)
+    {
+        _ctx.CurrentTenantId = "tenant-A";
+        _ctx.AddSeedKey(keyAlias);
         await Db.SaveChangesAsync();
     }
 
@@ -54,6 +65,14 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
 
         using var doc = JsonDocument.Parse(_ctx.ResponseBody);
         _ctx.SeededKeys[keyAlias] = doc.RootElement.GetProperty("keyId").GetGuid();
+    }
+
+    // 重複建立沒有對外端點：直接呼叫跨 BC contract（I2 的實際觸發面）。
+    [When(@"系統嘗試為 ""(.*)"" 再次建立 Policy")]
+    public async Task WhenPolicyIsCreatedAgain(string keyAlias)
+    {
+        _createResult = await _ctx.InScopedHandlerAsync<IAccessPolicyService, CreatePolicyResult>(
+            service => service.CreateDefaultPolicyAsync(_ctx.SeededKeys[keyAlias], _ctx.CurrentTenantId));
     }
 
     // -------------------------------------------------------------------------
@@ -86,6 +105,15 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         root.GetProperty("keyId").GetGuid().Should().Be(keyId);
         root.GetProperty("ipAllowlist").GetArrayLength().Should().Be(0);
         RequireSystemDefaultRateLimit(root.GetProperty("rateLimitConfig"));
+    }
+
+    // Scope 讓本 binding 優先於 CreateApiKeySteps 的泛型「建立失敗，…」（該者斷言 HTTP 回應）。
+    [Scope(Feature = "建立 Access Policy")]
+    [Then(@"建立失敗，錯誤原因為「該金鑰已有關聯的 AccessPolicy」")]
+    public void ThenDuplicatePolicyIsRejected()
+    {
+        _createResult!.ErrorCode.Should().Be("POLICY_ALREADY_EXISTS");
+        _createResult.PolicyId.Should().BeNull();
     }
 
     // api-spec.md §3.3.1 系統預設限流值（以字面值鎖定，不引用 production 常數）。

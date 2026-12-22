@@ -1,6 +1,7 @@
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using Microsoft.Extensions.DependencyInjection;
+using AccessPolicyEntity = ApiKeyManagement.AccessPolicy.Domain.AccessPolicy;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 
@@ -21,6 +22,10 @@ public static class ApiKeySeeding
     /// setters, e.g. SuccessorKeyId/PredecessorKeyId/LockRuleId — those still aren't parameters
     /// here, since only Status and Scopes are common enough across Given steps to warrant one).
     /// </summary>
+    /// <param name="withPolicy">
+    /// Also seeds the key's default AccessPolicy, linked in both directions (as production
+    /// does). Pass false only for scenarios about a key without any associated policy.
+    /// </param>
     /// <param name="status">
     /// ApiKey.Status is `private set` — ApiKey.Create() always produces Active, and several Given
     /// steps across this test suite need to seed a key already in a different status (Locked,
@@ -44,10 +49,14 @@ public static class ApiKeySeeding
         DateTimeOffset? expiresAt = null,
         bool register = true,
         ApiKeyStatus status = ApiKeyStatus.Active,
-        IReadOnlyList<string>? scopes = null)
+        IReadOnlyList<string>? scopes = null,
+        bool withPolicy = true)
     {
         var db = ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
         var hasher = ctx.ServiceScope!.ServiceProvider.GetRequiredService<IApiKeyHasher>();
+
+        var keyId = Guid.NewGuid();
+        var policy = AccessPolicyEntity.CreateDefault(keyId, ctx.CurrentTenantId, DateTimeOffset.UtcNow);
 
         var (key, rawKey) = ApiKey.Create(
             consumerId: consumerId,
@@ -56,10 +65,17 @@ public static class ApiKeySeeding
             environment: "Production",
             scopes: scopes ?? ["seed:read"],
             expiresAt: expiresAt ?? DateTimeOffset.UtcNow.AddDays(30),
-            policyId: Guid.NewGuid(),
-            hasher: hasher);
+            policyId: policy.Id,
+            hasher: hasher,
+            id: keyId);
 
         db.ApiKeys.Add(key);
+        if (withPolicy)
+        {
+            // seed 的事件是雜訊：掃描類場景斷言 outbox 只含 KeyCreated 這類 seed 事件。
+            policy.ClearDomainEvents();
+            db.AccessPolicies.Add(policy);
+        }
 
         if (status != ApiKeyStatus.Active)
         {

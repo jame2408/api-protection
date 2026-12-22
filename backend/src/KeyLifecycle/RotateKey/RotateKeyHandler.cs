@@ -56,8 +56,10 @@ public class RotateKeyHandler(
         //    call-time sequencing as CreateApiKeyHandler (same DI scope / DbContext = same
         //    transaction).
         var keyBId = Guid.NewGuid();
-        var policyId = await accessPolicyService.CreateDefaultPolicyAsync(
+        var policy = await accessPolicyService.CreateDefaultPolicyAsync(
             keyBId, command.TenantId, cancel);
+        if (policy.ErrorCode is not null)
+            return FailureProvider.CreateFailure(policy.ErrorCode);
 
         // 7. Create Key B — inherits name/scopes/environment/expiresAt from Key A (rotation only
         //    replaces credential material, not the validity window — 2026-07-12 使用者裁決).
@@ -68,7 +70,7 @@ public class RotateKeyHandler(
             keyA.Environment,
             keyA.Scopes,
             keyA.ExpiresAt,
-            policyId,
+            policy.PolicyId!.Value,
             keyHasher,
             keyBId);
 

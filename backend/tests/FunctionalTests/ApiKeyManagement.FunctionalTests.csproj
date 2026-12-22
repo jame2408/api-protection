@@ -37,6 +37,7 @@
          only transitively via Host); also required by Stryker "project" resolution,
          which searches direct references only. -->
     <ProjectReference Include="..\..\src\KeyLifecycle\ApiKeyManagement.KeyLifecycle.csproj" />
+    <ProjectReference Include="..\..\src\AccessPolicy\ApiKeyManagement.AccessPolicy.csproj" />
     <ProjectReference Include="..\..\src\TenantManagement\ApiKeyManagement.TenantManagement.csproj" />
     <ProjectReference Include="..\TestInfrastructure\ApiKeyManagement.TestInfrastructure.csproj" />
   </ItemGroup>

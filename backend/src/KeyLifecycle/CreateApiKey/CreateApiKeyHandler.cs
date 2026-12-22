@@ -50,8 +50,10 @@ public class CreateApiKeyHandler(
 
         // 6. Create AccessPolicy (I2) — gets policyId before creating key
         var keyId = Guid.NewGuid();
-        var policyId = await accessPolicyService.CreateDefaultPolicyAsync(
+        var policy = await accessPolicyService.CreateDefaultPolicyAsync(
             keyId, command.TenantId, cancel);
+        if (policy.ErrorCode is not null)
+            return FailureProvider.CreateFailure(policy.ErrorCode);
 
         // 7. Create ApiKey aggregate
         var (apiKey, rawKey) = ApiKey.Create(
@@ -61,7 +63,7 @@ public class CreateApiKeyHandler(
             command.Environment,
             command.Scopes,
             command.ExpiresAt,
-            policyId,
+            policy.PolicyId!.Value,
             keyHasher,
             keyId);
 

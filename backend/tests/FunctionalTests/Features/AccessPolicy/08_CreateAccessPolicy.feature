@@ -11,7 +11,6 @@ Feature: 建立 Access Policy
 
   # --- Guard 反向 ---
 
-  @ignore
   Scenario: 金鑰已關聯 Policy — 拒絕重複建立
     Given 金鑰 "key-A" 已關聯一個 AccessPolicy
     When  系統嘗試為 "key-A" 再次建立 Policy

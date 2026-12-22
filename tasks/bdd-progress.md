@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 63 / 78  
-**下一個：** `08_CreateAccessPolicy.feature` — 金鑰已關聯 Policy — 拒絕重複建立
+**已通過：** 64 / 78  
+**下一個：** `09_UpdateIpAllowlist.feature` — 成功設定 IP 白名單
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 
