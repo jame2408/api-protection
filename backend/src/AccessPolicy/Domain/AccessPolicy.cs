@@ -35,4 +35,28 @@ public class AccessPolicy : AggregateRoot<Guid>
 
         return policy;
     }
+
+    /// <summary>Full replacement. An unchanged set raises no event.</summary>
+    public void UpdateIpAllowlist(IReadOnlyList<string> entries, DateTimeOffset now)
+    {
+        if (IpAllowlist.ToHashSet(StringComparer.Ordinal).SetEquals(entries))
+        {
+            return;
+        }
+
+        var before = IpAllowlist;
+        IpAllowlist = entries;
+
+        AddUpdatedEvent("ipAllowlist", new(IpAllowlist: before), new(IpAllowlist: entries), now);
+    }
+
+    private void AddUpdatedEvent(string changedField, PolicyChanges before, PolicyChanges after, DateTimeOffset now)
+        => AddDomainEvent(new PolicyUpdated(
+            EventId: Guid.NewGuid(),
+            OccurredAt: now,
+            PolicyId: Id,
+            KeyId: KeyId,
+            ChangedFields: [changedField],
+            Before: before,
+            After: after));
 }

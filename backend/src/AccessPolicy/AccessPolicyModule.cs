@@ -1,14 +1,33 @@
 using ApiKeyManagement.AccessPolicy.Application;
+using ApiKeyManagement.AccessPolicy.UpdateIpAllowlist;
 using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedWeb;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ApiKeyManagement.AccessPolicy;
 
 public static class AccessPolicyModule
 {
+    // 只列本 BC 獨有的碼；共用碼由 SharedWeb 內建（ADR-031 §2）。
+    private static readonly FailureStatusMap FailureStatuses = new(new Dictionary<string, FailureStatus>
+    {
+        [AccessPolicyFailureCodes.PolicyAlreadyExists] = new(StatusCodes.Status409Conflict, "Policy Already Exists"),
+    });
+
     public static IServiceCollection AddAccessPolicyModule(this IServiceCollection services)
     {
+        services.AddSingleton(FailureStatuses);
         services.AddScoped<IAccessPolicyService, AccessPolicyService>();
+        services.AddScoped<IUpdateIpAllowlistHandler, UpdateIpAllowlistHandler>();
         return services;
+    }
+
+    public static IEndpointRouteBuilder MapAccessPolicyEndpoints(this IEndpointRouteBuilder app)
+    {
+        UpdateIpAllowlistEndpoint.Map(app);
+        return app;
     }
 }

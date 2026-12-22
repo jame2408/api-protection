@@ -3,7 +3,6 @@ Feature: 更新 IP 白名單
 
   # --- Guard 全部通過 ---
 
-  @ignore
   Scenario: 成功設定 IP 白名單
     Given 金鑰 "key-A" 的 AccessPolicy 存在
     And   "key-A" 狀態為 Active（非終態）

@@ -4,12 +4,15 @@ using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.CreateApiKey;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.TestInfrastructure;
 using ApiKeyManagement.TenantManagement.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
+using AccessPolicyEntity = ApiKeyManagement.AccessPolicy.Domain.AccessPolicy;
 
 namespace ApiKeyManagement.FunctionalTests.Steps;
 
@@ -46,6 +49,23 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"金鑰 ""(.*)"" 的 AccessPolicy 存在")]
+    public async Task GivenKeyHasPolicy(string keyAlias)
+    {
+        _ctx.CurrentTenantId = "tenant-A";
+        _ctx.AddSeedKey(keyAlias);
+        await Db.SaveChangesAsync();
+    }
+
+    // 覆寫前一個 Given 已 seed 的金鑰狀態，不重新 seed（否則會丟掉它的 policy）。
+    [Given(@"""(.*)"" 狀態為 (Active|Expired|Revoked)(?:（非終態）)?")]
+    public async Task GivenKeyStatusIs(string keyAlias, ApiKeyStatus status)
+    {
+        var key = await Db.ApiKeys.SingleAsync(k => k.Id == _ctx.SeededKeys[keyAlias]);
+        Db.Entry(key).Property(k => k.Status).CurrentValue = status;
+        await Db.SaveChangesAsync();
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -74,6 +94,10 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         _createResult = await _ctx.InScopedHandlerAsync<IAccessPolicyService, CreatePolicyResult>(
             service => service.CreateDefaultPolicyAsync(_ctx.SeededKeys[keyAlias], _ctx.CurrentTenantId));
     }
+
+    [When(@"Consumer 將 ""(.*)"" 的 IP 白名單更新為 \[(.*)\]")]
+    public Task WhenConsumerUpdatesAllowlist(string keyAlias, string entries)
+        => PutPolicyAsync(keyAlias, "ip-allowlist", new { ipAllowlist = ParseList(entries) });
 
     // -------------------------------------------------------------------------
     // Then
@@ -115,6 +139,62 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         _createResult!.ErrorCode.Should().Be("POLICY_ALREADY_EXISTS");
         _createResult.PolicyId.Should().BeNull();
     }
+
+    [Then(@"AccessPolicy 的 ipAllowlist 更新為 \[(.*)\]")]
+    public async Task ThenAllowlistIs(string entries)
+    {
+        var expected = ParseList(entries);
+        var policy = await SeededPolicyAsync();
+
+        policy.IpAllowlist.Should().Equal(expected);
+
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var doc = JsonDocument.Parse(_ctx.ResponseBody!);
+        doc.RootElement.GetProperty("policyId").GetGuid().Should().Be(policy.Id);
+        doc.RootElement.GetProperty("keyId").GetGuid().Should().Be(policy.KeyId);
+        Strings(doc.RootElement.GetProperty("ipAllowlist")).Should().Equal(expected);
+    }
+
+    [Then(@"系統產生 PolicyUpdated 事件，changedFields 包含 ""ipAllowlist""，含 before 和 after")]
+    public async Task ThenAllowlistUpdateIsPublished()
+    {
+        var policy = await SeededPolicyAsync();
+        using var payload = Db.RequireOutboxEvent("PolicyUpdated", policy.Id);
+        var root = payload.RootElement;
+
+        root.GetProperty("policyId").GetGuid().Should().Be(policy.Id);
+        root.GetProperty("keyId").GetGuid().Should().Be(policy.KeyId);
+        Strings(root.GetProperty("changedFields")).Should().Equal("ipAllowlist");
+        // before／after 只含變更欄位（integration spec §6.2）。
+        root.GetProperty("before").EnumerateObject().Select(p => p.Name).Should().Equal("ipAllowlist");
+        root.GetProperty("after").EnumerateObject().Select(p => p.Name).Should().Equal("ipAllowlist");
+        Strings(root.GetProperty("before").GetProperty("ipAllowlist")).Should().BeEmpty();
+        Strings(root.GetProperty("after").GetProperty("ipAllowlist")).Should().Equal(policy.IpAllowlist);
+    }
+
+    private Task<AccessPolicyEntity> SeededPolicyAsync()
+    {
+        var keyId = _ctx.SeededKeys.Values.Single();
+        return Db.AccessPolicies.AsNoTracking().SingleAsync(p => p.KeyId == keyId);
+    }
+
+    // Consumer 操作自身金鑰（seed 的金鑰屬於 "any-consumer"）。
+    private async Task PutPolicyAsync(string keyAlias, string resource, object body)
+    {
+        _ctx.AuthenticateAs(TestTokenFactory.CreateConsumerToken(
+            tenantId: _ctx.CurrentTenantId, consumerId: "any-consumer"));
+        _ctx.Response = await _ctx.Client.PutAsJsonAsync(
+            $"/api/v1/tenants/{_ctx.CurrentTenantId}/keys/{_ctx.SeededKeys[keyAlias]}/policy/{resource}",
+            body);
+        _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
+    }
+
+    // Gherkin 的 ["a", "b"] 內容本身即 JSON 陣列元素。
+    private static string[] ParseList(string entries)
+        => JsonSerializer.Deserialize<string[]>($"[{entries}]")!;
+
+    private static IEnumerable<string?> Strings(JsonElement array)
+        => array.EnumerateArray().Select(e => e.GetString());
 
     // api-spec.md §3.3.1 系統預設限流值（以字面值鎖定，不引用 production 常數）。
     private static void RequireSystemDefaultRateLimit(JsonElement config)

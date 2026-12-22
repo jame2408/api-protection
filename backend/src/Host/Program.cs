@@ -68,6 +68,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapKeyLifecycleEndpoints();
+app.MapAccessPolicyEndpoints();
 
 app.Run();
 
