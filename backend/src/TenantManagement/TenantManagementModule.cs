@@ -1,6 +1,9 @@
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TenantManagement.Application;
 using ApiKeyManagement.TenantManagement.CreateTenant;
+using ApiKeyManagement.SharedWeb;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -8,8 +11,16 @@ namespace ApiKeyManagement.TenantManagement;
 
 public static class TenantManagementModule
 {
+    // 只列本 BC 獨有的碼；共用碼由 SharedWeb 內建（ADR-031 §2）。
+    private static readonly FailureStatusMap FailureStatuses = new(new Dictionary<string, FailureStatus>
+    {
+        [TenantManagementFailureCodes.TenantNameDuplicate] =
+            new(StatusCodes.Status409Conflict, "Tenant Name Duplicate"),
+    });
+
     public static IServiceCollection AddTenantManagementModule(this IServiceCollection services)
     {
+        services.AddSingleton(FailureStatuses);
         services.AddScoped<IConsumerValidator, ConsumerValidatorService>();
         services.AddScoped<ICreateTenantHandler, CreateTenantHandler>();
         return services;

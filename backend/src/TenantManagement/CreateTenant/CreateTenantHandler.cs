@@ -15,6 +15,9 @@ public class CreateTenantHandler(
         if (name.IsFailure)
             return name.Error;
 
+        if (await repository.ExistsByNameAsync(name.Value, cancel))
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.TenantNameDuplicate);
+
         var tenant = Tenant.Create(Guid.NewGuid().ToString(), name.Value, clock.GetUtcNow());
 
         repository.Add(tenant);
