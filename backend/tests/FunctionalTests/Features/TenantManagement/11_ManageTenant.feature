@@ -8,7 +8,6 @@ Feature: 管理租戶
     When  Platform Admin 建立租戶，name 為 "Acme Corp"
     Then  租戶建立成功，status 為 Active
 
-  @ignore
   Scenario: 租戶名稱為空 — 拒絕建立
     When  Platform Admin 建立租戶，name 為空
     Then  建立失敗，錯誤原因為「租戶名稱不可為空」

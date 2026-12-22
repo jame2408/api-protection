@@ -351,6 +351,7 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
             ["至少需要一個 Scope"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:scopes_empty"),
             ["到期時間必須在未來"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:expires_at_past"),
             ["超過最大允許有效期"] = (HttpStatusCode.UnprocessableEntity, "EXPIRES_AT_EXCEEDS_MAX"),
+            ["租戶名稱不可為空"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:name_empty"),
         };
 
         var entry = map.First(kv => reason.StartsWith(kv.Key, StringComparison.Ordinal));

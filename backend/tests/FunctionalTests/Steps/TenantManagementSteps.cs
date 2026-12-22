@@ -38,6 +38,9 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     [When(@"Platform Admin 建立租戶，name 為 ""(.*)""")]
     public Task WhenPlatformAdminCreatesTenant(string name) => PostTenantAsync(name);
 
+    [When(@"Platform Admin 建立租戶，name 為空")]
+    public Task WhenPlatformAdminCreatesUnnamedTenant() => PostTenantAsync(string.Empty);
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------

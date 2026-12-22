@@ -11,7 +11,11 @@ public class CreateTenantHandler(
     public async Task<Result<CreateTenantResponse, Failure>> HandleAsync(
         CreateTenantCommand command, CancellationToken cancel = default)
     {
-        var tenant = Tenant.Create(Guid.NewGuid().ToString(), command.Name, clock.GetUtcNow());
+        var name = EntityName.Normalize(command.Name);
+        if (name.IsFailure)
+            return name.Error;
+
+        var tenant = Tenant.Create(Guid.NewGuid().ToString(), name.Value, clock.GetUtcNow());
 
         repository.Add(tenant);
         await repository.SaveChangesAsync(cancel);
