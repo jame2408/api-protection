@@ -14,6 +14,7 @@ public static class UsageMetrics
             MetricType.AuthFailureRate => samples.Count >= MinimumSamplesForFailureRate
                 ? samples.Count(s => !s.Success) * 100d / samples.Count
                 : null,
+            MetricType.RequestRate => samples.Count / condition.Window.TotalSeconds,
             _ => null,
         };
 }

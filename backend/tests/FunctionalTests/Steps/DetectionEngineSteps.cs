@@ -5,6 +5,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
 using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,6 +39,38 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
     public Task GivenActiveRule(
         string name, string metric, int window, string @operator, int threshold, string action)
         => SeedRuleAsync(name, metric, window, @operator, new ThresholdInput("static", threshold, null, null), action);
+
+    [Given(@"偵測規則 ""([^""]*)"" 為啟用狀態：metric (\w+), window (\d+)min, operator (\w+), threshold baseline (P95|AVG) × (\d+), action (\w+)")]
+    public Task GivenActiveBaselineRule(
+        string name, string metric, int window, string @operator, string baseline, int multiplier, string action)
+        => SeedRuleAsync(
+            name, metric, window, @operator, new ThresholdInput("baseline", null, multiplier, baseline), action);
+
+    [Given(@"金鑰 ""([^""]*)"" 的 baseline P95 請求速率為 (\d+) RPS")]
+    public async Task GivenBaseline(string alias, int rate)
+    {
+        await SeedKeyAsync(alias);
+        var baseline = UsageBaseline.Start(_ctx.SeededKeys[alias], TenantId);
+        baseline.Recalculate(rate / 2d, rate, FrozenNow);
+        Db.UsageBaselines.Add(baseline);
+        await Db.SaveChangesAsync();
+    }
+
+    // 配合前一個 Given 的 10 分鐘規則窗口灌入實際筆數。
+    [Given(@"""([^""]*)"" 當前請求速率為 (\d+) RPS（超過 P95 × 3 = 300）")]
+    public async Task GivenCurrentRate(string alias, int rate)
+    {
+        const int windowSeconds = 600;
+        foreach (var chunk in Enumerable.Range(0, rate * windowSeconds).Chunk(50_000))
+        {
+            await RecordAsync(
+                alias,
+                chunk.Select(i => (
+                    Age: TimeSpan.FromSeconds(i % windowSeconds),
+                    SourceIp: "10.0.0.1",
+                    Success: true)));
+        }
+    }
 
     [Given(@"金鑰 ""([^""]*)"" 在過去 (\d+) 分鐘內驗證失敗率為 (\d+)%")]
     public async Task GivenFailureRate(string alias, int minutes, int percent)
@@ -79,6 +112,25 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
         alert.RuleId.Should().Be(rule.Id);
         alert.TenantId.Should().Be(TenantId);
         alert.DetectedAt.Should().Be(FrozenNow);
+    }
+
+    [Then(@"系統建立 SecurityAlert，status 為 Open")]
+    public async Task ThenAlertRaised()
+    {
+        var alert = await Db.SecurityAlerts.AsNoTracking().SingleAsync();
+
+        alert.Status.Should().Be(AlertStatus.Open);
+        _ctx.SeededKeys.Values.Should().Contain(alert.KeyId);
+    }
+
+    [Then(@"系統發送通知給 Security Admin")]
+    public async Task ThenSecurityAdminNotified()
+    {
+        var alert = await Db.SecurityAlerts.AsNoTracking().SingleAsync();
+        var sender = (RecordingNotificationSender)Host.GetRequiredService<INotificationSender>();
+
+        sender.Sent.Should().ContainSingle(n => n.Data.GetValueOrDefault("alertId") == alert.Id.ToString())
+            .Which.Data["recipientRole"].Should().Be("SecurityAdmin");
     }
 
     [Then(@"系統呼叫 Key Lifecycle LockKey（I6），鎖定 ""([^""]*)""")]

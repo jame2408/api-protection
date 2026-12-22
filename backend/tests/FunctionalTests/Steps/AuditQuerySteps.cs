@@ -172,7 +172,7 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
 
         var sender = (RecordingNotificationSender)TestHooks.Factory.Services
             .GetRequiredService<INotificationSender>();
-        sender.Sent.Should().ContainSingle(n => n.Data["exportId"] == _exportId)
+        sender.Sent.Should().ContainSingle(n => n.Data.GetValueOrDefault("exportId") == _exportId)
             .Which.Data["downloadPath"].Should().Be(ExportPath);
 
         using var download = await _ctx.Client.GetAsync(ExportPath);

@@ -10,7 +10,9 @@ public class EvaluateDetectionRulesHandler(
     IDetectionRuleRepository ruleRepository,
     ISecurityAlertRepository alertRepository,
     IUsageMetricsStore metricsStore,
+    IUsageBaselineRepository baselineRepository,
     IKeyLockService keyLockService,
+    INotificationSender notificationSender,
     TimeProvider clock
 ) : IEvaluateDetectionRulesHandler
 {
@@ -27,7 +29,7 @@ public class EvaluateDetectionRulesHandler(
             {
                 var samples = await metricsStore.GetSamplesAsync(keyId, from, now, cancel);
                 if (samples.Count == 0
-                    || rule.Condition.Threshold.Value is not { } threshold
+                    || await ThresholdForAsync(rule.Condition.Threshold, keyId, cancel) is not { } threshold
                     || UsageMetrics.Measure(rule.Condition, samples) is not { } actual
                     || !rule.Condition.IsExceeded(actual, threshold))
                 {
@@ -46,11 +48,36 @@ public class EvaluateDetectionRulesHandler(
 
                 if (rule.Action == RuleAction.Lock)
                     await keyLockService.LockAsync(LockRequestFor(rule, alert), cancel);
+                else
+                    await notificationSender.SendAsync(NotificationFor(rule, alert), cancel);
             }
         }
 
         return new EvaluateDetectionRulesResponse(raised);
     }
+
+    /// <returns>Null when a baseline rule has no baseline to compare against yet.</returns>
+    private async Task<double?> ThresholdForAsync(RuleThreshold threshold, Guid keyId, CancellationToken cancel)
+    {
+        if (threshold.Type == ThresholdType.Static)
+            return threshold.Value;
+
+        var baseline = await baselineRepository.GetAsync(keyId, cancel);
+        return baseline?.RateOf(threshold.Baseline!.Value) * threshold.Multiplier;
+    }
+
+    private static Notification NotificationFor(DetectionRule rule, SecurityAlert alert) => new(
+        alert.TenantId,
+        $"Anomaly detected: {rule.Name}",
+        $"Key {alert.KeyId} reached {alert.Details.Actual:0.##} on {alert.Details.Metric} "
+        + $"(threshold {alert.Details.Threshold:0.##}).",
+        new Dictionary<string, string>
+        {
+            ["alertId"] = alert.Id.ToString(),
+            ["keyId"] = alert.KeyId.ToString(),
+            ["severity"] = alert.Severity.ToString(),
+            ["recipientRole"] = "SecurityAdmin",
+        });
 
     private static KeyLockRequest LockRequestFor(DetectionRule rule, SecurityAlert alert) => new(
         alert.TenantId,

@@ -11,7 +11,6 @@ Feature: 異常偵測與自動防禦
     And   系統呼叫 Key Lifecycle LockKey（I6），鎖定 "key-A"
     And   系統發布 AnomalyDetected 事件
 
-  @ignore
   Scenario: 基線倍率觸發 — 通知 Security Admin
     Given 偵測規則 "spike-detection" 為啟用狀態：metric REQUEST_RATE, window 10min, operator GT, threshold baseline P95 × 3, action Notify
     And   金鑰 "key-B" 的 baseline P95 請求速率為 100 RPS

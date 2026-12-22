@@ -457,6 +457,31 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("SecurityAlerts", (string)null);
                 });
 
+            modelBuilder.Entity("ApiKeyManagement.Monitoring.Domain.UsageBaseline", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("KeyId");
+
+                    b.Property<double?>("AvgRequestRate")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset?>("LastCalculatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("P95RequestRate")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("UsageBaselines", (string)null);
+                });
+
             modelBuilder.Entity("ApiKeyManagement.TenantManagement.Domain.Consumer", b =>
                 {
                     b.Property<string>("Id")
