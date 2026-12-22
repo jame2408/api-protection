@@ -1,7 +1,9 @@
+using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.Monitoring.CalculateUsageBaselines;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.Monitoring.TrackKeyLifecycle;
 using ApiKeyManagement.SharedKernel.Contracts;
@@ -61,6 +63,10 @@ public class UsageBaselineSteps(FunctionalTestContext ctx)
     public Task GivenKeyRevokedPublished(string alias)
         => PublishFromKeyAsync(alias, "KeyRevoked", key => key.Revoke("compromised", Admin));
 
+    [Given(@"Key Lifecycle 發布 KeyLocked 事件，keyId 為 ""([^""]*)""")]
+    public Task GivenKeyLockedPublished(string alias) => PublishFromKeyAsync(
+        alias, "KeyLocked", key => key.Lock("rule", "anomaly", JsonSerializer.SerializeToElement(new { })));
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -118,6 +124,20 @@ public class UsageBaselineSteps(FunctionalTestContext ctx)
         baseline.P95RequestRate.Should().Be(2);
     }
 
+    [Then(@"系統暫停 ""([^""]*)"" 的 baseline 更新（鎖定期間流量不納入計算）")]
+    public async Task ThenBaselineIsPaused(string alias)
+    {
+        (await ReadBaselineAsync(alias)).Status.Should().Be(BaselineStatus.Paused);
+
+        // 鎖定期間的大量流量跑過一輪計算後，基線維持原值。
+        await SeedTrafficAsync(minutes: 600, requestsPerMinute: 6000);
+        await CalculateAsync();
+
+        var baseline = await ReadBaselineAsync(alias);
+        baseline.AvgRequestRate.Should().Be(1);
+        baseline.P95RequestRate.Should().Be(2);
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
@@ -136,6 +156,22 @@ public class UsageBaselineSteps(FunctionalTestContext ctx)
         transition(key);
         await Db.SaveChangesAsync();
         await CaptureEventAsync(eventType);
+    }
+
+    private async Task SeedTrafficAsync(int minutes, long requestsPerMinute)
+    {
+        var until = UsageMinuteBucket.MinuteOf(FrozenNow);
+        Db.UsageMinuteBuckets.AddRange(Enumerable.Range(1, minutes)
+            .Select(i => new UsageMinuteBucket(_keyId, until.AddMinutes(-i), requestsPerMinute)));
+        await Db.SaveChangesAsync();
+    }
+
+    private static async Task CalculateAsync()
+    {
+        await using var scope = Host.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<ICalculateUsageBaselinesHandler>()
+            .HandleAsync();
+        result.IsSuccess.Should().BeTrue();
     }
 
     private async Task CaptureEventAsync(string eventType)

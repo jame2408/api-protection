@@ -67,6 +67,17 @@ public class TrackKeyLifecycleHandlerTests
 
         public void Add(UsageBaseline baseline) => Stored = baseline;
 
+        public Task<IReadOnlyList<UsageBaseline>> GetCalculableAsync(
+            DateTimeOffset startedBy, CancellationToken cancel = default)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<UsageMinuteBucket>> GetMinuteBucketsAsync(
+            Guid keyId, DateTimeOffset since, DateTimeOffset until, CancellationToken cancel = default)
+            => throw new NotSupportedException();
+
+        public Task DeleteMinuteBucketsBeforeAsync(DateTimeOffset before, CancellationToken cancel = default)
+            => throw new NotSupportedException();
+
         public Task<bool> IsEventProcessedAsync(Guid eventId, CancellationToken cancel = default)
             => Task.FromResult(Processed.Contains(eventId));
 

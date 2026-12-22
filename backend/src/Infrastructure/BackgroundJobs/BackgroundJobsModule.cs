@@ -14,6 +14,7 @@ public sealed class BackgroundJobOptions
     public TimeSpan AuditExportInterval { get; set; } = TimeSpan.FromSeconds(10);
     public TimeSpan TelemetryFlushInterval { get; set; } = TimeSpan.FromSeconds(1);
     public TimeSpan DetectionInterval { get; set; } = TimeSpan.FromSeconds(10);
+    public TimeSpan BaselineCalculationInterval { get; set; } = TimeSpan.FromHours(1);
 }
 
 public static class BackgroundJobsModule
@@ -33,6 +34,7 @@ public static class BackgroundJobsModule
         services.AddHostedService<AuditExportBackgroundService>();
         services.AddHostedService<ValidationTelemetryBackgroundService>();
         services.AddHostedService<DetectionBackgroundService>();
+        services.AddHostedService<UsageBaselineBackgroundService>();
 
         return services;
     }

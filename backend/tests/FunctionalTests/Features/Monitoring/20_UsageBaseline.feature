@@ -14,7 +14,6 @@ Feature: 使用基線管理
     Then  系統停止 "key-A" 的 baseline 計算
     And   歸檔既有 baseline 資料
 
-  @ignore
   Scenario: 金鑰被鎖定 — 暫停基線更新
     Given "key-A" 已有 UsageBaseline
     And   Key Lifecycle 發布 KeyLocked 事件，keyId 為 "key-A"

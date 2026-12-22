@@ -7,11 +7,16 @@ public enum BaselineStatus { Observing, Active, Paused, Archived }
 /// <summary>Periodically computed request-rate statistics of one key, in requests per second.</summary>
 public class UsageBaseline : Entity<Guid>
 {
+    /// <summary>A key is observed this long before its first baseline.</summary>
+    public static readonly TimeSpan ObservationPeriod = TimeSpan.FromDays(7);
+
     public string TenantId { get; private set; } = string.Empty;
 
     public BaselineStatus Status { get; private set; }
 
     public DateTimeOffset ObservationStartedAt { get; private set; }
+
+    public BaselineStatus? StatusBeforePause { get; private set; }
 
     public double? AvgRequestRate { get; private set; }
 
@@ -34,11 +39,21 @@ public class UsageBaseline : Entity<Guid>
     /// <summary>Final: the key is gone, so the statistics are kept but never updated again.</summary>
     public void Archive() => Status = BaselineStatus.Archived;
 
+    public void Pause()
+    {
+        if (Status is not (BaselineStatus.Observing or BaselineStatus.Active))
+            return;
+
+        StatusBeforePause = Status;
+        Status = BaselineStatus.Paused;
+    }
+
     public void Recalculate(double avgRequestRate, double p95RequestRate, DateTimeOffset now)
     {
         AvgRequestRate = avgRequestRate;
         P95RequestRate = p95RequestRate;
         LastCalculatedAt = now;
+        Status = BaselineStatus.Active;
     }
 
     /// <returns>Null while there is nothing usable to compare against.</returns>

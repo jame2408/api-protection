@@ -4,6 +4,7 @@ using ApiKeyManagement.Infrastructure.BackgroundJobs;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
 using ApiKeyManagement.KeyLifecycle.ExpireKey;
+using ApiKeyManagement.Monitoring.CalculateUsageBaselines;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
 using ApiKeyManagement.Monitoring.RetryLockDeadLetters;
 using ApiKeyManagement.SharedKernel.Domain;
@@ -29,7 +30,8 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         OutboxRelayInterval = TimeSpan.FromMilliseconds(20),
         KeyLifecycleInterval = TimeSpan.FromMilliseconds(20),
         AuditExportInterval = TimeSpan.FromMilliseconds(20),
-        DetectionInterval = TimeSpan.FromMilliseconds(20)
+        DetectionInterval = TimeSpan.FromMilliseconds(20),
+        BaselineCalculationInterval = TimeSpan.FromMilliseconds(20)
     });
 
     [Fact]
@@ -111,8 +113,24 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
     }
 
+    [Fact]
+    public async Task UsageBaselineJob_CalculatesEveryRound()
+    {
+        var calculation = new FakeCalculation();
+        await using var services = new ServiceCollection()
+            .AddSingleton<ICalculateUsageBaselinesHandler>(calculation)
+            .BuildServiceProvider();
+        using var job = new UsageBaselineBackgroundService(
+            services.GetRequiredService<IServiceScopeFactory>(), FastJobs,
+            NullLogger<UsageBaselineBackgroundService>.Instance);
+
+        await job.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => Task.FromResult(calculation.Runs >= 2));
+        await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
+    }
+
     [Theory]
-    [InlineData(null, 5)]
+    [InlineData(null, 6)]
     [InlineData("false", 0)]
     public void AddBackgroundJobs_IsEnabledUnlessConfiguredOff(string? enabled, int hostedServices)
     {
@@ -181,6 +199,20 @@ public class BackgroundServiceTests(MessagingFixture fixture)
             Interlocked.Increment(ref _retries);
             return Task.FromResult<Result<RetryLockDeadLettersResponse, Failure>>(
                 new RetryLockDeadLettersResponse(0));
+        }
+    }
+
+    private sealed class FakeCalculation : ICalculateUsageBaselinesHandler
+    {
+        private int _runs;
+
+        public int Runs => Volatile.Read(ref _runs);
+
+        public Task<Result<CalculateUsageBaselinesResponse, Failure>> HandleAsync(CancellationToken cancel = default)
+        {
+            Interlocked.Increment(ref _runs);
+            return Task.FromResult<Result<CalculateUsageBaselinesResponse, Failure>>(
+                new CalculateUsageBaselinesResponse(0));
         }
     }
 

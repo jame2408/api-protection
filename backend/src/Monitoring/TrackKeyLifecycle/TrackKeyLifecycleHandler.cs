@@ -14,6 +14,7 @@ public class TrackKeyLifecycleHandler(
 
     private static readonly Dictionary<string, Action<UsageBaseline>> Transitions = new(StringComparer.Ordinal)
     {
+        ["KeyLocked"] = baseline => baseline.Pause(),
         ["KeyRevoked"] = baseline => baseline.Archive(),
         ["KeyExpired"] = baseline => baseline.Archive(),
         ["KeyGracePeriodExpired"] = baseline => baseline.Archive(),
