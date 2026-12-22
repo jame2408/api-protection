@@ -1,0 +1,221 @@
+using ApiKeyManagement.FunctionalTests.Infrastructure;
+using ApiKeyManagement.Infrastructure.Messaging;
+using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.SharedKernel.Contracts.Events;
+using ApiKeyManagement.SharedKernel.Domain;
+using FluentAssertions;
+using MassTransit;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using RabbitMQ.Client;
+
+namespace ApiKeyManagement.FunctionalTests.Messaging;
+
+/// <summary>ADR-032 §2–3: publishing, ordering, dead-lettering and the broker round trip.</summary>
+[Collection(MessagingTestGroup.Name)]
+public class OutboxRelayTests(MessagingFixture fixture)
+{
+    private const string TenantId = "tenant-relay";
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+
+    [Fact]
+    public async Task Publish_Succeeds_MarksRowsProcessedInSequenceOrder()
+    {
+        var keyId = await SeedTwoEventsAsync();
+        var probe = new PublishProbe();
+        using var handle = Bus.ConnectPublishObserver(probe);
+
+        var published = await RelayAsync();
+
+        published.Should().Be(2);
+        probe.Published.Should().Equal("KeyRevoked", "KeyLeakNotificationRequested");
+        (await RowsAsync(keyId)).Should().OnlyContain(m => m.ProcessedAt != null && m.Attempts == 0);
+        (await RelayAsync()).Should().Be(0, "processed rows are not published twice");
+    }
+
+    [Fact]
+    public async Task Publish_Fails_StopsTheBatchThenDeadLettersAfterFiveAttempts()
+    {
+        var keyId = await SeedTwoEventsAsync();
+        var probe = new PublishProbe { FailOn = "KeyRevoked" };
+        using var handle = Bus.ConnectPublishObserver(probe);
+
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            (await RelayAsync()).Should().Be(0);
+
+            var rows = await RowsAsync(keyId);
+            rows[0].Attempts.Should().Be(attempt);
+            rows[0].LastError.Should().Contain(PublishProbe.FailureMessage);
+            rows[0].DeadLetteredAt.Should().BeNull();
+            rows[1].ProcessedAt.Should().BeNull("a later event must not overtake a failing one");
+        }
+
+        await RelayAsync();
+        (await RowsAsync(keyId))[0].DeadLetteredAt.Should().NotBeNull();
+
+        (await RelayAsync()).Should().Be(1, "a dead-lettered row no longer blocks the queue");
+        var after = await RowsAsync(keyId);
+        after[0].Attempts.Should().Be(5);
+        after[0].ProcessedAt.Should().BeNull();
+        after[1].ProcessedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task RelayedEvent_ReachesAConsumerThroughRabbitMq()
+    {
+        var received = new TaskCompletionSource<DomainEventEnvelope>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var consumerBus = await ConsumerBus.StartAsync(fixture, "relay-probe", context =>
+        {
+            if (context.Message.EventType == "KeyRevoked")
+                received.TrySetResult(context.Message);
+            return Task.CompletedTask;
+        });
+        var keyId = await SeedTwoEventsAsync();
+        var row = (await RowsAsync(keyId))[0];
+
+        await RelayAsync();
+
+        var envelope = await received.Task.WaitAsync(Timeout);
+        envelope.Should().BeEquivalentTo(OutboxRelay.ToEnvelope(row), options => options.Excluding(e => e.Payload));
+        envelope.AggregateType.Should().Be("ApiKey");
+        envelope.TenantId.Should().Be(TenantId);
+        envelope.Version.Should().Be(row.Sequence);
+        envelope.Actor.Should().Be(EventActor.System);
+        envelope.Payload.GetProperty("keyId").GetGuid().Should().Be(keyId);
+        envelope.Payload.GetProperty("revokedBy").GetProperty("type").GetString().Should().Be("System");
+    }
+
+    [Fact]
+    public async Task FailingConsumer_IsTriedFiveTimesThenTheMessageMovesToTheErrorQueue()
+    {
+        const string queue = "poison-probe";
+        var attempts = 0;
+        await using var consumerBus = await ConsumerBus.StartAsync(fixture, queue, _ =>
+        {
+            Interlocked.Increment(ref attempts);
+            throw new InvalidOperationException("poison");
+        });
+        await SeedTwoEventsAsync(onlyRevoke: true);
+
+        await RelayAsync();
+
+        await using var connection = await new ConnectionFactory { Uri = fixture.RabbitMqUri }.CreateConnectionAsync();
+        var deadline = DateTime.UtcNow + Timeout;
+        uint errorCount = 0;
+        while (errorCount == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(100);
+            errorCount = await MessageCountAsync(connection, $"{queue}_error");
+        }
+
+        errorCount.Should().Be(1);
+        attempts.Should().Be(5);
+    }
+
+    private static async Task<uint> MessageCountAsync(IConnection connection, string queue)
+    {
+        // 佇列尚未宣告時 passive declare 會關閉 channel，所以每次開新的。
+        await using var channel = await connection.CreateChannelAsync();
+        try
+        {
+            return (await channel.QueueDeclarePassiveAsync(queue)).MessageCount;
+        }
+        catch (RabbitMQ.Client.Exceptions.OperationInterruptedException)
+        {
+            return 0;
+        }
+    }
+
+    private IBus Bus => fixture.Factory.Services.GetRequiredService<IBus>();
+
+    /// <summary>Clears the outbox, then stores KeyRevoked (+ KeyLeakNotificationRequested) for a new key.</summary>
+    private async Task<Guid> SeedTwoEventsAsync(bool onlyRevoke = false)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = TenantId };
+        var key = ctx.AddSeedKey($"key-{Guid.NewGuid():N}", withPolicy: false);
+        await db.SaveChangesAsync();
+        await db.OutboxMessages.ExecuteDeleteAsync();
+
+        key.Revoke("relay", new Actor(ActorType.System, "test", "test"));
+        if (!onlyRevoke)
+            key.NotifyLeakDetected();
+        await db.SaveChangesAsync();
+
+        return key.Id;
+    }
+
+    private async Task<int> RelayAsync()
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+
+        return await scope.ServiceProvider.GetRequiredService<OutboxRelay>().RelayPendingAsync();
+    }
+
+    private async Task<List<OutboxMessage>> RowsAsync(Guid keyId)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxMessages.AsNoTracking()
+            .Where(m => m.AggregateId == keyId.ToString())
+            .OrderBy(m => m.Sequence)
+            .ToListAsync();
+    }
+
+    /// <summary>A second bus with one receive endpoint, configured like the host's transport.</summary>
+    private sealed class ConsumerBus(IBusControl bus) : IAsyncDisposable
+    {
+        public static async Task<ConsumerBus> StartAsync(
+            MessagingFixture fixture, string queue, MessageHandler<DomainEventEnvelope> handler)
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["RabbitMq:Host"] = fixture.RabbitMqUri.ToString(),
+                    ["RabbitMq:ConsumerRetryInterval"] = "00:00:00.050"
+                })
+                .Build();
+            var bus = MassTransit.Bus.Factory.CreateUsingRabbitMq(cfg =>
+            {
+                cfg.UseDomainEventTransport(configuration);
+                cfg.ReceiveEndpoint(queue, endpoint => endpoint.Handler(handler));
+            });
+            using var startTimeout = new CancellationTokenSource(Timeout);
+            await bus.StartAsync(startTimeout.Token);
+
+            return new ConsumerBus(bus);
+        }
+
+        public async ValueTask DisposeAsync() => await bus.StopAsync();
+    }
+
+    private sealed class PublishProbe : IPublishObserver
+    {
+        public const string FailureMessage = "broker refused";
+
+        public string? FailOn { get; init; }
+        public List<string> Published { get; } = [];
+
+        public Task PrePublish<T>(PublishContext<T> context) where T : class
+        {
+            if (context.Message is DomainEventEnvelope envelope && envelope.EventType == FailOn)
+                throw new InvalidOperationException(FailureMessage);
+
+            return Task.CompletedTask;
+        }
+
+        public Task PostPublish<T>(PublishContext<T> context) where T : class
+        {
+            if (context.Message is DomainEventEnvelope envelope)
+                Published.Add(envelope.EventType);
+
+            return Task.CompletedTask;
+        }
+
+        public Task PublishFault<T>(PublishContext<T> context, Exception exception) where T : class =>
+            Task.CompletedTask;
+    }
+}

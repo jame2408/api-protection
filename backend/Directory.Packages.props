@@ -29,6 +29,9 @@
          CWE-674 uncontrolled recursion / stack overflow DoS). Pin to the patched line here;
          remove once upstream raises its own floor past 2.7.5. -->
     <PackageVersion Include="Microsoft.OpenApi" Version="2.7.5" />
+    <!-- ADR-032 Implementation Rule 2: stay on 8.x (Apache-2.0); 9.x is commercially licensed. -->
+    <PackageVersion Include="MassTransit" Version="8.5.8" />
+    <PackageVersion Include="MassTransit.RabbitMQ" Version="8.5.8" />
     <!-- Transitive pins (ADR-015 fallback path), both High severity; remove once the parent
          packages raise their own floor. Bcl.Cryptography: GHSA-jhxf-6qff-p2jg (via the JWT
          packages). SSH.NET: GHSA-mggc-4xg6-vcxf, GHSA-q939-rpr3-3284 (via Testcontainers,

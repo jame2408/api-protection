@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using ApiKeyManagement.Api.Middleware;
 using ApiKeyManagement.AccessPolicy;
 using ApiKeyManagement.Infrastructure;
+using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.KeyLifecycle;
 using ApiKeyManagement.SharedWeb;
 using ApiKeyManagement.TenantManagement;
@@ -15,6 +16,8 @@ builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddSharedWeb();
+// ADR-032 §3: each BC that consumes events passes its registration method here.
+builder.Services.AddMessaging(builder.Configuration);
 builder.Services.AddTenantManagementModule();
 builder.Services.AddKeyLifecycleModule();
 builder.Services.AddAccessPolicyModule();

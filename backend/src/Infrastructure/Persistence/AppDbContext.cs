@@ -17,7 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     // the HTTP wire format (Program.cs), so a value like Actor.Type isn't silently serialized
     // as a numeric index (Actor schema, api-spec.md §3). No existing event record has an enum
     // field, so this is additive — existing outbox payload assertions are unaffected.
-    private static readonly JsonSerializerOptions OutboxPayloadOptions = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions OutboxPayloadOptions = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() }
     };
