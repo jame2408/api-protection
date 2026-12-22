@@ -4,7 +4,23 @@ namespace ApiKeyManagement.Audit.Domain;
 public static class AuditActions
 {
     public const string KeyCreated = "KEY_CREATED";
+    public const string KeyRotationInitiated = "KEY_ROTATION_INITIATED";
+    public const string KeyGracePeriodExpired = "KEY_GRACE_PERIOD_EXPIRED";
     public const string KeyRevoked = "KEY_REVOKED";
+    public const string KeyExpired = "KEY_EXPIRED";
+    public const string KeyLocked = "KEY_LOCKED";
+    public const string KeyUnlocked = "KEY_UNLOCKED";
+    public const string KeySuspended = "KEY_SUSPENDED";
+    public const string KeyResumed = "KEY_RESUMED";
+    public const string PolicyCreated = "POLICY_CREATED";
     public const string PolicyUpdated = "POLICY_UPDATED";
     public const string AnomalyDetected = "ANOMALY_DETECTED";
+    public const string ImpossibleTravelDetected = "IMPOSSIBLE_TRAVEL_DETECTED";
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
+    {
+        KeyCreated, KeyRotationInitiated, KeyGracePeriodExpired, KeyRevoked, KeyExpired, KeyLocked,
+        KeyUnlocked, KeySuspended, KeyResumed, PolicyCreated, PolicyUpdated, AnomalyDetected,
+        ImpossibleTravelDetected,
+    };
 }

@@ -10,6 +10,9 @@ public class RecordAuditEntryHandler(IAuditEntryRepository repository) : IRecord
     public async Task<Result<RecordAuditEntryResponse, Failure>> HandleAsync(
         DomainEventEnvelope envelope, CancellationToken cancel = default)
     {
+        if (AuditEventRules.NotAudited.Contains(envelope.EventType))
+            return new RecordAuditEntryResponse(Recorded: false);
+
         if (!AuditEventRules.ByEventType.TryGetValue(envelope.EventType, out var rule))
             return FailureProvider.CreateFailure(RecordAuditEntryFailureCodes.UnknownEventType);
 

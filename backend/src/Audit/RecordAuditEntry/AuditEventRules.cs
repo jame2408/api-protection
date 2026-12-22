@@ -26,15 +26,36 @@ internal static class AuditEventRules
         "keyId", "consumerId", "tenantId", "name", "environment", "scopes", "keyPrefix", "expiresAt", "policyId"
     ];
 
+    private static readonly string[] PolicyAttributes = ["policyId", "keyId", "ipAllowlist", "rateLimitConfig"];
+
+    /// <summary>Events that are deliberately not part of the audit trail.</summary>
+    public static readonly IReadOnlySet<string> NotAudited =
+        new HashSet<string>(StringComparer.Ordinal) { "KeyLeakNotificationRequested" };
+
     public static readonly IReadOnlyDictionary<string, AuditEventRule> ByEventType =
         new Dictionary<string, AuditEventRule>(StringComparer.Ordinal)
         {
             ["KeyCreated"] = new(AuditActions.KeyCreated) { After = payload => Pick(payload, KeyAttributes) },
-            ["KeyRevoked"] = new(AuditActions.KeyRevoked)
+            ["KeyRotationInitiated"] = new(AuditActions.KeyRotationInitiated)
             {
-                Before = payload => Status(payload.GetProperty("previousStatus").GetString()),
-                After = _ => Status("Revoked"),
-                HasReason = true,
+                Before = _ => Status("Active"),
+                After = payload => new JsonObject
+                {
+                    ["status"] = "Rotating",
+                    ["successorKeyId"] = Copy(payload.GetProperty("newKeyId")),
+                },
+            },
+            ["KeyGracePeriodExpired"] = Transition(AuditActions.KeyGracePeriodExpired, "Rotating", "Revoked"),
+            ["KeyRevoked"] = FromPreviousStatus(AuditActions.KeyRevoked, "Revoked") with { HasReason = true },
+            ["KeyExpired"] = FromPreviousStatus(AuditActions.KeyExpired, "Expired"),
+            ["KeyLocked"] = Transition(AuditActions.KeyLocked, "Active", "Locked") with { HasReason = true },
+            ["KeyUnlocked"] = Transition(AuditActions.KeyUnlocked, "Locked", "Active"),
+            ["KeySuspended"] =
+                Transition(AuditActions.KeySuspended, "Active", "Suspended") with { HasReason = true },
+            ["KeyResumed"] = Transition(AuditActions.KeyResumed, "Suspended", "Active"),
+            ["PolicyCreated"] = new(AuditActions.PolicyCreated)
+            {
+                After = payload => Pick(payload, PolicyAttributes),
             },
             ["PolicyUpdated"] = new(AuditActions.PolicyUpdated)
             {
@@ -46,7 +67,21 @@ internal static class AuditEventRules
                 After = payload => Copy(payload.GetProperty("details")),
                 ResourceIsPayloadKey = true,
             },
+            ["ImpossibleTravelDetected"] = new(AuditActions.ImpossibleTravelDetected)
+            {
+                After = Copy,
+                ResourceIsPayloadKey = true,
+            },
         };
+
+    private static AuditEventRule Transition(string action, string before, string after) =>
+        new(action) { Before = _ => Status(before), After = _ => Status(after) };
+
+    private static AuditEventRule FromPreviousStatus(string action, string after) => new(action)
+    {
+        Before = payload => Status(payload.GetProperty("previousStatus").GetString()),
+        After = _ => Status(after),
+    };
 
     private static JsonNode? Copy(JsonElement element) => JsonNode.Parse(element.GetRawText());
 
