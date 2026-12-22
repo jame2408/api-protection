@@ -32,7 +32,6 @@ Feature: 管理偵測規則
     When  Security Admin 更新 "rule-1" 的 threshold 為 70%
     Then  "rule-1" 的 threshold 更新為 70%
 
-  @ignore
   Scenario: 規則不存在 — 拒絕更新
     Given 偵測規則 "rule-X" 不存在
     When  Security Admin 嘗試更新 "rule-X"

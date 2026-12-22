@@ -9,6 +9,8 @@ public class UpdateDetectionRuleHandler(IDetectionRuleRepository repository) : I
         UpdateDetectionRuleCommand command, CancellationToken cancel = default)
     {
         var rule = await repository.GetByIdAsync(command.RuleId, cancel);
+        if (rule is null)
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.NotFound);
 
         RuleCondition? condition = null;
         if (command.Condition is not null)
@@ -40,7 +42,7 @@ public class UpdateDetectionRuleHandler(IDetectionRuleRepository repository) : I
             cooldown = parsed.Value;
         }
 
-        rule!.Update(condition, action, cooldown);
+        rule.Update(condition, action, cooldown);
         await repository.SaveChangesAsync(cancel);
 
         return DetectionRuleView.From(rule);
