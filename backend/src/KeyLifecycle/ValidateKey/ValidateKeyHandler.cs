@@ -90,6 +90,7 @@ public class ValidateKeyHandler(
             TenantId: apiKey.TenantId,
             ConsumerId: apiKey.ConsumerId,
             Environment: apiKey.Environment,
-            Scopes: apiKey.Scopes);
+            Scopes: apiKey.Scopes,
+            RateLimitConfig: policy.RateLimit);
     }
 }

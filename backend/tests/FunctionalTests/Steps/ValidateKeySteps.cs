@@ -208,7 +208,7 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
             _ctx.Response!, _ctx.ResponseBody!, HttpStatusCode.Forbidden, "FORBIDDEN");
     }
 
-    [Then(@"回應包含 keyId、tenantId、consumerId、environment、scopes")]
+    [Then(@"回應包含 keyId、tenantId、consumerId、environment、scopes、rateLimitConfig")]
     public void ThenResponseContainsMetadata()
     {
         using var doc = JsonDocument.Parse(_ctx.ResponseBody!);
@@ -223,9 +223,11 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
         root.GetProperty("scopes").EnumerateArray().Select(e => e.GetString())
             .Should().BeEquivalentTo(["orders:read", "orders:write"]);
 
-        // rateLimitConfig deliberately absent — 07_ValidateKey.feature scenario comment / this
-        // scenario's own scope: collapsed to Wave 9 (ADR-029 does not regulate AccessPolicy
-        // fields).
-        root.TryGetProperty("rateLimitConfig", out _).Should().BeFalse();
+        // seed 的 policy 帶系統預設值（api-spec.md §3.3.1）。
+        var rateLimit = root.GetProperty("rateLimitConfig");
+        rateLimit.GetProperty("quotaLimit").GetInt32().Should().Be(10000);
+        rateLimit.GetProperty("quotaPeriod").GetString().Should().Be("PT1H");
+        rateLimit.GetProperty("rateLimit").GetInt32().Should().Be(100);
+        rateLimit.GetProperty("burstLimit").GetInt32().Should().Be(150);
     }
 }

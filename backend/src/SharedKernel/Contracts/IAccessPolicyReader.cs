@@ -1,7 +1,9 @@
 namespace ApiKeyManagement.SharedKernel.Contracts;
 
 /// <summary>A key's access policy as applied to one validation request.</summary>
-public record AccessPolicyDecision(bool SourceIpAllowed);
+public record RateLimitSettings(int QuotaLimit, string QuotaPeriod, int RateLimit, int BurstLimit);
+
+public record AccessPolicyDecision(bool SourceIpAllowed, RateLimitSettings RateLimit);
 
 public interface IAccessPolicyReader
 {

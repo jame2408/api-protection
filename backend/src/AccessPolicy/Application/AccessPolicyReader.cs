@@ -10,8 +10,14 @@ public class AccessPolicyReader(IAccessPolicyRepository repository) : IAccessPol
     {
         var policy = await repository.ReadByKeyIdAsync(keyId, tenantId, cancel);
 
-        return policy is null
-            ? null
-            : new AccessPolicyDecision(policy.AllowsSourceIp(sourceIp));
+        if (policy is null)
+        {
+            return null;
+        }
+
+        var limit = policy.RateLimitConfig;
+        return new AccessPolicyDecision(
+            policy.AllowsSourceIp(sourceIp),
+            new RateLimitSettings(limit.QuotaLimit, limit.QuotaPeriod, limit.RateLimit, limit.BurstLimit));
     }
 }
