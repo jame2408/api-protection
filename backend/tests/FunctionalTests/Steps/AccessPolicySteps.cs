@@ -275,6 +275,8 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         {
             ["Policy 不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
             ["Consumer 不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
+            // api-spec.md §3.1.8：不屬於該租戶與不存在回同一個 404，不洩漏他租戶資料是否存在。
+            ["Consumer 不屬於該租戶"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
             ["金鑰已在終態，無法修改 Policy"] = (HttpStatusCode.Conflict, "KEY_IN_TERMINAL_STATE"),
             ["CIDR 格式不合法"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:cidr_invalid"),
             ["禁止使用 0.0.0.0/0，如需不限制請使用空集合"] =

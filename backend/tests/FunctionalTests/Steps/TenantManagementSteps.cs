@@ -135,6 +135,11 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     public Task WhenTenantAdminTriesToUpdateConsumer(string consumerId)
         => PutConsumerAsync(_ctx.CurrentTenantId, consumerId, "any-consumer", "any");
 
+    // 以自己的租戶路徑操作他人的 consumer。
+    [When(@"Tenant Admin 以 ""([^""]*)"" 身份嘗試更新 ""([^""]*)""")]
+    public Task WhenOtherTenantAdminTriesToUpdate(string tenantId, string consumerId)
+        => PutConsumerAsync(tenantId, consumerId, "any-consumer", "any");
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------

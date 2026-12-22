@@ -31,7 +31,6 @@ Feature: 管理 Consumer
     When  Tenant Admin 嘗試更新 "consumer-X"
     Then  更新失敗，錯誤原因為「Consumer 不存在」
 
-  @ignore
   Scenario: Consumer 不屬於該 Tenant — 拒絕更新
     Given Consumer "consumer-1" 屬於 "tenant-A"
     When  Tenant Admin 以 "tenant-B" 身份嘗試更新 "consumer-1"
