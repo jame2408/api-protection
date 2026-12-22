@@ -31,11 +31,15 @@ public class CreateDetectionRuleHandler(
         if (action.IsFailure)
             return action.Error;
 
+        var cooldown = RuleWire.ParseCooldown(command.Cooldown);
+        if (cooldown.IsFailure)
+            return cooldown.Error;
+
         var rule = DetectionRule.Create(
             name,
             condition.Value,
             action.Value,
-            RuleWire.ParseDuration(command.Cooldown)!.Value,
+            cooldown.Value,
             clock.GetUtcNow());
 
         repository.Add(rule);

@@ -21,7 +21,6 @@ Feature: 管理偵測規則
     When  Security Admin 建立偵測規則，metric 為不支援的類型 "UNKNOWN_METRIC"
     Then  建立失敗，錯誤原因為「condition 結構不合法」
 
-  @ignore
   Scenario: cooldown 為零或負數 — 拒絕建立
     When  Security Admin 建立偵測規則，cooldown 為 0
     Then  建立失敗，錯誤原因為「cooldown 必須大於 0」

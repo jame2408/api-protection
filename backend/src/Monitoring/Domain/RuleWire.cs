@@ -49,6 +49,14 @@ public static class RuleWire
         return action;
     }
 
+    public static Result<TimeSpan, Failure> ParseCooldown(string? value)
+    {
+        if (ParseDuration(value) is not { } cooldown || cooldown <= TimeSpan.Zero)
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorCooldownNotPositive);
+
+        return cooldown;
+    }
+
     public static string NameOf<T>(IReadOnlyDictionary<string, T> names, T value) where T : struct, Enum
         => names.First(pair => EqualityComparer<T>.Default.Equals(pair.Value, value)).Key;
 
