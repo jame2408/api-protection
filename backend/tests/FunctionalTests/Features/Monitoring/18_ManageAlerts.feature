@@ -27,7 +27,6 @@ Feature: 管理安全警報
     When  Security Admin 嘗試確認 "alert-X"
     Then  操作失敗，錯誤原因為「Alert 不存在」
 
-  @ignore
   Scenario: 非 Open 狀態 — 拒絕確認
     Given SecurityAlert "alert-1" 狀態為 Acknowledged
     When  Security Admin 嘗試確認 "alert-1"

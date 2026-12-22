@@ -64,10 +64,14 @@ public class SecurityAlert : AggregateRoot<Guid>
         Resolution = resolution;
     }
 
-    public void Acknowledge(string actorId, DateTimeOffset now)
+    public Result<SecurityAlert, Failure> Acknowledge(string actorId, DateTimeOffset now)
     {
+        if (Status != AlertStatus.Open)
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.InvalidStateTransition);
+
         Status = AlertStatus.Acknowledged;
         AcknowledgedBy = actorId;
         AcknowledgedAt = now;
+        return this;
     }
 }

@@ -16,7 +16,10 @@ public class AcknowledgeAlertHandler(
             return FailureProvider.CreateFailure(MonitoringFailureCodes.NotFound);
 
         var now = clock.GetUtcNow();
-        alert.Acknowledge(command.Actor.Id, now);
+        var acknowledged = alert.Acknowledge(command.Actor.Id, now);
+        if (acknowledged.IsFailure)
+            return acknowledged.Error;
+
         await repository.SaveChangesAsync(cancel);
 
         return new AcknowledgeAlertResponse(alert.Id, alert.Status, command.Actor.Id, now);

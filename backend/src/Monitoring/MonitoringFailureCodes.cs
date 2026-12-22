@@ -2,6 +2,7 @@ namespace ApiKeyManagement.Monitoring;
 
 public static class MonitoringFailureCodes
 {
+    public const string InvalidStateTransition = "INVALID_STATE_TRANSITION";
     public const string NotFound = "NOT_FOUND";
     public const string RuleNameDuplicate = "RULE_NAME_DUPLICATE";
     public const string ValidationErrorActionInvalid = "VALIDATION_ERROR:action_invalid";
