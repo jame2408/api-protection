@@ -23,13 +23,14 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 140 / 140  
-**下一個：** 無（140／140 全部通過）
+**已通過：** 140 / 151  
+**下一個：** `21_Authorization.feature` —「TenantAdmin 撤銷其他租戶的金鑰 — 拒絕」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。
 > Wave 11（2026-12-23 依使用者委派晉升）實作順序：`14` → `15` → `16`。
 > Wave 12（2026-12-23 依使用者委派晉升）實作順序：`17` → `18` → `19` → `20`。
+> Wave 13（2026-12-23 依使用者委派晉升，ADR-033）實作順序：`21_Authorization` → `22_Queries`。
 
 ---
 
@@ -57,6 +58,7 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 | `18_ManageAlerts.feature` | 12 | 管理安全警報 | 7 | Monitoring | `SecurityAlerts` migration |
 | `19_DetectAnomalies.feature` | 12 | 異常偵測與自動防禦 | 7 | Monitoring、KeyLifecycle（I6） | Redis 滑動窗口、`IKeyLockService` |
 | `20_UsageBaseline.feature` | 12 | 使用基線管理 | 4 | Monitoring（I4） | outbox 事件消費 |
+| `21_Authorization.feature` | 13 | 授權邊界 | 11 | 全部 control-plane BC、SharedWeb | `TenantScopeFilter`、角色 policy（ADR-033） |
 
 ---
 

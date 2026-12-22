@@ -33,16 +33,17 @@ public static class TestTokenFactory
         string sub = "platform-admin-1", string? name = null) =>
         CreateToken(sub, role: "PlatformAdmin", tenantId: null, consumerId: null, name);
 
-    /// <summary>TenantAdmin token — scoped to a single tenant's own resources.</summary>
+    /// <summary>TenantAdmin token — scoped to a single tenant's own resources. A null claim is
+    /// omitted, for the "missing claim" rejection cases.</summary>
     public static string CreateTenantAdminToken(
-        string sub = "tenant-admin-1", string tenantId = "tenant-1", string? name = null) =>
+        string sub = "tenant-admin-1", string? tenantId = "tenant-1", string? name = null) =>
         CreateToken(sub, role: "TenantAdmin", tenantId, consumerId: null, name);
 
     /// <summary>Consumer token — scoped to a single tenant + consumer's own keys.</summary>
     public static string CreateConsumerToken(
         string sub = "consumer-1",
-        string tenantId = "tenant-1",
-        string consumerId = "consumer-1",
+        string? tenantId = "tenant-1",
+        string? consumerId = "consumer-1",
         string? name = null) =>
         CreateToken(sub, role: "Consumer", tenantId, consumerId, name);
 

@@ -70,6 +70,12 @@ JWT Claims：
 
 > TenantId 取自 URL path 並與 JWT claims 交叉驗證，防止 IDOR。
 
+**授權判定規則（ADR-033 §2）：**
+
+1. 角色以各端點的 Authorization 列為準，上表僅為概覽；PlatformAdmin 另可存取所有 `/tenants/*`。
+2. 路徑含 `{tenantId}` 時，TenantAdmin 與 Consumer 的 `tenantId` claim 必須相符，否則 403 `FORBIDDEN`。
+3. Consumer 限自身：路徑含 `{consumerId}` 時比對 `consumerId` claim；路徑只有 `{keyId}` 時比對金鑰擁有者。缺少 claim 一律拒絕。
+
 **System actor（內部自動化）：**
 
 - 非人為操作者（如 `monitoring-service`）以 `role=System` 的內部 JWT 呼叫 Control Plane；`sub` 為服務名稱（ADR-024）。
