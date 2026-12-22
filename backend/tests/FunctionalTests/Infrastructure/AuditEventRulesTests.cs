@@ -146,10 +146,13 @@ public class AuditEventRulesTests
     {
         public List<AuditEntry> Entries { get; } = [];
 
-        public Task AppendAsync(AuditEntry entry, CancellationToken cancel = default)
+        public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancel = default)
+            => Task.FromResult(Entries.Exists(e => e.EventId == eventId));
+
+        public Task<bool> AppendAsync(AuditEntry entry, CancellationToken cancel = default)
         {
             Entries.Add(entry);
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         }
     }
 }

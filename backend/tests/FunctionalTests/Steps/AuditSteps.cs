@@ -23,6 +23,7 @@ public class AuditSteps(FunctionalTestContext ctx)
     private const string NewRange = "10.0.0.0/8";
 
     private DomainEventEnvelope _envelope = null!;
+    private Result<RecordAuditEntryResponse, Failure> _result;
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -83,6 +84,14 @@ public class AuditSteps(FunctionalTestContext ctx)
         });
     }
 
+    [Given(@"Audit 已存在 eventId ""(.*)"" 的 AuditEntry")]
+    public async Task GivenEntryAlreadyRecorded(string eventAlias)
+    {
+        _envelope = HandmadeEnvelope(
+            "KeyUnlocked", Guid.NewGuid().ToString(), "ApiKey", new { }, eventId: EventIdOf(eventAlias));
+        (await DeliverAsync(_envelope)).Value.Recorded.Should().BeTrue();
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -94,9 +103,24 @@ public class AuditSteps(FunctionalTestContext ctx)
         result.IsSuccess.Should().BeTrue();
     }
 
+    [When(@"系統再次投遞 eventId ""(.*)"" 的事件")]
+    public async Task WhenTheEventIsRedelivered(string eventAlias)
+    {
+        _envelope.EventId.Should().Be(EventIdOf(eventAlias));
+        _result = await DeliverAsync(_envelope);
+    }
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
+
+    [Then(@"不建立新的 AuditEntry，直接 ACK")]
+    public async Task ThenNoNewEntryAndAcknowledged()
+    {
+        _result.IsSuccess.Should().BeTrue();
+        _result.Value.Recorded.Should().BeFalse();
+        (await Db.AuditEntries.CountAsync()).Should().Be(1);
+    }
 
     [Then(@"系統建立 AuditEntry：action 為 (\w+), resourceType 為 ""([^""]*)"", resourceId 為 ""([^""]*)""")]
     public async Task ThenEntryIsCreatedFor(string action, string resourceType, string keyAlias)
@@ -190,6 +214,10 @@ public class AuditSteps(FunctionalTestContext ctx)
         EventActor.System,
         EventContext.None,
         JsonSerializer.SerializeToElement(payload, JsonSerializerOptions.Web));
+
+    // 場景以 "evt-123" 之類的代號指稱事件；實際 eventId 是 Guid。
+    private static Guid EventIdOf(string alias) =>
+        new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(alias))[..16]);
 
     private static string?[] AllowlistOf(string? snapshot)
     {

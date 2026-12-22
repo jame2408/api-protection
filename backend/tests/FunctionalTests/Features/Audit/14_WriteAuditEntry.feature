@@ -31,7 +31,6 @@ Feature: 審計記錄寫入
 
   # --- 不變條件反向 ---
 
-  @ignore
   Scenario: 重複事件 — 冪等跳過
     Given Audit 已存在 eventId "evt-123" 的 AuditEntry
     When  系統再次投遞 eventId "evt-123" 的事件

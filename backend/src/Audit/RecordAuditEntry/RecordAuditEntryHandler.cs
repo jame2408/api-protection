@@ -16,11 +16,15 @@ public class RecordAuditEntryHandler(IAuditEntryRepository repository) : IRecord
         if (!AuditEventRules.ByEventType.TryGetValue(envelope.EventType, out var rule))
             return FailureProvider.CreateFailure(RecordAuditEntryFailureCodes.UnknownEventType);
 
+        // 投遞至少一次：以 eventId 去重，重複投遞視為成功。
+        if (await repository.ExistsAsync(envelope.EventId, cancel))
+            return new RecordAuditEntryResponse(Recorded: false);
+
         var (resourceType, resourceId) = rule.ResourceIsPayloadKey
             ? ("ApiKey", envelope.Payload.GetProperty("keyId").GetString()!)
             : (envelope.AggregateType, envelope.AggregateId);
 
-        await repository.AppendAsync(
+        var appended = await repository.AppendAsync(
             new AuditEntry
             {
                 EventId = envelope.EventId,
@@ -42,6 +46,6 @@ public class RecordAuditEntryHandler(IAuditEntryRepository repository) : IRecord
             },
             cancel);
 
-        return new RecordAuditEntryResponse(Recorded: true);
+        return new RecordAuditEntryResponse(appended);
     }
 }
