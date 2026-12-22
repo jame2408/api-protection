@@ -3,7 +3,6 @@ Feature: 審計記錄查詢
 
   # --- SearchAuditLogs ---
 
-  @ignore
   Scenario: 按租戶查詢審計記錄 — 租戶隔離
     Given "tenant-A" 有 50 筆審計記錄，"tenant-B" 有 30 筆
     When  查詢 "tenant-A" 的審計記錄

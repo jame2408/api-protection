@@ -4,6 +4,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="MassTransit" />
     <ProjectReference Include="..\SharedKernel\ApiKeyManagement.SharedKernel.csproj" />
+    <ProjectReference Include="..\SharedWeb\ApiKeyManagement.SharedWeb.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

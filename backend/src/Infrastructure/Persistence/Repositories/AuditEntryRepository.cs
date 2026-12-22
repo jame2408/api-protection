@@ -9,6 +9,20 @@ public class AuditEntryRepository(AppDbContext db) : IAuditEntryRepository
     public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancel = default)
         => db.AuditEntries.AnyAsync(e => e.EventId == eventId, cancel);
 
+    public async Task<AuditSearchResult> SearchAsync(
+        AuditSearchCriteria criteria, CancellationToken cancel = default)
+    {
+        var matching = db.AuditEntries.AsNoTracking().Where(e => e.TenantId == criteria.TenantId);
+        var total = await matching.CountAsync(cancel);
+        var entries = await matching
+            .OrderByDescending(e => e.OccurredAt)
+            .ThenByDescending(e => e.EventId)
+            .Take(criteria.Take)
+            .ToListAsync(cancel);
+
+        return new AuditSearchResult(entries, total);
+    }
+
     public async Task<bool> AppendAsync(AuditEntry entry, CancellationToken cancel = default)
     {
         db.AuditEntries.Add(entry);
