@@ -1,6 +1,6 @@
 # BDD 場景實作進度
 
-> 場景定義與順序以 `tests/FunctionalTests/Features/` 內的 `.feature` 文件為準（目前有 `KeyLifecycle/` 與 `DataPlane/` 兩個子目錄）。
+> 場景定義與順序以 `tests/FunctionalTests/Features/` 內的 `.feature` 文件為準（目前有 `KeyLifecycle/`、`DataPlane/` 與 `AccessPolicy/` 三個子目錄）。
 > 未實作場景標記 `@ignore`；`.feature` 文件已用數字前綴排序，字母序 = Wave 順序。**檔內場景順序即實作順序**——`07_ValidateKey.feature` 的 IP 白名單場景刻意置於檔尾（Wave 9），與漏斗層序脫鉤。
 
 ---
@@ -23,8 +23,10 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 62 / 63  
-**下一個：** `07_ValidateKey.feature` — 來源 IP 不在白名單 — 拒絕驗證
+**已通過：** 62 / 78  
+**下一個：** `08_CreateAccessPolicy.feature` — 建立金鑰時自動建立預設 Policy
+
+> Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 
 ---
 
@@ -39,6 +41,9 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 | `05_RotateKey.feature` | 5+6 | 輪替金鑰 + 完成寬限期 | 9 | KeyLifecycle.RotateKey、CompleteGracePeriodJob | FakeClock（Wave 5 後段） |
 | `06_ExpireKey.feature` | 7 | 金鑰到期處理 | 8 | KeyLifecycle.ExpireKeyJob | FakeClock |
 | `07_ValidateKey.feature` | 8＋9 | 金鑰驗證（Data Plane） | 13（Wave 8 共 12 條；IP 白名單 1 條留 Wave 9） | Data Plane（validate-key）、KeyLifecycle 查詢 | ADR-029 系統側漏斗；`KeyHash` 唯一索引；AP 側 ipAllowlist 留 Wave 9 |
+| `08_CreateAccessPolicy.feature` | 9 | 建立 Access Policy | 2 | AccessPolicy、KeyLifecycle | 金鑰與 Policy 同一交易 |
+| `09_UpdateIpAllowlist.feature` | 9 | 更新 IP 白名單 | 6 | AccessPolicy、KeyLifecycle 查詢 | `ipAllowlist` migration |
+| `10_UpdateRateLimit.feature` | 9 | 更新速率限制 | 7 | AccessPolicy、KeyLifecycle 查詢 | `rateLimitConfig` migration |
 
 ---
 

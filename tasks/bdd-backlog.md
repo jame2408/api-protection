@@ -31,6 +31,8 @@ Discovery → bdd-backlog.md → (用戶決定順序) → bdd-progress.md → �
 
 ## 已產出但未展開的場景（`docs/bdd/` → `.feature`）
 
+> 2026-12-23 依使用者委派晉升：Access Policy 三個 Feature（15 條）與 Data Plane「來源 IP 不在白名單 — 拒絕驗證」（1 條）已移入 `tasks/bdd-progress.md` Wave 9。
+
 > **2026-07-26 登記**：`docs/bdd/` 的五份 Discovery Step 5 規格中，**只有 key-lifecycle 被展開進 `.feature`**；其餘四個 BC 合計 **77 條 Gherkin 場景從未展開**，這條管線至今未被啟用。
 >
 > **這些不受 Discovery 凍結限制** —— 凍結管的是「產出新場景」（`requirements-analysis-design` Step 5），而這 77 條早在 2026-05-02 就已產出。待辦是**展開**：`docs/bdd/` → 本檔 → 使用者決定順序 → `tasks/bdd-progress.md` → `.feature`（帶 `@ignore`）。
@@ -44,12 +46,6 @@ Discovery → bdd-backlog.md → (用戶決定順序) → bdd-progress.md → �
 - [ ] **Feature 1: 管理租戶**（8 條）— C1 CreateTenant／C2 SuspendTenant／C3 ReactivateTenant。前置：TM 目前無任何命令與端點，屬全新切片。
 - [ ] **Feature 2: 管理 Consumer**（7 條）— C4 RegisterConsumer／C5 UpdateConsumer。同上。
 - [ ] **Feature 3: 驗證 Consumer 身份**（4 條）— I1 查詢；**實作已存在**（`ConsumerValidatorService`，CreateApiKey 場景已間接覆蓋部分路徑），可能多為 test-only 啟用。
-
-### Access Policy（15 條，`docs/bdd/access-policy.md`）
-
-- [ ] **Feature 1: 建立 Access Policy**（2 條）— C1，經 I2 由 KL 交易內觸發；**實作已存在**（`CreateDefaultPolicyAsync`）。
-- [ ] **Feature 2: 更新 IP 白名單**（6 條）— C2。前置：**聚合需補 `ipAllowlist` 欄位＋migration**；與 Wave 9 的「來源 IP 不在白名單」驗證場景共用同一前置。
-- [ ] **Feature 3: 更新速率限制**（7 條）— C3。前置：**聚合需補 `rateLimitConfig` 欄位＋migration，且「系統預設值」需使用者裁定**（規格只寫「系統預設值」無數字）；與 Wave 9 的 `rateLimitConfig` 回應修訂共用同一前置。
 
 ### Monitoring & Detection（30 條，`docs/bdd/monitoring-detection.md`）
 
@@ -73,6 +69,3 @@ Discovery → bdd-backlog.md → (用戶決定順序) → bdd-progress.md → �
 - [ ] **場景修訂：成功驗證回應補回 `rateLimitConfig`** (`07_ValidateKey.feature`)
       來源：需求變更 — 2026-07-26 使用者裁決選項 b（AccessPolicy 聚合尚無該欄位、預設值亦無規格定義，故第一刀先移除該斷言）
       說明：Wave 9 隨 AP 側欄位一起補；前置為「AccessPolicy 加 rateLimitConfig 欄位＋migration＋**使用者裁定系統預設值**」（api-spec 的 10000／PT1H／100／150 僅出現在範例 payload，非規格）。修訂走 ADR-022 §2 既有行為變更路徑
-- [ ] **來源 IP 不在白名單 — 拒絕驗證** (`07_ValidateKey.feature`，置於檔尾)
-      來源：ADR-030 spec-derived — api-spec §4.1 錯誤碼表 IP_NOT_ALLOWED 列（Layer 3）
-      說明：**需 AP 側 ipAllowlist**；Wave 8 期間漏斗第 3 層走「無白名單即放行」的既有語意，本條隨 AP 側欄位可讀時晉升 Wave 9
