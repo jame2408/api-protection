@@ -92,6 +92,11 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     public Task WhenTenantAdminRegistersConsumer(string tenantId, string name, string description)
         => PostConsumerAsync(tenantId, name, description);
 
+    // 本場景只在乎失敗原因，payload 取合法值。
+    [When(@"Tenant Admin 嘗試在 ""([^""]*)"" 註冊 Consumer")]
+    public Task WhenTenantAdminTriesToRegisterConsumer(string tenantId)
+        => PostConsumerAsync(tenantId, "any-consumer", "any");
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
@@ -163,6 +168,19 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         consumer.Name.Should().Be(_requestedName);
         consumer.Description.Should().Be(_requestedDescription);
         consumer.CreatedAt.Should().Be(FrozenNow);
+    }
+
+    [Then(@"註冊失敗，錯誤原因為「(.*)」")]
+    public void ThenRegistrationFails(string reason)
+    {
+        // api-spec.md §3.1.5 錯誤碼 wire contract — 刻意重述字面值。
+        var map = new Dictionary<string, (HttpStatusCode Status, string ErrorCode)>
+        {
+            ["租戶已暫停，無法新增 Consumer"] = (HttpStatusCode.Forbidden, "TENANT_SUSPENDED"),
+        };
+        var (status, errorCode) = map[reason];
+
+        ProblemAssertions.RequireProblem(_ctx.Response!, _ctx.ResponseBody!, status, errorCode);
     }
 
     private async Task PostConsumerAsync(string tenantId, string name, string description)

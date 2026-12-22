@@ -9,7 +9,6 @@ Feature: 管理 Consumer
     When  Tenant Admin 在 "tenant-A" 註冊 Consumer，name "order-service", description "訂單服務"
     Then  Consumer 建立成功，歸屬 "tenant-A"
 
-  @ignore
   Scenario: 租戶已暫停 — 拒絕註冊
     Given 租戶 "tenant-A" status 為 Suspended
     When  Tenant Admin 嘗試在 "tenant-A" 註冊 Consumer

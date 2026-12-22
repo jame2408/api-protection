@@ -1,9 +1,11 @@
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 
 namespace ApiKeyManagement.TenantManagement.RegisterConsumer;
 
 public class RegisterConsumerHandler(
+    ITenantRepository tenantRepository,
     IConsumerRepository consumerRepository,
     TimeProvider clock
 ) : IRegisterConsumerHandler
@@ -11,6 +13,13 @@ public class RegisterConsumerHandler(
     public async Task<Result<RegisterConsumerResponse, Failure>> HandleAsync(
         RegisterConsumerCommand command, CancellationToken cancel = default)
     {
+        var tenant = await tenantRepository.GetByIdAsync(command.TenantId, cancel);
+        if (tenant is null)
+            return FailureProvider.CreateFailure(ConsumerValidationFailureCodes.TenantNotFound);
+
+        if (tenant.Status == TenantStatus.Suspended)
+            return FailureProvider.CreateFailure(ConsumerValidationFailureCodes.TenantSuspended);
+
         var name = EntityName.Normalize(command.Name);
         if (name.IsFailure)
             return name.Error;

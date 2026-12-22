@@ -1,6 +1,8 @@
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TenantManagement;
 using ApiKeyManagement.TenantManagement.Domain;
 using ApiKeyManagement.TenantManagement.ReactivateTenant;
+using ApiKeyManagement.TenantManagement.RegisterConsumer;
 using FluentAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
@@ -41,6 +43,27 @@ public class TenantGuardTests
         var result = await handler.HandleAsync(new ReactivateTenantCommand("tenant-X"));
 
         result.Error.Code.Should().Be(TenantManagementFailureCodes.NotFound);
+    }
+
+    [Fact]
+    public async Task RegisterConsumer_UnknownTenant_IsRejected()
+    {
+        var handler = new RegisterConsumerHandler(
+            new EmptyTenantRepository(), new UnreachableConsumerRepository(), TimeProvider.System);
+
+        var result = await handler.HandleAsync(new RegisterConsumerCommand("tenant-X", "order-service", null));
+
+        result.Error.Code.Should().Be(ConsumerValidationFailureCodes.TenantNotFound);
+    }
+
+    // 被擋下的請求不得碰到寫入端。
+    private sealed class UnreachableConsumerRepository : IConsumerRepository
+    {
+        public void Add(Consumer consumer)
+            => throw new InvalidOperationException("Add must not be reached.");
+
+        public Task SaveChangesAsync(CancellationToken cancel = default)
+            => throw new InvalidOperationException("SaveChanges must not be reached.");
     }
 
     private sealed class EmptyTenantRepository : ITenantRepository
