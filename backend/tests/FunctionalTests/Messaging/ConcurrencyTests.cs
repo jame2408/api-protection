@@ -1,0 +1,181 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using ApiKeyManagement.FunctionalTests.Infrastructure;
+using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.TestInfrastructure;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace ApiKeyManagement.FunctionalTests.Messaging;
+
+/// <summary>
+/// ADR-033 §3. The race is forced, not hoped for: a held database lock keeps every writer waiting
+/// until all requests have read the same state.
+/// </summary>
+[Collection(MessagingTestGroup.Name)]
+public class ConcurrencyTests(MessagingFixture fixture)
+{
+    private static string ConsumerOf(string tenantId) => "c-" + tenantId;
+    private const string Scope = "conc:read";
+
+    [Fact]
+    public async Task ConcurrentCreates_AtOneBelowTheLimit_AdmitExactlyOne()
+    {
+        var tenantId = await SeedConsumerAsync(activeKeys: 9);
+
+        var responses = await RaceAsync(
+            "LOCK TABLE \"ApiKeys\" IN EXCLUSIVE MODE",
+            Enumerable.Range(0, 5).Select(i => Create(tenantId, $"new-{i}")).ToArray());
+
+        responses.Count(r => r.Status == HttpStatusCode.Created).Should().Be(1);
+        responses.Where(r => r.Status != HttpStatusCode.Created).Should().HaveCount(4)
+            .And.OnlyContain(r => r.Status == HttpStatusCode.Conflict && r.ErrorCode == "KEY_LIMIT_EXCEEDED");
+        (await ActiveKeysAsync(tenantId)).Should().Be(10);
+    }
+
+    [Fact]
+    public async Task ConcurrentCreates_WithOneName_AdmitExactlyOne()
+    {
+        var tenantId = await SeedConsumerAsync(activeKeys: 0);
+
+        var responses = await RaceAsync(
+            "LOCK TABLE \"ApiKeys\" IN EXCLUSIVE MODE",
+            Enumerable.Range(0, 3).Select(_ => Create(tenantId, "same-name")).ToArray());
+
+        responses.Count(r => r.Status == HttpStatusCode.Created).Should().Be(1);
+        responses.Where(r => r.Status != HttpStatusCode.Created)
+            .Should().OnlyContain(r => r.Status == HttpStatusCode.Conflict);
+        (await ActiveKeysAsync(tenantId)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ConcurrentRevokeAndResume_NeverUndoTheRevocation()
+    {
+        var tenantId = await SeedConsumerAsync(activeKeys: 0);
+        var keyId = await SeedKeyAsync(tenantId, ApiKeyStatus.Suspended);
+        var keys = $"/api/v1/tenants/{tenantId}/keys/{keyId}";
+
+        var responses = await RaceAsync(
+            $"SELECT 1 FROM \"ApiKeys\" WHERE \"Id\" = '{keyId}' FOR UPDATE",
+            [
+                client => client.PostAsJsonAsync($"{keys}/revoke", new { reason = "race" }),
+                client => client.PostAsync($"{keys}/resume", null)
+            ]);
+
+        responses.Select(r => r.Status).Should().BeEquivalentTo([HttpStatusCode.OK, HttpStatusCode.Conflict]);
+        responses.Single(r => r.Status == HttpStatusCode.Conflict).ErrorCode.Should().Be("CONFLICT");
+
+        var revokeWon = responses[0].Status == HttpStatusCode.OK;
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == keyId);
+        stored.Status.Should().Be(revokeWon ? ApiKeyStatus.Revoked : ApiKeyStatus.Active);
+    }
+
+    private static Func<HttpClient, Task<HttpResponseMessage>> Create(string tenantId, string name)
+        => client => client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/consumers/{ConsumerOf(tenantId)}/keys",
+            new
+            {
+                name,
+                environment = "Production",
+                scopes = new[] { Scope },
+                expiresAt = DateTimeOffset.UtcNow.AddDays(30)
+            });
+
+    /// <summary>Holds <paramref name="blockingSql"/>'s lock until every request is waiting on the database.</summary>
+    private async Task<(HttpStatusCode Status, string? ErrorCode)[]> RaceAsync(
+        string blockingSql, Func<HttpClient, Task<HttpResponseMessage>>[] requests)
+    {
+        using var client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", TestTokenFactory.CreatePlatformAdminToken());
+
+        await using var blocker = new NpgsqlConnection(fixture.PostgresConnectionString);
+        await blocker.OpenAsync();
+        var transaction = await blocker.BeginTransactionAsync();
+        await using (var command = new NpgsqlCommand(blockingSql, blocker, transaction))
+            await command.ExecuteNonQueryAsync();
+
+        var pending = requests.Select(send => send(client)).ToArray();
+        await WaitForLockWaitersAsync(requests.Length);
+        await transaction.RollbackAsync();
+
+        var results = new List<(HttpStatusCode, string?)>();
+        foreach (var response in await Task.WhenAll(pending))
+        {
+            using (response)
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                results.Add((response.StatusCode, ErrorCodeOf(body)));
+            }
+        }
+
+        return [.. results];
+    }
+
+    private async Task WaitForLockWaitersAsync(int expected)
+    {
+        await using var connection = new NpgsqlConnection(fixture.PostgresConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            connection);
+
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while ((long)(await command.ExecuteScalarAsync())! < expected)
+        {
+            DateTime.UtcNow.Should().BeBefore(deadline, "every request should be blocked by now");
+            await Task.Delay(20);
+        }
+    }
+
+    private static string? ErrorCodeOf(string body)
+    {
+        if (body.Length == 0)
+            return null;
+
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.TryGetProperty("errorCode", out var code) ? code.GetString() : null;
+    }
+
+    private async Task<string> SeedConsumerAsync(int activeKeys)
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        using var scope = fixture.Factory.Services.CreateScope();
+        var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        ctx.AddSeedTenant(tenantId);
+        ctx.AddSeedConsumer(ConsumerOf(tenantId), tenantId);
+        if (!await db.ScopeRegistryEntries.AnyAsync(s => s.ScopeName == Scope))
+            db.ScopeRegistryEntries.Add(new ScopeRegistryEntry(Scope));
+        for (var i = 0; i < activeKeys; i++)
+            ctx.AddSeedKey($"seed-{i}", consumerId: ConsumerOf(tenantId));
+        await db.SaveChangesAsync();
+
+        return tenantId;
+    }
+
+    private async Task<Guid> SeedKeyAsync(string tenantId, ApiKeyStatus status)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
+        var key = ctx.AddSeedKey("contested", status: status);
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
+
+        return key.Id;
+    }
+
+    private async Task<int> ActiveKeysAsync(string tenantId)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().ApiKeys
+            .CountAsync(k => k.TenantId == tenantId && k.Status == ApiKeyStatus.Active);
+    }
+}

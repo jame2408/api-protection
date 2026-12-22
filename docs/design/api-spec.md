@@ -116,6 +116,8 @@ JWT Claims：
 | RATE_LIMITED | 429 | 超過 API 速率限制 |
 | INTERNAL_ERROR | 500 | 伺服器內部錯誤 |
 
+> 同一資源的並行寫入衝突（樂觀並行、唯一鍵衝突）回 409 `CONFLICT`，呼叫端重讀後可重試（ADR-033 §3）。
+
 > 各 BC 可擴展自訂 errorCode（如 `KEY_IN_TERMINAL_STATE`），HTTP Status 使用最接近語意的標準碼。
 
 ### 2.3 分頁

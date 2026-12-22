@@ -11,6 +11,22 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository
         await db.SaveChangesAsync(cancel);
     }
 
+    public async Task<T> InConsumerScopeAsync<T>(
+        string tenantId, string consumerId, string environment, Func<Task<T>> action,
+        CancellationToken cancel = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        // 交易級 advisory lock：隨 commit / rollback 釋放。
+        var scope = $"api-key-create:{tenantId}/{consumerId}/{environment}";
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({scope}, 0))", cancel);
+
+        var result = await action();
+        await transaction.CommitAsync(cancel);
+
+        return result;
+    }
+
     public async Task<int> CountActiveAsync(
         string consumerId, string environment, string tenantId, CancellationToken cancel = default)
     {

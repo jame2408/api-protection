@@ -40,5 +40,13 @@ public class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
         // index turns validation's hash lookup (ApiKeyRepository.GetByKeyHashAsync) into an O(1)
         // equality query instead of a per-key-prefix scan.
         builder.HasIndex(k => k.KeyHash).IsUnique();
+
+        // ADR-033 §3: xmin 為樂觀並行權杖，同時的狀態轉換不會互相覆蓋。
+        builder.Property<uint>("Version").IsRowVersion();
+
+        // 名稱唯一性的並行後盾。只含 Active：輪替時新舊金鑰同名，舊鍵已是 Rotating。
+        builder.HasIndex(k => new { k.TenantId, k.ConsumerId, k.Environment, k.Name }, "IX_ApiKeys_ActiveName")
+            .IsUnique()
+            .HasFilter("\"Status\" = 'Active'");
     }
 }

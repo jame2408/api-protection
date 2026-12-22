@@ -3,6 +3,14 @@ namespace ApiKeyManagement.KeyLifecycle.Domain;
 public interface IApiKeyRepository
 {
     Task SaveAsync(ApiKey apiKey, CancellationToken cancel = default);
+
+    /// <summary>
+    /// Runs <paramref name="action"/> in a transaction that no other caller can be in for the same
+    /// consumer and environment, so count-then-insert checks hold (ADR-033 §3).
+    /// </summary>
+    Task<T> InConsumerScopeAsync<T>(
+        string tenantId, string consumerId, string environment, Func<Task<T>> action,
+        CancellationToken cancel = default);
     Task<int> CountActiveAsync(string consumerId, string environment, string tenantId, CancellationToken cancel = default);
     Task<bool> ExistsNameAsync(string name, string consumerId, string environment, string tenantId, CancellationToken cancel = default);
     Task<bool> ExistsRotatingAsync(string consumerId, string environment, string tenantId, CancellationToken cancel = default);

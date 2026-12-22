@@ -21,6 +21,16 @@ public class CreateApiKeyHandler(
         if (!validation.IsValid)
             return FailureProvider.CreateFailure(validation.ErrorCode!);
 
+        // 2 之後的「先查後寫」在同一 Consumer + Environment 下序列化。
+        return await keyRepository.InConsumerScopeAsync(
+            command.TenantId, command.ConsumerId, command.Environment,
+            () => CreateSerializedAsync(command, cancel),
+            cancel);
+    }
+
+    private async Task<Result<CreateApiKeyResponse, Failure>> CreateSerializedAsync(
+        CreateApiKeyCommand command, CancellationToken cancel)
+    {
         // 2. Guard: active key count
         var activeCount = await keyRepository.CountActiveAsync(
             command.ConsumerId, command.Environment, command.TenantId, cancel);

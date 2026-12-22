@@ -369,6 +369,12 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("KeyHash")
@@ -377,6 +383,10 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.HasIndex("ConsumerId", "Environment", "TenantId", "Status");
 
                     b.HasIndex("Name", "ConsumerId", "Environment", "TenantId");
+
+                    b.HasIndex(new[] { "TenantId", "ConsumerId", "Environment", "Name" }, "IX_ApiKeys_ActiveName")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'Active'");
 
                     b.ToTable("ApiKeys", (string)null);
                 });
