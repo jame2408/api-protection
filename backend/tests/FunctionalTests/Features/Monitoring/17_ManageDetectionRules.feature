@@ -59,7 +59,6 @@ Feature: 管理偵測規則
     When  Security Admin 將 "rule-1" 設為啟用
     Then  "rule-1" 的 isActive 變為 true
 
-  @ignore
   Scenario: 規則不存在 — 拒絕切換
     Given 偵測規則 "rule-X" 不存在
     When  Security Admin 嘗試切換 "rule-X"

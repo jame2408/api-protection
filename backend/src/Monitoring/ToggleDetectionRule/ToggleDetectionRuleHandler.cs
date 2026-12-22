@@ -12,7 +12,10 @@ public class ToggleDetectionRuleHandler(IDetectionRuleRepository repository) : I
             return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorIsActiveRequired);
 
         var rule = await repository.GetByIdAsync(command.RuleId, cancel);
-        rule!.SetActive(isActive);
+        if (rule is null)
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.NotFound);
+
+        rule.SetActive(isActive);
         await repository.SaveChangesAsync(cancel);
 
         return new ToggleDetectionRuleResponse(rule.Id, rule.Name, rule.IsActive);
