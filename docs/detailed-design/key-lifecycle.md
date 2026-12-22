@@ -218,6 +218,8 @@ Side Effect:
 | INV-7 | 撤銷必須有因 | C7, C8(Locked) | Aggregate：reason 非空 |
 | INV-8 | 環境不可變 | — | Aggregate：environment 為不可變欄位 |
 
+**Active 金鑰數上限的適用範圍：** 上限只約束「新建」（C1）。ResumeKey（C6）與 UnlockKey（C4）是人為確認後的復原操作，即使使 Active 數超過上限也不擋下——擋下會造成服務中斷。
+
 **職責分界原則：**
 
 - **Aggregate 內部驗證**：單一 Aggregate 自身可完成的檢查（狀態轉換合法性、Actor 類型、必填欄位）。
