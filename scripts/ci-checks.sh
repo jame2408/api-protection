@@ -21,6 +21,14 @@ cd "$REPO_ROOT"
 SOLUTION="backend/ApiKeyManagement.slnx"
 MODE="${1:-full}"
 
+# Must run before format_check: `dotnet format` restores implicitly and hides the reason when
+# that restore fails. --force matters locally: an up-to-date restore is a no-op that skips the
+# NuGet vulnerability audit (ADR-015), so newly published advisories would only fail in CI.
+restore_audited() {
+    echo "[ci-checks] restore (forced, so the NuGet audit re-runs)"
+    dotnet restore "$SOLUTION" --force
+}
+
 format_check() {
     echo "[ci-checks] format --verify-no-changes"
     dotnet format "$SOLUTION" --verify-no-changes
@@ -57,8 +65,6 @@ bdd_lint() {
 }
 
 build_and_test() {
-    echo "[ci-checks] restore"
-    dotnet restore "$SOLUTION"
     echo "[ci-checks] build (Release)"
     dotnet build "$SOLUTION" --no-restore -c Release
     echo "[ci-checks] test (unit + architecture + BDD functional)"
@@ -85,6 +91,7 @@ case "$MODE" in
     full)
         # Complete gate — identical to CI. Cheap checks first so a format/adr/source
         # error fails in seconds instead of after a full build+test.
+        restore_audited
         format_check
         adr_lint
         hook_smoke
