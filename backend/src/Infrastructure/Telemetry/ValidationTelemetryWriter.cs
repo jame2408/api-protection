@@ -1,4 +1,5 @@
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -6,7 +7,8 @@ using Microsoft.Extensions.Logging;
 namespace ApiKeyManagement.Infrastructure.Telemetry;
 
 /// <summary>
-/// Drains the buffer: attempts go to Redis, successful ones also advance ApiKeys.LastUsedAt.
+/// Drains the buffer: attempts go to Redis and the per-minute counts, successful ones also
+/// advance ApiKeys.LastUsedAt.
 /// A batch that cannot be written is dropped (telemetry tolerates loss).
 /// </summary>
 public sealed partial class ValidationTelemetryWriter(
@@ -27,8 +29,9 @@ public sealed partial class ValidationTelemetryWriter(
             if (batch.Count == 0)
                 return;
 
-            // 兩個寫入目的地各自失敗，互不牽連。
+            // 各寫入目的地各自失敗，互不牽連。
             await TryWriteAsync(() => store.AppendAsync(batch, cancel), cancel);
+            await TryWriteAsync(() => CountPerMinuteAsync(batch, cancel), cancel);
             await TryWriteAsync(() => TouchLastUsedAsync(batch, cancel), cancel);
             batch.Clear();
         }
@@ -44,6 +47,26 @@ public sealed partial class ValidationTelemetryWriter(
         {
             LogDropped(logger, ex);
         }
+    }
+
+    private async Task CountPerMinuteAsync(List<ValidationAttempt> batch, CancellationToken cancel)
+    {
+        var buckets = batch
+            .GroupBy(a => (a.KeyId, Minute: UsageMinuteBucket.MinuteOf(a.Timestamp)))
+            .ToList();
+        var keyIds = buckets.Select(b => b.Key.KeyId).ToArray();
+        var minutes = buckets.Select(b => b.Key.Minute).ToArray();
+        var counts = buckets.Select(b => (long)b.Count()).ToArray();
+
+        // 多實例同時累加同一分鐘：交給資料庫做原子 upsert。
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO "UsageMinuteBuckets" ("KeyId", "MinuteStart", "Requests")
+            SELECT * FROM unnest({keyIds}, {minutes}, {counts})
+            ON CONFLICT ("KeyId", "MinuteStart")
+            DO UPDATE SET "Requests" = "UsageMinuteBuckets"."Requests" + EXCLUDED."Requests"
+            """,
+            cancel);
     }
 
     private async Task TouchLastUsedAsync(List<ValidationAttempt> batch, CancellationToken cancel)

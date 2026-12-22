@@ -272,6 +272,23 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("OutboxMessages", (string)null);
                 });
 
+            modelBuilder.Entity("ApiKeyManagement.Infrastructure.Persistence.ProcessedEvent", b =>
+                {
+                    b.Property<string>("Consumer")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Consumer", "EventId");
+
+                    b.ToTable("ProcessedEvents", (string)null);
+                });
+
             modelBuilder.Entity("ApiKeyManagement.Infrastructure.Persistence.ScopeRegistryEntry", b =>
                 {
                     b.Property<string>("ScopeName")
@@ -519,8 +536,16 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastCalculatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset>("ObservationStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<double?>("P95RequestRate")
                         .HasColumnType("double precision");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("TenantId")
                         .IsRequired()
@@ -530,6 +555,22 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("UsageBaselines", (string)null);
+                });
+
+            modelBuilder.Entity("ApiKeyManagement.Monitoring.Domain.UsageMinuteBucket", b =>
+                {
+                    b.Property<Guid>("KeyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("MinuteStart")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Requests")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("KeyId", "MinuteStart");
+
+                    b.ToTable("UsageMinuteBuckets", (string)null);
                 });
 
             modelBuilder.Entity("ApiKeyManagement.TenantManagement.Domain.Consumer", b =>

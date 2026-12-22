@@ -20,7 +20,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddSharedWeb();
 // ADR-032 §3: each BC that consumes events passes its registration method here.
-builder.Services.AddMessaging(builder.Configuration, AuditModule.AddAuditConsumers);
+builder.Services.AddMessaging(builder.Configuration, AuditModule.AddAuditConsumers, MonitoringModule.AddMonitoringConsumers);
 builder.Services.AddBackgroundJobs(builder.Configuration);
 builder.Services.AddTenantManagementModule();
 builder.Services.AddKeyLifecycleModule();

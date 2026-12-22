@@ -1,7 +1,6 @@
 # 場景來源：docs/bdd/monitoring-detection.md（逐字晉升，2026-12-23 依使用者委派）
 Feature: 使用基線管理
 
-  @ignore
   Scenario: 金鑰建立 — 開始基線觀察期
     Given Key Lifecycle 發布 KeyCreated 事件，keyId 為 "key-A"
     When  Monitoring 接收到事件

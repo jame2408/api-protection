@@ -53,7 +53,7 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
     public async Task GivenBaseline(string alias, int rate)
     {
         await SeedKeyAsync(alias);
-        var baseline = UsageBaseline.Start(_ctx.SeededKeys[alias], TenantId);
+        var baseline = UsageBaseline.Start(_ctx.SeededKeys[alias], TenantId, FrozenNow.AddDays(-8));
         baseline.Recalculate(rate / 2d, rate, FrozenNow);
         Db.UsageBaselines.Add(baseline);
         await Db.SaveChangesAsync();

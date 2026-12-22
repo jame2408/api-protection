@@ -1,11 +1,13 @@
 using ApiKeyManagement.Monitoring.AcknowledgeAlert;
 using ApiKeyManagement.Monitoring.CreateDetectionRule;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
+using ApiKeyManagement.Monitoring.TrackKeyLifecycle;
 using ApiKeyManagement.Monitoring.ResolveAlert;
 using ApiKeyManagement.Monitoring.RetryLockDeadLetters;
 using ApiKeyManagement.Monitoring.ToggleDetectionRule;
 using ApiKeyManagement.Monitoring.UpdateDetectionRule;
 using ApiKeyManagement.SharedWeb;
+using MassTransit;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -31,8 +33,12 @@ public static class MonitoringModule
         services.AddScoped<IResolveAlertHandler, ResolveAlertHandler>();
         services.AddScoped<IEvaluateDetectionRulesHandler, EvaluateDetectionRulesHandler>();
         services.AddScoped<IRetryLockDeadLettersHandler, RetryLockDeadLettersHandler>();
+        services.AddScoped<ITrackKeyLifecycleHandler, TrackKeyLifecycleHandler>();
         return services;
     }
+
+    public static void AddMonitoringConsumers(this IBusRegistrationConfigurator bus)
+        => bus.AddConsumer<MonitoringDomainEventConsumer>();
 
     public static IEndpointRouteBuilder MapMonitoringEndpoints(this IEndpointRouteBuilder app)
     {

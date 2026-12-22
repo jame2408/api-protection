@@ -2,10 +2,16 @@ using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.Monitoring.Domain;
 
+public enum BaselineStatus { Observing, Active, Paused, Archived }
+
 /// <summary>Periodically computed request-rate statistics of one key, in requests per second.</summary>
 public class UsageBaseline : Entity<Guid>
 {
     public string TenantId { get; private set; } = string.Empty;
+
+    public BaselineStatus Status { get; private set; }
+
+    public DateTimeOffset ObservationStartedAt { get; private set; }
 
     public double? AvgRequestRate { get; private set; }
 
@@ -15,9 +21,15 @@ public class UsageBaseline : Entity<Guid>
 
     private UsageBaseline() { }
 
-    private UsageBaseline(Guid keyId, string tenantId) : base(keyId) => TenantId = tenantId;
+    private UsageBaseline(Guid keyId, string tenantId, DateTimeOffset now) : base(keyId)
+    {
+        TenantId = tenantId;
+        Status = BaselineStatus.Observing;
+        ObservationStartedAt = now;
+    }
 
-    public static UsageBaseline Start(Guid keyId, string tenantId) => new(keyId, tenantId);
+    public static UsageBaseline Start(Guid keyId, string tenantId, DateTimeOffset now)
+        => new(keyId, tenantId, now);
 
     public void Recalculate(double avgRequestRate, double p95RequestRate, DateTimeOffset now)
     {

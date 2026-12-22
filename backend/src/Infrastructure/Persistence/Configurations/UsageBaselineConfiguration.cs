@@ -12,5 +12,6 @@ public class UsageBaselineConfiguration : IEntityTypeConfiguration<UsageBaseline
         builder.HasKey(b => b.Id);
         builder.Property(b => b.Id).HasColumnName("KeyId").ValueGeneratedNever();
         builder.Property(b => b.TenantId).IsRequired().HasMaxLength(200);
+        builder.Property(b => b.Status).IsRequired().HasConversion<string>().HasMaxLength(20);
     }
 }

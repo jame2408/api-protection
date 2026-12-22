@@ -37,6 +37,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<DetectionRule> DetectionRules => Set<DetectionRule>();
     public DbSet<SecurityAlert> SecurityAlerts => Set<SecurityAlert>();
     public DbSet<UsageBaseline> UsageBaselines => Set<UsageBaseline>();
+    public DbSet<UsageMinuteBucket> UsageMinuteBuckets => Set<UsageMinuteBucket>();
+    public DbSet<ProcessedEvent> ProcessedEvents => Set<ProcessedEvent>();
     public DbSet<LockRequestDeadLetter> LockRequestDeadLetters => Set<LockRequestDeadLetter>();
 
     // ITenantQueryContext implementation
