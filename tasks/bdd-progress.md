@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 104 / 110  
-**下一個：** `15_AuditImmutability.feature` —「寫入後不可刪除」
+**已通過：** 105 / 110  
+**下一個：** `16_QueryAuditLogs.feature` —「按租戶查詢審計記錄 — 租戶隔離」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。

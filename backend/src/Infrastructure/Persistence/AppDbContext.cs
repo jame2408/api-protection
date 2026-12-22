@@ -76,8 +76,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     // 走到這裡代表程式錯誤而非業務情境，所以用例外。
     private void EnsureAuditTrailIsAppendOnly()
     {
-        if (ChangeTracker.Entries<AuditEntry>().Any(e => e.State == EntityState.Modified))
-            throw new InvalidOperationException("審計記錄不可修改");
+        foreach (var entry in ChangeTracker.Entries<AuditEntry>())
+        {
+            if (entry.State == EntityState.Modified)
+                throw new InvalidOperationException("審計記錄不可修改");
+            if (entry.State == EntityState.Deleted)
+                throw new InvalidOperationException("審計記錄不可刪除");
+        }
     }
 
     private void HarvestDomainEventsIntoOutbox()

@@ -147,6 +147,19 @@ public class AuditSteps(FunctionalTestContext ctx)
             $"""UPDATE "AuditEntries" SET "Reason" = 'tampered' WHERE "EventId" = {id}""")));
     }
 
+    [When(@"任何操作嘗試刪除 ""(.*)""")]
+    public async Task WhenSomethingTriesToDelete(string entryAlias)
+    {
+        var id = EventIdOf(entryAlias);
+        _rejections.Add(await AttemptAsync(async db =>
+        {
+            db.AuditEntries.Remove(await db.AuditEntries.SingleAsync(e => e.EventId == id));
+            await db.SaveChangesAsync();
+        }));
+        _rejections.Add(await AttemptAsync(db => db.Database.ExecuteSqlAsync(
+            $"""DELETE FROM "AuditEntries" WHERE "EventId" = {id}""")));
+    }
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
