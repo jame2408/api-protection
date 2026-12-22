@@ -31,7 +31,6 @@ Feature: 管理租戶
 
   # === C3: ReactivateTenant ===
 
-  @ignore
   Scenario: 重新啟用租戶
     Given 租戶 "tenant-A" status 為 Suspended
     When  Platform Admin 重新啟用 "tenant-A"

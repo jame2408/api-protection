@@ -38,4 +38,10 @@ public class Tenant : AggregateRoot<string>
         SuspensionReason = reason.Trim();
         return this;
     }
+
+    public void Reactivate()
+    {
+        Status = TenantStatus.Active;
+        SuspensionReason = null;
+    }
 }

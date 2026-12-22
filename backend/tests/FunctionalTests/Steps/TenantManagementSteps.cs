@@ -73,6 +73,10 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     public Task WhenPlatformAdminSuspends(string tenantId)
         => WhenPlatformAdminSuspends(tenantId, "違反使用條款");
 
+    [When(@"Platform Admin 重新啟用 ""([^""]*)""")]
+    public Task WhenPlatformAdminReactivates(string tenantId)
+        => PostTenantActionAsync(tenantId, "reactivate");
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
