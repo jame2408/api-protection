@@ -167,10 +167,15 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
     public Task WhenConsumerUpdatesRateAndBurst(int rateLimit, int burstLimit)
         => PutRateLimitForNewKeyAsync(ValidRateLimit with { RateLimit = rateLimit, BurstLimit = burstLimit });
 
+    [When(@"Consumer 更新速率限制：quotaPeriod (.*)")]
+    public Task WhenConsumerUpdatesQuotaPeriod(string period)
+        => PutRateLimitForNewKeyAsync(ValidRateLimit with { QuotaPeriod = IsoPeriod(period) });
+
     // Gherkin 的可讀寫法 → wire 的 ISO 8601。
     private static string IsoPeriod(string text) => text switch
     {
         "1hour" => "PT1H",
+        "5min" => "PT5M",
         _ => text,
     };
 
@@ -279,6 +284,8 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
                 (HttpStatusCode.BadRequest, "VALIDATION_ERROR:rate_limit_not_positive"),
             ["burstLimit 必須大於或等於 rateLimit"] =
                 (HttpStatusCode.UnprocessableEntity, "BURST_LIMIT_INVALID"),
+            ["quotaPeriod 必須為 1min、1hour、1day 或 1month"] =
+                (HttpStatusCode.BadRequest, "VALIDATION_ERROR:quota_period_invalid"),
         };
         var (status, errorCode) = map[reason];
 

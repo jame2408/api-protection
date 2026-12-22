@@ -35,7 +35,6 @@ Feature: 更新速率限制
     When  Consumer 更新速率限制：rateLimit 100, burstLimit 50
     Then  更新失敗，錯誤原因為「burstLimit 必須大於或等於 rateLimit」
 
-  @ignore
   Scenario: quotaPeriod 不在允許集合 — 拒絕更新
     When  Consumer 更新速率限制：quotaPeriod 5min
     Then  更新失敗，錯誤原因為「quotaPeriod 必須為 1min、1hour、1day 或 1month」

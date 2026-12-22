@@ -12,6 +12,8 @@ public static class PolicyFailureCodes
 
     public const string WildcardCidrForbidden = "WILDCARD_CIDR_FORBIDDEN";
 
+    public const string ValidationErrorQuotaPeriod = "VALIDATION_ERROR:quota_period_invalid";
+
     public const string BurstLimitInvalid = "BURST_LIMIT_INVALID";
 
     public const string ValidationErrorRateLimit = "VALIDATION_ERROR:rate_limit_not_positive";

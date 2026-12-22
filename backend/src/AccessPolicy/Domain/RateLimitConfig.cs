@@ -12,6 +12,8 @@ public static class QuotaPeriods
     public const string PerHour = "PT1H";
     public const string PerDay = "P1D";
     public const string PerMonth = "P1M";
+
+    public static readonly IReadOnlyList<string> All = [PerMinute, PerHour, PerDay, PerMonth];
 }
 
 public record RateLimitConfig(int QuotaLimit, string QuotaPeriod, int RateLimit, int BurstLimit)
@@ -28,6 +30,9 @@ public record RateLimitConfig(int QuotaLimit, string QuotaPeriod, int RateLimit,
 
         if (burstLimit < rateLimit)
             return FailureProvider.CreateFailure(PolicyFailureCodes.BurstLimitInvalid);
+
+        if (quotaPeriod is null || !QuotaPeriods.All.Contains(quotaPeriod))
+            return FailureProvider.CreateFailure(PolicyFailureCodes.ValidationErrorQuotaPeriod);
 
         return new RateLimitConfig(quotaLimit, quotaPeriod, rateLimit, burstLimit);
     }
