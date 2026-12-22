@@ -1328,7 +1328,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin |
+| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
 | Query | SearchAuditLogs |
 
 **Query Parameters：**
@@ -1382,7 +1382,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin |
+| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
 | Query | ExportAuditLogs |
 
 **Request Body：**
@@ -1412,6 +1412,34 @@ JWT Claims：
 ```
 
 > 非同步任務，完成後透過通知系統提供下載連結。
+
+`timeFrom`、`timeTo`、`format` 缺漏或不合法，以及 `timeFrom` 晚於 `timeTo`，回 `400 VALIDATION_ERROR`。
+
+---
+
+#### 3.5.3 GET /tenants/{tenantId}/audit-logs/exports/{exportId} — 取得匯出結果
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
+| Query | ExportAuditLogs（下載） |
+
+**Response `200 OK`**（處理中）：
+
+```json
+{
+  "exportId": "exp-a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "status": "Processing",
+  "estimatedCompletionAt": "2024-01-21T10:05:00Z"
+}
+```
+
+**Response `200 OK`**（完成）：直接回傳檔案（`Content-Disposition: attachment`）。
+
+- `JSON`（`application/json`）：§3.5.1 `data` 元素組成的陣列，依 `occurredAt` 由舊到新。
+- `CSV`（`text/csv`）：首列欄名；值一律加引號並以兩個引號跳脫；以 `=`、`+`、`-`、`@`、Tab、CR 開頭的值前置單引號，避免試算表當公式執行。
+
+匯出不存在或屬於其他租戶時回 `404 NOT_FOUND`。
 
 ---
 
@@ -1568,6 +1596,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | 事件消費（I3 + I5 + I9） | — | — | ❌ 內部事件訂閱 |
 | Q: SearchAuditLogs | GET | /tenants/{tenantId}/audit-logs | ✅ |
 | Q: ExportAuditLogs | POST | /tenants/{tenantId}/audit-logs/export | ✅ |
+| Q: ExportAuditLogs（下載） | GET | /tenants/{tenantId}/audit-logs/exports/{exportId} | ✅ |
 
 ### 5.6 Data Plane
 
@@ -1585,6 +1614,6 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Key Lifecycle | 8 |
 | Access Policy | 3 |
 | Monitoring & Detection | 7 |
-| Audit & Compliance | 2 |
+| Audit & Compliance | 3 |
 | Data Plane (Internal) | 1 |
-| **總計** | **29** |
+| **總計** | **30** |

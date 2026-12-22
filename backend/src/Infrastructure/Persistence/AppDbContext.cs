@@ -31,6 +31,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<AuditExportJob> AuditExportJobs => Set<AuditExportJob>();
 
     // ITenantQueryContext implementation
     IQueryable<Tenant> ITenantQueryContext.Tenants => Tenants;

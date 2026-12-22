@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.Audit.Domain;
+using ApiKeyManagement.Audit.ProcessAuditExports;
 using ApiKeyManagement.FunctionalTests.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.TestInfrastructure;
@@ -83,7 +85,96 @@ public class AuditApiTests(MessagingFixture fixture)
         pagination.GetProperty("nextCursor").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
-    private static AuditEntry Entry(string tenantId, string actorId, string resourceId, DateTimeOffset at) => new()
+    [Theory]
+    [InlineData(null, "2030-01-02T00:00:00Z", "JSON", "VALIDATION_ERROR:time_range_required")]
+    [InlineData("2030-01-01T00:00:00Z", null, "JSON", "VALIDATION_ERROR:time_range_required")]
+    [InlineData("2030-01-02T00:00:00Z", "2030-01-01T00:00:00Z", "JSON", "VALIDATION_ERROR:time_range_invalid")]
+    [InlineData("2030-01-01T00:00:00Z", "2030-01-02T00:00:00Z", "XML", "VALIDATION_ERROR:format_unsupported")]
+    [InlineData("2030-01-01T00:00:00Z", "2030-01-02T00:00:00Z", null, "VALIDATION_ERROR:format_unsupported")]
+    public async Task Export_WithAnInvalidRequest_IsRejected(
+        string? timeFrom, string? timeTo, string? format, string errorCode)
+    {
+        using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
+
+        using var response = await client.PostAsJsonAsync($"{Logs}/export", new { timeFrom, timeTo, format });
+
+        ProblemAssertions.RequireProblem(
+            response, await response.Content.ReadAsStringAsync(), HttpStatusCode.BadRequest, errorCode);
+    }
+
+    [Fact]
+    public async Task Export_Csv_EscapesQuotesAndNeutralizesFormulas()
+    {
+        var csv = await ExportAsync("CSV", "=HYPERLINK(\"x\")", "say \"hi\", ok\nbye", "+1", "-1", "@cmd");
+
+        csv.Should().Contain("\"'=HYPERLINK(\"\"x\"\")\"")
+            .And.Contain("\"say \"\"hi\"\", ok\nbye\"")
+            .And.Contain("\"'+1\"").And.Contain("\"'-1\"").And.Contain("\"'@cmd\"");
+    }
+
+    [Fact]
+    public async Task Export_Json_HasTheSearchEntryShape()
+    {
+        using var document = JsonDocument.Parse(await ExportAsync("JSON", "=kept as is"));
+
+        var entry = document.RootElement.EnumerateArray().Should().ContainSingle().Subject;
+        entry.GetProperty("reason").GetString().Should().Be("=kept as is");
+        entry.GetProperty("actor").GetProperty("id").GetString().Should().Be("admin-1");
+    }
+
+    [Theory]
+    [InlineData("exp-00000000-0000-0000-0000-000000000001")]
+    [InlineData("not-an-export-id")]
+    public async Task Export_Unknown_IsNotFound(string exportId)
+    {
+        using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
+
+        using var response = await client.GetAsync($"{Logs}/exports/{exportId}");
+
+        ProblemAssertions.RequireProblem(
+            response, await response.Content.ReadAsStringAsync(), HttpStatusCode.NotFound, "NOT_FOUND");
+    }
+
+    [Fact]
+    public async Task Export_OfAnotherTenant_IsNotFound()
+    {
+        using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
+        var exportId = await RequestExportAsync(client, "tenant-owner", "JSON");
+
+        using var response = await client.GetAsync($"{Logs}/exports/{exportId}");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    private static async Task<string> RequestExportAsync(HttpClient client, string tenantId, string format)
+    {
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/audit-logs/export",
+            new { timeFrom = "2000-01-01T00:00:00Z", timeTo = "2100-01-01T00:00:00Z", format });
+        response.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        return body.RootElement.GetProperty("exportId").GetString()!;
+    }
+
+    private async Task<string> ExportAsync(string format, params string[] reasons)
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        await SaveAsync([.. reasons.Select((reason, i) =>
+            Entry(tenantId, "admin-1", "r", DateTimeOffset.UnixEpoch.AddYears(40).AddSeconds(i), reason))]);
+        using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
+        var exportId = await RequestExportAsync(client, tenantId, format);
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var processed = await scope.ServiceProvider.GetRequiredService<IProcessAuditExportsHandler>()
+                .HandleAsync();
+            processed.IsSuccess.Should().BeTrue();
+        }
+
+        return await client.GetStringAsync($"/api/v1/tenants/{tenantId}/audit-logs/exports/{exportId}");
+    }
+
+    private static AuditEntry Entry(string tenantId, string actorId, string resourceId, DateTimeOffset at, string? reason = null) => new()
     {
         EventId = Guid.NewGuid(),
         TenantId = tenantId,
@@ -93,6 +184,7 @@ public class AuditApiTests(MessagingFixture fixture)
         Action = AuditActions.KeyRevoked,
         ResourceType = "ApiKey",
         ResourceId = resourceId,
+        Reason = reason,
         OccurredAt = at,
         CorrelationId = Guid.NewGuid(),
     };

@@ -1,3 +1,4 @@
+using ApiKeyManagement.Audit.ProcessAuditExports;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.BackgroundJobs;
 using ApiKeyManagement.Infrastructure.Persistence;
@@ -24,7 +25,8 @@ public class BackgroundServiceTests(MessagingFixture fixture)
     private static readonly IOptions<BackgroundJobOptions> FastJobs = Options.Create(new BackgroundJobOptions
     {
         OutboxRelayInterval = TimeSpan.FromMilliseconds(20),
-        KeyLifecycleInterval = TimeSpan.FromMilliseconds(20)
+        KeyLifecycleInterval = TimeSpan.FromMilliseconds(20),
+        AuditExportInterval = TimeSpan.FromMilliseconds(20)
     });
 
     [Fact]
@@ -73,8 +75,24 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         row.Attempts.Should().Be(0);
     }
 
+    [Fact]
+    public async Task AuditExportJob_ProcessesPendingExportsEveryRound()
+    {
+        var exports = new FakeExports();
+        await using var services = new ServiceCollection()
+            .AddSingleton<IProcessAuditExportsHandler>(exports)
+            .BuildServiceProvider();
+        using var job = new AuditExportBackgroundService(
+            services.GetRequiredService<IServiceScopeFactory>(), FastJobs,
+            NullLogger<AuditExportBackgroundService>.Instance);
+
+        await job.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => Task.FromResult(exports.Runs >= 2));
+        await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
+    }
+
     [Theory]
-    [InlineData(null, 2)]
+    [InlineData(null, 3)]
     [InlineData("false", 0)]
     public void AddBackgroundJobs_IsEnabledUnlessConfiguredOff(string? enabled, int hostedServices)
     {
@@ -118,6 +136,19 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         {
             DateTime.UtcNow.Should().BeBefore(deadline, "the background service should have acted by now");
             await Task.Delay(20);
+        }
+    }
+
+    private sealed class FakeExports : IProcessAuditExportsHandler
+    {
+        private int _runs;
+
+        public int Runs => Volatile.Read(ref _runs);
+
+        public Task<Result<ProcessAuditExportsResponse, Failure>> HandleAsync(CancellationToken cancel = default)
+        {
+            Interlocked.Increment(ref _runs);
+            return Task.FromResult<Result<ProcessAuditExportsResponse, Failure>>(new ProcessAuditExportsResponse(0));
         }
     }
 

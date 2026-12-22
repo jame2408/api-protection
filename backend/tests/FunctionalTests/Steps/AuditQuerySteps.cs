@@ -1,8 +1,13 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.Audit.Domain;
+using ApiKeyManagement.Audit.ProcessAuditExports;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -17,6 +22,7 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
     private string _tenantId = string.Empty;
     private int _pageSize;
     private string? _nextCursor;
+    private string _exportId = string.Empty;
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -56,6 +62,19 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"""([^""]*)"" 有過去 30 天的審計記錄")]
+    public async Task GivenEntriesOfTheLastThirtyDays(string tenantId)
+    {
+        _expected =
+        [
+            .. AddEntries(tenantId, 2),
+            .. AddEntries(tenantId, 2, age: TimeSpan.FromDays(29)),
+        ];
+        AddEntries(tenantId, 1, age: TimeSpan.FromDays(31));
+        AddEntries("tenant-B", 1);
+        await Db.SaveChangesAsync();
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -83,6 +102,17 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
     [When(@"使用 nextCursor 查詢下一頁")]
     public Task WhenFollowingTheCursor() =>
         SearchAsync(_tenantId, $"?pageSize={_pageSize}&cursor={Uri.EscapeDataString(_nextCursor!)}");
+
+    [When(@"要求匯出 ""([^""]*)"" 過去 30 天的記錄，format 為 (\w+)")]
+    public async Task WhenRequestingAnExport(string tenantId, string format)
+    {
+        _tenantId = tenantId;
+        var now = DateTimeOffset.UtcNow;
+        _ctx.Response = await _ctx.Client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/audit-logs/export",
+            new { timeFrom = now.AddDays(-30), timeTo = now, format });
+        _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
+    }
 
     // -------------------------------------------------------------------------
     // Then
@@ -114,9 +144,49 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
     [Then(@"回傳第 (\d+)-(\d+) 筆記錄和下一個 nextCursor")]
     public void ThenNextPageWithCursor(int first, int last) => AssertPage(skip: first - 1, take: last - first + 1);
 
+    [Then(@"系統建立非同步匯出任務，回傳任務 ID")]
+    public async Task ThenAnExportJobIsCreated()
+    {
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        using var body = JsonDocument.Parse(_ctx.ResponseBody!);
+        _exportId = body.RootElement.GetProperty("exportId").GetString()!;
+        _exportId.Should().StartWith("exp-");
+        body.RootElement.GetProperty("status").GetString().Should().Be("Processing");
+        body.RootElement.GetProperty("estimatedCompletionAt").GetDateTimeOffset().Should().NotBe(default);
+
+        using var pending = await _ctx.Client.GetAsync(ExportPath);
+        pending.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var status = JsonDocument.Parse(await pending.Content.ReadAsStringAsync());
+        status.RootElement.GetProperty("status").GetString().Should().Be("Processing");
+    }
+
+    [Then(@"完成後通知下載")]
+    public async Task ThenDownloadIsNotifiedOnCompletion()
+    {
+        var result = await _ctx.InScopedHandlerAsync<IProcessAuditExportsHandler,
+            Result<ProcessAuditExportsResponse, Failure>>(handler => handler.HandleAsync());
+        result.Value.Completed.Should().Be(1);
+
+        var sender = (RecordingNotificationSender)TestHooks.Factory.Services
+            .GetRequiredService<INotificationSender>();
+        sender.Sent.Should().ContainSingle(n => n.Data["exportId"] == _exportId)
+            .Which.Data["downloadPath"].Should().Be(ExportPath);
+
+        using var download = await _ctx.Client.GetAsync(ExportPath);
+        download.StatusCode.Should().Be(HttpStatusCode.OK);
+        download.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
+        var lines = (await download.Content.ReadAsStringAsync())
+            .Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        lines[0].Should().StartWith("eventId,tenantId,occurredAt");
+        lines.Skip(1).Select(l => Guid.Parse(l.Split(',')[0].Trim('"')))
+            .Should().BeEquivalentTo(_expected.Select(e => e.EventId));
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private string ExportPath => $"/api/v1/tenants/{_tenantId}/audit-logs/exports/{_exportId}";
 
     private void AssertPage(int skip, int take)
     {

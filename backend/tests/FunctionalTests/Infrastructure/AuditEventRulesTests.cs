@@ -153,6 +153,9 @@ public class AuditEventRulesTests
             AuditSearchCriteria criteria, CancellationToken cancel = default)
             => Task.FromResult(new AuditSearchResult(Entries, Entries.Count));
 
+        public Task<IReadOnlyList<AuditEntry>> ListAsync(AuditFilter filter, CancellationToken cancel = default)
+            => Task.FromResult<IReadOnlyList<AuditEntry>>(Entries);
+
         public Task<bool> AppendAsync(AuditEntry entry, CancellationToken cancel = default)
         {
             Entries.Add(entry);

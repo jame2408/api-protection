@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 108 / 110  
-**下一個：** `16_QueryAuditLogs.feature` —「匯出審計記錄」
+**已通過：** 109 / 110  
+**下一個：** `16_QueryAuditLogs.feature` —「pageSize 超過上限 — 拒絕查詢」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。

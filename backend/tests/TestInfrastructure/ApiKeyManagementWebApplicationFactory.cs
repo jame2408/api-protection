@@ -1,3 +1,4 @@
+using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -46,6 +47,9 @@ public class ApiKeyManagementWebApplicationFactory : WebApplicationFactory<Progr
             // "now" between the test's When step and the handler's guard (see FrozenTimeProvider).
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(new FrozenTimeProvider());
+
+            services.RemoveAll<INotificationSender>();
+            services.AddSingleton<INotificationSender, RecordingNotificationSender>();
         });
     }
 }

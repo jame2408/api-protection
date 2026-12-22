@@ -22,7 +22,6 @@ Feature: 審計記錄查詢
 
   # --- ExportAuditLogs ---
 
-  @ignore
   Scenario: 匯出審計記錄
     Given "tenant-A" 有過去 30 天的審計記錄
     When  要求匯出 "tenant-A" 過去 30 天的記錄，format 為 CSV
