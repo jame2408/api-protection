@@ -141,6 +141,23 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
         _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
     }
 
+    [When(@"非 System 角色以 ""(.*)"" 的完整金鑰、來源 IP ""(.*)""、requestedScope ""(.*)"" 呼叫驗證")]
+    public async Task WhenNonSystemRoleCallsValidate(string keyAlias, string sourceIp, string requestedScope)
+    {
+        // TenantAdmin 取金鑰所屬租戶：確保被拒的原因是角色，而非租戶不符。
+        _ctx.AuthenticateAs(TestTokenFactory.CreateTenantAdminToken(tenantId: _ctx.CurrentTenantId));
+
+        _ctx.Response = await _ctx.Client.PostAsJsonAsync(
+            ValidateKeyEndpoint.Route,
+            new ValidateKeyEndpoint.Request(
+                ApiKey: _ctx.SeededRawKeys[keyAlias],
+                SourceIp: sourceIp,
+                RequestedScope: requestedScope,
+                RequestId: null));
+
+        _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
+    }
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
@@ -167,6 +184,14 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
         root.GetProperty("valid").GetBoolean().Should().BeFalse();
         root.GetProperty("errorCode").GetString().Should().Be(expectedErrorCode);
         root.GetProperty("httpStatusHint").GetInt32().Should().Be(expectedHttpStatusHint);
+    }
+
+    // 授權層在 handler 之前攔下，回的是 RFC 9457（非本端點業務失敗的扁平 body）。
+    [Then(@"呼叫被拒絕，回應為 403 FORBIDDEN")]
+    public void ThenCallIsForbidden()
+    {
+        ProblemAssertions.RequireProblem(
+            _ctx.Response!, _ctx.ResponseBody!, HttpStatusCode.Forbidden, "FORBIDDEN");
     }
 
     [Then(@"回應包含 keyId、tenantId、consumerId、environment、scopes")]

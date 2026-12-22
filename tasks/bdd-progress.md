@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 61 / 63  
-**下一個：** `07_ValidateKey.feature` — 非 System 角色呼叫驗證 — 拒絕
+**已通過：** 62 / 63  
+**下一個：** `07_ValidateKey.feature` — 來源 IP 不在白名單 — 拒絕驗證
 
 ---
 

@@ -83,7 +83,6 @@ Feature: 金鑰驗證（Data Plane）
 
   # --- 呼叫者授權（端點層；回應為 RFC 9457，非扁平 body） ---
 
-  @ignore
   Scenario: 非 System 角色呼叫驗證 — 拒絕
     Given 金鑰 "key-A" 狀態為 Active
     When  非 System 角色以 "key-A" 的完整金鑰、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
