@@ -54,6 +54,6 @@ public static class RotateKeyEndpoint
             // (defect-repro, security review 9e0e432). The ownership half ("限自身金鑰") is
             // enforced in RotateKeyHandler (ActorConsumerId guard), red-driven by
             // "Consumer 輪替非自身金鑰 — 拒絕" (defect-repro companion scenario).
-            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer"));
+            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin"));
     }
 }

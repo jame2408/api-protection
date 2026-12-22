@@ -38,7 +38,6 @@ Feature: 授權邊界
     Then  呼叫被拒絕，回應為 403 FORBIDDEN
     And   "consumer-1" 沒有任何金鑰
 
-  @ignore
   Scenario: PlatformAdmin 可操作任一租戶
     Given 金鑰 "key-A" 狀態為 Active
     And   操作者為 Platform Admin

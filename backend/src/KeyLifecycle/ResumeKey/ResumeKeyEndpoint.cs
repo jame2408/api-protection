@@ -44,6 +44,6 @@ public static class ResumeKeyEndpoint
             // such actor-type guard (ResumeKeyHandler.cs guard 1: invariant 6 constrains Suspend
             // only, there is no System-resume scenario to protect a 422 for), so there is nothing to
             // preserve — System being rejected here with 403 by the role policy is correct.
-            .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "TenantAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "TenantAdmin", "PlatformAdmin"));
     }
 }

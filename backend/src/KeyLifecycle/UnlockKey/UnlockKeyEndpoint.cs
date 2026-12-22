@@ -36,7 +36,7 @@ public static class UnlockKeyEndpoint
 
                 return Results.Ok(result.Value);
             })
-            // api-spec.md §3.2.7 Authorization row: SecurityAdmin-only — deliberately narrower
+            // api-spec.md §3.2.7 Authorization row: SecurityAdmin（另含 PlatformAdmin，ADR-033 §2）— deliberately narrower
             // than ResumeKey's RequireRole("SecurityAdmin", "TenantAdmin"). ResumeKey's TenantAdmin
             // inclusion is a plain state-transition reversal; Unlock is spec-framed as a security
             // confirmation act ("Locked 狀態僅由系統（Monitoring）觸發，解鎖是人工確認安全後的操作" —
@@ -44,6 +44,6 @@ public static class UnlockKeyEndpoint
             // has no actor-type guard (unlike SuspendKey's System-only lock counterpart), so there is
             // no 422 contract to preserve by admitting extra roles past this policy — rejection at the
             // role gate is correct. Precedent: ResumeKey (90feb44) / LockKey (7f02530).
-            .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "PlatformAdmin"));
     }
 }
