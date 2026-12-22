@@ -17,7 +17,6 @@ Feature: 管理偵測規則
     When  Security Admin 建立名為 "high-failure-rate" 的偵測規則
     Then  建立失敗，錯誤原因為「規則名稱已存在」
 
-  @ignore
   Scenario: condition 結構不合法 — 拒絕建立
     When  Security Admin 建立偵測規則，metric 為不支援的類型 "UNKNOWN_METRIC"
     Then  建立失敗，錯誤原因為「condition 結構不合法」

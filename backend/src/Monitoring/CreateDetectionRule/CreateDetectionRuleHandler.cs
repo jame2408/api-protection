@@ -23,14 +23,18 @@ public class CreateDetectionRuleHandler(
         if (await repository.ExistsByNameAsync(name, cancel))
             return FailureProvider.CreateFailure(MonitoringFailureCodes.RuleNameDuplicate);
 
-        var condition = RuleCondition.Create(command.Condition!);
+        var condition = RuleCondition.Create(command.Condition);
         if (condition.IsFailure)
             return condition.Error;
+
+        var action = RuleWire.ParseAction(command.Action);
+        if (action.IsFailure)
+            return action.Error;
 
         var rule = DetectionRule.Create(
             name,
             condition.Value,
-            RuleWire.Actions[command.Action!],
+            action.Value,
             RuleWire.ParseDuration(command.Cooldown)!.Value,
             clock.GetUtcNow());
 

@@ -1,4 +1,5 @@
 using System.Xml;
+using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.Monitoring.Domain;
 
@@ -39,6 +40,14 @@ public static class RuleWire
         ["Lock"] = RuleAction.Lock,
         ["Notify"] = RuleAction.Notify,
     };
+
+    public static Result<RuleAction, Failure> ParseAction(string? value)
+    {
+        if (!Actions.TryGetValue(value ?? string.Empty, out var action))
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorActionInvalid);
+
+        return action;
+    }
 
     public static string NameOf<T>(IReadOnlyDictionary<string, T> names, T value) where T : struct, Enum
         => names.First(pair => EqualityComparer<T>.Default.Equals(pair.Value, value)).Key;
