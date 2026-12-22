@@ -148,6 +148,17 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
 
     private static readonly RateLimitBody ValidRateLimit = new(50000, "PT1H", 200, 300);
 
+    [When(@"Consumer 更新速率限制：quotaLimit (-?\d+)")]
+    public Task WhenConsumerUpdatesQuotaLimit(int quotaLimit)
+        => PutRateLimitForNewKeyAsync(ValidRateLimit with { QuotaLimit = quotaLimit });
+
+    // 驗證類場景沒有 Given：自行 seed 一把有 policy 的 Active 金鑰。
+    private async Task PutRateLimitForNewKeyAsync(RateLimitBody body)
+    {
+        await GivenKeyHasPolicy("key-A");
+        await PutPolicyAsync("key-A", "rate-limit", body);
+    }
+
     // Gherkin 的可讀寫法 → wire 的 ISO 8601。
     private static string IsoPeriod(string text) => text switch
     {
@@ -254,6 +265,8 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
             ["CIDR 格式不合法"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:cidr_invalid"),
             ["禁止使用 0.0.0.0/0，如需不限制請使用空集合"] =
                 (HttpStatusCode.UnprocessableEntity, "WILDCARD_CIDR_FORBIDDEN"),
+            ["quotaLimit 必須大於 0"] =
+                (HttpStatusCode.BadRequest, "VALIDATION_ERROR:quota_limit_not_positive"),
         };
         var (status, errorCode) = map[reason];
 

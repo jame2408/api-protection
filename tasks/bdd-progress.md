@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 73 / 78  
-**下一個：** `10_UpdateRateLimit.feature` — quotaLimit 為零或負數 — 拒絕更新
+**已通過：** 74 / 78  
+**下一個：** `10_UpdateRateLimit.feature` — rateLimit 為零或負數 — 拒絕更新
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 

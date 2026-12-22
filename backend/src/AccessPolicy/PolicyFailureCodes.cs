@@ -12,6 +12,8 @@ public static class PolicyFailureCodes
 
     public const string WildcardCidrForbidden = "WILDCARD_CIDR_FORBIDDEN";
 
+    public const string ValidationErrorQuotaLimit = "VALIDATION_ERROR:quota_limit_not_positive";
+
     public const string ValidationErrorIpAllowlistRequired = "VALIDATION_ERROR:ip_allowlist_required";
     public const string ValidationErrorCidrInvalid = "VALIDATION_ERROR:cidr_invalid";
 }

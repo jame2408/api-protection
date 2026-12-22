@@ -23,7 +23,6 @@ Feature: 更新速率限制
     When  Consumer 嘗試更新 "key-A" 的速率限制
     Then  更新失敗，錯誤原因為「金鑰已在終態，無法修改 Policy」
 
-  @ignore
   Scenario: quotaLimit 為零或負數 — 拒絕更新
     When  Consumer 更新速率限制：quotaLimit 0
     Then  更新失敗，錯誤原因為「quotaLimit 必須大於 0」

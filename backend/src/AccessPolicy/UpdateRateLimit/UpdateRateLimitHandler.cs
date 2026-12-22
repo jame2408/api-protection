@@ -20,9 +20,12 @@ public class UpdateRateLimitHandler(
 
         var policy = loaded.Value;
 
-        var config = new RateLimitConfig(
+        var config = RateLimitConfig.Create(
             command.QuotaLimit, command.QuotaPeriod, command.RateLimit, command.BurstLimit);
-        policy.UpdateRateLimit(config, clock.GetUtcNow());
+        if (config.IsFailure)
+            return config.Error;
+
+        policy.UpdateRateLimit(config.Value, clock.GetUtcNow());
         await repository.SaveChangesAsync(cancel);
 
         return new UpdateRateLimitResponse(policy.Id, policy.KeyId, policy.RateLimitConfig);
