@@ -50,6 +50,11 @@ public class ValidateKeyHandler(
         }
 
         // Layer 2（狀態檢查）。層號不等於執行順序：查不到金鑰就無狀態可查，故排在 Layer 4 之後。
+        if (apiKey.Status == ApiKeyStatus.Revoked)
+        {
+            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyRevoked);
+        }
+
         if (apiKey.Status == ApiKeyStatus.Expired)
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyExpired);
