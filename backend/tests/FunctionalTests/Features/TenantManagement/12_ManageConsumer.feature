@@ -26,7 +26,6 @@ Feature: 管理 Consumer
     When  Tenant Admin 更新 "consumer-1" 的 description 為「訂單服務 v2」
     Then  "consumer-1" 的 description 更新為「訂單服務 v2」
 
-  @ignore
   Scenario: Consumer 不存在 — 拒絕更新
     Given Consumer "consumer-X" 不存在
     When  Tenant Admin 嘗試更新 "consumer-X"

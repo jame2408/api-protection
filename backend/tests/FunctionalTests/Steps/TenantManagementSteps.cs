@@ -72,6 +72,13 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"Consumer ""([^""]*)"" 不存在")]
+    public void GivenConsumerDoesNotExist(string consumerId)
+    {
+        _ctx.CurrentTenantId = "tenant-A";
+        // no-op: consumer is absent from DB by default
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -122,6 +129,11 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     [When(@"Tenant Admin 更新 ""([^""]*)"" 的 description 為「(.*)」")]
     public Task WhenTenantAdminUpdatesDescription(string consumerId, string description)
         => PutConsumerAsync(_ctx.CurrentTenantId, consumerId, consumerId, description);
+
+    // 本場景只在乎失敗原因，payload 取合法值。
+    [When(@"Tenant Admin 嘗試更新 ""([^""]*)""")]
+    public Task WhenTenantAdminTriesToUpdateConsumer(string consumerId)
+        => PutConsumerAsync(_ctx.CurrentTenantId, consumerId, "any-consumer", "any");
 
     // -------------------------------------------------------------------------
     // Then

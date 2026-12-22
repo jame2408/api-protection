@@ -274,6 +274,7 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         var map = new Dictionary<string, (HttpStatusCode Status, string ErrorCode)>
         {
             ["Policy 不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
+            ["Consumer 不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
             ["金鑰已在終態，無法修改 Policy"] = (HttpStatusCode.Conflict, "KEY_IN_TERMINAL_STATE"),
             ["CIDR 格式不合法"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:cidr_invalid"),
             ["禁止使用 0.0.0.0/0，如需不限制請使用空集合"] =

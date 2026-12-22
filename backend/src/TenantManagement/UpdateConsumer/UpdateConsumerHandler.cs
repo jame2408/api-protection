@@ -10,11 +10,14 @@ public class UpdateConsumerHandler(IConsumerRepository repository) : IUpdateCons
     {
         var consumer = await repository.GetAsync(command.ConsumerId, command.TenantId, cancel);
 
+        if (consumer is null)
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.NotFound);
+
         var name = EntityName.Normalize(command.Name);
         if (name.IsFailure)
             return name.Error;
 
-        var updated = consumer!.Update(name.Value, command.Description);
+        var updated = consumer.Update(name.Value, command.Description);
         if (updated.IsFailure)
             return updated.Error;
 
