@@ -29,7 +29,8 @@ public static class UpdateRateLimitEndpoint
                     request.QuotaLimit,
                     request.QuotaPeriod,
                     request.RateLimit,
-                    request.BurstLimit);
+                    request.BurstLimit,
+                    httpContext.User.FindFirst("consumerId")?.Value);
 
                 var result = await handler.HandleAsync(command, cancel);
 

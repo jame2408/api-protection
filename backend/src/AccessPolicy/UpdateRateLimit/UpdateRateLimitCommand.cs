@@ -6,4 +6,5 @@ public record UpdateRateLimitCommand(
     int QuotaLimit,
     string QuotaPeriod,
     int RateLimit,
-    int BurstLimit);
+    int BurstLimit,
+    string? ActorConsumerId);

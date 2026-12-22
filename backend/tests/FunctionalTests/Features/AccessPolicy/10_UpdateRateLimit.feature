@@ -17,7 +17,6 @@ Feature: 更新速率限制
     When  Consumer 嘗試更新 "key-X" 的速率限制
     Then  更新失敗，錯誤原因為「Policy 不存在」
 
-  @ignore
   Scenario: 關聯金鑰已在終態 — 拒絕更新
     Given 金鑰 "key-A" 的 AccessPolicy 存在
     And   "key-A" 狀態為 Revoked
