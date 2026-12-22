@@ -4,7 +4,10 @@ using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.Monitoring.Domain;
 
-/// <summary>A LockKey call that exhausted its retries; retried until it succeeds.</summary>
+/// <summary>
+/// A pending LockKey call. Stored with the alert, removed when the immediate lock succeeds,
+/// otherwise retried until it does.
+/// </summary>
 public class LockRequestDeadLetter : Entity<Guid>
 {
     public string TenantId { get; private set; } = string.Empty;
@@ -26,6 +29,12 @@ public class LockRequestDeadLetter : Entity<Guid>
     public DateTimeOffset LastAttemptAt { get; private set; }
 
     public DateTimeOffset? CompletedAt { get; private set; }
+
+    /// <summary>Failures seen by the retry job.</summary>
+    public int FailedAttempts { get; private set; }
+
+    /// <summary>Set once the retries are exhausted and the Critical notification went out.</summary>
+    public DateTimeOffset? EscalatedAt { get; private set; }
 
     private LockRequestDeadLetter() { }
 
@@ -51,7 +60,17 @@ public class LockRequestDeadLetter : Entity<Guid>
             TenantId, KeyId, RuleId, Severity, Reason, DetectedAt, evidence.RootElement.Clone());
     }
 
-    public void RecordFailedAttempt(DateTimeOffset now) => LastAttemptAt = now;
+    public void RecordFailedAttempt(DateTimeOffset now)
+    {
+        LastAttemptAt = now;
+        FailedAttempts++;
+    }
+
+    public void Escalate(DateTimeOffset now)
+    {
+        LastAttemptAt = now;
+        EscalatedAt = now;
+    }
 
     public void Complete(DateTimeOffset now)
     {

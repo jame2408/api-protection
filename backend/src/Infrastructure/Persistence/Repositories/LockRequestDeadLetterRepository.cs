@@ -25,4 +25,11 @@ public class LockRequestDeadLetterRepository(AppDbContext db) : ILockRequestDead
 
         return db.SaveChangesAsync(cancel);
     }
+
+    public Task RemoveAsync(LockRequestDeadLetter deadLetter, CancellationToken cancel = default)
+    {
+        db.LockRequestDeadLetters.Remove(deadLetter);
+
+        return db.SaveChangesAsync(cancel);
+    }
 }

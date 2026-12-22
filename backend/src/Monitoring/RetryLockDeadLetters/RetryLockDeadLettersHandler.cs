@@ -9,6 +9,7 @@ namespace ApiKeyManagement.Monitoring.RetryLockDeadLetters;
 public class RetryLockDeadLettersHandler(
     ILockRequestDeadLetterRepository deadLetterRepository,
     IKeyLockService keyLockService,
+    INotificationSender notificationSender,
     IOptions<DetectionOptions> options,
     TimeProvider clock
 ) : IRetryLockDeadLettersHandler
@@ -33,7 +34,19 @@ public class RetryLockDeadLettersHandler(
                 deadLetter.RecordFailedAttempt(clock.GetUtcNow());
             }
 
+            // 中止後補鎖的意圖還沒告警過；重試次數用盡時告警一次。
+            var exhausted = result.IsFailure
+                && deadLetter.EscalatedAt is null
+                && deadLetter.FailedAttempts >= options.Value.LockRetries;
+            if (exhausted)
+                deadLetter.Escalate(clock.GetUtcNow());
+
             await deadLetterRepository.SaveAsync(deadLetter, cancel);
+            if (exhausted)
+            {
+                await notificationSender.SendAsync(
+                    LockNotifications.RetriesExhausted(deadLetter.ToRequest()), cancel);
+            }
         }
 
         return new RetryLockDeadLettersResponse(completed);

@@ -54,13 +54,20 @@ public class EvaluateDetectionRulesHandler(
                     rule.Condition.Window);
                 var alert = SecurityAlert.Detect(rule, samples[^1].TenantId, keyId, details, now, travel);
 
-                // Alert 先落庫：後續動作失敗也不能讓偵測結果消失。
+                var intent = rule.Action == RuleAction.Lock
+                    ? LockRequestDeadLetter.From(LockRequestFor(rule, alert), now)
+                    : null;
+
+                // Alert 與待鎖定意圖同一交易落庫（repository 共用同一個工作單元）：行程在鎖定前中止時，
+                // cooldown 會讓這把金鑰整段期間不再被評估，只能靠這筆意圖補鎖。
                 alertRepository.Add(alert);
+                if (intent is not null)
+                    deadLetterRepository.Add(intent);
                 await alertRepository.SaveChangesAsync(cancel);
                 raised++;
 
-                if (rule.Action == RuleAction.Lock)
-                    await LockWithRetryAsync(LockRequestFor(rule, alert), cancel);
+                if (intent is not null)
+                    await LockWithRetryAsync(intent, cancel);
                 else
                     await notificationSender.SendAsync(NotificationFor(rule, alert), cancel);
             }
@@ -69,9 +76,10 @@ public class EvaluateDetectionRulesHandler(
         return new EvaluateDetectionRulesResponse(raised);
     }
 
-    private async Task LockWithRetryAsync(KeyLockRequest request, CancellationToken cancel)
+    private async Task LockWithRetryAsync(LockRequestDeadLetter intent, CancellationToken cancel)
     {
         var settings = options.Value;
+        var request = intent.ToRequest();
         var result = await keyLockService.LockAsync(request, cancel);
         for (var retry = 1; result.IsFailure && retry <= settings.LockRetries; retry++)
         {
@@ -82,37 +90,17 @@ public class EvaluateDetectionRulesHandler(
 
         if (result.IsSuccess)
         {
+            await deadLetterRepository.RemoveAsync(intent, cancel);
             if (result.Value == KeyLockOutcome.KeyNotFound)
-            {
-                await NotifyLockProblemAsync(
-                    request, "Medium", "Lock target not found", "The key to lock does not exist.", cancel);
-            }
+                await notificationSender.SendAsync(LockNotifications.TargetNotFound(request), cancel);
 
             return;
         }
 
-        var deadLetter = LockRequestDeadLetter.From(request, clock.GetUtcNow());
-        deadLetterRepository.Add(deadLetter);
-        await deadLetterRepository.SaveAsync(deadLetter, cancel);
-        await NotifyLockProblemAsync(
-            request, "Critical", "Automatic key lock failed",
-            "The key is still usable; the lock is queued for retry.", cancel);
+        intent.Escalate(clock.GetUtcNow());
+        await deadLetterRepository.SaveAsync(intent, cancel);
+        await notificationSender.SendAsync(LockNotifications.RetriesExhausted(request), cancel);
     }
-
-    private Task NotifyLockProblemAsync(
-        KeyLockRequest request, string severity, string subject, string message, CancellationToken cancel)
-        => notificationSender.SendAsync(
-            new Notification(
-                request.TenantId,
-                subject,
-                $"Key {request.KeyId}: {message}",
-                new Dictionary<string, string>
-                {
-                    ["keyId"] = request.KeyId.ToString(),
-                    ["severity"] = severity,
-                    ["recipientRole"] = "SecurityAdmin",
-                }),
-            cancel);
 
     /// <returns>Null when a baseline rule has no baseline to compare against yet.</returns>
     private async Task<double?> ThresholdForAsync(RuleThreshold threshold, Guid keyId, CancellationToken cancel)
