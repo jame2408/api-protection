@@ -43,7 +43,6 @@ Feature: 金鑰驗證（Data Plane）
     When  Gateway 以 "key-A" 的完整金鑰、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
     Then  驗證失敗，errorCode 為 "KEY_INACTIVE"，httpStatusHint 為 401
 
-  @ignore
   Scenario: 金鑰已過期 — 拒絕驗證
     Given 金鑰 "key-A" 狀態為 Expired
     When  Gateway 以 "key-A" 的完整金鑰、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證

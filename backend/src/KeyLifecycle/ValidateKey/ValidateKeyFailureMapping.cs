@@ -22,6 +22,7 @@ public static class ValidateKeyFailureMapping
         [ValidateKeyFailureCodes.KeyNotFound] = 401,
         [ValidateKeyFailureCodes.KeyFormatInvalid] = 401,
         [ValidateKeyFailureCodes.KeyInactive] = 401,
+        [ValidateKeyFailureCodes.KeyExpired] = 401,
     };
 
     public static int Resolve(string code) => HttpStatusHints[code];
