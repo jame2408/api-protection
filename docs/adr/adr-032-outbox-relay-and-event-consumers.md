@@ -33,7 +33,7 @@ Accepted (2026-12-23)
 
 ### 1. Outbox 信封補齊
 
-`OutboxMessages` 增加：`Sequence`（bigint identity）、`AggregateType`、`TenantId`、`Actor`（jsonb）、`CorrelationId`、`CausationId`、`Context`（jsonb：sourceIp／userAgent／requestId）、`Attempts`、`LastError`、`DeadLetteredAt`。
+`OutboxMessages` 增加：`Sequence`（bigint identity）、`AggregateType`、`TenantId`、`Actor`（jsonb）、`CorrelationId`、`CausationId`、`Context`（jsonb：sourceIp／userAgent／requestId）、`Attempts`、`LastError`、`DeadLetteredAt`、`NextAttemptAt`。
 
 - `Sequence` 同時作為發佈順序與信封的 `version`：同一 Aggregate 內遞增，但不保證連續。
 - `TenantId` 在收割時取自 aggregate 自身的 `TenantId` 屬性。
@@ -48,8 +48,8 @@ public sealed record DomainEventEnvelope(Guid EventId, string EventType, string 
     EventActor Actor, EventContext Context, JsonElement Payload);
 ```
 
-- `OutboxRelay`（Infrastructure）以 `FOR UPDATE SKIP LOCKED` 依 `Sequence` 取批次，逐筆 publish，成功設 `ProcessedAt`。預設輪詢間隔 1 秒。
-- 發佈失敗遞增 `Attempts` 並停止該批，保住順序；滿 5 次設 `DeadLetteredAt`，不再阻塞後續。
+- `OutboxRelay`（Infrastructure）每輪在交易內先取 `pg_try_advisory_xact_lock`，取不到即跳過，確保多實例時同時只有一個在發佈；依 `Sequence` 取批次，逐筆 publish，成功設 `ProcessedAt`。預設輪詢間隔 1 秒。
+- 發佈失敗遞增 `Attempts` 並停止該批，保住順序；下次嘗試時間 `NextAttemptAt` 指數退避（10 秒起、倍增），隊首未到期時整輪跳過；滿 5 次設 `DeadLetteredAt`，不再阻塞後續。
 
 ### 3. 消費端：Consumer 只是轉接，邏輯在 Handler
 
@@ -98,6 +98,8 @@ integration spec §7.3 要求同一 Aggregate 保序。跳過失敗列會讓後�
   - Mitigation: Consumer 只是薄轉接，傳輸層可替換；NuGet audit gate 會在出現高危弱點時擋下 build。
 - 輪詢帶來最多約一秒的延遲。
   - Mitigation: ADR-001 §4 的投遞目標是 5 秒內；安全性敏感的鎖定走同步呼叫，不經此路徑。
+- 同時只有一個實例發佈，吞吐不隨實例數增加；隊首退避期間後續事件一併等待。
+  - Mitigation: 目前負載遠低於單一實例上限；退避最長合計 150 秒，之後進死信即放行。
 - 跨交易時 `Sequence` 的配號順序可能與提交順序不同。
   - Mitigation: 同一 Aggregate 的寫入彼此序列化；消費端以 eventId 去重，不依賴跨 Aggregate 順序。
 

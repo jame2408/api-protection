@@ -382,7 +382,7 @@ KL 端的 LockKey 天然冪等——金鑰已為 Locked 時回傳 KEY_ALREADY_LO
 |:------|:---------|:---------------|
 | KeyCreated | 建立新的 KeyValidationView 條目 | 否（首次使用時自然回源） |
 | KeyRotationInitiated | 舊金鑰 status → Rotating | 否 |
-| KeyGracePeriodExpired | 舊金鑰 status → Revoked | 否（寬限期截止時間已知，由驗證端依期限判定） |
+| KeyGracePeriodExpired | 舊金鑰 status → Revoked | **是** |
 | KeyRevoked | status → Revoked | **是** |
 | KeyExpired | status → Expired | 否（已過期金鑰不會再被查詢） |
 | KeyLocked | status → Locked | **是** |
@@ -399,6 +399,7 @@ KL 端的 LockKey 天然冪等——金鑰已為 Locked 時回傳 KEY_ALREADY_LO
 - KeyRevoked — 撤銷必須立即生效
 - KeyLocked — 鎖定必須立即生效
 - KeySuspended — 暫停必須立即生效
+- KeyGracePeriodExpired — 寬限期結束，舊金鑰立即失效（驗證回應不帶 graceDeadline，邊緣節點無從自行判定）
 - PolicyUpdated — IP 白名單或限流變更需即時反映
 
 #### 投影延遲處理

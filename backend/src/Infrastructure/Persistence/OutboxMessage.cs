@@ -34,4 +34,7 @@ public class OutboxMessage
     public int Attempts { get; set; }
     public string? LastError { get; set; }
     public DateTimeOffset? DeadLetteredAt { get; set; }
+
+    /// <summary>Set after a failed publish; the queue waits until then.</summary>
+    public DateTimeOffset? NextAttemptAt { get; set; }
 }

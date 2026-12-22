@@ -18,7 +18,9 @@ public sealed class OutboxRelay(
     ILogger<OutboxRelay> logger)
 {
     public const int MaxAttempts = 5;
+    public const long AdvisoryLockKey = 0x4F7574626F78; // "Outbox"
     private const int BatchSize = 100;
+    private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(10);
     private const int MaxErrorLength = 2000;
 
     // broker 無回應時 Publish 會一直等；逾時視為一次失敗，避免交易與列鎖懸著。
@@ -28,20 +30,26 @@ public sealed class OutboxRelay(
     public async Task<int> RelayPendingAsync(CancellationToken cancel = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        // 多實例保序：同一時間只讓一個實例發佈，鎖隨交易結束釋放。
+        var isSolePublisher = await db.Database
+            .SqlQuery<bool>($"""SELECT pg_try_advisory_xact_lock({AdvisoryLockKey}) AS "Value" """)
+            .SingleAsync(cancel);
+        if (!isSolePublisher)
+            return 0;
+
         var pending = await db.OutboxMessages
-            .FromSql(
-                $"""
-                SELECT * FROM "OutboxMessages"
-                WHERE "ProcessedAt" IS NULL AND "DeadLetteredAt" IS NULL
-                ORDER BY "Sequence"
-                LIMIT {BatchSize}
-                FOR UPDATE SKIP LOCKED
-                """)
+            .Where(m => m.ProcessedAt == null && m.DeadLetteredAt == null)
+            .OrderBy(m => m.Sequence)
+            .Take(BatchSize)
             .ToListAsync(cancel);
 
         var published = 0;
         foreach (var message in pending)
         {
+            // 退避中的列擋住其後的列，才不會越序。
+            if (message.NextAttemptAt > clock.GetUtcNow())
+                break;
+
             try
             {
                 await PublishAsync(message, cancel);
@@ -103,6 +111,8 @@ public sealed class OutboxRelay(
         message.LastError = exception.Message[..Math.Min(exception.Message.Length, MaxErrorLength)];
         if (message.Attempts < MaxAttempts)
         {
+            // 10、20、40、80 秒：短暫的 broker 故障不會在幾秒內耗盡次數。
+            message.NextAttemptAt = clock.GetUtcNow() + FirstRetryDelay * Math.Pow(2, message.Attempts - 1);
             logger.LogWarning(
                 exception,
                 "Publishing {EventType} {EventId} failed (attempt {Attempts})",

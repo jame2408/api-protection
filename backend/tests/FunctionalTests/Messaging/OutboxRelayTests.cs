@@ -8,6 +8,7 @@ using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using RabbitMQ.Client;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
@@ -41,25 +42,77 @@ public class OutboxRelayTests(MessagingFixture fixture)
         var probe = new PublishProbe { FailOn = "KeyRevoked" };
         using var handle = Bus.ConnectPublishObserver(probe);
 
+        var clock = new ManualTimeProvider();
         for (var attempt = 1; attempt <= 4; attempt++)
         {
-            (await RelayAsync()).Should().Be(0);
+            (await RelayAsync(clock)).Should().Be(0);
 
             var rows = await RowsAsync(keyId);
             rows[0].Attempts.Should().Be(attempt);
             rows[0].LastError.Should().Contain(PublishProbe.FailureMessage);
             rows[0].DeadLetteredAt.Should().BeNull();
             rows[1].ProcessedAt.Should().BeNull("a later event must not overtake a failing one");
+            clock.Advance(TimeSpan.FromMinutes(5));
         }
 
-        await RelayAsync();
+        await RelayAsync(clock);
         (await RowsAsync(keyId))[0].DeadLetteredAt.Should().NotBeNull();
 
-        (await RelayAsync()).Should().Be(1, "a dead-lettered row no longer blocks the queue");
+        (await RelayAsync(clock)).Should().Be(1, "a dead-lettered row no longer blocks the queue");
         var after = await RowsAsync(keyId);
         after[0].Attempts.Should().Be(5);
         after[0].ProcessedAt.Should().BeNull();
         after[1].ProcessedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Publish_Fails_BacksOffExponentiallyAndHoldsTheQueue()
+    {
+        var keyId = await SeedTwoEventsAsync();
+        var probe = new PublishProbe { FailOn = "KeyRevoked" };
+        using var handle = Bus.ConnectPublishObserver(probe);
+        var clock = new ManualTimeProvider();
+
+        await RelayAsync(clock);
+        var delays = new[] { 10, 20, 40, 80 };
+        for (var attempt = 1; attempt <= delays.Length; attempt++)
+        {
+            var delay = TimeSpan.FromSeconds(delays[attempt - 1]);
+            var head = (await RowsAsync(keyId))[0];
+            head.Attempts.Should().Be(attempt);
+            head.NextAttemptAt.Should().Be(clock.GetUtcNow() + delay);
+
+            clock.Advance(delay - TimeSpan.FromMilliseconds(1));
+            (await RelayAsync(clock)).Should().Be(0);
+            var waiting = await RowsAsync(keyId);
+            waiting[0].Attempts.Should().Be(attempt, "the head of the queue is not due yet");
+            waiting[1].ProcessedAt.Should().BeNull("the whole round waits for the head");
+
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+            await RelayAsync(clock);
+        }
+
+        (await RowsAsync(keyId))[0].DeadLetteredAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Relay_WhileAnotherInstanceHoldsTheLock_PublishesNothing()
+    {
+        var keyId = await SeedTwoEventsAsync();
+        await using var other = new NpgsqlConnection(fixture.PostgresConnectionString);
+        await other.OpenAsync();
+        await using (var transaction = await other.BeginTransactionAsync())
+        {
+            await using var command = new NpgsqlCommand(
+                $"SELECT pg_advisory_xact_lock({OutboxRelay.AdvisoryLockKey})", other, transaction);
+            await command.ExecuteNonQueryAsync();
+
+            // 逾時保護：Relay 若改成等鎖，這裡要紅而不是卡住。
+            (await RelayAsync().WaitAsync(Timeout)).Should().Be(0);
+            (await RowsAsync(keyId)).Should().OnlyContain(m => m.ProcessedAt == null && m.Attempts == 0);
+        }
+
+        (await RelayAsync()).Should().Be(2);
     }
 
     [Fact]
@@ -148,11 +201,24 @@ public class OutboxRelayTests(MessagingFixture fixture)
         return key.Id;
     }
 
-    private async Task<int> RelayAsync()
+    private async Task<int> RelayAsync(TimeProvider? clock = null)
     {
         using var scope = fixture.Factory.Services.CreateScope();
+        var relay = clock is null
+            ? scope.ServiceProvider.GetRequiredService<OutboxRelay>()
+            : ActivatorUtilities.CreateInstance<OutboxRelay>(scope.ServiceProvider, clock);
 
-        return await scope.ServiceProvider.GetRequiredService<OutboxRelay>().RelayPendingAsync();
+        return await relay.RelayPendingAsync();
+    }
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        // 整秒起點：timestamptz 只存到微秒，避免讀回比對誤差。
+        private DateTimeOffset _now = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan by) => _now += by;
     }
 
     private async Task<List<OutboxMessage>> RowsAsync(Guid keyId)
