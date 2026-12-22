@@ -27,7 +27,6 @@ Feature: 更新速率限制
     When  Consumer 更新速率限制：quotaLimit 0
     Then  更新失敗，錯誤原因為「quotaLimit 必須大於 0」
 
-  @ignore
   Scenario: rateLimit 為零或負數 — 拒絕更新
     When  Consumer 更新速率限制：rateLimit -1
     Then  更新失敗，錯誤原因為「rateLimit 必須大於 0」

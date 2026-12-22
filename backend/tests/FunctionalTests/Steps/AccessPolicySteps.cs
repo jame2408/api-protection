@@ -159,6 +159,10 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         await PutPolicyAsync("key-A", "rate-limit", body);
     }
 
+    [When(@"Consumer 更新速率限制：rateLimit (-?\d+)")]
+    public Task WhenConsumerUpdatesRateOnly(int rateLimit)
+        => PutRateLimitForNewKeyAsync(ValidRateLimit with { RateLimit = rateLimit });
+
     // Gherkin 的可讀寫法 → wire 的 ISO 8601。
     private static string IsoPeriod(string text) => text switch
     {
@@ -267,6 +271,8 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
                 (HttpStatusCode.UnprocessableEntity, "WILDCARD_CIDR_FORBIDDEN"),
             ["quotaLimit 必須大於 0"] =
                 (HttpStatusCode.BadRequest, "VALIDATION_ERROR:quota_limit_not_positive"),
+            ["rateLimit 必須大於 0"] =
+                (HttpStatusCode.BadRequest, "VALIDATION_ERROR:rate_limit_not_positive"),
         };
         var (status, errorCode) = map[reason];
 
