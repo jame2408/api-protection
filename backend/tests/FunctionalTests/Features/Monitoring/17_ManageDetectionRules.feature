@@ -37,7 +37,6 @@ Feature: 管理偵測規則
     When  Security Admin 嘗試更新 "rule-X"
     Then  更新失敗，錯誤原因為「規則不存在」
 
-  @ignore
   Scenario: 未提供任何更新欄位 — 拒絕更新
     Given 偵測規則 "rule-1" 存在
     When  Security Admin 更新 "rule-1"，未提供任何欄位

@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 117 / 140  
-**下一個：** `17_ManageDetectionRules.feature`「未提供任何更新欄位 — 拒絕更新」
+**已通過：** 118 / 140  
+**下一個：** `17_ManageDetectionRules.feature`「更新的 condition 不合法 — 拒絕更新」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。

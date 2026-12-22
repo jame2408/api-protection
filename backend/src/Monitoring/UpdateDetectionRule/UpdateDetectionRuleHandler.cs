@@ -12,6 +12,9 @@ public class UpdateDetectionRuleHandler(IDetectionRuleRepository repository) : I
         if (rule is null)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.NotFound);
 
+        if (command is { Condition: null, Action: null, Cooldown: null })
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorNoUpdateFields);
+
         RuleCondition? condition = null;
         if (command.Condition is not null)
         {

@@ -7,6 +7,7 @@ public static class MonitoringFailureCodes
     public const string ValidationErrorActionInvalid = "VALIDATION_ERROR:action_invalid";
     public const string ValidationErrorConditionInvalid = "VALIDATION_ERROR:condition_invalid";
     public const string ValidationErrorCooldownNotPositive = "VALIDATION_ERROR:cooldown_not_positive";
+    public const string ValidationErrorNoUpdateFields = "VALIDATION_ERROR:no_update_fields";
     public const string ValidationErrorNameEmpty = "VALIDATION_ERROR:name_empty";
     public const string ValidationErrorNameTooLong = "VALIDATION_ERROR:name_too_long";
 }
