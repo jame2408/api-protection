@@ -19,6 +19,7 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
 
     private string _requestedName = string.Empty;
     private string? _requestedReason;
+    private string _requestedDescription = string.Empty;
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -46,6 +47,12 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         _ctx.CurrentTenantId = tenantId;
         _ctx.AddSeedTenant(tenantId, status);
         await Db.SaveChangesAsync();
+    }
+
+    [Given(@"""([^""]*)"" 內沒有名為 ""([^""]*)"" 的 Consumer")]
+    public static void GivenNoConsumerNamed(string tenantId, string name)
+    {
+        // no-op: consumer is absent from DB by default
     }
 
     // -------------------------------------------------------------------------
@@ -80,6 +87,10 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     [When(@"Platform Admin 嘗試暫停 ""([^""]*)""")]
     public Task WhenPlatformAdminTriesToSuspend(string tenantId)
         => WhenPlatformAdminSuspends(tenantId);
+
+    [When(@"Tenant Admin 在 ""([^""]*)"" 註冊 Consumer，name ""([^""]*)"", description ""([^""]*)""")]
+    public Task WhenTenantAdminRegistersConsumer(string tenantId, string name, string description)
+        => PostConsumerAsync(tenantId, name, description);
 
     // -------------------------------------------------------------------------
     // Then
@@ -131,6 +142,41 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
 
         ProblemAssertions.RequireProblem(_ctx.Response!, _ctx.ResponseBody!, status, errorCode);
     }
+
+    [Then(@"Consumer 建立成功，歸屬 ""([^""]*)""")]
+    public async Task ThenConsumerIsRegistered(string tenantId)
+    {
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        using var doc = JsonDocument.Parse(_ctx.ResponseBody!);
+        var root = doc.RootElement;
+        var consumerId = root.GetProperty("consumerId").GetString()!;
+        root.GetProperty("tenantId").GetString().Should().Be(tenantId);
+        root.GetProperty("name").GetString().Should().Be(_requestedName);
+        root.GetProperty("description").GetString().Should().Be(_requestedDescription);
+        root.GetProperty("createdAt").GetDateTimeOffset().Should().Be(FrozenNow);
+        _ctx.Response.Headers.Location!.ToString()
+            .Should().EndWith($"/tenants/{tenantId}/consumers/{consumerId}");
+
+        var consumer = await Db.Consumers.AsNoTracking().SingleAsync(c => c.Id == consumerId);
+        consumer.TenantId.Should().Be(tenantId);
+        consumer.Name.Should().Be(_requestedName);
+        consumer.Description.Should().Be(_requestedDescription);
+        consumer.CreatedAt.Should().Be(FrozenNow);
+    }
+
+    private async Task PostConsumerAsync(string tenantId, string name, string description)
+    {
+        _requestedName = name;
+        _requestedDescription = description;
+        AuthenticateAsTenantAdmin(tenantId);
+        _ctx.Response = await _ctx.Client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/consumers", new { name, description });
+        _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
+    }
+
+    private void AuthenticateAsTenantAdmin(string tenantId)
+        => _ctx.AuthenticateAs(TestTokenFactory.CreateTenantAdminToken(tenantId: tenantId));
 
     private async Task PostTenantActionAsync(string tenantId, string action, object? body = null)
     {

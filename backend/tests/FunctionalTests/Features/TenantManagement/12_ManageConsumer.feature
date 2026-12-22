@@ -3,7 +3,6 @@ Feature: 管理 Consumer
 
   # === C4: RegisterConsumer ===
 
-  @ignore
   Scenario: 成功註冊 Consumer
     Given 租戶 "tenant-A" status 為 Active
     And   "tenant-A" 內沒有名為 "order-service" 的 Consumer

@@ -29,6 +29,7 @@ public static class InfrastructureModule
         services.AddScoped<IApiKeyRepository, ApiKeyRepository>();
         services.AddScoped<IAccessPolicyRepository, AccessPolicyRepository>();
         services.AddScoped<ITenantRepository, TenantRepository>();
+        services.AddScoped<IConsumerRepository, ConsumerRepository>();
         services.AddScoped<IScopeRegistry, ScopeRegistryService>();
 
         // ADR-017: HMAC-SHA256 + pepper key hasher; options validation runs at first resolution (fail-fast).

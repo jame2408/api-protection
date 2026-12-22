@@ -7,7 +7,7 @@ using ApiKeyManagement.KeyLifecycle.CreateApiKey;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
-using ApiKeyManagement.TenantManagement.Domain;
+
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,7 +39,7 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
     {
         _ctx.CurrentTenantId = "tenant-A";
         _ctx.AddSeedTenant("tenant-A");
-        Db.Consumers.Add(new Consumer("consumer-1", "tenant-A"));
+        _ctx.AddSeedConsumer("consumer-1", "tenant-A");
         Db.ScopeRegistryEntries.Add(new ScopeRegistryEntry("any:read"));
         await Db.SaveChangesAsync();
     }

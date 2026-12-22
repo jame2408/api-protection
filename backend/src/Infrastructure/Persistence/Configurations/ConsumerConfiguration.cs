@@ -12,7 +12,9 @@ public class ConsumerConfiguration : IEntityTypeConfiguration<Consumer>
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).HasMaxLength(200);
         builder.Property(c => c.TenantId).IsRequired().HasMaxLength(200);
-        builder.HasIndex(c => c.TenantId);
+        builder.Property(c => c.Name).IsRequired().HasMaxLength(200);
+        builder.Property(c => c.Description).IsRequired();
+        builder.HasIndex(c => new { c.TenantId, c.Name }).IsUnique();
         builder.Ignore(c => c.DomainEvents);
     }
 }

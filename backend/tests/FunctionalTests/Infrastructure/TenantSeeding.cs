@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 
-/// <summary>Shared Tenant seeding for Given steps; callers own SaveChangesAsync.</summary>
+/// <summary>Shared Tenant / Consumer seeding for Given steps; callers own SaveChangesAsync.</summary>
 public static class TenantSeeding
 {
     /// <summary>Seeds a tenant whose name defaults to its id.</summary>
@@ -21,5 +21,15 @@ public static class TenantSeeding
         db.Tenants.Add(tenant);
 
         return tenant;
+    }
+
+    /// <summary>Seeds a consumer whose name defaults to its id.</summary>
+    public static Consumer AddSeedConsumer(this FunctionalTestContext ctx, string consumerId, string tenantId)
+    {
+        var db = ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+        var consumer = Consumer.Create(consumerId, tenantId, consumerId, null, DateTimeOffset.UtcNow);
+        db.Consumers.Add(consumer);
+
+        return consumer;
     }
 }

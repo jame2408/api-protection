@@ -6,6 +6,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.CreateApiKey;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
+
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -62,7 +63,7 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
     [Given(@"Consumer ""(.*)"" 屬於 ""(.*)""")]
     public async Task GivenConsumerBelongsToTenant(string consumerId, string tenantId)
     {
-        Db.Consumers.Add(new Consumer(consumerId, tenantId));
+        _ctx.AddSeedConsumer(consumerId, tenantId);
         await Db.SaveChangesAsync();
     }
 
@@ -73,7 +74,7 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
         _ctx.AddSeedTenant(tenantId);
         // Consumer exists but belongs to a different tenant — this scenario must test
         // cross-tenant isolation, not mere absence of the consumer row.
-        Db.Consumers.Add(new Consumer(consumerId, "tenant-OTHER"));
+        _ctx.AddSeedConsumer(consumerId, "tenant-OTHER");
         await Db.SaveChangesAsync();
     }
 
@@ -194,7 +195,7 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
 
         _ctx.CurrentTenantId = "tenant-A";
         _ctx.AddSeedTenant("tenant-A");
-        Db.Consumers.Add(new Consumer(consumerId, "tenant-A"));
+        _ctx.AddSeedConsumer(consumerId, "tenant-A");
         Db.ScopeRegistryEntries.Add(new ScopeRegistryEntry("any:read"));
         await Db.SaveChangesAsync();
     }
