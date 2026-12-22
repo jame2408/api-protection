@@ -19,7 +19,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: global.json
 
       # Identical gate to the local pre-push hook — both run `ci-checks.sh full`,
       # so "passed pre-push locally" and "passed CI" cannot diverge.

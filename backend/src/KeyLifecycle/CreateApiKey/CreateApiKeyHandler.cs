@@ -34,7 +34,7 @@ public class CreateApiKeyHandler(
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.KeyNameDuplicate);
 
         // 4. Guard: scopes
-        if (!command.Scopes.Any())
+        if (command.Scopes.Count == 0)
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorScopesEmpty);
 
         var allScopesExist = await scopeRegistry.AllExistAsync(command.Scopes, cancel);
