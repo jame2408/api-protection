@@ -12,8 +12,11 @@ public class AcknowledgeAlertHandler(
         AcknowledgeAlertCommand command, CancellationToken cancel = default)
     {
         var alert = await repository.GetAsync(command.AlertId, command.TenantId, cancel);
+        if (alert is null)
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.NotFound);
+
         var now = clock.GetUtcNow();
-        alert!.Acknowledge(command.Actor.Id, now);
+        alert.Acknowledge(command.Actor.Id, now);
         await repository.SaveChangesAsync(cancel);
 
         return new AcknowledgeAlertResponse(alert.Id, alert.Status, command.Actor.Id, now);

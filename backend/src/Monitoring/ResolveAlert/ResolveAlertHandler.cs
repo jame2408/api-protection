@@ -12,9 +12,12 @@ public class ResolveAlertHandler(
         ResolveAlertCommand command, CancellationToken cancel = default)
     {
         var alert = await repository.GetAsync(command.AlertId, command.TenantId, cancel);
+        if (alert is null)
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.NotFound);
+
         var resolution = command.Resolution!;
         var now = clock.GetUtcNow();
-        alert!.Resolve(command.Actor.Id, resolution, now);
+        alert.Resolve(command.Actor.Id, resolution, now);
         await repository.SaveChangesAsync(cancel);
 
         return new ResolveAlertResponse(alert.Id, alert.Status, command.Actor.Id, resolution, now);

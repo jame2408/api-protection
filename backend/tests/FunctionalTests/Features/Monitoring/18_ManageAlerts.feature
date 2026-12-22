@@ -22,7 +22,6 @@ Feature: 管理安全警報
 
   # --- Guard 反向 ---
 
-  @ignore
   Scenario: Alert 不存在 — 拒絕操作
     Given SecurityAlert "alert-X" 不存在
     When  Security Admin 嘗試確認 "alert-X"

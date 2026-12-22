@@ -36,6 +36,16 @@ public class SecurityAlertSteps(FunctionalTestContext ctx)
     public Task GivenAcknowledgedAlert(string alias)
         => SeedAlertAsync(alias, alert => alert.Acknowledge("seed", FrozenNow));
 
+    [Given(@"SecurityAlert ""([^""]*)"" 狀態為 Resolved")]
+    public Task GivenResolvedAlert(string alias)
+        => SeedAlertAsync(alias, alert => alert.Resolve("seed", "seed", FrozenNow));
+
+    [Given(@"SecurityAlert ""([^""]*)"" 不存在")]
+    public void GivenAlertDoesNotExist(string alias)
+    {
+        _alertIds[alias] = Guid.NewGuid();
+    }
+
     private async Task SeedAlertAsync(string alias, Action<SecurityAlert>? arrange = null)
     {
         var alert = SecurityAlert.Raise(
@@ -57,6 +67,16 @@ public class SecurityAlertSteps(FunctionalTestContext ctx)
 
     [When(@"Security Admin 解決 ""([^""]*)""，resolution 為「(.*)」")]
     public Task WhenSecurityAdminResolves(string alias, string resolution) => ResolveAsync(alias, resolution);
+
+    [When(@"Security Admin 嘗試確認 ""([^""]*)""")]
+    public Task WhenSecurityAdminTriesToAcknowledge(string alias) => WhenSecurityAdminAcknowledges(alias);
+
+    // 本場景只在乎失敗原因，resolution 取合法值。
+    [When(@"Security Admin 嘗試解決 ""([^""]*)""")]
+    public Task WhenSecurityAdminTriesToResolve(string alias) => ResolveAsync(alias, "any");
+
+    [When(@"Security Admin 解決 ""([^""]*)""，resolution 為空")]
+    public Task WhenSecurityAdminResolvesWithoutResolution(string alias) => ResolveAsync(alias, string.Empty);
 
     // -------------------------------------------------------------------------
     // Then
@@ -87,6 +107,16 @@ public class SecurityAlertSteps(FunctionalTestContext ctx)
         alert.Resolution.Should().Be(_resolution);
         alert.ResolvedAt.Should().Be(FrozenNow);
     }
+
+    [Then(@"確認失敗，錯誤原因為「只有 Open 狀態的 Alert 可以確認」")]
+    public void ThenAcknowledgeFails()
+        => ProblemAssertions.RequireProblem(
+            _ctx.Response!, _ctx.ResponseBody!, HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
+
+    [Then(@"解決失敗，錯誤原因為「必須提供解決說明」")]
+    public void ThenResolveFails()
+        => ProblemAssertions.RequireProblem(
+            _ctx.Response!, _ctx.ResponseBody!, HttpStatusCode.BadRequest, "VALIDATION_ERROR:resolution_required");
 
     private async Task ResolveAsync(string alias, string resolution)
     {
