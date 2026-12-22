@@ -49,10 +49,11 @@ public class ValidateKeyHandler(
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyNotFound);
         }
 
-        // DEFERRAL: Layer 2 狀態檢查（Suspended/Expired/Revoked 各自場景 → KEY_INACTIVE /
-        // KEY_EXPIRED / KEY_REVOKED）與 Layer 5 權限檢查（SCOPE_INSUFFICIENT 場景）本輪不實作
-        // ——本場景的種子金鑰恰為 Active 且 scope 涵蓋 requestedScope，兩層守衛尚未被任何紅
-        // 驅動。插入點：本行與下方 return 之間，依 api-spec.md §4.1 錯誤碼表對應的 Layer 順序。
+        // Layer 2（狀態檢查）。層號不等於執行順序：查不到金鑰就無狀態可查，故排在 Layer 4 之後。
+        if (apiKey.Status is not (ApiKeyStatus.Active or ApiKeyStatus.Rotating))
+        {
+            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyInactive);
+        }
 
         return new ValidateKeyResponse(
             Valid: true,

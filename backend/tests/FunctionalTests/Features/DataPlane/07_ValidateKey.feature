@@ -38,7 +38,6 @@ Feature: 金鑰驗證（Data Plane）
 
   # --- Layer 2: 狀態檢查 ---
 
-  @ignore
   Scenario: 金鑰已暫停 — 拒絕驗證
     Given 金鑰 "key-A" 狀態為 Suspended
     When  Gateway 以 "key-A" 的完整金鑰、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證

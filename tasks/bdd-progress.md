@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 54 / 63  
-**下一個：** `07_ValidateKey.feature` — 金鑰已暫停 — 拒絕驗證
+**已通過：** 55 / 63  
+**下一個：** `07_ValidateKey.feature` — 金鑰已過期 — 拒絕驗證
 
 ---
 
