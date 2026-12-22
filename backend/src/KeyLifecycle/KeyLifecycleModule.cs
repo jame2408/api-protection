@@ -9,7 +9,10 @@ using ApiKeyManagement.KeyLifecycle.RotateKey;
 using ApiKeyManagement.KeyLifecycle.SuspendKey;
 using ApiKeyManagement.KeyLifecycle.UnlockKey;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
+using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,8 +20,24 @@ namespace ApiKeyManagement.KeyLifecycle;
 
 public static class KeyLifecycleModule
 {
+    // 只列本 BC 獨有的碼；共用碼由 SharedWeb 內建（ADR-031 §2）。
+    private static readonly FailureStatusMap FailureStatuses = new(new Dictionary<string, FailureStatus>
+    {
+        [ConsumerValidationFailureCodes.TenantNotFound] = new(StatusCodes.Status404NotFound, "Tenant Not Found"),
+        [ConsumerValidationFailureCodes.ConsumerNotFound] = new(StatusCodes.Status404NotFound, "Consumer Not Found"),
+        [ConsumerValidationFailureCodes.TenantSuspended] = new(StatusCodes.Status403Forbidden, "Tenant Suspended"),
+        [CreateApiKeyFailureCodes.KeyLimitExceeded] = new(StatusCodes.Status409Conflict, "Key Limit Exceeded"),
+        [CreateApiKeyFailureCodes.KeyNameDuplicate] = new(StatusCodes.Status409Conflict, "Key Name Duplicate"),
+        [CreateApiKeyFailureCodes.ScopeNotFound] = new(StatusCodes.Status422UnprocessableEntity, "Scope Not Found"),
+        [CreateApiKeyFailureCodes.ExpiresAtExceedsMax] = new(StatusCodes.Status422UnprocessableEntity, "Expiry Exceeds Maximum"),
+        [SuspendKeyFailureCodes.HumanActorRequired] = new(StatusCodes.Status422UnprocessableEntity, "Human Actor Required"),
+        [RotateKeyFailureCodes.RotationInProgress] = new(StatusCodes.Status409Conflict, "Rotation In Progress"),
+        [RotateKeyFailureCodes.KeyAlreadyExpired] = new(StatusCodes.Status409Conflict, "Key Already Expired"),
+    });
+
     public static IServiceCollection AddKeyLifecycleModule(this IServiceCollection services)
     {
+        services.AddSingleton(FailureStatuses);
         services.AddScoped<ICreateApiKeyHandler, CreateApiKeyHandler>();
         services.AddScoped<IRevokeKeyHandler, RevokeKeyHandler>();
         services.AddScoped<IRotateKeyHandler, RotateKeyHandler>();

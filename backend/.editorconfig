@@ -35,7 +35,7 @@ dotnet_naming_symbols.constant_fields.applicable_accessibilities = *
 dotnet_naming_symbols.constant_fields.required_modifiers         = const
 
 # Static readonly fields follow the same "effectively constant" convention
-# already established in this codebase (e.g. ApiProblem.Map,
+# already established in this codebase (e.g.
 # ArchitectureRules.ProductionAssemblies) — PascalCase, not _camelCase.
 dotnet_naming_symbols.static_readonly_fields.applicable_kinds           = field
 dotnet_naming_symbols.static_readonly_fields.applicable_accessibilities = *

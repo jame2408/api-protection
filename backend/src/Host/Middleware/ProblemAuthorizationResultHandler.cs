@@ -1,4 +1,4 @@
-using ApiKeyManagement.KeyLifecycle.Http;
+using ApiKeyManagement.SharedWeb;
 using ApiKeyManagement.SharedKernel.Domain;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;

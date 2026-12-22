@@ -21,6 +21,9 @@
   <Folder Name="/src/SharedKernel/">
     <Project Path="src/SharedKernel/ApiKeyManagement.SharedKernel.csproj" />
   </Folder>
+  <Folder Name="/src/SharedWeb/">
+    <Project Path="src/SharedWeb/ApiKeyManagement.SharedWeb.csproj" />
+  </Folder>
   <Folder Name="/src/TenantManagement/">
     <Project Path="src/TenantManagement/ApiKeyManagement.TenantManagement.csproj" />
   </Folder>

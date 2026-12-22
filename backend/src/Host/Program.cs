@@ -3,6 +3,7 @@ using ApiKeyManagement.Api.Middleware;
 using ApiKeyManagement.AccessPolicy;
 using ApiKeyManagement.Infrastructure;
 using ApiKeyManagement.KeyLifecycle;
+using ApiKeyManagement.SharedWeb;
 using ApiKeyManagement.TenantManagement;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -13,6 +14,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddSharedWeb();
 builder.Services.AddTenantManagementModule();
 builder.Services.AddKeyLifecycleModule();
 builder.Services.AddAccessPolicyModule();
@@ -54,6 +56,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 var app = builder.Build();
+app.Services.ValidateFailureStatusMaps();
 
 if (app.Environment.IsDevelopment())
 {

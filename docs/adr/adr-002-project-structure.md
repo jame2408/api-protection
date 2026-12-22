@@ -50,6 +50,7 @@ backend/ApiKeyManagement.slnx
 
 src/
 ├── SharedKernel/                 # 共用基礎型別 + 跨 BC contract 介面
+├── SharedWeb/                    # 共用 HTTP 邊界工具（錯誤信封，非 BC；依 ADR-031）
 ├── KeyLifecycle/                 # Key Lifecycle BC
 ├── AccessPolicy/                 # Access Policy BC
 ├── Monitoring/                   # Monitoring & Detection BC

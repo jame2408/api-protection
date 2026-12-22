@@ -4,8 +4,8 @@ public static class ResumeKeyFailureCodes
 {
     // Wire values are the shared generic codes (api-spec.md §2.2) — same literals as
     // RevokeKeyFailureCodes.KeyNotFound / SuspendKeyFailureCodes.InvalidStateTransition.
-    // ApiProblem.Map already registers these two string keys; do NOT add another dictionary
-    // entry for them here (duplicate key throws at static-init time).
+    // SharedWeb's FailureStatusRegistry already declares these two codes; do NOT register them
+    // again in this BC's FailureStatusMap (ADR-031 §2).
     public const string KeyNotFound = "NOT_FOUND";
     public const string InvalidStateTransition = "INVALID_STATE_TRANSITION";
 }

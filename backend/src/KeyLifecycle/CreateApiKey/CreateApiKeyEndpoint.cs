@@ -1,4 +1,4 @@
-using ApiKeyManagement.KeyLifecycle.Http;
+using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -38,7 +38,7 @@ public static class CreateApiKeyEndpoint
 
                 if (result.IsFailure)
                 {
-                    // RFC 9457 Problem Details; status/title/type mapping lives in ApiProblem (api-spec.md §2.2).
+                    // RFC 9457 Problem Details; status/title/type mapping is registered via FailureStatusMap (api-spec.md §2.2).
                     return ApiProblem.FromFailure(result.Error, httpContext);
                 }
 

@@ -1,4 +1,4 @@
-using ApiKeyManagement.KeyLifecycle.Http;
+using ApiKeyManagement.SharedWeb;
 using ApiKeyManagement.SharedKernel.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -30,7 +30,7 @@ public static class RevokeLeakedKeysEndpoint
 
                 if (result.IsFailure)
                 {
-                    // RFC 9457 Problem Details; status/title/type mapping lives in ApiProblem (api-spec.md §2.2).
+                    // RFC 9457 Problem Details; status/title/type mapping is registered via FailureStatusMap (api-spec.md §2.2).
                     return ApiProblem.FromFailure(result.Error, httpContext);
                 }
 

@@ -17,6 +17,7 @@ public class BoundedContextIsolationTests
     private static readonly string[] KnownNonBoundedContextAssemblies =
     [
         "ApiKeyManagement.SharedKernel",
+        "ApiKeyManagement.SharedWeb",
         "ApiKeyManagement.Infrastructure",
         "ApiKeyManagement.Api",
     ];

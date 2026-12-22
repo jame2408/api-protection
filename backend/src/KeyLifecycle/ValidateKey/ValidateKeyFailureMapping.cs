@@ -2,7 +2,7 @@ namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
 
 /// <summary>
 /// errorCode → httpStatusHint for validate-key's flat failure wire shape (api-spec.md §4.1
-/// 驗證失敗錯誤碼表). Not the same concept as <c>ApiProblem.Map</c>: that one resolves an
+/// 驗證失敗錯誤碼表). Not the same concept as <c>FailureStatusMap</c>: that one resolves an
 /// RFC 9457 envelope (HTTP transport status + title) for this BC's other endpoints;
 /// this one resolves a bare int carried *inside* a 200 OK body (2026-07-26 裁決, decision 1 —
 /// validate-key is an internal RPC, the transport status is always 200, and Gateway alone

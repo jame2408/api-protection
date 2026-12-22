@@ -15,6 +15,7 @@ internal static class ArchitectureRules
     private static readonly string[] ProductionAssemblies =
     [
         "ApiKeyManagement.SharedKernel",
+        "ApiKeyManagement.SharedWeb",
         "ApiKeyManagement.AccessPolicy",
         "ApiKeyManagement.Audit",
         "ApiKeyManagement.KeyLifecycle",

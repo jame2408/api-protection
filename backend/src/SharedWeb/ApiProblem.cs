@@ -1,0 +1,62 @@
+using ApiKeyManagement.SharedKernel.Domain;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ApiKeyManagement.SharedWeb;
+
+/// <summary>
+/// Maps a <see cref="Failure"/> to an RFC 9457 Problem Details response (api-spec.md §2.2 錯誤).
+/// Single source for the error wire envelope so endpoints don't hand-roll bodies (ADR-031).
+/// Mapping a failure code to an HTTP status is an HTTP-boundary decision: each BC registers its
+/// own codes as a <see cref="FailureStatusMap"/>, never in the Service/Handler.
+/// </summary>
+public static class ApiProblem
+{
+    private const string TypeBaseUri = "https://api.example.com/errors/";
+
+    private const string ValidationErrorPrefix = "VALIDATION_ERROR";
+
+    // Generic authorization-denial code (api-spec.md §2.2 FORBIDDEN row). Not a per-BC
+    // *FailureCodes constant because the authorization policy runs in Program.cs / the
+    // authorization middleware — before any BC Handler executes — so no BC "owns" this code.
+    public const string ForbiddenCode = "FORBIDDEN";
+
+    /// <summary>Builds the RFC 9457 response for a failure. <c>errorCode</c> carries the stable
+    /// <see cref="Failure.Code"/>; <c>traceId</c> ties the response to server logs.</summary>
+    public static IResult FromFailure(Failure failure, HttpContext http)
+    {
+        var code = failure.Code;
+        var (status, title) = Resolve(code, http.RequestServices.GetRequiredService<FailureStatusRegistry>());
+
+        return Results.Problem(
+            type: TypeBaseUri + ToKebab(code),
+            title: title,
+            statusCode: status,
+            extensions: new Dictionary<string, object?>
+            {
+                ["errorCode"] = code,
+                ["traceId"] = http.TraceIdentifier,
+            });
+    }
+
+    private static FailureStatus Resolve(string code, FailureStatusRegistry registry)
+    {
+        if (registry.Find(code) is { } mapped)
+        {
+            return mapped;
+        }
+
+        // VALIDATION_ERROR:* is handled by prefix.
+        if (code.StartsWith(ValidationErrorPrefix, StringComparison.Ordinal))
+        {
+            return new(StatusCodes.Status400BadRequest, "Validation Error");
+        }
+
+        // Unknown code: still a well-formed RFC 9457 body, surfaced as a 500 with the code preserved.
+        return new(StatusCodes.Status500InternalServerError, "Internal Error");
+    }
+
+    // KEY_LIMIT_EXCEEDED -> key-limit-exceeded; VALIDATION_ERROR:scopes_empty -> validation-error-scopes-empty
+    private static string ToKebab(string code)
+        => code.ToLowerInvariant().Replace('_', '-').Replace(':', '-');
+}
