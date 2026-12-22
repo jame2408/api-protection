@@ -12,7 +12,6 @@ Feature: 驗證 Consumer 身份（I1 查詢）
     When  Key Lifecycle 查詢 ValidateConsumer(tenantId: "tenant-X", consumerId: "consumer-1")
     Then  回傳錯誤 TENANT_NOT_FOUND
 
-  @ignore
   Scenario: 租戶已暫停 — 驗證失敗
     Given 租戶 "tenant-A" status 為 Suspended
     When  Key Lifecycle 查詢 ValidateConsumer(tenantId: "tenant-A", consumerId: "consumer-1")
