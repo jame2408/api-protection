@@ -8,6 +8,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 
@@ -71,7 +72,12 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
     public async Task GivenConsumerDoesNotBelongToTenant(string consumerId, string tenantId)
     {
         _ctx.CurrentTenantId = tenantId;
-        _ctx.AddSeedTenant(tenantId);
+        // 租戶可能已由前一個 Given 建好（13_ValidateConsumer）：沿用，不重複 seed。
+        if (!await Db.Tenants.AnyAsync(t => t.Id == tenantId))
+        {
+            _ctx.AddSeedTenant(tenantId);
+        }
+
         // Consumer exists but belongs to a different tenant — this scenario must test
         // cross-tenant isolation, not mere absence of the consumer row.
         _ctx.AddSeedConsumer(consumerId, "tenant-OTHER");
