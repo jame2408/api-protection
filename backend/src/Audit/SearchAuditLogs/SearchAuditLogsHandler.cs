@@ -14,9 +14,26 @@ public class SearchAuditLogsHandler(IAuditEntryRepository repository) : ISearchA
             return FailureProvider.CreateFailure(SearchAuditLogsFailureCodes.ValidationErrorUnknownAction);
 
         var pageSize = query.PageSize ?? DefaultPageSize;
-        var page = await repository.SearchAsync(new AuditSearchCriteria(query.Filter, pageSize), cancel);
+        if (pageSize < 1)
+            return FailureProvider.CreateFailure(SearchAuditLogsFailureCodes.ValidationErrorPageSizeTooSmall);
+
+        AuditCursor? after = null;
+        if (query.Cursor is not null)
+        {
+            after = AuditCursorCodec.Decode(query.Cursor);
+            if (after is null)
+                return FailureProvider.CreateFailure(SearchAuditLogsFailureCodes.ValidationErrorCursorInvalid);
+        }
+
+        // 多取一筆即可知道有沒有下一頁。
+        var page = await repository.SearchAsync(
+            new AuditSearchCriteria(query.Filter, pageSize + 1, after), cancel);
+        var entries = page.Entries.Take(pageSize).ToList();
+        var nextCursor = page.Entries.Count > pageSize
+            ? AuditCursorCodec.Encode(new AuditCursor(entries[^1].OccurredAt, entries[^1].EventId))
+            : null;
 
         return new SearchAuditLogsResponse(
-            page.Entries.Select(AuditEntryView.From).ToList(), NextCursor: null, page.TotalCount);
+            entries.Select(AuditEntryView.From).ToList(), nextCursor, page.TotalCount);
     }
 }

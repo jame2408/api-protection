@@ -14,7 +14,17 @@ public class AuditEntryRepository(AppDbContext db) : IAuditEntryRepository
     {
         var matching = Matching(criteria.Filter);
         var total = await matching.CountAsync(cancel);
-        var entries = await matching
+        var page = matching;
+        if (criteria.After is { } after)
+        {
+            // row value 比較：(OccurredAt, EventId) < (游標)，與排序鍵一致且可走索引。
+            var occurredAt = after.OccurredAt.ToUniversalTime();
+            var eventId = after.EventId;
+            page = page.Where(e => EF.Functions.LessThan(
+                ValueTuple.Create(e.OccurredAt, e.EventId), ValueTuple.Create(occurredAt, eventId)));
+        }
+
+        var entries = await page
             .OrderByDescending(e => e.OccurredAt)
             .ThenByDescending(e => e.EventId)
             .Take(criteria.Take)

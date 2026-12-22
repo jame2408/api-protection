@@ -52,6 +52,11 @@ public class AuditApiTests(MessagingFixture fixture)
 
     [Theory]
     [InlineData("?action=KEY_DESTROYED", "VALIDATION_ERROR:unknown_action")]
+    [InlineData("?pageSize=0", "VALIDATION_ERROR:page_size_too_small")]
+    [InlineData("?cursor=not-base64!", "VALIDATION_ERROR:cursor_invalid")]
+    // base64url("[]") 與 base64url("{}")：解得開但不是游標。
+    [InlineData("?cursor=W10", "VALIDATION_ERROR:cursor_invalid")]
+    [InlineData("?cursor=e30", "VALIDATION_ERROR:cursor_invalid")]
     public async Task Search_WithAnInvalidParameter_IsRejected(string queryString, string errorCode)
     {
         using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
@@ -60,6 +65,22 @@ public class AuditApiTests(MessagingFixture fixture)
 
         ProblemAssertions.RequireProblem(
             response, await response.Content.ReadAsStringAsync(), HttpStatusCode.BadRequest, errorCode);
+    }
+
+    [Fact]
+    public async Task Search_OnTheLastPage_HasNoCursor()
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        var now = DateTimeOffset.UnixEpoch;
+        await SaveAsync(Entry(tenantId, "a", "r", now), Entry(tenantId, "a", "r", now));
+        using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
+
+        using var response = await client.GetAsync($"/api/v1/tenants/{tenantId}/audit-logs?pageSize=2");
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var pagination = body.RootElement.GetProperty("pagination");
+        pagination.GetProperty("hasMore").GetBoolean().Should().BeFalse();
+        pagination.GetProperty("nextCursor").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     private static AuditEntry Entry(string tenantId, string actorId, string resourceId, DateTimeOffset at) => new()

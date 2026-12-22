@@ -21,13 +21,14 @@ public static class SearchAuditLogsEndpoint
                 string? resourceType,
                 Guid? resourceId,
                 int? pageSize,
+                string? cursor,
                 ISearchAuditLogsHandler handler,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
                 var filter = new AuditFilter(
                     tenantId, timeFrom, timeTo, actor, action, resourceType, resourceId?.ToString());
-                var result = await handler.HandleAsync(new SearchAuditLogsQuery(filter, pageSize), cancel);
+                var result = await handler.HandleAsync(new SearchAuditLogsQuery(filter, pageSize, cursor), cancel);
 
                 if (result.IsFailure)
                     return ApiProblem.FromFailure(result.Error, httpContext);

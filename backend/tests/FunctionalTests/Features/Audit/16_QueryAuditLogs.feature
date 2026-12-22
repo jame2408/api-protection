@@ -13,7 +13,6 @@ Feature: 審計記錄查詢
     When  查詢 "tenant-A" 的記錄，篩選 action = KEY_REVOKED, timeFrom = 7 天前, resourceType = "ApiKey"
     Then  只回傳符合所有條件的記錄
 
-  @ignore
   Scenario: Cursor 分頁
     Given "tenant-A" 有 150 筆審計記錄
     When  查詢 "tenant-A" 的記錄，pageSize 為 50

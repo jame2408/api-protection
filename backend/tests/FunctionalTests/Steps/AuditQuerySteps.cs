@@ -14,6 +14,9 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
 {
     private readonly FunctionalTestContext _ctx = ctx;
     private List<AuditEntry> _expected = [];
+    private string _tenantId = string.Empty;
+    private int _pageSize;
+    private string? _nextCursor;
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -42,6 +45,17 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"""([^""]*)"" 有 (\d+) 筆審計記錄")]
+    public async Task GivenEntries(string tenantId, int count)
+    {
+        _expected = AddEntries(tenantId, count)
+            .OrderByDescending(e => e.OccurredAt)
+            // PostgreSQL 的 uuid 順序等同標準字串表示的字典序。
+            .ThenByDescending(e => e.EventId.ToString(), StringComparer.Ordinal)
+            .ToList();
+        await Db.SaveChangesAsync();
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -56,6 +70,19 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
 
         return SearchAsync(tenantId, $"?action={action}&timeFrom={timeFrom}&resourceType={resourceType}");
     }
+
+    [When(@"查詢 ""([^""]*)"" 的記錄，pageSize 為 (\d+)")]
+    public Task WhenSearchingWithPageSize(string tenantId, int pageSize)
+    {
+        _tenantId = tenantId;
+        _pageSize = pageSize;
+
+        return SearchAsync(tenantId, $"?pageSize={pageSize}");
+    }
+
+    [When(@"使用 nextCursor 查詢下一頁")]
+    public Task WhenFollowingTheCursor() =>
+        SearchAsync(_tenantId, $"?pageSize={_pageSize}&cursor={Uri.EscapeDataString(_nextCursor!)}");
 
     // -------------------------------------------------------------------------
     // Then
@@ -81,9 +108,27 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
             .Should().Be(_expected.Count);
     }
 
+    [Then(@"回傳前 (\d+) 筆記錄和 nextCursor")]
+    public void ThenFirstPageWithCursor(int count) => AssertPage(skip: 0, take: count);
+
+    [Then(@"回傳第 (\d+)-(\d+) 筆記錄和下一個 nextCursor")]
+    public void ThenNextPageWithCursor(int first, int last) => AssertPage(skip: first - 1, take: last - first + 1);
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private void AssertPage(int skip, int take)
+    {
+        using var body = SuccessBody();
+        EventIds(body).Should().Equal(_expected.Skip(skip).Take(take).Select(e => e.EventId));
+        var pagination = body.RootElement.GetProperty("pagination");
+        pagination.GetProperty("hasMore").GetBoolean().Should().BeTrue();
+        pagination.GetProperty("totalCount").GetInt32().Should().Be(_expected.Count);
+        var nextCursor = pagination.GetProperty("nextCursor").GetString();
+        nextCursor.Should().NotBeNullOrEmpty().And.NotBe(_nextCursor);
+        _nextCursor = nextCursor;
+    }
 
     private static List<Guid> EventIds(JsonDocument body) =>
         body.RootElement.GetProperty("data").EnumerateArray()
