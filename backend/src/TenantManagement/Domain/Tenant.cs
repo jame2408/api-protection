@@ -39,9 +39,13 @@ public class Tenant : AggregateRoot<string>
         return this;
     }
 
-    public void Reactivate()
+    public Result<Tenant, Failure> Reactivate()
     {
+        if (Status != TenantStatus.Suspended)
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.InvalidStateTransition);
+
         Status = TenantStatus.Active;
         SuspensionReason = null;
+        return this;
     }
 }

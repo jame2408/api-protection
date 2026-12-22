@@ -36,7 +36,6 @@ Feature: 管理租戶
     When  Platform Admin 重新啟用 "tenant-A"
     Then  "tenant-A" 的 status 變為 Active
 
-  @ignore
   Scenario: 租戶非 Suspended — 拒絕重新啟用
     Given 租戶 "tenant-A" status 為 Active
     When  Platform Admin 重新啟用 "tenant-A"

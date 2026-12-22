@@ -114,6 +114,19 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         tenant.SuspensionReason.Should().Be(status == TenantStatus.Suspended ? _requestedReason : null);
     }
 
+    [Then(@"操作失敗，錯誤原因為「(.*)」")]
+    public void ThenTenantOperationFails(string reason)
+    {
+        // api-spec.md §3.1 錯誤碼 wire contract — 刻意重述字面值。
+        var map = new Dictionary<string, (HttpStatusCode Status, string ErrorCode)>
+        {
+            ["租戶狀態非 Suspended"] = (HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION"),
+        };
+        var (status, errorCode) = map[reason];
+
+        ProblemAssertions.RequireProblem(_ctx.Response!, _ctx.ResponseBody!, status, errorCode);
+    }
+
     private async Task PostTenantActionAsync(string tenantId, string action, object? body = null)
     {
         _ctx.AuthenticateAs(TestTokenFactory.CreatePlatformAdminToken());
