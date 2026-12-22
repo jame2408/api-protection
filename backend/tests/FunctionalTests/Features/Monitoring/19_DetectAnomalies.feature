@@ -20,7 +20,6 @@ Feature: 異常偵測與自動防禦
     And   系統發送通知給 Security Admin
     And   系統發布 AnomalyDetected 事件
 
-  @ignore
   Scenario: Impossible Travel 偵測
     Given 偵測規則 "impossible-travel" 為啟用狀態：metric GEO_DISTANCE, window 1min, operator GT, threshold 500km, action Lock
     And   金鑰 "key-C" 在 1 分鐘內從台北和紐約發出請求（距離 > 500km）

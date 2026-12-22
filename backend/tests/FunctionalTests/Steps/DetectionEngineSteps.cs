@@ -85,6 +85,18 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
                 Success: i >= total * percent / 100)));
     }
 
+    [Given(@"金鑰 ""([^""]*)"" 在 (\d+) 分鐘內從台北和紐約發出請求（距離 > 500km）")]
+    public async Task GivenRequestsFromTwoCities(string alias, int minutes)
+    {
+        await SeedKeyAsync(alias);
+        await RecordAsync(
+            alias,
+            [
+                (TimeSpan.FromSeconds(minutes * 60 / 2), "203.0.113.10", true),
+                (TimeSpan.Zero, "198.51.100.20", true),
+            ]);
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -154,6 +166,22 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
         payload.GetProperty("ruleId").GetGuid().Should().Be(alert.RuleId);
         payload.GetProperty("severity").GetString().Should().Be(alert.Severity.ToString());
         payload.GetProperty("details").GetProperty("actual").GetDouble().Should().Be(alert.Details.Actual);
+    }
+
+    [Then(@"系統發布 ImpossibleTravelDetected 事件")]
+    public async Task ThenImpossibleTravelPublished()
+    {
+        var alert = await Db.SecurityAlerts.AsNoTracking().SingleAsync();
+        var payload = await OutboxPayloadAsync("ImpossibleTravelDetected", alert);
+
+        payload.GetProperty("keyId").GetGuid().Should().Be(alert.KeyId);
+        payload.GetProperty("severity").GetString().Should().Be("Critical");
+        payload.GetProperty("locations").EnumerateArray().Select(l => l.GetProperty("city").GetString())
+            .Should().Equal("Taipei", "New York");
+        payload.GetProperty("travelDistance").GetDouble().Should().BeApproximately(12_500, 100);
+        payload.GetProperty("timeDelta").GetString().Should().Be("PT30S");
+        (await Db.OutboxMessages.AsNoTracking().AnyAsync(m => m.EventType == "AnomalyDetected"))
+            .Should().BeFalse();
     }
 
     // -------------------------------------------------------------------------

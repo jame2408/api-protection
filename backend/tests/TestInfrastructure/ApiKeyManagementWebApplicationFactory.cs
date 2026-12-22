@@ -36,6 +36,9 @@ public class ApiKeyManagementWebApplicationFactory : WebApplicationFactory<Progr
         Environment.SetEnvironmentVariable("RabbitMq__Host", _rabbitMqConnectionString);
         if (_redisConnectionString is not null)
             Environment.SetEnvironmentVariable("Redis__ConnectionString", _redisConnectionString);
+        // Documentation address ranges (RFC 5737) standing in for two cities.
+        SetGeoNetwork(0, "203.0.113.0/24", "Taipei", "TW", "25.033", "121.565");
+        SetGeoNetwork(1, "198.51.100.0/24", "New York", "US", "40.713", "-74.006");
         // ADR-032 §5: no background services; steps call the relay / handlers directly.
         Environment.SetEnvironmentVariable("BackgroundJobs__Enabled", "false");
         // ADR-032: consumer retries finish quickly in tests (dead-letter path included).
@@ -57,5 +60,16 @@ public class ApiKeyManagementWebApplicationFactory : WebApplicationFactory<Progr
             services.RemoveAll<INotificationSender>();
             services.AddSingleton<INotificationSender, RecordingNotificationSender>();
         });
+    }
+
+    private static void SetGeoNetwork(
+        int index, string cidr, string city, string country, string latitude, string longitude)
+    {
+        var prefix = $"GeoIp__Networks__{index}__";
+        Environment.SetEnvironmentVariable(prefix + "Cidr", cidr);
+        Environment.SetEnvironmentVariable(prefix + "City", city);
+        Environment.SetEnvironmentVariable(prefix + "Country", country);
+        Environment.SetEnvironmentVariable(prefix + "Latitude", latitude);
+        Environment.SetEnvironmentVariable(prefix + "Longitude", longitude);
     }
 }

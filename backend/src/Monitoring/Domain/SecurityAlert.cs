@@ -59,13 +59,18 @@ public class SecurityAlert : AggregateRoot<Guid>
 
     /// <summary>Raises an alert for a rule that fired and records the matching domain event.</summary>
     public static SecurityAlert Detect(
-        DetectionRule rule, string tenantId, Guid keyId, AlertDetails details, DateTimeOffset now)
+        DetectionRule rule, string tenantId, Guid keyId, AlertDetails details, DateTimeOffset now,
+        TravelEvidence? travel = null)
     {
         var alert = Raise(tenantId, rule.Id, keyId, SeverityOf(rule.Condition.Metric), details, now);
-        alert.AddDomainEvent(new AnomalyDetected(
-            Guid.NewGuid(), now, alert.Id, keyId, rule.Id, rule.Name, alert.Severity,
-            new AnomalyDetails(
-                details.Metric, details.Threshold, details.Actual, RuleWire.Format(details.Window))));
+        alert.AddDomainEvent(travel is null
+            ? new AnomalyDetected(
+                Guid.NewGuid(), now, alert.Id, keyId, rule.Id, rule.Name, alert.Severity,
+                new AnomalyDetails(
+                    details.Metric, details.Threshold, details.Actual, RuleWire.Format(details.Window)))
+            : new ImpossibleTravelDetected(
+                Guid.NewGuid(), now, alert.Id, keyId, rule.Id, alert.Severity, [travel.From, travel.To],
+                travel.DistanceKm, RuleWire.Format(travel.TimeDelta)));
         return alert;
     }
 

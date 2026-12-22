@@ -11,6 +11,7 @@ public class EvaluateDetectionRulesHandler(
     ISecurityAlertRepository alertRepository,
     IUsageMetricsStore metricsStore,
     IUsageBaselineRepository baselineRepository,
+    IGeoIpResolver geoIpResolver,
     IKeyLockService keyLockService,
     INotificationSender notificationSender,
     TimeProvider clock
@@ -29,17 +30,22 @@ public class EvaluateDetectionRulesHandler(
             {
                 var samples = await metricsStore.GetSamplesAsync(keyId, from, now, cancel);
                 if (samples.Count == 0
-                    || await ThresholdForAsync(rule.Condition.Threshold, keyId, cancel) is not { } threshold
-                    || UsageMetrics.Measure(rule.Condition, samples) is not { } actual
-                    || !rule.Condition.IsExceeded(actual, threshold))
+                    || await ThresholdForAsync(rule.Condition.Threshold, keyId, cancel) is not { } threshold)
                 {
                     continue;
                 }
 
+                var travel = rule.Condition.Metric == MetricType.GeoDistance
+                    ? ImpossibleTravel.Farthest(samples, geoIpResolver)
+                    : null;
+                var measured = travel?.DistanceKm ?? UsageMetrics.Measure(rule.Condition, samples);
+                if (measured is not { } actual || !rule.Condition.IsExceeded(actual, threshold))
+                    continue;
+
                 var details = new AlertDetails(
                     RuleWire.NameOf(RuleWire.Metrics, rule.Condition.Metric), threshold, actual,
                     rule.Condition.Window);
-                var alert = SecurityAlert.Detect(rule, samples[^1].TenantId, keyId, details, now);
+                var alert = SecurityAlert.Detect(rule, samples[^1].TenantId, keyId, details, now, travel);
 
                 // Alert 先落庫：後續動作失敗也不能讓偵測結果消失。
                 alertRepository.Add(alert);

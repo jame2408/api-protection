@@ -1,6 +1,7 @@
 using ApiKeyManagement.AccessPolicy.Domain;
 using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Infrastructure.Events;
+using ApiKeyManagement.Infrastructure.GeoIp;
 using ApiKeyManagement.Infrastructure.Notifications;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Infrastructure.Persistence.Repositories;
@@ -46,6 +47,8 @@ public static class InfrastructureModule
         services.AddScoped<ISecurityAlertRepository, SecurityAlertRepository>();
         services.AddScoped<IUsageBaselineRepository, UsageBaselineRepository>();
         services.AddNotifications(configuration);
+        services.AddOptions<GeoIpOptions>().Bind(configuration.GetSection(GeoIpOptions.SectionName));
+        services.AddSingleton<IGeoIpResolver, ConfiguredGeoIpResolver>();
         services.AddValidationTelemetry(configuration);
 
         // ADR-017: HMAC-SHA256 + pepper key hasher; options validation runs at first resolution (fail-fast).
