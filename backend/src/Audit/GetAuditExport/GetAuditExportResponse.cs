@@ -8,4 +8,5 @@ public record GetAuditExportResponse(
     AuditExportStatus Status,
     AuditExportFormat Format,
     DateTimeOffset EstimatedCompletionAt,
-    string? Content);
+    string? Content,
+    string? FailureReason = null);

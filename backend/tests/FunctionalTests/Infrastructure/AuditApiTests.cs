@@ -146,6 +146,27 @@ public class AuditApiTests(MessagingFixture fixture)
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task Export_ThatWasGivenUp_ReportsFailedWithTheReason()
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        var job = new AuditExportJob { Id = Guid.NewGuid(), TenantId = tenantId, RequestedBy = "admin" };
+        job.Fail("too many entries", DateTimeOffset.UnixEpoch);
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.AuditExportJobs.Add(job);
+            await db.SaveChangesAsync();
+        }
+
+        using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
+        using var body = JsonDocument.Parse(await client.GetStringAsync(
+            $"/api/v1/tenants/{tenantId}/audit-logs/exports/exp-{job.Id}"));
+
+        body.RootElement.GetProperty("status").GetString().Should().Be("Failed");
+        body.RootElement.GetProperty("failureReason").GetString().Should().Be("too many entries");
+    }
+
     private static async Task<string> RequestExportAsync(HttpClient client, string tenantId, string format)
     {
         using var response = await client.PostAsJsonAsync(

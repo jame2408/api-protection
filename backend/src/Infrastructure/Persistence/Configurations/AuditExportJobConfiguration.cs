@@ -21,6 +21,8 @@ public class AuditExportJobConfiguration : IEntityTypeConfiguration<AuditExportJ
         builder.Property(j => j.CreatedAt);
         builder.Property(j => j.CompletedAt);
         builder.Property(j => j.Content);
+        builder.Property(j => j.FailedAttempts);
+        builder.Property(j => j.FailureReason).HasMaxLength(500);
         builder.HasIndex(j => j.CreatedAt, "IX_AuditExportJobs_Pending").HasFilter("\"Status\" = 'Processing'");
     }
 }

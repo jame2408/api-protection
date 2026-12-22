@@ -19,6 +19,7 @@ public class GetAuditExportHandler(IAuditExportJobRepository repository) : IGetA
             job.Status,
             job.Format,
             job.CreatedAt + AuditExportIds.EstimatedDuration,
-            job.Content);
+            job.Content,
+            job.FailureReason);
     }
 }

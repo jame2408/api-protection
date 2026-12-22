@@ -1,3 +1,3 @@
 namespace ApiKeyManagement.Audit.ProcessAuditExports;
 
-public record ProcessAuditExportsResponse(int Completed);
+public record ProcessAuditExportsResponse(int Completed, int Failed = 0);

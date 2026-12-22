@@ -1448,6 +1448,16 @@ JWT Claims：
 - `JSON`（`application/json`）：§3.5.1 `data` 元素組成的陣列，依 `occurredAt` 由舊到新。
 - `CSV`（`text/csv`）：首列欄名；值一律加引號並以兩個引號跳脫；以 `=`、`+`、`-`、`@`、Tab、CR 開頭的值前置單引號，避免試算表當公式執行。
 
+**Response `200 OK`**（失敗）：同一工作連續失敗 3 次，或筆數超過單次上限 100,000 筆（需縮小時間範圍）。
+
+```json
+{
+  "exportId": "exp-a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "status": "Failed",
+  "failureReason": "The export exceeds 100000 entries; narrow the time range."
+}
+```
+
 匯出不存在或屬於其他租戶時回 `404 NOT_FOUND`。
 
 ---

@@ -1,0 +1,93 @@
+using ApiKeyManagement.Audit.Domain;
+using ApiKeyManagement.Audit.ProcessAuditExports;
+using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.TestInfrastructure;
+using FluentAssertions;
+
+namespace ApiKeyManagement.FunctionalTests.Infrastructure;
+
+/// <summary>A job that cannot be produced ends as Failed and never holds back the ones behind it.</summary>
+public class AuditExportFailureTests
+{
+    private readonly RecordingNotificationSender _notifications = new();
+
+    [Fact]
+    public async Task AFailingJob_IsFailedAfterThreeAttempts_WithoutBlockingTheNext()
+    {
+        var broken = Job("broken");
+        var healthy = Job("healthy");
+        var handler = Handler([broken, healthy], tenantId => tenantId == "broken"
+            ? throw new TimeoutException("query timed out")
+            : []);
+
+        var first = await handler.HandleAsync();
+
+        first.Value.Should().Be(new ProcessAuditExportsResponse(1, 0));
+        healthy.Status.Should().Be(AuditExportStatus.Completed);
+        broken.Status.Should().Be(AuditExportStatus.Processing);
+
+        await handler.HandleAsync();
+        var third = await handler.HandleAsync();
+
+        third.Value.Should().Be(new ProcessAuditExportsResponse(0, 1));
+        broken.Status.Should().Be(AuditExportStatus.Failed);
+        broken.FailureReason.Should().Contain("TimeoutException").And.NotContain("query timed out");
+        _notifications.Sent.Should().ContainSingle().Which.TenantId.Should().Be("healthy");
+    }
+
+    [Fact]
+    public async Task AJobOverTheEntryLimit_FailsAtOnceWithTheReason()
+    {
+        var job = Job("large");
+        var entry = new AuditEntry();
+        var handler = Handler(
+            [job], _ => [.. Enumerable.Repeat(entry, ProcessAuditExportsHandler.MaxEntries + 1)]);
+
+        var result = await handler.HandleAsync();
+
+        result.Value.Should().Be(new ProcessAuditExportsResponse(0, 1));
+        job.Status.Should().Be(AuditExportStatus.Failed);
+        job.FailureReason.Should().Contain("100000");
+        job.Content.Should().BeNull();
+    }
+
+    private ProcessAuditExportsHandler Handler(
+        List<AuditExportJob> jobs, Func<string, IReadOnlyList<AuditEntry>> list)
+        => new(new FakeJobs(jobs), new FakeEntries(list), _notifications, TimeProvider.System);
+
+    private static AuditExportJob Job(string tenantId) => new() { Id = Guid.NewGuid(), TenantId = tenantId };
+
+    private sealed class FakeJobs(List<AuditExportJob> jobs) : IAuditExportJobRepository
+    {
+        public void Add(AuditExportJob job) => jobs.Add(job);
+
+        public Task<AuditExportJob?> GetAsync(Guid id, string tenantId, CancellationToken cancel = default)
+            => Task.FromResult(jobs.SingleOrDefault(j => j.Id == id));
+
+        public Task<IReadOnlyList<Guid>> GetPendingIdsAsync(CancellationToken cancel = default)
+            => Task.FromResult<IReadOnlyList<Guid>>(
+                [.. jobs.Where(j => j.Status == AuditExportStatus.Processing).Select(j => j.Id)]);
+
+        public Task<AuditExportJob?> ReloadAsync(Guid id, CancellationToken cancel = default)
+            => Task.FromResult(jobs.SingleOrDefault(j => j.Id == id));
+
+        public Task SaveChangesAsync(CancellationToken cancel = default) => Task.CompletedTask;
+    }
+
+    private sealed class FakeEntries(Func<string, IReadOnlyList<AuditEntry>> list) : IAuditEntryRepository
+    {
+        public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancel = default)
+            => Task.FromResult(false);
+
+        public Task<AuditSearchResult> SearchAsync(
+            AuditSearchCriteria criteria, CancellationToken cancel = default)
+            => Task.FromResult(new AuditSearchResult([], 0));
+
+        public Task<IReadOnlyList<AuditEntry>> ListAsync(
+            AuditFilter filter, int take, CancellationToken cancel = default)
+            => Task.FromResult(list(filter.TenantId));
+
+        public Task<bool> AppendAsync(AuditEntry entry, CancellationToken cancel = default)
+            => Task.FromResult(true);
+    }
+}

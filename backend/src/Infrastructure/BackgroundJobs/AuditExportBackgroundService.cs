@@ -19,6 +19,8 @@ public sealed class AuditExportBackgroundService(
             var result = await services.GetRequiredService<IProcessAuditExportsHandler>().HandleAsync(cancel);
             if (result.IsFailure)
                 logger.LogError("Audit export failed: {Code}", result.Error.Code);
+            else if (result.Value.Failed > 0)
+                logger.LogError("Gave up {Count} audit export jobs", result.Value.Failed);
         },
         cancel);
 }

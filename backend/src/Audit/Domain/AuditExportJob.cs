@@ -3,7 +3,8 @@ namespace ApiKeyManagement.Audit.Domain;
 public enum AuditExportStatus
 {
     Processing,
-    Completed
+    Completed,
+    Failed
 }
 
 public enum AuditExportFormat
@@ -25,6 +26,26 @@ public sealed class AuditExportJob
     public AuditExportStatus Status { get; private set; } = AuditExportStatus.Processing;
     public DateTimeOffset? CompletedAt { get; private set; }
     public string? Content { get; private set; }
+
+    public int FailedAttempts { get; private set; }
+
+    /// <summary>Why a <see cref="AuditExportStatus.Failed"/> job was given up; shown to the requester.</summary>
+    public string? FailureReason { get; private set; }
+
+    public void Fail(string reason, DateTimeOffset now)
+    {
+        FailureReason = reason;
+        CompletedAt = now;
+        Status = AuditExportStatus.Failed;
+    }
+
+    /// <summary>Counts one failed attempt and gives up after <paramref name="maxAttempts"/>.</summary>
+    public void RecordFailedAttempt(int maxAttempts, string reason, DateTimeOffset now)
+    {
+        FailedAttempts++;
+        if (FailedAttempts >= maxAttempts)
+            Fail(reason, now);
+    }
 
     public void Complete(string content, DateTimeOffset now)
     {

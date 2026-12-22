@@ -33,10 +33,12 @@ public class AuditEntryRepository(AppDbContext db) : IAuditEntryRepository
         return new AuditSearchResult(entries, total);
     }
 
-    public async Task<IReadOnlyList<AuditEntry>> ListAsync(AuditFilter filter, CancellationToken cancel = default)
+    public async Task<IReadOnlyList<AuditEntry>> ListAsync(
+        AuditFilter filter, int take, CancellationToken cancel = default)
         => await Matching(filter)
             .OrderBy(e => e.OccurredAt)
             .ThenBy(e => e.EventId)
+            .Take(take)
             .ToListAsync(cancel);
 
     private IQueryable<AuditEntry> Matching(AuditFilter filter)

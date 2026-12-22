@@ -7,7 +7,12 @@ public interface IAuditExportJobRepository
     Task<AuditExportJob?> GetAsync(Guid id, string tenantId, CancellationToken cancel = default);
 
     /// <summary>Oldest first.</summary>
-    Task<IReadOnlyList<AuditExportJob>> GetPendingAsync(CancellationToken cancel = default);
+    Task<IReadOnlyList<Guid>> GetPendingIdsAsync(CancellationToken cancel = default);
+
+    /// <summary>
+    /// The stored state of a job, discarding whatever a failed attempt left unsaved in the unit of work.
+    /// </summary>
+    Task<AuditExportJob?> ReloadAsync(Guid id, CancellationToken cancel = default);
 
     Task SaveChangesAsync(CancellationToken cancel = default);
 }
