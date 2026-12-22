@@ -20,7 +20,7 @@ public sealed class FailureStatusRegistry
     private readonly Dictionary<string, FailureStatus> _entries = new(StringComparer.Ordinal)
     {
         [ApiProblem.ForbiddenCode] = new(StatusCodes.Status403Forbidden, "Forbidden"),
-        ["NOT_FOUND"] = new(StatusCodes.Status404NotFound, "Key Not Found"),
+        ["NOT_FOUND"] = new(StatusCodes.Status404NotFound, "Not Found"),
         ["CONFLICT"] = new(StatusCodes.Status409Conflict, "Conflict"),
         ["INVALID_STATE_TRANSITION"] = new(StatusCodes.Status409Conflict, "Invalid State Transition"),
         ["KEY_IN_TERMINAL_STATE"] = new(StatusCodes.Status409Conflict, "Key In Terminal State"),

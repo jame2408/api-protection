@@ -10,7 +10,10 @@ public class ReactivateTenantHandler(ITenantRepository repository) : IReactivate
     {
         var tenant = await repository.GetByIdAsync(command.TenantId, cancel);
 
-        var reactivated = tenant!.Reactivate();
+        if (tenant is null)
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.NotFound);
+
+        var reactivated = tenant.Reactivate();
         if (reactivated.IsFailure)
             return reactivated.Error;
 

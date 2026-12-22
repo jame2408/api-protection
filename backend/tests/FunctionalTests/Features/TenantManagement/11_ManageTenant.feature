@@ -41,7 +41,6 @@ Feature: 管理租戶
     When  Platform Admin 重新啟用 "tenant-A"
     Then  操作失敗，錯誤原因為「租戶狀態非 Suspended」
 
-  @ignore
   Scenario: 租戶不存在 — 拒絕操作
     Given 租戶 "tenant-X" 不存在
     When  Platform Admin 嘗試暫停 "tenant-X"

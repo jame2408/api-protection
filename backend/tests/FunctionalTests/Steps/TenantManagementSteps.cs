@@ -77,6 +77,10 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     public Task WhenPlatformAdminReactivates(string tenantId)
         => PostTenantActionAsync(tenantId, "reactivate");
 
+    [When(@"Platform Admin 嘗試暫停 ""([^""]*)""")]
+    public Task WhenPlatformAdminTriesToSuspend(string tenantId)
+        => WhenPlatformAdminSuspends(tenantId);
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
@@ -121,6 +125,7 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         var map = new Dictionary<string, (HttpStatusCode Status, string ErrorCode)>
         {
             ["租戶狀態非 Suspended"] = (HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION"),
+            ["租戶不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
         };
         var (status, errorCode) = map[reason];
 

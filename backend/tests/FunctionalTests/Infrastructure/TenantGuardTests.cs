@@ -1,5 +1,6 @@
 using ApiKeyManagement.TenantManagement;
 using ApiKeyManagement.TenantManagement.Domain;
+using ApiKeyManagement.TenantManagement.ReactivateTenant;
 using FluentAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
@@ -30,6 +31,32 @@ public class TenantGuardTests
 
         tenant.Suspend(reason).Error.Code.Should().Be(TenantManagementFailureCodes.ValidationErrorReasonEmpty);
         tenant.Status.Should().Be(TenantStatus.Active);
+    }
+
+    [Fact]
+    public async Task Reactivate_UnknownTenant_IsRejected()
+    {
+        var handler = new ReactivateTenantHandler(new EmptyTenantRepository());
+
+        var result = await handler.HandleAsync(new ReactivateTenantCommand("tenant-X"));
+
+        result.Error.Code.Should().Be(TenantManagementFailureCodes.NotFound);
+    }
+
+    private sealed class EmptyTenantRepository : ITenantRepository
+    {
+        public void Add(Tenant tenant)
+        {
+        }
+
+        public Task<Tenant?> GetByIdAsync(string tenantId, CancellationToken cancel = default)
+            => Task.FromResult<Tenant?>(null);
+
+        public Task<bool> ExistsByNameAsync(string name, CancellationToken cancel = default)
+            => Task.FromResult(false);
+
+        public Task SaveChangesAsync(CancellationToken cancel = default)
+            => Task.CompletedTask;
     }
 
     [Fact]

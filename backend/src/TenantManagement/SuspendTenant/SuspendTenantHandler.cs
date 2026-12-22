@@ -10,7 +10,10 @@ public class SuspendTenantHandler(ITenantRepository repository) : ISuspendTenant
     {
         var tenant = await repository.GetByIdAsync(command.TenantId, cancel);
 
-        var suspended = tenant!.Suspend(command.Reason);
+        if (tenant is null)
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.NotFound);
+
+        var suspended = tenant.Suspend(command.Reason);
         if (suspended.IsFailure)
             return suspended.Error;
 
