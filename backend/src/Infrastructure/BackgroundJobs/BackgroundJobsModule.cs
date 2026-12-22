@@ -15,6 +15,7 @@ public sealed class BackgroundJobOptions
     public TimeSpan TelemetryFlushInterval { get; set; } = TimeSpan.FromSeconds(1);
     public TimeSpan DetectionInterval { get; set; } = TimeSpan.FromSeconds(10);
     public TimeSpan BaselineCalculationInterval { get; set; } = TimeSpan.FromHours(1);
+    public TimeSpan RetentionInterval { get; set; } = TimeSpan.FromDays(1);
 }
 
 public static class BackgroundJobsModule
@@ -24,6 +25,9 @@ public static class BackgroundJobsModule
     {
         var section = configuration.GetSection(BackgroundJobOptions.SectionName);
         services.AddOptions<BackgroundJobOptions>().Bind(section);
+        services.AddOptions<RetentionOptions>().Bind(configuration.GetSection(RetentionOptions.SectionName));
+        services.AddScoped<IJobLock, PostgresJobLock>();
+        services.AddScoped<DataRetention>();
 
         // 不用 section.Get：值為 null 時 binder 會把 Enabled 綁成 false。
         if (!section.GetValue(nameof(BackgroundJobOptions.Enabled), true))
@@ -35,6 +39,7 @@ public static class BackgroundJobsModule
         services.AddHostedService<ValidationTelemetryBackgroundService>();
         services.AddHostedService<DetectionBackgroundService>();
         services.AddHostedService<UsageBaselineBackgroundService>();
+        services.AddHostedService<RetentionBackgroundService>();
 
         return services;
     }

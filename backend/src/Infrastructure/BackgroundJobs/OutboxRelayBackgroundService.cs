@@ -23,6 +23,7 @@ public sealed class OutboxRelayBackgroundService(
         return RunJobAsync(
             "outbox relay",
             services => services.GetRequiredService<OutboxRelay>().RelayPendingAsync(cancel),
-            cancel);
+            cancel,
+            exclusive: false);
     }
 }

@@ -130,7 +130,7 @@ public class BackgroundServiceTests(MessagingFixture fixture)
     }
 
     [Theory]
-    [InlineData(null, 6)]
+    [InlineData(null, 7)]
     [InlineData("false", 0)]
     public void AddBackgroundJobs_IsEnabledUnlessConfiguredOff(string? enabled, int hostedServices)
     {

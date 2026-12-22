@@ -15,5 +15,6 @@ public sealed class ValidationTelemetryBackgroundService(
     protected override Task RunOnceAsync(CancellationToken cancel) => RunJobAsync(
         "validation telemetry",
         services => services.GetRequiredService<ValidationTelemetryWriter>().FlushAsync(cancel),
-        cancel);
+        cancel,
+        exclusive: false);
 }
