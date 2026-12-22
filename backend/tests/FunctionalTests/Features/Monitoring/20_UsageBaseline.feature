@@ -7,7 +7,6 @@ Feature: 使用基線管理
     Then  系統為 "key-A" 建立 UsageBaseline，標記為觀察期
     And   開始收集原始指標資料
 
-  @ignore
   Scenario: 金鑰撤銷或到期 — 停止計算並歸檔
     Given "key-A" 已有 UsageBaseline
     And   Key Lifecycle 發布 KeyRevoked 事件，keyId 為 "key-A"

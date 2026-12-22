@@ -31,6 +31,9 @@ public class UsageBaseline : Entity<Guid>
     public static UsageBaseline Start(Guid keyId, string tenantId, DateTimeOffset now)
         => new(keyId, tenantId, now);
 
+    /// <summary>Final: the key is gone, so the statistics are kept but never updated again.</summary>
+    public void Archive() => Status = BaselineStatus.Archived;
+
     public void Recalculate(double avgRequestRate, double p95RequestRate, DateTimeOffset now)
     {
         AvgRequestRate = avgRequestRate;

@@ -10,13 +10,21 @@ public class TrackKeyLifecycleHandler(
     TimeProvider clock
 ) : ITrackKeyLifecycleHandler
 {
-    private static readonly HashSet<string> Relevant = new(StringComparer.Ordinal) { "KeyCreated" };
+    private const string KeyCreated = "KeyCreated";
+
+    private static readonly Dictionary<string, Action<UsageBaseline>> Transitions = new(StringComparer.Ordinal)
+    {
+        ["KeyRevoked"] = baseline => baseline.Archive(),
+        ["KeyExpired"] = baseline => baseline.Archive(),
+        ["KeyGracePeriodExpired"] = baseline => baseline.Archive(),
+    };
 
     public async Task<Result<TrackKeyLifecycleResponse, Failure>> HandleAsync(
         DomainEventEnvelope envelope, CancellationToken cancel = default)
     {
         // 投遞至少一次：以 eventId 去重。
-        if (!Relevant.Contains(envelope.EventType)
+        var transition = Transitions.GetValueOrDefault(envelope.EventType);
+        if ((transition is null && envelope.EventType != KeyCreated)
             || await repository.IsEventProcessedAsync(envelope.EventId, cancel))
         {
             return new TrackKeyLifecycleResponse(Applied: false);
@@ -26,7 +34,10 @@ public class TrackKeyLifecycleHandler(
             return FailureProvider.CreateFailure(TrackKeyLifecycleFailureCodes.TenantIdMissing);
 
         var keyId = Guid.Parse(envelope.AggregateId);
-        if (await repository.GetAsync(keyId, cancel) is null)
+        var baseline = await repository.GetAsync(keyId, cancel);
+        if (baseline is not null)
+            transition?.Invoke(baseline);
+        else if (transition is null)
             repository.Add(UsageBaseline.Start(keyId, envelope.TenantId, envelope.OccurredAt.ToUniversalTime()));
 
         repository.MarkEventProcessed(envelope.EventId, clock.GetUtcNow());

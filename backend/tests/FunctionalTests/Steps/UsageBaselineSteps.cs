@@ -1,10 +1,12 @@
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.Monitoring.TrackKeyLifecycle;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Contracts.Events;
+using ApiKeyManagement.SharedKernel.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +22,8 @@ namespace ApiKeyManagement.FunctionalTests.Steps;
 public class UsageBaselineSteps(FunctionalTestContext ctx)
 {
     private const string TenantId = "tenant-A";
+
+    private static readonly Actor Admin = new(ActorType.User, "security-admin-1", "security-admin-1");
 
     private readonly FunctionalTestContext _ctx = ctx;
     private DomainEventEnvelope? _event;
@@ -42,6 +46,20 @@ public class UsageBaselineSteps(FunctionalTestContext ctx)
         await SeedKeyAsync(alias);
         await CaptureEventAsync("KeyCreated");
     }
+
+    [Given(@"""([^""]*)"" 已有 UsageBaseline")]
+    public async Task GivenExistingBaseline(string alias)
+    {
+        await SeedKeyAsync(alias);
+        var baseline = UsageBaseline.Start(_keyId, TenantId, FrozenNow.AddDays(-8));
+        baseline.Recalculate(1, 2, FrozenNow.AddHours(-1));
+        Db.UsageBaselines.Add(baseline);
+        await Db.SaveChangesAsync();
+    }
+
+    [Given(@"Key Lifecycle 發布 KeyRevoked 事件，keyId 為 ""([^""]*)""")]
+    public Task GivenKeyRevokedPublished(string alias)
+        => PublishFromKeyAsync(alias, "KeyRevoked", key => key.Revoke("compromised", Admin));
 
     // -------------------------------------------------------------------------
     // When
@@ -87,6 +105,19 @@ public class UsageBaselineSteps(FunctionalTestContext ctx)
         bucket.Requests.Should().Be(3);
     }
 
+    [Then(@"系統停止 ""([^""]*)"" 的 baseline 計算")]
+    public async Task ThenBaselineStops(string alias)
+        => (await ReadBaselineAsync(alias)).Status.Should().Be(BaselineStatus.Archived);
+
+    [Then(@"歸檔既有 baseline 資料")]
+    public async Task ThenBaselineDataIsKept()
+    {
+        var baseline = await Db.UsageBaselines.AsNoTracking().SingleAsync(b => b.Id == _keyId);
+
+        baseline.AvgRequestRate.Should().Be(1);
+        baseline.P95RequestRate.Should().Be(2);
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
@@ -96,6 +127,15 @@ public class UsageBaselineSteps(FunctionalTestContext ctx)
         _ctx.CurrentTenantId = TenantId;
         _keyId = _ctx.AddSeedKey(alias).Id;
         await Db.SaveChangesAsync();
+    }
+
+    // 走 aggregate 自己的狀態轉移，事件內容與 production 相同。
+    private async Task PublishFromKeyAsync(string alias, string eventType, Action<ApiKey> transition)
+    {
+        var key = await Db.ApiKeys.SingleAsync(k => k.Id == _ctx.SeededKeys[alias]);
+        transition(key);
+        await Db.SaveChangesAsync();
+        await CaptureEventAsync(eventType);
     }
 
     private async Task CaptureEventAsync(string eventType)
