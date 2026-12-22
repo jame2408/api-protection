@@ -296,6 +296,13 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         _validation.TenantStatus.Should().Be("Active");
     }
 
+    [Then(@"回傳錯誤 (\w+)")]
+    public void ThenValidationFails(string errorCode)
+    {
+        _validation!.IsValid.Should().BeFalse();
+        _validation.ErrorCode.Should().Be(errorCode);
+    }
+
     private async Task PostTenantActionAsync(string tenantId, string action, object? body = null)
     {
         _ctx.AuthenticateAs(TestTokenFactory.CreatePlatformAdminToken());

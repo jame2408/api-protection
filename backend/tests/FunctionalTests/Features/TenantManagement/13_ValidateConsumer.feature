@@ -7,7 +7,6 @@ Feature: 驗證 Consumer 身份（I1 查詢）
     When  Key Lifecycle 查詢 ValidateConsumer(tenantId: "tenant-A", consumerId: "consumer-1")
     Then  回傳 valid = true, tenantStatus = Active
 
-  @ignore
   Scenario: 租戶不存在 — 驗證失敗
     Given 租戶 "tenant-X" 不存在
     When  Key Lifecycle 查詢 ValidateConsumer(tenantId: "tenant-X", consumerId: "consumer-1")
