@@ -42,7 +42,6 @@ Feature: 管理偵測規則
     When  Security Admin 更新 "rule-1"，未提供任何欄位
     Then  更新失敗，錯誤原因為「至少須提供一個更新欄位」
 
-  @ignore
   Scenario: 更新的 condition 不合法 — 拒絕更新
     Given 偵測規則 "rule-1" 存在
     When  Security Admin 更新 "rule-1" 的 window 為 -1min
