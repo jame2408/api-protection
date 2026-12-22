@@ -13,7 +13,10 @@ public class UpdateIpAllowlistHandler(
     {
         var policy = await repository.GetByKeyIdAsync(command.KeyId, command.TenantId, cancel);
 
-        policy!.UpdateIpAllowlist(command.IpAllowlist, clock.GetUtcNow());
+        if (policy is null)
+            return FailureProvider.CreateFailure(PolicyFailureCodes.PolicyNotFound);
+
+        policy.UpdateIpAllowlist(command.IpAllowlist, clock.GetUtcNow());
         await repository.SaveChangesAsync(cancel);
 
         return new UpdateIpAllowlistResponse(policy.Id, policy.KeyId, policy.IpAllowlist);

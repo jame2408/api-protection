@@ -67,6 +67,14 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"金鑰 ""(.*)"" 沒有關聯的 AccessPolicy")]
+    public async Task GivenKeyHasNoPolicy(string keyAlias)
+    {
+        _ctx.CurrentTenantId = "tenant-A";
+        _ctx.AddSeedKey(keyAlias, withPolicy: false);
+        await Db.SaveChangesAsync();
+    }
+
     // 覆寫前一個 Given 已 seed 的金鑰狀態，不重新 seed（否則會丟掉它的 policy）。
     [Given(@"""(.*)"" 狀態為 (Active|Expired|Revoked)(?:（非終態）)?")]
     public async Task GivenKeyStatusIs(string keyAlias, ApiKeyStatus status)
@@ -112,6 +120,10 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
     [When(@"Consumer 將 ""(.*)"" 的 IP 白名單更新為空集合")]
     public Task WhenConsumerClearsAllowlist(string keyAlias)
         => PutPolicyAsync(keyAlias, "ip-allowlist", new { ipAllowlist = Array.Empty<string>() });
+
+    [When(@"Consumer 嘗試更新 ""(.*)"" 的 IP 白名單")]
+    public Task WhenConsumerTriesToUpdateAllowlist(string keyAlias)
+        => PutPolicyAsync(keyAlias, "ip-allowlist", new { ipAllowlist = ParseList("\"192.168.1.0/24\"") });
 
     // -------------------------------------------------------------------------
     // Then
@@ -199,6 +211,19 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         var policy = await SeededPolicyAsync();
         using var payload = Db.RequireOutboxEvent("PolicyUpdated", policy.Id);
         Strings(payload.RootElement.GetProperty("changedFields")).Should().Equal("ipAllowlist");
+    }
+
+    [Then(@"更新失敗，錯誤原因為「(.*)」")]
+    public void ThenUpdateFails(string reason)
+    {
+        // api-spec.md §3.3 錯誤碼 wire contract — 刻意重述字面值。
+        var map = new Dictionary<string, (HttpStatusCode Status, string ErrorCode)>
+        {
+            ["Policy 不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
+        };
+        var (status, errorCode) = map[reason];
+
+        ProblemAssertions.RequireProblem(_ctx.Response!, _ctx.ResponseBody!, status, errorCode);
     }
 
     private Task<AccessPolicyEntity> SeededPolicyAsync()
