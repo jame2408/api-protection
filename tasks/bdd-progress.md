@@ -1,6 +1,6 @@
 # BDD 場景實作進度
 
-> 場景定義與順序以 `tests/FunctionalTests/Features/` 內的 `.feature` 文件為準（目前有 `KeyLifecycle/`、`DataPlane/` 與 `AccessPolicy/` 三個子目錄）。
+> 場景定義與順序以 `tests/FunctionalTests/Features/` 內的 `.feature` 文件為準（目前有 `KeyLifecycle/`、`DataPlane/`、`AccessPolicy/` 與 `TenantManagement/` 四個子目錄）。
 > 未實作場景標記 `@ignore`；`.feature` 文件已用數字前綴排序，字母序 = Wave 順序。**檔內場景順序即實作順序**——`07_ValidateKey.feature` 的 IP 白名單場景刻意置於檔尾（Wave 9），與漏斗層序脫鉤。
 
 ---
@@ -23,10 +23,11 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 78 / 78  
-**下一個：** 無（佇列清空）
+**已通過：** 78 / 97  
+**下一個：** `11_ManageTenant.feature` —「成功建立租戶」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
+> Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。
 
 ---
 
@@ -44,6 +45,9 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 | `08_CreateAccessPolicy.feature` | 9 | 建立 Access Policy | 2 | AccessPolicy、KeyLifecycle | 金鑰與 Policy 同一交易 |
 | `09_UpdateIpAllowlist.feature` | 9 | 更新 IP 白名單 | 6 | AccessPolicy、KeyLifecycle 查詢 | `ipAllowlist` migration |
 | `10_UpdateRateLimit.feature` | 9 | 更新速率限制 | 7 | AccessPolicy、KeyLifecycle 查詢 | `rateLimitConfig` migration |
+| `11_ManageTenant.feature` | 10 | 管理租戶 | 8 | TenantManagement | `Tenants` 欄位與唯一索引 migration、PlatformAdmin token |
+| `12_ManageConsumer.feature` | 10 | 管理 Consumer | 7 | TenantManagement | `Consumers` 欄位與複合唯一索引 migration |
+| `13_ValidateConsumer.feature` | 10 | 驗證 Consumer 身份 | 4 | TenantManagement（I1） | 實作已存在 |
 
 ---
 

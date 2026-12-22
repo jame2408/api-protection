@@ -32,6 +32,7 @@ Discovery → bdd-backlog.md → (用戶決定順序) → bdd-progress.md → �
 ## 已產出但未展開的場景（`docs/bdd/` → `.feature`）
 
 > 2026-12-23 依使用者委派晉升：Access Policy 三個 Feature（15 條）與 Data Plane「來源 IP 不在白名單 — 拒絕驗證」（1 條）已移入 `tasks/bdd-progress.md` Wave 9。
+> 2026-12-23 依使用者委派晉升：Tenant Management 三個 Feature（19 條）已移入 `tasks/bdd-progress.md` Wave 10。
 
 > **2026-07-26 登記**：`docs/bdd/` 的五份 Discovery Step 5 規格中，**只有 key-lifecycle 被展開進 `.feature`**；其餘四個 BC 合計 **77 條 Gherkin 場景從未展開**，這條管線至今未被啟用。
 >
@@ -40,12 +41,6 @@ Discovery → bdd-backlog.md → (用戶決定順序) → bdd-progress.md → �
 > **以 Feature 為登記粒度而非逐條列 77 個標題**：場景全文的單一事實來源是 `docs/bdd/`，把標題複製到本檔會製造兩份需同步的清單（drift 面）。晉升時再逐條展開該 Feature 的場景即可。
 >
 > **前置條件是各 BC 的實作深度，不是場景本身**——目前 TenantManagement 只有被 KL 呼叫的最小面（`ConsumerValidatorService`）、AccessPolicy 是佔位聚合（無 `ipAllowlist`／`rateLimitConfig`）、Monitoring 與 Audit 只有空 csproj、outbox 有寫入端無消費端。各 Feature 的具體前置見下列。
-
-### Tenant Management（19 條，`docs/bdd/tenant-management.md`）
-
-- [ ] **Feature 1: 管理租戶**（8 條）— C1 CreateTenant／C2 SuspendTenant／C3 ReactivateTenant。前置：TM 目前無任何命令與端點，屬全新切片。
-- [ ] **Feature 2: 管理 Consumer**（7 條）— C4 RegisterConsumer／C5 UpdateConsumer。同上。
-- [ ] **Feature 3: 驗證 Consumer 身份**（4 條）— I1 查詢；**實作已存在**（`ConsumerValidatorService`，CreateApiKey 場景已間接覆蓋部分路徑），可能多為 test-only 啟用。
 
 ### Monitoring & Detection（30 條，`docs/bdd/monitoring-detection.md`）
 
