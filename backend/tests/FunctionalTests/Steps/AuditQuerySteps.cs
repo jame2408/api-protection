@@ -13,6 +13,7 @@ namespace ApiKeyManagement.FunctionalTests.Steps;
 public class AuditQuerySteps(FunctionalTestContext ctx)
 {
     private readonly FunctionalTestContext _ctx = ctx;
+    private List<AuditEntry> _expected = [];
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -29,12 +30,32 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"""([^""]*)"" 有多筆審計記錄")]
+    public async Task GivenVariedEntries(string tenantId)
+    {
+        _expected = AddEntries(tenantId, 3, AuditActions.KeyRevoked);
+        // 每一組各只違反一個篩選條件。
+        AddEntries(tenantId, 2, AuditActions.KeyCreated);
+        AddEntries(tenantId, 2, AuditActions.KeyRevoked, age: TimeSpan.FromDays(8));
+        AddEntries(tenantId, 2, AuditActions.KeyRevoked, resourceType: "AccessPolicy");
+        AddEntries("tenant-B", 2, AuditActions.KeyRevoked);
+        await Db.SaveChangesAsync();
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
 
     [When(@"查詢 ""([^""]*)"" 的審計記錄")]
     public Task WhenSearching(string tenantId) => SearchAsync(tenantId, string.Empty);
+
+    [When(@"查詢 ""([^""]*)"" 的記錄，篩選 action = (\w+), timeFrom = (\d+) 天前, resourceType = ""([^""]*)""")]
+    public Task WhenSearchingWithFilters(string tenantId, string action, int days, string resourceType)
+    {
+        var timeFrom = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-days).ToString("O"));
+
+        return SearchAsync(tenantId, $"?action={action}&timeFrom={timeFrom}&resourceType={resourceType}");
+    }
 
     // -------------------------------------------------------------------------
     // Then
@@ -51,9 +72,22 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
         body.RootElement.GetProperty("pagination").GetProperty("totalCount").GetInt32().Should().Be(50);
     }
 
+    [Then(@"只回傳符合所有條件的記錄")]
+    public void ThenOnlyMatchingEntriesAreReturned()
+    {
+        using var body = SuccessBody();
+        EventIds(body).Should().BeEquivalentTo(_expected.Select(e => e.EventId));
+        body.RootElement.GetProperty("pagination").GetProperty("totalCount").GetInt32()
+            .Should().Be(_expected.Count);
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private static List<Guid> EventIds(JsonDocument body) =>
+        body.RootElement.GetProperty("data").EnumerateArray()
+            .Select(e => e.GetProperty("eventId").GetGuid()).ToList();
 
     private List<AuditEntry> AddEntries(
         string tenantId, int count, string action = AuditActions.KeyCreated, string resourceType = "ApiKey",

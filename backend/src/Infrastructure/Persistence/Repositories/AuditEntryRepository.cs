@@ -12,7 +12,7 @@ public class AuditEntryRepository(AppDbContext db) : IAuditEntryRepository
     public async Task<AuditSearchResult> SearchAsync(
         AuditSearchCriteria criteria, CancellationToken cancel = default)
     {
-        var matching = db.AuditEntries.AsNoTracking().Where(e => e.TenantId == criteria.TenantId);
+        var matching = Matching(criteria.Filter);
         var total = await matching.CountAsync(cancel);
         var entries = await matching
             .OrderByDescending(e => e.OccurredAt)
@@ -21,6 +21,26 @@ public class AuditEntryRepository(AppDbContext db) : IAuditEntryRepository
             .ToListAsync(cancel);
 
         return new AuditSearchResult(entries, total);
+    }
+
+    private IQueryable<AuditEntry> Matching(AuditFilter filter)
+    {
+        var query = db.AuditEntries.AsNoTracking().Where(e => e.TenantId == filter.TenantId);
+        // timestamptz 參數只接受 UTC。
+        if (filter.TimeFrom?.ToUniversalTime() is { } from)
+            query = query.Where(e => e.OccurredAt >= from);
+        if (filter.TimeTo?.ToUniversalTime() is { } to)
+            query = query.Where(e => e.OccurredAt <= to);
+        if (filter.ActorId is { } actorId)
+            query = query.Where(e => e.ActorId == actorId);
+        if (filter.Action is { } action)
+            query = query.Where(e => e.Action == action);
+        if (filter.ResourceType is { } resourceType)
+            query = query.Where(e => e.ResourceType == resourceType);
+        if (filter.ResourceId is { } resourceId)
+            query = query.Where(e => e.ResourceId == resourceId);
+
+        return query;
     }
 
     public async Task<bool> AppendAsync(AuditEntry entry, CancellationToken cancel = default)

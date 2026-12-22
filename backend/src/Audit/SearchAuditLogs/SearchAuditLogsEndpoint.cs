@@ -1,3 +1,4 @@
+using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,12 +14,20 @@ public static class SearchAuditLogsEndpoint
             "/api/v1/tenants/{tenantId}/audit-logs",
             async (
                 string tenantId,
+                DateTimeOffset? timeFrom,
+                DateTimeOffset? timeTo,
+                string? actor,
+                string? action,
+                string? resourceType,
+                Guid? resourceId,
                 int? pageSize,
                 ISearchAuditLogsHandler handler,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
-                var result = await handler.HandleAsync(new SearchAuditLogsQuery(tenantId, pageSize), cancel);
+                var filter = new AuditFilter(
+                    tenantId, timeFrom, timeTo, actor, action, resourceType, resourceId?.ToString());
+                var result = await handler.HandleAsync(new SearchAuditLogsQuery(filter, pageSize), cancel);
 
                 if (result.IsFailure)
                     return ApiProblem.FromFailure(result.Error, httpContext);

@@ -8,7 +8,6 @@ Feature: 審計記錄查詢
     When  查詢 "tenant-A" 的審計記錄
     Then  只回傳 "tenant-A" 的記錄，不包含 "tenant-B" 的資料
 
-  @ignore
   Scenario: 多條件篩選
     Given "tenant-A" 有多筆審計記錄
     When  查詢 "tenant-A" 的記錄，篩選 action = KEY_REVOKED, timeFrom = 7 天前, resourceType = "ApiKey"
