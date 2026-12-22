@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ApiKeyManagement.AccessPolicy.Domain;
+using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Infrastructure.Events;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
@@ -28,6 +29,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Consumer> Consumers => Set<Consumer>();
     public DbSet<ScopeRegistryEntry> ScopeRegistryEntries => Set<ScopeRegistryEntry>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     // ITenantQueryContext implementation
     IQueryable<Tenant> ITenantQueryContext.Tenants => Tenants;

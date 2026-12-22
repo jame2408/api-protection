@@ -3,7 +3,6 @@ Feature: 審計記錄寫入
 
   # --- 各整合通道的代表場景 ---
 
-  @ignore
   Scenario: Key Lifecycle 建立事件 → 產生審計記錄（I3）
     Given Key Lifecycle 發布 KeyCreated 事件，keyId "key-A", tenantId "tenant-A"
     When  Audit 接收到該事件

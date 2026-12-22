@@ -1,4 +1,5 @@
 using ApiKeyManagement.AccessPolicy.Domain;
+using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Infrastructure.Events;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Infrastructure.Persistence.Repositories;
@@ -36,6 +37,7 @@ public static class InfrastructureModule
         services.AddScoped<ITenantRepository, TenantRepository>();
         services.AddScoped<IConsumerRepository, ConsumerRepository>();
         services.AddScoped<IScopeRegistry, ScopeRegistryService>();
+        services.AddScoped<IAuditEntryRepository, AuditEntryRepository>();
 
         // ADR-017: HMAC-SHA256 + pepper key hasher; options validation runs at first resolution (fail-fast).
         services.AddOptions<ApiKeyHashingOptions>().Bind(configuration.GetSection(ApiKeyHashingOptions.SectionName));

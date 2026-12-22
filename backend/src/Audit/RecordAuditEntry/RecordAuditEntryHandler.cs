@@ -1,0 +1,39 @@
+using ApiKeyManagement.Audit.Domain;
+using ApiKeyManagement.SharedKernel.Contracts.Events;
+using ApiKeyManagement.SharedKernel.Domain;
+
+namespace ApiKeyManagement.Audit.RecordAuditEntry;
+
+/// <summary>Turns one domain event into one audit entry (audit-compliance.md §3.1).</summary>
+public class RecordAuditEntryHandler(IAuditEntryRepository repository) : IRecordAuditEntryHandler
+{
+    public async Task<Result<RecordAuditEntryResponse, Failure>> HandleAsync(
+        DomainEventEnvelope envelope, CancellationToken cancel = default)
+    {
+        if (!AuditEventRules.ByEventType.TryGetValue(envelope.EventType, out var rule))
+            return FailureProvider.CreateFailure(RecordAuditEntryFailureCodes.UnknownEventType);
+
+        await repository.AppendAsync(
+            new AuditEntry
+            {
+                EventId = envelope.EventId,
+                TenantId = envelope.TenantId ?? string.Empty,
+                ActorType = envelope.Actor.Type.ToString(),
+                ActorId = envelope.Actor.Id,
+                ActorName = envelope.Actor.Name,
+                Action = rule.Action,
+                ResourceType = envelope.AggregateType,
+                ResourceId = envelope.AggregateId,
+                SnapshotBefore = rule.Before(envelope.Payload)?.ToJsonString(),
+                SnapshotAfter = rule.After(envelope.Payload)?.ToJsonString(),
+                SourceIp = envelope.Context.SourceIp,
+                UserAgent = envelope.Context.UserAgent,
+                RequestId = envelope.Context.RequestId,
+                OccurredAt = envelope.OccurredAt.ToUniversalTime(),
+                CorrelationId = envelope.CorrelationId,
+            },
+            cancel);
+
+        return new RecordAuditEntryResponse(Recorded: true);
+    }
+}

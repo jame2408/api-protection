@@ -1,6 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="MassTransit" />
     <ProjectReference Include="..\SharedKernel\ApiKeyManagement.SharedKernel.csproj" />
   </ItemGroup>
 

@@ -1,0 +1,7 @@
+namespace ApiKeyManagement.Audit.Domain;
+
+/// <summary>Wire values of AuditAction (audit-compliance.md §2).</summary>
+public static class AuditActions
+{
+    public const string KeyCreated = "KEY_CREATED";
+}

@@ -1,0 +1,39 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using ApiKeyManagement.Audit.Domain;
+
+namespace ApiKeyManagement.Audit.RecordAuditEntry;
+
+internal sealed record AuditEventRule(string Action)
+{
+    public Func<JsonElement, JsonNode?> Before { get; init; } = static _ => null;
+    public Func<JsonElement, JsonNode?> After { get; init; } = static _ => null;
+}
+
+/// <summary>The single event type → extraction mapping (audit-compliance.md §3.2).</summary>
+internal static class AuditEventRules
+{
+    // 白名單而非整包複製：事件日後多了欄位（例如 hash）也不會流進稽核紀錄。
+    private static readonly string[] KeyAttributes =
+    [
+        "keyId", "consumerId", "tenantId", "name", "environment", "scopes", "keyPrefix", "expiresAt", "policyId"
+    ];
+
+    public static readonly IReadOnlyDictionary<string, AuditEventRule> ByEventType =
+        new Dictionary<string, AuditEventRule>(StringComparer.Ordinal)
+        {
+            ["KeyCreated"] = new(AuditActions.KeyCreated) { After = payload => Pick(payload, KeyAttributes) },
+        };
+
+    private static JsonObject Pick(JsonElement payload, IEnumerable<string> names)
+    {
+        var picked = new JsonObject();
+        foreach (var name in names)
+        {
+            if (payload.TryGetProperty(name, out var value))
+                picked[name] = JsonNode.Parse(value.GetRawText());
+        }
+
+        return picked;
+    }
+}

@@ -141,6 +141,49 @@ public class OutboxRelayTests(MessagingFixture fixture)
     }
 
     [Fact]
+    public async Task RelayedEvent_IsRecordedByTheAuditConsumer()
+    {
+        await WaitForHealthyBusAsync();
+        var keyId = await SeedTwoEventsAsync(onlyRevoke: true);
+        var eventId = (await RowsAsync(keyId))[0].EventId;
+        // 稽核目前只認得 KeyCreated。
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxMessages
+                .Where(m => m.EventId == eventId)
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.EventType, "KeyCreated"));
+        }
+
+        await RelayAsync();
+
+        var deadline = DateTime.UtcNow + Timeout;
+        while (!await IsRecordedAsync(eventId))
+        {
+            DateTime.UtcNow.Should().BeBefore(deadline, "the audit consumer should have recorded the event");
+            await Task.Delay(100);
+        }
+    }
+
+    private async Task<bool> IsRecordedAsync(Guid eventId)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditEntries
+            .AnyAsync(e => e.EventId == eventId);
+    }
+
+    private async Task WaitForHealthyBusAsync()
+    {
+        var bus = fixture.Factory.Services.GetRequiredService<IBusControl>();
+        var deadline = DateTime.UtcNow + Timeout;
+        while (bus.CheckHealth().Status != BusHealthStatus.Healthy)
+        {
+            DateTime.UtcNow.Should().BeBefore(deadline, "the bus should be ready");
+            await Task.Delay(100);
+        }
+    }
+
+    [Fact]
     public async Task FailingConsumer_IsTriedFiveTimesThenTheMessageMovesToTheErrorQueue()
     {
         const string queue = "poison-probe";
