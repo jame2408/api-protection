@@ -60,7 +60,6 @@ Feature: 授權邊界
     Then  呼叫被拒絕，回應為 403 FORBIDDEN
     And   "key-A" 的狀態仍為 Active
 
-  @ignore
   Scenario: Consumer token 缺少 consumerId claim 更新 IP 白名單 — 拒絕
     Given 金鑰 "key-A" 的 AccessPolicy 存在
     And   操作者為缺少 consumerId claim 的 Consumer

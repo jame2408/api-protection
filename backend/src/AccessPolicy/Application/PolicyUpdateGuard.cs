@@ -19,7 +19,7 @@ public class PolicyUpdateGuard(IAccessPolicyRepository repository, IKeyStatusQue
         if (policy is null || key is null)
             return FailureProvider.CreateFailure(PolicyFailureCodes.PolicyNotFound);
 
-        // ActorConsumerId 只有 Consumer token 帶有；其他角色不受「自身金鑰」限制。
+        // ActorConsumerId 僅 Consumer 角色非 null（由角色決定，缺 claim 為空字串）；其他角色不受限。
         if (actorConsumerId is not null && actorConsumerId != key.ConsumerId)
             return FailureProvider.CreateFailure(PolicyFailureCodes.Forbidden);
 

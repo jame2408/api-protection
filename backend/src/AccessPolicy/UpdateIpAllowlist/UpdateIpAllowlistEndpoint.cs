@@ -27,7 +27,7 @@ public static class UpdateIpAllowlistEndpoint
                     tenantId,
                     keyId,
                     request.IpAllowlist,
-                    httpContext.User.FindFirst("consumerId")?.Value);
+                    httpContext.User.RestrictedConsumerId());
 
                 var result = await handler.HandleAsync(command, cancel);
 
