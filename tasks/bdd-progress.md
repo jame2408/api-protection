@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 58 / 63  
-**下一個：** `07_ValidateKey.feature` — Rotating 金鑰已超過寬限期但尚未被掃描處理 — 拒絕驗證
+**已通過：** 59 / 63  
+**下一個：** `07_ValidateKey.feature` — 金鑰雜湊不匹配 — 拒絕驗證且不區分不存在與錯誤
 
 ---
 

@@ -63,6 +63,12 @@ public class ValidateKeyHandler(
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyExpired);
         }
 
+        // GraceDeadline 為 null 時比較恆為 false，即視為仍在寬限期內。
+        if (apiKey.Status == ApiKeyStatus.Rotating && apiKey.GraceDeadline <= now)
+        {
+            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyRevoked);
+        }
+
         if (apiKey.Status is not (ApiKeyStatus.Active or ApiKeyStatus.Rotating))
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyInactive);
