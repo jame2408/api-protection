@@ -114,6 +114,9 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
         _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
     }
 
+    [When(@"查詢審計記錄，pageSize 為 (\d+)（超過上限 100）")]
+    public Task WhenSearchingWithAnOversizedPage(int pageSize) => SearchAsync("tenant-A", $"?pageSize={pageSize}");
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
@@ -181,6 +184,10 @@ public class AuditQuerySteps(FunctionalTestContext ctx)
         lines.Skip(1).Select(l => Guid.Parse(l.Split(',')[0].Trim('"')))
             .Should().BeEquivalentTo(_expected.Select(e => e.EventId));
     }
+
+    [Then(@"查詢失敗，錯誤原因為「pageSize 不可超過 100」")]
+    public void ThenPageSizeIsRejected() => ProblemAssertions.RequireProblem(
+        _ctx.Response!, _ctx.ResponseBody!, HttpStatusCode.BadRequest, "VALIDATION_ERROR:page_size_too_large");
 
     // -------------------------------------------------------------------------
     // Helpers

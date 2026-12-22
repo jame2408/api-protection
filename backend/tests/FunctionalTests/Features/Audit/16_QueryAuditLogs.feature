@@ -30,7 +30,6 @@ Feature: 審計記錄查詢
 
   # --- Guard 反向 ---
 
-  @ignore
   Scenario: pageSize 超過上限 — 拒絕查詢
     When  查詢審計記錄，pageSize 為 200（超過上限 100）
     Then  查詢失敗，錯誤原因為「pageSize 不可超過 100」

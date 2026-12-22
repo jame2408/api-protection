@@ -6,6 +6,7 @@ namespace ApiKeyManagement.Audit.SearchAuditLogs;
 public class SearchAuditLogsHandler(IAuditEntryRepository repository) : ISearchAuditLogsHandler
 {
     private const int DefaultPageSize = 20;
+    private const int MaxPageSize = 100;
 
     public async Task<Result<SearchAuditLogsResponse, Failure>> HandleAsync(
         SearchAuditLogsQuery query, CancellationToken cancel = default)
@@ -16,6 +17,9 @@ public class SearchAuditLogsHandler(IAuditEntryRepository repository) : ISearchA
         var pageSize = query.PageSize ?? DefaultPageSize;
         if (pageSize < 1)
             return FailureProvider.CreateFailure(SearchAuditLogsFailureCodes.ValidationErrorPageSizeTooSmall);
+
+        if (pageSize > MaxPageSize)
+            return FailureProvider.CreateFailure(SearchAuditLogsFailureCodes.ValidationErrorPageSizeTooLarge);
 
         AuditCursor? after = null;
         if (query.Cursor is not null)
