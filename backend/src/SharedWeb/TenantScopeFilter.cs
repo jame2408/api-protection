@@ -37,7 +37,8 @@ public sealed class TenantScopeFilter : IEndpointFilter
             return true;
         }
 
-        return MatchesClaim(user, route, "tenantId");
+        return MatchesClaim(user, route, "tenantId")
+               && (!user.IsInRole("Consumer") || MatchesClaim(user, route, "consumerId"));
     }
 
     // 路由沒有該參數就無從比對；有參數而缺 claim 一律拒絕。

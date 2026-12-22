@@ -10,7 +10,6 @@ Feature: 授權邊界
     Then  呼叫被拒絕，回應為 403 FORBIDDEN
     And   "key-A" 的狀態仍為 Active
 
-  @ignore
   Scenario: Consumer 在其他 Consumer 路徑下建立金鑰 — 拒絕
     Given 租戶 "tenant-A" 狀態為 Active
     And   Consumer "consumer-1" 屬於 "tenant-A"
