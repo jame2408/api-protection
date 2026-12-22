@@ -67,7 +67,6 @@ Feature: 授權邊界
     Then  呼叫被拒絕，回應為 403 FORBIDDEN
     And   "key-A" 的 AccessPolicy 未被變更
 
-  @ignore
   Scenario: Consumer 更新他人金鑰的 IP 白名單 — 拒絕
     Given 金鑰 "key-A" 的 AccessPolicy 存在
     And   操作者為租戶 "tenant-A" 的 Consumer "consumer-2"
