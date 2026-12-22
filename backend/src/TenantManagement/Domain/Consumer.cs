@@ -26,4 +26,15 @@ public class Consumer : AggregateRoot<string>
     public static Consumer Create(
         string consumerId, string tenantId, string name, string? description, DateTimeOffset now)
         => new(consumerId, tenantId, name, description ?? string.Empty, now);
+
+    /// <summary>Full replacement (api-spec.md §3.1.8): a missing description is rejected, not kept.</summary>
+    public Result<Consumer, Failure> Update(string name, string? description)
+    {
+        if (description is null)
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.ValidationErrorDescriptionRequired);
+
+        Name = name;
+        Description = description;
+        return this;
+    }
 }

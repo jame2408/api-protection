@@ -1,0 +1,26 @@
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TenantManagement.Domain;
+
+namespace ApiKeyManagement.TenantManagement.UpdateConsumer;
+
+public class UpdateConsumerHandler(IConsumerRepository repository) : IUpdateConsumerHandler
+{
+    public async Task<Result<UpdateConsumerResponse, Failure>> HandleAsync(
+        UpdateConsumerCommand command, CancellationToken cancel = default)
+    {
+        var consumer = await repository.GetAsync(command.ConsumerId, command.TenantId, cancel);
+
+        var name = EntityName.Normalize(command.Name);
+        if (name.IsFailure)
+            return name.Error;
+
+        var updated = consumer!.Update(name.Value, command.Description);
+        if (updated.IsFailure)
+            return updated.Error;
+
+        await repository.SaveChangesAsync(cancel);
+
+        return new UpdateConsumerResponse(
+            consumer.Id, consumer.TenantId, consumer.Name, consumer.Description, consumer.CreatedAt);
+    }
+}

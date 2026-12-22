@@ -21,7 +21,6 @@ Feature: 管理 Consumer
 
   # === C5: UpdateConsumer ===
 
-  @ignore
   Scenario: 成功更新 Consumer
     Given Consumer "consumer-1" 存在且屬於 "tenant-A"
     When  Tenant Admin 更新 "consumer-1" 的 description 為「訂單服務 v2」

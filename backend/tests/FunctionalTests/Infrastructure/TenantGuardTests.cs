@@ -65,6 +65,9 @@ public class TenantGuardTests
         public Task<bool> ExistsByNameAsync(string name, string tenantId, CancellationToken cancel = default)
             => throw new InvalidOperationException("ExistsByName must not be reached.");
 
+        public Task<Consumer?> GetAsync(string consumerId, string tenantId, CancellationToken cancel = default)
+            => throw new InvalidOperationException("Get must not be reached.");
+
         public Task SaveChangesAsync(CancellationToken cancel = default)
             => throw new InvalidOperationException("SaveChanges must not be reached.");
     }
@@ -83,6 +86,16 @@ public class TenantGuardTests
 
         public Task SaveChangesAsync(CancellationToken cancel = default)
             => Task.CompletedTask;
+    }
+
+    [Fact]
+    public void UpdateConsumer_WithoutDescription_IsRejected()
+    {
+        var consumer = Consumer.Create("consumer-1", "tenant-A", "order-service", "old", DateTimeOffset.UnixEpoch);
+
+        consumer.Update("renamed", null).Error.Code
+            .Should().Be(TenantManagementFailureCodes.ValidationErrorDescriptionRequired);
+        consumer.Name.Should().Be("order-service");
     }
 
     [Fact]

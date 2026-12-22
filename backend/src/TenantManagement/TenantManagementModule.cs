@@ -4,6 +4,7 @@ using ApiKeyManagement.TenantManagement.CreateTenant;
 using ApiKeyManagement.TenantManagement.ReactivateTenant;
 using ApiKeyManagement.TenantManagement.RegisterConsumer;
 using ApiKeyManagement.TenantManagement.SuspendTenant;
+using ApiKeyManagement.TenantManagement.UpdateConsumer;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -33,6 +34,7 @@ public static class TenantManagementModule
         services.AddScoped<ISuspendTenantHandler, SuspendTenantHandler>();
         services.AddScoped<IReactivateTenantHandler, ReactivateTenantHandler>();
         services.AddScoped<IRegisterConsumerHandler, RegisterConsumerHandler>();
+        services.AddScoped<IUpdateConsumerHandler, UpdateConsumerHandler>();
         return services;
     }
 
@@ -42,6 +44,7 @@ public static class TenantManagementModule
         SuspendTenantEndpoint.Map(app);
         ReactivateTenantEndpoint.Map(app);
         RegisterConsumerEndpoint.Map(app);
+        UpdateConsumerEndpoint.Map(app);
         return app;
     }
 }

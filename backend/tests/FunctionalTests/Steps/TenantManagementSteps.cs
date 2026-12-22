@@ -63,6 +63,15 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"Consumer ""([^""]*)"" 存在且屬於 ""([^""]*)""")]
+    public async Task GivenConsumerExists(string consumerId, string tenantId)
+    {
+        _ctx.CurrentTenantId = tenantId;
+        _ctx.AddSeedTenant(tenantId);
+        _ctx.AddSeedConsumer(consumerId, tenantId);
+        await Db.SaveChangesAsync();
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -108,6 +117,11 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     [When(@"Tenant Admin 嘗試在 ""([^""]*)"" 註冊 Consumer")]
     public Task WhenTenantAdminTriesToRegisterConsumer(string tenantId)
         => PostConsumerAsync(tenantId, "any-consumer", "any");
+
+    // full replacement（api-spec.md §3.1.8）：未改的 name 沿用 seed 值（等於 id）。
+    [When(@"Tenant Admin 更新 ""([^""]*)"" 的 description 為「(.*)」")]
+    public Task WhenTenantAdminUpdatesDescription(string consumerId, string description)
+        => PutConsumerAsync(_ctx.CurrentTenantId, consumerId, consumerId, description);
 
     // -------------------------------------------------------------------------
     // Then
@@ -194,6 +208,32 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         var (status, errorCode) = map[reason];
 
         ProblemAssertions.RequireProblem(_ctx.Response!, _ctx.ResponseBody!, status, errorCode);
+    }
+
+    [Then(@"""([^""]*)"" 的 description 更新為「(.*)」")]
+    public async Task ThenDescriptionIsUpdated(string consumerId, string description)
+    {
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var doc = JsonDocument.Parse(_ctx.ResponseBody!);
+        var root = doc.RootElement;
+        root.GetProperty("consumerId").GetString().Should().Be(consumerId);
+        root.GetProperty("tenantId").GetString().Should().Be(_ctx.CurrentTenantId);
+        root.GetProperty("name").GetString().Should().Be(consumerId);
+        root.GetProperty("description").GetString().Should().Be(description);
+
+        var consumer = await Db.Consumers.AsNoTracking().SingleAsync(c => c.Id == consumerId);
+        consumer.Description.Should().Be(description);
+        root.GetProperty("createdAt").GetDateTimeOffset()
+            .Should().BeCloseTo(consumer.CreatedAt, TimeSpan.FromMilliseconds(1));
+    }
+
+    private async Task PutConsumerAsync(string tenantId, string consumerId, string name, string description)
+    {
+        AuthenticateAsTenantAdmin(tenantId);
+        _ctx.Response = await _ctx.Client.PutAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/consumers/{consumerId}", new { name, description });
+        _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
     }
 
     private async Task PostConsumerAsync(string tenantId, string name, string description)
