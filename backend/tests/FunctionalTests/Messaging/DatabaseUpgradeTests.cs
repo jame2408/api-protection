@@ -1,0 +1,85 @@
+using ApiKeyManagement.Infrastructure.Persistence;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Testcontainers.PostgreSql;
+
+namespace ApiKeyManagement.FunctionalTests.Messaging;
+
+/// <summary>Migrations must hold on a database that already has rows, not only on an empty one.</summary>
+public sealed class DatabaseUpgradeTests : IAsyncLifetime
+{
+    private const string LastMigrationBeforeUpgrade = "20260726084615_AddKeyHashUniqueIndex";
+
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
+
+    public Task InitializeAsync() => _postgres.StartAsync();
+
+    public async Task DisposeAsync() => await _postgres.DisposeAsync();
+
+    [Fact]
+    public async Task UpgradingAPopulatedDatabase_BackfillsExistingRows()
+    {
+        await using var db = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_postgres.GetConnectionString()).Options);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(LastMigrationBeforeUpgrade);
+        var keyId = Guid.NewGuid();
+        var policyId = Guid.NewGuid();
+        await SeedOldRowsAsync(db, keyId, policyId);
+
+        await migrator.MigrateAsync();
+
+        var tenant = await db.Tenants.AsNoTracking().SingleAsync();
+        tenant.Name.Should().Be("tenant-old");
+        tenant.CreatedAt.Year.Should().BeGreaterThan(2000);
+        (await db.Consumers.AsNoTracking().SingleAsync()).Name.Should().Be("consumer-old");
+        (await db.ApiKeys.AsNoTracking().SingleAsync()).LastUsedAt.Should().BeNull();
+
+        var policy = await db.AccessPolicies.AsNoTracking().SingleAsync();
+        policy.KeyId.Should().Be(keyId, "the old random KeyId is repaired from the key's PolicyId");
+        policy.IpAllowlist.Should().BeEmpty();
+        policy.RateLimitConfig.RateLimit.Should().Be(100);
+        policy.RateLimitConfig.QuotaPeriod.Should().Be("PT1H");
+
+        var messages = await db.OutboxMessages.AsNoTracking().OrderBy(m => m.Sequence).ToListAsync();
+        messages.Select(m => m.EventType).Should().Equal("KeyCreated", "PolicyCreated");
+        messages.Should().OnlyContain(m => m.TenantId == "tenant-old");
+        messages.Select(m => m.AggregateType).Should().Equal("ApiKey", "AccessPolicy");
+
+        // 回填後的 identity 必須接續既有序號，否則下一筆事件會撞主鍵。
+        var next = new OutboxMessage
+        {
+            EventId = Guid.NewGuid(),
+            EventType = "KeyRevoked",
+            AggregateId = keyId.ToString(),
+            OccurredAt = DateTimeOffset.UtcNow,
+            Payload = "{}",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.OutboxMessages.Add(next);
+        await db.SaveChangesAsync();
+        next.Sequence.Should().BeGreaterThan(messages[^1].Sequence);
+    }
+
+    private static async Task SeedOldRowsAsync(AppDbContext db, Guid keyId, Guid policyId)
+    {
+        var keyText = keyId.ToString();
+        var payload = $$"""{"keyId":"{{keyText}}"}""";
+        await db.Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO "Tenants" ("Id", "Status") VALUES ('tenant-old', 'Active');
+             INSERT INTO "Consumers" ("Id", "TenantId") VALUES ('consumer-old', 'tenant-old');
+             INSERT INTO "ApiKeys" ("Id", "ConsumerId", "TenantId", "Name", "Environment", "Scopes", "Status",
+                 "KeyPrefix", "KeyHash", "CreatedAt", "ExpiresAt", "PolicyId")
+             VALUES ({keyId}, 'consumer-old', 'tenant-old', 'old-key', 'Production', '["seed:read"]'::jsonb,
+                 'Active', 'apk_tena_prod', 'hash-old', now(), now() + interval '30 days', {policyId});
+             INSERT INTO "AccessPolicies" ("Id", "KeyId", "TenantId", "CreatedAt")
+             VALUES ({policyId}, {Guid.NewGuid()}, 'tenant-old', now());
+             INSERT INTO "OutboxMessages" ("EventId", "EventType", "AggregateId", "OccurredAt", "Payload", "CreatedAt")
+             VALUES ({Guid.NewGuid()}, 'PolicyCreated', {policyId.ToString()}, now(), {payload}::jsonb, now()),
+                    ({Guid.NewGuid()}, 'KeyCreated', {keyText}, now(), '[]'::jsonb, now() - interval '1 minute');
+             """);
+    }
+}
