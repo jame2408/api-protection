@@ -274,6 +274,9 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         var map = new Dictionary<string, (HttpStatusCode Status, string ErrorCode)>
         {
             ["Policy 不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
+            ["規則不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
+            ["至少須提供一個更新欄位"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:no_update_fields"),
+            ["condition 結構不合法"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:condition_invalid"),
             ["Consumer 不存在"] = (HttpStatusCode.NotFound, "NOT_FOUND"),
             ["Consumer 名稱在此租戶內已存在"] = (HttpStatusCode.Conflict, "CONSUMER_NAME_DUPLICATE"),
             // api-spec.md §3.1.8：不屬於該租戶與不存在回同一個 404，不洩漏他租戶資料是否存在。

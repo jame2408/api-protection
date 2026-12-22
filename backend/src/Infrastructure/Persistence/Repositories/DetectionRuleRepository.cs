@@ -8,6 +8,9 @@ public class DetectionRuleRepository(AppDbContext db) : IDetectionRuleRepository
     public void Add(DetectionRule rule)
         => db.DetectionRules.Add(rule);
 
+    public Task<DetectionRule?> GetByIdAsync(Guid ruleId, CancellationToken cancel = default)
+        => db.DetectionRules.FirstOrDefaultAsync(r => r.Id == ruleId, cancel);
+
     public Task<bool> ExistsByNameAsync(string name, CancellationToken cancel = default)
         => db.DetectionRules.AnyAsync(r => r.Name == name, cancel);
 

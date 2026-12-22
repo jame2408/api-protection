@@ -1,4 +1,5 @@
 using ApiKeyManagement.Monitoring.CreateDetectionRule;
+using ApiKeyManagement.Monitoring.UpdateDetectionRule;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -19,12 +20,14 @@ public static class MonitoringModule
     {
         services.AddSingleton(FailureStatuses);
         services.AddScoped<ICreateDetectionRuleHandler, CreateDetectionRuleHandler>();
+        services.AddScoped<IUpdateDetectionRuleHandler, UpdateDetectionRuleHandler>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapMonitoringEndpoints(this IEndpointRouteBuilder app)
     {
         CreateDetectionRuleEndpoint.Map(app);
+        UpdateDetectionRuleEndpoint.Map(app);
         return app;
     }
 }

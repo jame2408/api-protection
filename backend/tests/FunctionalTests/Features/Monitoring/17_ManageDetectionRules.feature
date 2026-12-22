@@ -27,7 +27,6 @@ Feature: 管理偵測規則
 
   # === C2: UpdateRule ===
 
-  @ignore
   Scenario: 成功更新偵測規則
     Given 偵測規則 "rule-1" 存在，threshold 為 50%
     When  Security Admin 更新 "rule-1" 的 threshold 為 70%
