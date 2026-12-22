@@ -54,7 +54,6 @@ Feature: 管理偵測規則
     When  Security Admin 將 "rule-1" 設為停用
     Then  "rule-1" 的 isActive 變為 false
 
-  @ignore
   Scenario: 啟用偵測規則
     Given 偵測規則 "rule-1" 存在，isActive 為 false
     When  Security Admin 將 "rule-1" 設為啟用
