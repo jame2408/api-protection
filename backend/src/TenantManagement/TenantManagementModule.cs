@@ -19,6 +19,8 @@ public static class TenantManagementModule
     {
         [TenantManagementFailureCodes.TenantNameDuplicate] =
             new(StatusCodes.Status409Conflict, "Tenant Name Duplicate"),
+        [TenantManagementFailureCodes.ConsumerNameDuplicate] =
+            new(StatusCodes.Status409Conflict, "Consumer Name Duplicate"),
         [ConsumerValidationFailureCodes.TenantNotFound] = new(StatusCodes.Status404NotFound, "Tenant Not Found"),
         [ConsumerValidationFailureCodes.TenantSuspended] = new(StatusCodes.Status403Forbidden, "Tenant Suspended"),
     });

@@ -4,6 +4,7 @@ public static class TenantManagementFailureCodes
 {
     public const string NotFound = "NOT_FOUND";
     public const string TenantNameDuplicate = "TENANT_NAME_DUPLICATE";
+    public const string ConsumerNameDuplicate = "CONSUMER_NAME_DUPLICATE";
     public const string InvalidStateTransition = "INVALID_STATE_TRANSITION";
     public const string ValidationErrorNameEmpty = "VALIDATION_ERROR:name_empty";
     public const string ValidationErrorNameTooLong = "VALIDATION_ERROR:name_too_long";

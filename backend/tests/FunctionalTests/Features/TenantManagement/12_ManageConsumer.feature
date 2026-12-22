@@ -14,7 +14,6 @@ Feature: 管理 Consumer
     When  Tenant Admin 嘗試在 "tenant-A" 註冊 Consumer
     Then  註冊失敗，錯誤原因為「租戶已暫停，無法新增 Consumer」
 
-  @ignore
   Scenario: Consumer 名稱在同一 Tenant 內重複 — 拒絕註冊
     Given 租戶 "tenant-A" 內已有名為 "order-service" 的 Consumer
     When  Tenant Admin 在 "tenant-A" 註冊名為 "order-service" 的 Consumer

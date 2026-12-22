@@ -24,6 +24,9 @@ public class RegisterConsumerHandler(
         if (name.IsFailure)
             return name.Error;
 
+        if (await consumerRepository.ExistsByNameAsync(name.Value, command.TenantId, cancel: cancel))
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.ConsumerNameDuplicate);
+
         var consumer = Consumer.Create(
             Guid.NewGuid().ToString(), command.TenantId, name.Value, command.Description, clock.GetUtcNow());
 

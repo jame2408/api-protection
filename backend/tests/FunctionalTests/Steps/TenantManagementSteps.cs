@@ -55,6 +55,14 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         // no-op: consumer is absent from DB by default
     }
 
+    [Given(@"租戶 ""([^""]*)"" 內已有名為 ""([^""]*)"" 的 Consumer")]
+    public async Task GivenConsumerNamed(string tenantId, string name)
+    {
+        _ctx.AddSeedTenant(tenantId);
+        _ctx.AddSeedConsumer(name, tenantId);
+        await Db.SaveChangesAsync();
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -91,6 +99,10 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     [When(@"Tenant Admin 在 ""([^""]*)"" 註冊 Consumer，name ""([^""]*)"", description ""([^""]*)""")]
     public Task WhenTenantAdminRegistersConsumer(string tenantId, string name, string description)
         => PostConsumerAsync(tenantId, name, description);
+
+    [When(@"Tenant Admin 在 ""([^""]*)"" 註冊名為 ""([^""]*)"" 的 Consumer")]
+    public Task WhenTenantAdminRegistersConsumerNamed(string tenantId, string name)
+        => PostConsumerAsync(tenantId, name, "any");
 
     // 本場景只在乎失敗原因，payload 取合法值。
     [When(@"Tenant Admin 嘗試在 ""([^""]*)"" 註冊 Consumer")]
@@ -177,6 +189,7 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         var map = new Dictionary<string, (HttpStatusCode Status, string ErrorCode)>
         {
             ["租戶已暫停，無法新增 Consumer"] = (HttpStatusCode.Forbidden, "TENANT_SUSPENDED"),
+            ["Consumer 名稱在此租戶內已存在"] = (HttpStatusCode.Conflict, "CONSUMER_NAME_DUPLICATE"),
         };
         var (status, errorCode) = map[reason];
 
