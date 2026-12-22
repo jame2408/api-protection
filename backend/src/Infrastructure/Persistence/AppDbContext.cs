@@ -4,6 +4,7 @@ using ApiKeyManagement.AccessPolicy.Domain;
 using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Infrastructure.Events;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.KeyLifecycle.Domain.Events;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
@@ -23,6 +24,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     {
         Converters = { new JsonStringEnumConverter() }
     };
+
+    internal const string RotationCorrelationId = "RotationCorrelationId";
 
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<AccessPolicy.Domain.AccessPolicy> AccessPolicies => Set<AccessPolicy.Domain.AccessPolicy>();
@@ -117,6 +120,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
             foreach (var domainEvent in entry.Entity.DomainEvents)
             {
+                var correlationId = CorrelationIdOf(domainEvent, entry.Entity, metadata.CorrelationId);
                 OutboxMessages.Add(new OutboxMessage
                 {
                     EventId = domainEvent.EventId,
@@ -125,7 +129,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                     AggregateType = entry.Metadata.ClrType.Name,
                     TenantId = tenantId,
                     Actor = actor,
-                    CorrelationId = metadata.CorrelationId,
+                    CorrelationId = correlationId,
                     CausationId = metadata.CausationId,
                     Context = context,
                     OccurredAt = domainEvent.OccurredAt,
@@ -135,6 +139,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             }
 
             entry.Entity.ClearDomainEvents();
+        }
+    }
+
+    // integration spec §3：寬限期到期與發起它的輪替是同一條業務流程，即使相隔數天、由背景工作觸發。
+    private Guid CorrelationIdOf(IDomainEvent domainEvent, IHasDomainEvents aggregate, Guid current)
+    {
+        switch (domainEvent)
+        {
+            case KeyRotationInitiated:
+                Entry(aggregate).Property(RotationCorrelationId).CurrentValue = current;
+                return current;
+            case KeyGracePeriodExpired:
+                return Entry(aggregate).Property(RotationCorrelationId).CurrentValue as Guid? ?? current;
+            default:
+                return current;
         }
     }
 }

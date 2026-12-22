@@ -25,6 +25,8 @@ public class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
         builder.Property(k => k.GraceDeadline);
         builder.Property(k => k.LockRuleId).HasMaxLength(200);
         builder.Property(k => k.LastUsedAt);
+        // 只屬於事件信封，不是領域狀態，所以用 shadow property。
+        builder.Property<Guid?>(AppDbContext.RotationCorrelationId);
 
         // Scopes stored as JSON array
         builder.Property(k => k.Scopes)

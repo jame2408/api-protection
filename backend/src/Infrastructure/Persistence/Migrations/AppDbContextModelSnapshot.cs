@@ -360,6 +360,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("PredecessorKeyId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("RotationCorrelationId")
+                        .HasColumnType("uuid");
+
                     b.PrimitiveCollection<string>("Scopes")
                         .IsRequired()
                         .HasColumnType("jsonb");
