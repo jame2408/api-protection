@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 60 / 63  
-**下一個：** `07_ValidateKey.feature` — Scope 不涵蓋請求的 Endpoint — 拒絕驗證
+**已通過：** 61 / 63  
+**下一個：** `07_ValidateKey.feature` — 非 System 角色呼叫驗證 — 拒絕
 
 ---
 

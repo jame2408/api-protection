@@ -75,7 +75,6 @@ Feature: 金鑰驗證（Data Plane）
 
   # --- Layer 5: 權限檢查 ---
 
-  @ignore
   Scenario: Scope 不涵蓋請求的 Endpoint — 拒絕驗證
     Given 金鑰 "key-A" 狀態為 Active
     And   "key-A" 的 scopes 為 ["orders:read"]

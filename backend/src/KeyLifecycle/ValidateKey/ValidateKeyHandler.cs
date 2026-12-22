@@ -68,6 +68,14 @@ public class ValidateKeyHandler(
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyInactive);
         }
 
+        // Layer 3（IP 白名單）尚無實作：AccessPolicy 側的 ipAllowlist 尚未供驗證路徑讀取。
+
+        // Layer 5（權限檢查）：完全相符，不做萬用字元或前綴展開。
+        if (!apiKey.Scopes.Contains(command.RequestedScope, StringComparer.Ordinal))
+        {
+            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.ScopeInsufficient);
+        }
+
         return new ValidateKeyResponse(
             Valid: true,
             KeyId: apiKey.Id,
