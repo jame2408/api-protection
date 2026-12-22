@@ -68,7 +68,6 @@ Feature: 金鑰驗證（Data Plane）
 
   # --- Layer 4: 雜湊驗證 ---
 
-  @ignore
   Scenario: 金鑰雜湊不匹配 — 拒絕驗證且不區分不存在與錯誤
     Given 金鑰 "key-A" 狀態為 Active
     When  Gateway 以格式合法但雜湊不匹配的金鑰、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證

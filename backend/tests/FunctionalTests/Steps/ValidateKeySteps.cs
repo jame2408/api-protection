@@ -95,6 +95,14 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
     // When
     // -------------------------------------------------------------------------
 
+    // 格式與 checksum 都合法但從未落庫：能通過 Layer 1，只在雜湊查找落空。
+    [When(@"Gateway 以格式合法但雜湊不匹配的金鑰、來源 IP ""(.*)""、requestedScope ""(.*)"" 呼叫驗證")]
+    public async Task WhenGatewayCallsValidateWithUnknownKey(string sourceIp, string requestedScope)
+    {
+        _unseededKeyString = CreateUnpersistedRawKey();
+        await WhenGatewayCallsValidateWithUnseededString(sourceIp, requestedScope);
+    }
+
     [When(@"Gateway 以 ""(.*)"" 的完整金鑰、來源 IP ""(.*)""、requestedScope ""(.*)"" 呼叫驗證")]
     public async Task WhenGatewayCallsValidate(string keyAlias, string sourceIp, string requestedScope)
     {

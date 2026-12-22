@@ -6,11 +6,9 @@ using ApiKeyManagement.SharedKernel.Domain;
 namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
 
 /// <summary>
-/// Executes the validation funnel's Layer 1 (format) and Layer 4 (hash-lookup) checks (ADR-029
-/// §1: all five layers run inside this system process, not the Gateway — this handler backs the
-/// funnel's sole trigger, <c>POST /api/internal/v1/validate-key</c>). The remaining funnel layers
-/// (status, IP, scope-insufficient) are separate Wave 8 scenarios still under @ignore — see the
-/// DEFERRAL comments below for each guard's future insertion point. No tenantId scoping here
+/// Executes the validation funnel (ADR-029 §1: the layers run inside this system process, not the
+/// Gateway — this handler backs the funnel's sole trigger,
+/// <c>POST /api/internal/v1/validate-key</c>). No tenantId scoping here
 /// (unlike most KeyLifecycle handlers): the request carries none (api-spec.md §4.1 請求欄位表),
 /// so the hash lookup is necessarily cross-tenant; tenantId is read off the matched key and
 /// returned.
@@ -43,10 +41,6 @@ public class ValidateKeyHandler(
                 Encoding.UTF8.GetBytes(apiKey.KeyHash),
                 Encoding.UTF8.GetBytes(computedHash)))
         {
-            // DEFERRAL: 07_ValidateKey.feature「金鑰雜湊不匹配 — 拒絕驗證」場景（KEY_NOT_FOUND /
-            // 401，故意不區分「不存在」與「錯誤」以防列舉）尚未啟用——本分支已可產出正確的
-            // errorCode/httpStatusHint wire 形狀（ValidateKeyFailureMapping 已涵蓋 KeyNotFound），
-            // 缺的只是該場景本身的紅綠驗證。
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyNotFound);
         }
 
