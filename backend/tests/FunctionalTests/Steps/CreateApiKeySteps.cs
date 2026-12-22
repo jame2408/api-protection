@@ -4,6 +4,7 @@ using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.CreateApiKey;
+using ApiKeyManagement.TestInfrastructure;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 
@@ -218,6 +219,10 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
             Environment: "Production",
             Scopes: scopes ?? ["any:read"],
             ExpiresAt: expiresAt ?? DateTimeOffset.UtcNow.AddDays(30));
+
+        // 場景措辭是 Consumer 自行建立（api-spec §3.2.1 限自身 consumerId）。
+        _ctx.AuthenticateAs(TestTokenFactory.CreateConsumerToken(
+            tenantId: tenantId ?? _ctx.CurrentTenantId, consumerId: consumerId));
 
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             $"/api/v1/tenants/{tenantId ?? _ctx.CurrentTenantId}/consumers/{consumerId}/keys",

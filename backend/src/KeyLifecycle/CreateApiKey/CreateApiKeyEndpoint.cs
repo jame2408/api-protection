@@ -46,6 +46,6 @@ public static class CreateApiKeyEndpoint
                     $"/api/v1/tenants/{tenantId}/consumers/{consumerId}/keys/{result.Value.KeyId}",
                     result.Value);
             })
-            .RequireAuthorization(); // ADR-024 §4: control-plane endpoint, must be authenticated.
+            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin"));
     }
 }

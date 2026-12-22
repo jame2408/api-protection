@@ -94,6 +94,7 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
     [When(@"系統在 CreateApiKey 交易內為 ""(.*)"" 建立 Policy")]
     public async Task WhenPolicyIsCreatedWithKey(string keyAlias)
     {
+        _ctx.AuthenticateAs(TestTokenFactory.CreateTenantAdminToken(tenantId: _ctx.CurrentTenantId));
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             $"/api/v1/tenants/{_ctx.CurrentTenantId}/consumers/consumer-1/keys",
             new CreateApiKeyEndpoint.Request(
