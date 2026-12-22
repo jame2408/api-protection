@@ -4,4 +4,5 @@ namespace ApiKeyManagement.Audit.Domain;
 public static class AuditActions
 {
     public const string KeyCreated = "KEY_CREATED";
+    public const string KeyRevoked = "KEY_REVOKED";
 }

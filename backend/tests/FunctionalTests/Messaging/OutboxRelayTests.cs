@@ -146,14 +146,6 @@ public class OutboxRelayTests(MessagingFixture fixture)
         await WaitForHealthyBusAsync();
         var keyId = await SeedTwoEventsAsync(onlyRevoke: true);
         var eventId = (await RowsAsync(keyId))[0].EventId;
-        // 稽核目前只認得 KeyCreated。
-        using (var scope = fixture.Factory.Services.CreateScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxMessages
-                .Where(m => m.EventId == eventId)
-                .ExecuteUpdateAsync(set => set.SetProperty(m => m.EventType, "KeyCreated"));
-        }
-
         await RelayAsync();
 
         var deadline = DateTime.UtcNow + Timeout;

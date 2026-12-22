@@ -26,6 +26,7 @@ public class RecordAuditEntryHandler(IAuditEntryRepository repository) : IRecord
                 ResourceId = envelope.AggregateId,
                 SnapshotBefore = rule.Before(envelope.Payload)?.ToJsonString(),
                 SnapshotAfter = rule.After(envelope.Payload)?.ToJsonString(),
+                Reason = rule.HasReason ? envelope.Payload.GetProperty("reason").GetString() : null,
                 SourceIp = envelope.Context.SourceIp,
                 UserAgent = envelope.Context.UserAgent,
                 RequestId = envelope.Context.RequestId,

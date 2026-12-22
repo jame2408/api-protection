@@ -10,7 +10,6 @@ Feature: 審計記錄寫入
     And   snapshotBefore 為 null，snapshotAfter 為完整金鑰屬性（不含 hash）
     And   tenantId 為 "tenant-A"
 
-  @ignore
   Scenario: Key Lifecycle 狀態變更事件 → 包含 before/after 與 reason（I3）
     Given Key Lifecycle 發布 KeyRevoked 事件，keyId "key-A", previousStatus Active, reason "安全疑慮"
     When  Audit 接收到該事件

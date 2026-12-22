@@ -5,6 +5,7 @@ using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.SharedKernel.Contracts.Events;
+using ApiKeyManagement.SharedKernel.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,17 @@ public class AuditSteps(FunctionalTestContext ctx)
         var key = _ctx.AddSeedKey(keyAlias);
         await Db.SaveChangesAsync();
         _envelope = await EnvelopeAsync("KeyCreated", key.Id);
+    }
+
+    [Given(@"Key Lifecycle 發布 KeyRevoked 事件，keyId ""(.*)"", previousStatus Active, reason ""(.*)""")]
+    public async Task GivenKeyRevokedPublished(string keyAlias, string reason)
+    {
+        _ctx.CurrentTenantId = "tenant-A";
+        var key = _ctx.AddSeedKey(keyAlias);
+        await Db.SaveChangesAsync();
+        key.Revoke(reason, new Actor(ActorType.User, "user-admin-001", "Ada"));
+        await Db.SaveChangesAsync();
+        _envelope = await EnvelopeAsync("KeyRevoked", key.Id);
     }
 
     // -------------------------------------------------------------------------
@@ -70,6 +82,26 @@ public class AuditSteps(FunctionalTestContext ctx)
             "expiresAt", "policyId");
     }
 
+    [Then(@"系統建立 AuditEntry：action 為 (\w+)")]
+    public async Task ThenEntryIsCreatedWithAction(string action)
+    {
+        (await SingleEntryAsync()).Action.Should().Be(action);
+    }
+
+    [Then(@"snapshotBefore 為 \{ status: (\w+) \}，snapshotAfter 為 \{ status: (\w+) \}")]
+    public async Task ThenSnapshotsRecordTheStatusChange(string before, string after)
+    {
+        var entry = await SingleEntryAsync();
+        StatusOf(entry.SnapshotBefore).Should().Be(before);
+        StatusOf(entry.SnapshotAfter).Should().Be(after);
+    }
+
+    [Then(@"reason 為「(.*)」")]
+    public async Task ThenReasonIs(string reason)
+    {
+        (await SingleEntryAsync()).Reason.Should().Be(reason);
+    }
+
     [Then(@"tenantId 為 ""(.*)""")]
     public async Task ThenTenantIdIs(string tenantId)
     {
@@ -79,6 +111,13 @@ public class AuditSteps(FunctionalTestContext ctx)
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private static string? StatusOf(string? snapshot)
+    {
+        using var document = JsonDocument.Parse(snapshot!);
+
+        return document.RootElement.GetProperty("status").GetString();
+    }
 
     private async Task<DomainEventEnvelope> EnvelopeAsync(string eventType, Guid aggregateId)
     {
@@ -90,11 +129,11 @@ public class AuditSteps(FunctionalTestContext ctx)
         return OutboxRelay.ToEnvelope(row);
     }
 
-    private Task<ApiKeyManagement.SharedKernel.Domain.Result<RecordAuditEntryResponse,
-        ApiKeyManagement.SharedKernel.Domain.Failure>> DeliverAsync(DomainEventEnvelope envelope) =>
+    private Task<Result<RecordAuditEntryResponse,
+        Failure>> DeliverAsync(DomainEventEnvelope envelope) =>
         _ctx.InScopedHandlerAsync<IRecordAuditEntryHandler,
-            ApiKeyManagement.SharedKernel.Domain.Result<RecordAuditEntryResponse,
-                ApiKeyManagement.SharedKernel.Domain.Failure>>(handler => handler.HandleAsync(envelope));
+            Result<RecordAuditEntryResponse,
+                Failure>>(handler => handler.HandleAsync(envelope));
 
     private Task<AuditEntry> SingleEntryAsync() => Db.AuditEntries.AsNoTracking().SingleAsync();
 }

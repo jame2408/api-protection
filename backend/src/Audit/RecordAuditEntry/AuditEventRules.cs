@@ -8,6 +8,7 @@ internal sealed record AuditEventRule(string Action)
 {
     public Func<JsonElement, JsonNode?> Before { get; init; } = static _ => null;
     public Func<JsonElement, JsonNode?> After { get; init; } = static _ => null;
+    public bool HasReason { get; init; }
 }
 
 /// <summary>The single event type → extraction mapping (audit-compliance.md §3.2).</summary>
@@ -23,7 +24,15 @@ internal static class AuditEventRules
         new Dictionary<string, AuditEventRule>(StringComparer.Ordinal)
         {
             ["KeyCreated"] = new(AuditActions.KeyCreated) { After = payload => Pick(payload, KeyAttributes) },
+            ["KeyRevoked"] = new(AuditActions.KeyRevoked)
+            {
+                Before = payload => Status(payload.GetProperty("previousStatus").GetString()),
+                After = _ => Status("Revoked"),
+                HasReason = true,
+            },
         };
+
+    private static JsonObject Status(string? status) => new() { ["status"] = status };
 
     private static JsonObject Pick(JsonElement payload, IEnumerable<string> names)
     {
