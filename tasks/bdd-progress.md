@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 93 / 97  
-**下一個：** `13_ValidateConsumer.feature` —「驗證通過 — 租戶 Active 且 Consumer 存在」
+**已通過：** 94 / 97  
+**下一個：** `13_ValidateConsumer.feature` —「租戶不存在 — 驗證失敗」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。

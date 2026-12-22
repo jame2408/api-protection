@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TenantManagement.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
@@ -20,6 +21,7 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     private string _requestedName = string.Empty;
     private string? _requestedReason;
     private string _requestedDescription = string.Empty;
+    private ConsumerValidationResult? _validation;
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -154,6 +156,12 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     public Task WhenTenantAdminRenames(string consumerId, string name)
         => PutConsumerAsync(_ctx.CurrentTenantId, consumerId, name, "any");
 
+    // I1 沒有對外端點：直接呼叫跨 BC contract。
+    [When(@"Key Lifecycle 查詢 ValidateConsumer\(tenantId: ""([^""]*)"", consumerId: ""([^""]*)""\)")]
+    public async Task WhenKeyLifecycleValidatesConsumer(string tenantId, string consumerId)
+        => _validation = await _ctx.InScopedHandlerAsync<IConsumerValidator, ConsumerValidationResult>(
+            validator => validator.ValidateAsync(tenantId, consumerId));
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
@@ -279,6 +287,14 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
 
     private void AuthenticateAsTenantAdmin(string tenantId)
         => _ctx.AuthenticateAs(TestTokenFactory.CreateTenantAdminToken(tenantId: tenantId));
+
+    [Then(@"回傳 valid = true, tenantStatus = Active")]
+    public void ThenConsumerIsValid()
+    {
+        _validation!.IsValid.Should().BeTrue();
+        _validation.ErrorCode.Should().BeNull();
+        _validation.TenantStatus.Should().Be("Active");
+    }
 
     private async Task PostTenantActionAsync(string tenantId, string action, object? body = null)
     {

@@ -1,7 +1,6 @@
 # 場景來源：docs/bdd/tenant-management.md（逐字晉升，2026-12-23 依使用者委派）
 Feature: 驗證 Consumer 身份（I1 查詢）
 
-  @ignore
   Scenario: 驗證通過 — 租戶 Active 且 Consumer 存在
     Given 租戶 "tenant-A" status 為 Active
     And   Consumer "consumer-1" 屬於 "tenant-A"

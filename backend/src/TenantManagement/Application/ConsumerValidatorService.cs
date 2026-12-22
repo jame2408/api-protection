@@ -26,6 +26,6 @@ public class ConsumerValidatorService(ITenantQueryContext db) : IConsumerValidat
         if (consumer is null)
             return ConsumerValidationResult.Invalid(ConsumerValidationFailureCodes.ConsumerNotFound);
 
-        return ConsumerValidationResult.Valid();
+        return ConsumerValidationResult.Valid(tenant.Status.ToString());
     }
 }
