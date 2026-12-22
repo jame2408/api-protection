@@ -12,7 +12,6 @@ Feature: 更新速率限制
 
   # --- 逐 Guard 反向 ---
 
-  @ignore
   Scenario: Policy 不存在 — 拒絕更新
     Given 金鑰 "key-X" 沒有關聯的 AccessPolicy
     When  Consumer 嘗試更新 "key-X" 的速率限制

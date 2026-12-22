@@ -141,6 +141,13 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         return PutPolicyAsync(keyAlias, "rate-limit", _requestedRateLimit);
     }
 
+    // 本場景只在乎失敗原因，payload 取合法值。
+    [When(@"Consumer 嘗試更新 ""(.*)"" 的速率限制")]
+    public Task WhenConsumerTriesToUpdateRateLimit(string keyAlias)
+        => PutPolicyAsync(keyAlias, "rate-limit", ValidRateLimit);
+
+    private static readonly RateLimitBody ValidRateLimit = new(50000, "PT1H", 200, 300);
+
     // Gherkin 的可讀寫法 → wire 的 ISO 8601。
     private static string IsoPeriod(string text) => text switch
     {

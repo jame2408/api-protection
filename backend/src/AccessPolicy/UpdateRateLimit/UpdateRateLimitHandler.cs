@@ -13,9 +13,12 @@ public class UpdateRateLimitHandler(
     {
         var policy = await repository.GetByKeyIdAsync(command.KeyId, command.TenantId, cancel);
 
+        if (policy is null)
+            return FailureProvider.CreateFailure(PolicyFailureCodes.PolicyNotFound);
+
         var config = new RateLimitConfig(
             command.QuotaLimit, command.QuotaPeriod, command.RateLimit, command.BurstLimit);
-        policy!.UpdateRateLimit(config, clock.GetUtcNow());
+        policy.UpdateRateLimit(config, clock.GetUtcNow());
         await repository.SaveChangesAsync(cancel);
 
         return new UpdateRateLimitResponse(policy.Id, policy.KeyId, policy.RateLimitConfig);
