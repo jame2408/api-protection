@@ -22,7 +22,6 @@ Feature: 授權邊界
 
   # --- 角色（各端點 Authorization 列） ---
 
-  @ignore
   Scenario: Consumer 撤銷金鑰 — 拒絕
     Given 金鑰 "key-A" 狀態為 Active
     And   操作者為租戶 "tenant-A" 的 Consumer "any-consumer"

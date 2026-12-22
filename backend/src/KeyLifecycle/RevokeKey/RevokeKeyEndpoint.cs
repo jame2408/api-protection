@@ -40,6 +40,7 @@ public static class RevokeKeyEndpoint
 
                 return Results.Ok(result.Value);
             })
-            .RequireAuthorization(); // ADR-024 §4: control-plane endpoint, must be authenticated.
+            // api-spec.md §3.2.8: Consumer 不在撤銷名單內。
+            .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "TenantAdmin", "PlatformAdmin"));
     }
 }
