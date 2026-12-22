@@ -3,7 +3,6 @@ Feature: 更新速率限制
 
   # --- Guard 全部通過 ---
 
-  @ignore
   Scenario: 成功更新速率限制
     Given 金鑰 "key-A" 的 AccessPolicy 存在
     And   "key-A" 狀態為 Active（非終態）

@@ -1,5 +1,6 @@
 using ApiKeyManagement.AccessPolicy.Application;
 using ApiKeyManagement.AccessPolicy.UpdateIpAllowlist;
+using ApiKeyManagement.AccessPolicy.UpdateRateLimit;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
@@ -24,12 +25,14 @@ public static class AccessPolicyModule
         services.AddSingleton(FailureStatuses);
         services.AddScoped<IAccessPolicyService, AccessPolicyService>();
         services.AddScoped<IUpdateIpAllowlistHandler, UpdateIpAllowlistHandler>();
+        services.AddScoped<IUpdateRateLimitHandler, UpdateRateLimitHandler>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapAccessPolicyEndpoints(this IEndpointRouteBuilder app)
     {
         UpdateIpAllowlistEndpoint.Map(app);
+        UpdateRateLimitEndpoint.Map(app);
         return app;
     }
 }

@@ -22,6 +22,9 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
     private readonly FunctionalTestContext _ctx = ctx;
 
     private CreatePolicyResult? _createResult;
+    private RateLimitBody? _requestedRateLimit;
+
+    private sealed record RateLimitBody(int QuotaLimit, string QuotaPeriod, int RateLimit, int BurstLimit);
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -130,6 +133,21 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
     public Task WhenConsumerUpdatesSeededAllowlist(string entries)
         => WhenConsumerUpdatesAllowlist(_ctx.SeededKeys.Keys.Single(), entries);
 
+    [When(@"Consumer 更新 ""(.*)"" 的速率限制：quotaLimit (.*), quotaPeriod (.*), rateLimit (.*), burstLimit (.*)")]
+    public Task WhenConsumerUpdatesRateLimit(
+        string keyAlias, int quotaLimit, string period, int rateLimit, int burstLimit)
+    {
+        _requestedRateLimit = new(quotaLimit, IsoPeriod(period), rateLimit, burstLimit);
+        return PutPolicyAsync(keyAlias, "rate-limit", _requestedRateLimit);
+    }
+
+    // Gherkin 的可讀寫法 → wire 的 ISO 8601。
+    private static string IsoPeriod(string text) => text switch
+    {
+        "1hour" => "PT1H",
+        _ => text,
+    };
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
@@ -234,6 +252,42 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
 
         ProblemAssertions.RequireProblem(_ctx.Response!, _ctx.ResponseBody!, status, errorCode);
     }
+
+    [Then(@"AccessPolicy 的 rateLimitConfig 更新為指定值")]
+    public async Task ThenRateLimitIsUpdated()
+    {
+        var policy = await SeededPolicyAsync();
+        policy.RateLimitConfig.Should().BeEquivalentTo(_requestedRateLimit);
+
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var doc = JsonDocument.Parse(_ctx.ResponseBody!);
+        doc.RootElement.GetProperty("policyId").GetGuid().Should().Be(policy.Id);
+        doc.RootElement.GetProperty("keyId").GetGuid().Should().Be(policy.KeyId);
+        ReadRateLimit(doc.RootElement.GetProperty("rateLimitConfig")).Should().Be(_requestedRateLimit);
+    }
+
+    [Then(@"系統產生 PolicyUpdated 事件，changedFields 包含 ""rateLimitConfig""，含 before 和 after")]
+    public async Task ThenRateLimitUpdateIsPublished()
+    {
+        var policy = await SeededPolicyAsync();
+        using var payload = Db.RequireOutboxEvent("PolicyUpdated", policy.Id);
+        var root = payload.RootElement;
+
+        root.GetProperty("policyId").GetGuid().Should().Be(policy.Id);
+        root.GetProperty("keyId").GetGuid().Should().Be(policy.KeyId);
+        Strings(root.GetProperty("changedFields")).Should().Equal("rateLimitConfig");
+        root.GetProperty("before").EnumerateObject().Select(p => p.Name).Should().Equal("rateLimitConfig");
+        root.GetProperty("after").EnumerateObject().Select(p => p.Name).Should().Equal("rateLimitConfig");
+        RequireSystemDefaultRateLimit(root.GetProperty("before").GetProperty("rateLimitConfig"));
+        ReadRateLimit(root.GetProperty("after").GetProperty("rateLimitConfig"))
+            .Should().Be(_requestedRateLimit);
+    }
+
+    private static RateLimitBody ReadRateLimit(JsonElement config) => new(
+        config.GetProperty("quotaLimit").GetInt32(),
+        config.GetProperty("quotaPeriod").GetString()!,
+        config.GetProperty("rateLimit").GetInt32(),
+        config.GetProperty("burstLimit").GetInt32());
 
     private Task<AccessPolicyEntity> SeededPolicyAsync()
     {

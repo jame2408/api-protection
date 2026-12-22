@@ -51,6 +51,20 @@ public class AccessPolicy : AggregateRoot<Guid>
         AddUpdatedEvent("ipAllowlist", new(IpAllowlist: before), new(IpAllowlist: entries), now);
     }
 
+    /// <summary>Full replacement. An unchanged config raises no event.</summary>
+    public void UpdateRateLimit(RateLimitConfig config, DateTimeOffset now)
+    {
+        if (RateLimitConfig == config)
+        {
+            return;
+        }
+
+        var before = RateLimitConfig;
+        RateLimitConfig = config;
+
+        AddUpdatedEvent("rateLimitConfig", new(RateLimitConfig: before), new(RateLimitConfig: config), now);
+    }
+
     private void AddUpdatedEvent(string changedField, PolicyChanges before, PolicyChanges after, DateTimeOffset now)
         => AddDomainEvent(new PolicyUpdated(
             EventId: Guid.NewGuid(),
