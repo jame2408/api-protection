@@ -4,13 +4,14 @@ using AccessPolicyEntity = ApiKeyManagement.AccessPolicy.Domain.AccessPolicy;
 
 namespace ApiKeyManagement.AccessPolicy.Application;
 
-public class AccessPolicyService(IAccessPolicyRepository repository) : IAccessPolicyService
+public class AccessPolicyService(IAccessPolicyRepository repository, TimeProvider clock)
+    : IAccessPolicyService
 {
-    public async Task<Guid> CreateDefaultPolicyAsync(
+    public Task<Guid> CreateDefaultPolicyAsync(
         Guid keyId, string tenantId, CancellationToken cancel = default)
     {
-        var policy = AccessPolicyEntity.CreateDefault(keyId, tenantId);
-        await repository.SaveAsync(policy, cancel);
-        return policy.Id;
+        var policy = AccessPolicyEntity.CreateDefault(keyId, tenantId, clock.GetUtcNow());
+        repository.Add(policy);
+        return Task.FromResult(policy.Id);
     }
 }

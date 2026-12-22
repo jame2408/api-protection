@@ -52,9 +52,11 @@ public class ApiKey : AggregateRoot<Guid>
         IReadOnlyList<string> scopes,
         DateTimeOffset expiresAt,
         Guid policyId,
-        IApiKeyHasher hasher)
+        IApiKeyHasher hasher,
+        Guid? id = null)
     {
-        var keyId = Guid.NewGuid();
+        // 呼叫端要先建 AccessPolicy 時，需預先決定 keyId 讓兩者互相指向。
+        var keyId = id ?? Guid.NewGuid();
         var (prefix, rawKey, keyHash) = GenerateKeyMaterial(tenantId, environment, hasher);
 
         var key = new ApiKey

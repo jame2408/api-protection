@@ -55,8 +55,9 @@ public class RotateKeyHandler(
         // 6. Create AccessPolicy (I2) for Key B — gets policyId before creating the key, same
         //    call-time sequencing as CreateApiKeyHandler (same DI scope / DbContext = same
         //    transaction).
+        var keyBId = Guid.NewGuid();
         var policyId = await accessPolicyService.CreateDefaultPolicyAsync(
-            Guid.NewGuid(), command.TenantId, cancel);
+            keyBId, command.TenantId, cancel);
 
         // 7. Create Key B — inherits name/scopes/environment/expiresAt from Key A (rotation only
         //    replaces credential material, not the validity window — 2026-07-12 使用者裁決).
@@ -68,14 +69,14 @@ public class RotateKeyHandler(
             keyA.Scopes,
             keyA.ExpiresAt,
             policyId,
-            keyHasher);
+            keyHasher,
+            keyBId);
 
         // 8. Transition Key A → Rotating + link successor; link Key B's predecessor.
         keyA.InitiateRotation(keyB.Id, command.GracePeriod ?? DefaultGracePeriod, now);
         keyB.SetPredecessor(keyA.Id);
 
-        // 9. Persist both aggregates in the same transaction.
-        await keyRepository.UpdateAsync(keyA, cancel);
+        // 9. 一次提交：SaveAsync 同時寫入 key B、policy，以及 tracked 的 key A 變更。
         await keyRepository.SaveAsync(keyB, cancel);
 
         return new RotateKeyResponse(

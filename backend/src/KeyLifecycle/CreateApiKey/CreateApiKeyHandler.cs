@@ -49,8 +49,9 @@ public class CreateApiKeyHandler(
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ExpiresAtExceedsMax);
 
         // 6. Create AccessPolicy (I2) — gets policyId before creating key
+        var keyId = Guid.NewGuid();
         var policyId = await accessPolicyService.CreateDefaultPolicyAsync(
-            Guid.NewGuid(), command.TenantId, cancel);
+            keyId, command.TenantId, cancel);
 
         // 7. Create ApiKey aggregate
         var (apiKey, rawKey) = ApiKey.Create(
@@ -61,9 +62,10 @@ public class CreateApiKeyHandler(
             command.Scopes,
             command.ExpiresAt,
             policyId,
-            keyHasher);
+            keyHasher,
+            keyId);
 
-        // 8. Persist
+        // 8. Persist — key 與 policy 在同一次提交。
         await keyRepository.SaveAsync(apiKey, cancel);
 
         return new CreateApiKeyResponse(

@@ -3,7 +3,6 @@ Feature: 建立 Access Policy
 
   # --- Guard 全部通過 ---
 
-  @ignore
   Scenario: 建立金鑰時自動建立預設 Policy
     Given 金鑰 "key-A" 尚未關聯任何 AccessPolicy
     When  系統在 CreateApiKey 交易內為 "key-A" 建立 Policy

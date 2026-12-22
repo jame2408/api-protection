@@ -122,6 +122,8 @@ RateLimitConfig {
 }
 ```
 
+系統預設值（建立 Policy 時套用，見 api-spec §3.3.1）：quotaLimit 10000、quotaPeriod PT1H、rateLimit 100、burstLimit 150。
+
 ---
 
 ## 3. Repository 介面

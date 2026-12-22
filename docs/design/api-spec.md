@@ -921,6 +921,7 @@ JWT Claims：
 ```
 
 > `ipAllowlist` 為空陣列表示不限制來源 IP（預設開放）。
+> `rateLimitConfig` 的系統預設值（建立金鑰時套用）：`quotaLimit` 10000、`quotaPeriod` `PT1H`、`rateLimit` 100、`burstLimit` 150。
 
 **Errors：**
 
