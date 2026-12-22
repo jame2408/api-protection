@@ -1,0 +1,69 @@
+using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.SharedKernel.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace ApiKeyManagement.Infrastructure.Telemetry;
+
+/// <summary>
+/// Drains the buffer: attempts go to Redis, successful ones also advance ApiKeys.LastUsedAt.
+/// A batch that cannot be written is dropped (telemetry tolerates loss).
+/// </summary>
+public sealed partial class ValidationTelemetryWriter(
+    ValidationTelemetryChannel channel,
+    RedisUsageMetricsStore store,
+    AppDbContext db,
+    ILogger<ValidationTelemetryWriter> logger)
+{
+    private const int BatchSize = 1000;
+
+    public async Task FlushAsync(CancellationToken cancel = default)
+    {
+        var batch = new List<ValidationAttempt>(BatchSize);
+        while (true)
+        {
+            while (batch.Count < BatchSize && channel.Reader.TryRead(out var attempt))
+                batch.Add(attempt);
+            if (batch.Count == 0)
+                return;
+
+            // 兩個寫入目的地各自失敗，互不牽連。
+            await TryWriteAsync(() => store.AppendAsync(batch, cancel), cancel);
+            await TryWriteAsync(() => TouchLastUsedAsync(batch, cancel), cancel);
+            batch.Clear();
+        }
+    }
+
+    private async Task TryWriteAsync(Func<Task> write, CancellationToken cancel)
+    {
+        try
+        {
+            await write();
+        }
+        catch (Exception ex) when (!cancel.IsCancellationRequested)
+        {
+            LogDropped(logger, ex);
+        }
+    }
+
+    private async Task TouchLastUsedAsync(List<ValidationAttempt> batch, CancellationToken cancel)
+    {
+        var latest = batch.Where(a => a.Success)
+            .GroupBy(a => a.KeyId)
+            .Select(group => (KeyId: group.Key, UsedAt: group.Max(a => a.Timestamp).ToUniversalTime()))
+            .ToList();
+        if (latest.Count == 0)
+            return;
+
+        foreach (var (keyId, usedAt) in latest)
+        {
+            // 批次可能亂序到達，只往後推。
+            await db.ApiKeys
+                .Where(k => k.Id == keyId && (k.LastUsedAt == null || k.LastUsedAt < usedAt))
+                .ExecuteUpdateAsync(set => set.SetProperty(k => k.LastUsedAt, usedAt), cancel);
+        }
+    }
+
+    [LoggerMessage(LogLevel.Warning, "Dropped a batch of validation telemetry")]
+    private static partial void LogDropped(ILogger logger, Exception exception);
+}

@@ -47,6 +47,7 @@ public static class KeyLifecycleModule
         services.AddScoped<ISuspendKeyHandler, SuspendKeyHandler>();
         services.AddScoped<IResumeKeyHandler, ResumeKeyHandler>();
         services.AddScoped<ILockKeyHandler, LockKeyHandler>();
+        services.AddScoped<IKeyLockService, KeyLockService>();
         services.AddScoped<IUnlockKeyHandler, UnlockKeyHandler>();
         services.AddScoped<ICompleteGracePeriodHandler, CompleteGracePeriodHandler>();
         services.AddScoped<ICompleteGracePeriodScanHandler, CompleteGracePeriodScanHandler>();

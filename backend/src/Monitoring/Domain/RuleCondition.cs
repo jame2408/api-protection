@@ -28,6 +28,9 @@ public sealed record RuleCondition(MetricType Metric, TimeSpan Window, RuleOpera
 {
     private static readonly TimeSpan MaxWindow = TimeSpan.FromHours(24);
 
+    public bool IsExceeded(double actual, double threshold)
+        => Operator == RuleOperator.Gt ? actual > threshold : actual >= threshold;
+
     public static Result<RuleCondition, Failure> Create(RuleConditionInput? input)
     {
         if (input is null

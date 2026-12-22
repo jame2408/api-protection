@@ -50,8 +50,19 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository
             k.TenantId == tenantId, cancel);
     }
 
-    public Task UpdateAsync(ApiKey apiKey, CancellationToken cancel = default)
-        => db.SaveChangesAsync(cancel);
+    public async Task UpdateAsync(ApiKey apiKey, CancellationToken cancel = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancel);
+        }
+        catch
+        {
+            // 偵測引擎會在同一 scope 重試鎖定：不清掉追蹤狀態，重讀會拿到沒落庫的 Locked。
+            db.ChangeTracker.Clear();
+            throw;
+        }
+    }
 
     // Tracked (no AsNoTracking) — caller (RevokeLeakedKeysHandler) mutates and persists each
     // match via UpdateAsync, same reasoning as GetByIdAsync above.

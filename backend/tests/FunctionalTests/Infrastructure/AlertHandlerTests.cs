@@ -25,6 +25,8 @@ public class AlertHandlerTests
         public Task<SecurityAlert?> GetAsync(Guid alertId, string tenantId, CancellationToken cancel = default)
             => Task.FromResult<SecurityAlert?>(null);
 
+        public void Add(SecurityAlert alert) => throw new NotSupportedException();
+
         public Task SaveChangesAsync(CancellationToken cancel = default) => Task.CompletedTask;
     }
 }

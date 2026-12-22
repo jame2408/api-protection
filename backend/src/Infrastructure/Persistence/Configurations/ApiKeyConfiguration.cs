@@ -24,6 +24,7 @@ public class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
         builder.Property(k => k.PredecessorKeyId);
         builder.Property(k => k.GraceDeadline);
         builder.Property(k => k.LockRuleId).HasMaxLength(200);
+        builder.Property(k => k.LastUsedAt);
 
         // Scopes stored as JSON array
         builder.Property(k => k.Scopes)

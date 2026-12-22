@@ -35,6 +35,9 @@ public class ApiKey : AggregateRoot<Guid>
     /// </summary>
     public string? LockRuleId { get; private set; }
 
+    /// <summary>Written in batches from validation telemetry, not through this aggregate.</summary>
+    public DateTimeOffset? LastUsedAt { get; private set; }
+
     // EF Core
     private ApiKey() { }
 

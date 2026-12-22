@@ -1,3 +1,4 @@
+using ApiKeyManagement.Monitoring.Domain.Events;
 using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.Monitoring.Domain;
@@ -55,6 +56,26 @@ public class SecurityAlert : AggregateRoot<Guid>
         string tenantId, Guid ruleId, Guid keyId, Severity severity, AlertDetails details,
         DateTimeOffset detectedAt)
         => new(Guid.NewGuid(), tenantId, ruleId, keyId, severity, details, detectedAt);
+
+    /// <summary>Raises an alert for a rule that fired and records the matching domain event.</summary>
+    public static SecurityAlert Detect(
+        DetectionRule rule, string tenantId, Guid keyId, AlertDetails details, DateTimeOffset now)
+    {
+        var alert = Raise(tenantId, rule.Id, keyId, SeverityOf(rule.Condition.Metric), details, now);
+        alert.AddDomainEvent(new AnomalyDetected(
+            Guid.NewGuid(), now, alert.Id, keyId, rule.Id, rule.Name, alert.Severity,
+            new AnomalyDetails(
+                details.Metric, details.Threshold, details.Actual, RuleWire.Format(details.Window))));
+        return alert;
+    }
+
+    // api-spec 不開放輸入嚴重度，依 integration spec §4.6 由指標推導。
+    private static Severity SeverityOf(MetricType metric) => metric switch
+    {
+        MetricType.GeoDistance => Severity.Critical,
+        MetricType.RequestRate => Severity.Medium,
+        _ => Severity.High,
+    };
 
     public Result<SecurityAlert, Failure> Resolve(string actorId, string? resolution, DateTimeOffset now)
     {

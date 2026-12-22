@@ -18,6 +18,7 @@ public class ValidateKeyHandler(
     IApiKeyRepository keyRepository,
     IApiKeyHasher hasher,
     IAccessPolicyReader accessPolicyReader,
+    IValidationTelemetry telemetry,
     TimeProvider clock
 ) : IValidateKeyHandler
 {
@@ -46,6 +47,19 @@ public class ValidateKeyHandler(
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyNotFound);
         }
 
+        var now = clock.GetUtcNow();
+        var result = await ValidateIdentifiedKeyAsync(apiKey, command, now, cancel);
+
+        // 查無金鑰時沒有 keyId 可歸屬，因此只記錄已識別金鑰的嘗試。
+        telemetry.Record(new ValidationAttempt(
+            apiKey.Id, apiKey.TenantId, command.SourceIp, now, result.IsSuccess));
+
+        return result;
+    }
+
+    private async Task<Result<ValidateKeyResponse, Failure>> ValidateIdentifiedKeyAsync(
+        ApiKey apiKey, ValidateKeyCommand command, DateTimeOffset now, CancellationToken cancel)
+    {
         // Layer 2（狀態檢查）。層號不等於執行順序：查不到金鑰就無狀態可查，故排在 Layer 4 之後。
         if (apiKey.Status == ApiKeyStatus.Revoked)
         {
@@ -53,7 +67,6 @@ public class ValidateKeyHandler(
         }
 
         // 日期述詞與狀態並列：到期掃描是非同步 job，正確性不得依賴它已經跑過。
-        var now = clock.GetUtcNow();
         if (apiKey.Status == ApiKeyStatus.Expired || apiKey.ExpiresAt <= now)
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyExpired);

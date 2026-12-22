@@ -3,7 +3,6 @@ Feature: 異常偵測與自動防禦
 
   # --- 偵測觸發 ---
 
-  @ignore
   Scenario: 靜態閾值觸發 — 自動鎖定金鑰
     Given 偵測規則 "high-failure-rate" 為啟用狀態：metric AUTH_FAILURE_RATE, window 5min, operator GT, threshold 50%, action Lock
     And   金鑰 "key-A" 在過去 5 分鐘內驗證失敗率為 65%

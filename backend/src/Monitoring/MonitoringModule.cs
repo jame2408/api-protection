@@ -1,5 +1,6 @@
 using ApiKeyManagement.Monitoring.AcknowledgeAlert;
 using ApiKeyManagement.Monitoring.CreateDetectionRule;
+using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
 using ApiKeyManagement.Monitoring.ResolveAlert;
 using ApiKeyManagement.Monitoring.ToggleDetectionRule;
 using ApiKeyManagement.Monitoring.UpdateDetectionRule;
@@ -27,6 +28,7 @@ public static class MonitoringModule
         services.AddScoped<IToggleDetectionRuleHandler, ToggleDetectionRuleHandler>();
         services.AddScoped<IAcknowledgeAlertHandler, AcknowledgeAlertHandler>();
         services.AddScoped<IResolveAlertHandler, ResolveAlertHandler>();
+        services.AddScoped<IEvaluateDetectionRulesHandler, EvaluateDetectionRulesHandler>();
         return services;
     }
 

@@ -6,6 +6,8 @@ public interface IDetectionRuleRepository
 
     Task<DetectionRule?> GetByIdAsync(Guid ruleId, CancellationToken cancel = default);
 
+    Task<IReadOnlyList<DetectionRule>> GetAllAsync(CancellationToken cancel = default);
+
     Task<bool> ExistsByNameAsync(string name, CancellationToken cancel = default);
 
     Task SaveChangesAsync(CancellationToken cancel = default);

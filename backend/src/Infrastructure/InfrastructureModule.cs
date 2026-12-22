@@ -5,6 +5,7 @@ using ApiKeyManagement.Infrastructure.Notifications;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Infrastructure.Persistence.Repositories;
 using ApiKeyManagement.Infrastructure.Security;
+using ApiKeyManagement.Infrastructure.Telemetry;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
@@ -45,6 +46,7 @@ public static class InfrastructureModule
         services.AddScoped<IDetectionRuleRepository, DetectionRuleRepository>();
         services.AddScoped<ISecurityAlertRepository, SecurityAlertRepository>();
         services.AddSingleton<INotificationSender, LogNotificationSender>();
+        services.AddValidationTelemetry(configuration);
 
         // ADR-017: HMAC-SHA256 + pepper key hasher; options validation runs at first resolution (fail-fast).
         services.AddOptions<ApiKeyHashingOptions>().Bind(configuration.GetSection(ApiKeyHashingOptions.SectionName));

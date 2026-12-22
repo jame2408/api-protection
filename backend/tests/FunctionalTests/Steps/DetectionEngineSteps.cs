@@ -1,0 +1,149 @@
+using System.Text.Json;
+using ApiKeyManagement.FunctionalTests.Infrastructure;
+using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
+using ApiKeyManagement.SharedKernel.Contracts;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Reqnroll;
+
+namespace ApiKeyManagement.FunctionalTests.Steps;
+
+/// <summary>
+/// Detection engine scenarios: telemetry goes through the real recording and Redis write path,
+/// then one detection round is run.
+/// </summary>
+[Binding]
+public class DetectionEngineSteps(FunctionalTestContext ctx)
+{
+    private const string TenantId = "tenant-A";
+
+    private readonly FunctionalTestContext _ctx = ctx;
+
+    private AppDbContext Db =>
+        _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+
+    private static IServiceProvider Host => TestHooks.Factory.Services;
+
+    private static DateTimeOffset FrozenNow => Host.GetRequiredService<TimeProvider>().GetUtcNow();
+
+    // -------------------------------------------------------------------------
+    // Given
+    // -------------------------------------------------------------------------
+
+    [Given(@"偵測規則 ""([^""]*)"" 為啟用狀態：metric (\w+), window (\d+)min, operator (\w+), threshold (\d+)(?:%|km), action (\w+)")]
+    public Task GivenActiveRule(
+        string name, string metric, int window, string @operator, int threshold, string action)
+        => SeedRuleAsync(name, metric, window, @operator, new ThresholdInput("static", threshold, null, null), action);
+
+    [Given(@"金鑰 ""([^""]*)"" 在過去 (\d+) 分鐘內驗證失敗率為 (\d+)%")]
+    public async Task GivenFailureRate(string alias, int minutes, int percent)
+    {
+        const int total = 20;
+        await SeedKeyAsync(alias);
+        await RecordAsync(
+            alias,
+            Enumerable.Range(0, total).Select(i => (
+                Age: TimeSpan.FromSeconds(i * minutes * 60 / total),
+                SourceIp: "10.0.0.1",
+                Success: i >= total * percent / 100)));
+    }
+
+    // -------------------------------------------------------------------------
+    // When
+    // -------------------------------------------------------------------------
+
+    [When(@"Detection Engine 評估規則")]
+    public static async Task WhenDetectionEngineEvaluates()
+    {
+        await using var scope = Host.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<IEvaluateDetectionRulesHandler>().HandleAsync();
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    // -------------------------------------------------------------------------
+    // Then
+    // -------------------------------------------------------------------------
+
+    [Then(@"系統建立 SecurityAlert，status 為 Open，關聯 ""([^""]*)"" 和 ""([^""]*)""")]
+    public async Task ThenAlertRaisedFor(string alias, string ruleName)
+    {
+        var alert = await Db.SecurityAlerts.AsNoTracking().SingleAsync();
+        var rule = await Db.DetectionRules.AsNoTracking().SingleAsync(r => r.Name == ruleName);
+
+        alert.Status.Should().Be(AlertStatus.Open);
+        alert.KeyId.Should().Be(_ctx.SeededKeys[alias]);
+        alert.RuleId.Should().Be(rule.Id);
+        alert.TenantId.Should().Be(TenantId);
+        alert.DetectedAt.Should().Be(FrozenNow);
+    }
+
+    [Then(@"系統呼叫 Key Lifecycle LockKey（I6），鎖定 ""([^""]*)""")]
+    public async Task ThenKeyIsLocked(string alias)
+    {
+        var key = await Db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == _ctx.SeededKeys[alias]);
+        var alert = await Db.SecurityAlerts.AsNoTracking().SingleAsync();
+
+        key.Status.Should().Be(ApiKeyStatus.Locked);
+        key.LockRuleId.Should().Be(alert.RuleId.ToString());
+    }
+
+    [Then(@"系統發布 AnomalyDetected 事件")]
+    public async Task ThenAnomalyDetectedPublished()
+    {
+        var alert = await Db.SecurityAlerts.AsNoTracking().SingleAsync();
+        var payload = await OutboxPayloadAsync("AnomalyDetected", alert);
+
+        payload.GetProperty("alertId").GetGuid().Should().Be(alert.Id);
+        payload.GetProperty("keyId").GetGuid().Should().Be(alert.KeyId);
+        payload.GetProperty("ruleId").GetGuid().Should().Be(alert.RuleId);
+        payload.GetProperty("severity").GetString().Should().Be(alert.Severity.ToString());
+        payload.GetProperty("details").GetProperty("actual").GetDouble().Should().Be(alert.Details.Actual);
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private async Task<JsonElement> OutboxPayloadAsync(string eventType, SecurityAlert alert)
+    {
+        var message = await Db.OutboxMessages.AsNoTracking().SingleAsync(m => m.EventType == eventType);
+        message.AggregateId.Should().Be(alert.Id.ToString());
+        message.TenantId.Should().Be(TenantId);
+
+        using var doc = JsonDocument.Parse(message.Payload);
+        return doc.RootElement.Clone();
+    }
+
+    private async Task SeedRuleAsync(
+        string name, string metric, int window, string @operator, ThresholdInput threshold, string action)
+    {
+        var condition = RuleCondition.Create(new RuleConditionInput(metric, $"PT{window}M", @operator, threshold));
+        Db.DetectionRules.Add(DetectionRule.Create(
+            name, condition.Value, RuleWire.Actions[action], TimeSpan.FromMinutes(30), FrozenNow));
+        await Db.SaveChangesAsync();
+    }
+
+    private async Task SeedKeyAsync(string alias)
+    {
+        _ctx.CurrentTenantId = TenantId;
+        _ctx.AddSeedKey(alias);
+        await Db.SaveChangesAsync();
+    }
+
+    private async Task RecordAsync(
+        string alias, IEnumerable<(TimeSpan Age, string SourceIp, bool Success)> attempts)
+    {
+        var telemetry = Host.GetRequiredService<IValidationTelemetry>();
+        foreach (var (age, sourceIp, success) in attempts)
+        {
+            telemetry.Record(new ValidationAttempt(
+                _ctx.SeededKeys[alias], TenantId, sourceIp, FrozenNow - age, success));
+        }
+
+        await Host.FlushTelemetryAsync();
+    }
+}

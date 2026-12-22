@@ -16,12 +16,16 @@ public class ApiKeyManagementWebApplicationFactory : WebApplicationFactory<Progr
     private readonly string _postgresConnectionString;
     private readonly string _rabbitMqConnectionString;
 
+    private readonly string? _redisConnectionString;
+
     public ApiKeyManagementWebApplicationFactory(
         string postgresConnectionString,
-        string rabbitMqConnectionString)
+        string rabbitMqConnectionString,
+        string? redisConnectionString = null)
     {
         _postgresConnectionString = postgresConnectionString;
         _rabbitMqConnectionString = rabbitMqConnectionString;
+        _redisConnectionString = redisConnectionString;
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -30,6 +34,8 @@ public class ApiKeyManagementWebApplicationFactory : WebApplicationFactory<Progr
         // ASP.NET Core env vars (format: Key__NestedKey) override all appsettings files.
         Environment.SetEnvironmentVariable("ConnectionStrings__Default", _postgresConnectionString);
         Environment.SetEnvironmentVariable("RabbitMq__Host", _rabbitMqConnectionString);
+        if (_redisConnectionString is not null)
+            Environment.SetEnvironmentVariable("Redis__ConnectionString", _redisConnectionString);
         // ADR-032 §5: no background services; steps call the relay / handlers directly.
         Environment.SetEnvironmentVariable("BackgroundJobs__Enabled", "false");
         // ADR-032: consumer retries finish quickly in tests (dead-letter path included).
