@@ -30,6 +30,10 @@ public sealed record CidrRange
             && !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out prefix))
             return Invalid();
 
+        // 0.0.0.0/0、::/0 另給專屬碼（INV-3）：不限制要用空集合表示。
+        if (prefix == 0 && !HasHostBits(address, prefix))
+            return FailureProvider.CreateFailure(PolicyFailureCodes.WildcardCidrForbidden);
+
         var minPrefix = address.AddressFamily == AddressFamily.InterNetwork ? MinIpv4Prefix : MinIpv6Prefix;
         if (prefix < minPrefix || prefix > bits || HasHostBits(address, prefix))
             return Invalid();

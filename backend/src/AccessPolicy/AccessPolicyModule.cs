@@ -15,6 +15,8 @@ public static class AccessPolicyModule
     private static readonly FailureStatusMap FailureStatuses = new(new Dictionary<string, FailureStatus>
     {
         [AccessPolicyFailureCodes.PolicyAlreadyExists] = new(StatusCodes.Status409Conflict, "Policy Already Exists"),
+        [PolicyFailureCodes.WildcardCidrForbidden] =
+            new(StatusCodes.Status422UnprocessableEntity, "Wildcard CIDR Forbidden"),
     });
 
     public static IServiceCollection AddAccessPolicyModule(this IServiceCollection services)

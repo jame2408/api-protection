@@ -36,7 +36,6 @@ Feature: 更新 IP 白名單
     When  Consumer 將 IP 白名單更新為 ["not-a-cidr"]
     Then  更新失敗，錯誤原因為「CIDR 格式不合法」
 
-  @ignore
   Scenario: 包含 0.0.0.0/0 全開白名單 — 拒絕更新
     Given 金鑰 "key-A" 的 AccessPolicy 存在
     And   "key-A" 狀態為 Active

@@ -15,6 +15,12 @@ public class CidrRangeTests
         => CidrRange.Parse(input).Value.Value.Should().Be(expected);
 
     [Theory]
+    [InlineData("0.0.0.0/0")]
+    [InlineData("::/0")]
+    public void Parse_Wildcard_IsForbidden(string input)
+        => CidrRange.Parse(input).Error.Code.Should().Be("WILDCARD_CIDR_FORBIDDEN");
+
+    [Theory]
     [InlineData("")]
     [InlineData("192.168.1.1/24")] // host bits
     [InlineData("10.0.0.0/7")]
