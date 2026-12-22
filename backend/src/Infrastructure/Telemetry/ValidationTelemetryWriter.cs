@@ -8,7 +8,7 @@ namespace ApiKeyManagement.Infrastructure.Telemetry;
 
 /// <summary>
 /// Drains the buffer: attempts go to Redis and the per-minute counts, successful ones also
-/// advance ApiKeys.LastUsedAt.
+/// advance the key's ApiKeyUsage row.
 /// A batch that cannot be written is dropped (telemetry tolerates loss).
 /// </summary>
 public sealed partial class ValidationTelemetryWriter(
@@ -73,18 +73,23 @@ public sealed partial class ValidationTelemetryWriter(
     {
         var latest = batch.Where(a => a.Success)
             .GroupBy(a => a.KeyId)
-            .Select(group => (KeyId: group.Key, UsedAt: group.Max(a => a.Timestamp).ToUniversalTime()))
+            .OrderBy(group => group.Key) // 固定寫入順序，避免多實例互鎖。
             .ToList();
         if (latest.Count == 0)
             return;
 
-        foreach (var (keyId, usedAt) in latest)
-        {
-            // 批次可能亂序到達，只往後推。
-            await db.ApiKeys
-                .Where(k => k.Id == keyId && (k.LastUsedAt == null || k.LastUsedAt < usedAt))
-                .ExecuteUpdateAsync(set => set.SetProperty(k => k.LastUsedAt, usedAt), cancel);
-        }
+        var keyIds = latest.Select(g => g.Key).ToArray();
+        var usedAt = latest.Select(g => g.Max(a => a.Timestamp).ToUniversalTime()).ToArray();
+
+        // 批次可能亂序到達，只往後推。
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO "ApiKeyUsage" ("KeyId", "LastUsedAt")
+            SELECT * FROM unnest({keyIds}, {usedAt})
+            ON CONFLICT ("KeyId")
+            DO UPDATE SET "LastUsedAt" = GREATEST("ApiKeyUsage"."LastUsedAt", EXCLUDED."LastUsedAt")
+            """,
+            cancel);
     }
 
     [LoggerMessage(LogLevel.Warning, "Dropped a batch of validation telemetry")]

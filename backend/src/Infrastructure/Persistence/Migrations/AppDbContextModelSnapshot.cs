@@ -342,9 +342,6 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<DateTimeOffset?>("LastUsedAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<string>("LockRuleId")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -399,6 +396,19 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasFilter("\"Status\" = 'Active'");
 
                     b.ToTable("ApiKeys", (string)null);
+                });
+
+            modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.ApiKeyUsage", b =>
+                {
+                    b.Property<Guid>("KeyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("KeyId");
+
+                    b.ToTable("ApiKeyUsage", (string)null);
                 });
 
             modelBuilder.Entity("ApiKeyManagement.Monitoring.Domain.DetectionRule", b =>

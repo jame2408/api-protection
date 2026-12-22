@@ -11,6 +11,8 @@ namespace ApiKeyManagement.FunctionalTests.Messaging;
 public sealed class DatabaseUpgradeTests : IAsyncLifetime
 {
     private const string LastMigrationBeforeUpgrade = "20260726084615_AddKeyHashUniqueIndex";
+    private const string LastMigrationWithLastUsedAtColumn = "20261222234404_AddRotationCorrelationId";
+    private static readonly DateTimeOffset LastUsedAt = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
 
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
 
@@ -28,6 +30,9 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
         var keyId = Guid.NewGuid();
         var policyId = Guid.NewGuid();
         await SeedOldRowsAsync(db, keyId, policyId);
+        // 最後使用時間的舊欄位在中途的版本才出現，要停在搬移之前寫入。
+        await migrator.MigrateAsync(LastMigrationWithLastUsedAtColumn);
+        await db.Database.ExecuteSqlAsync($"""UPDATE "ApiKeys" SET "LastUsedAt" = {LastUsedAt}""");
 
         await migrator.MigrateAsync();
 
@@ -35,7 +40,8 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
         tenant.Name.Should().Be("tenant-old");
         tenant.CreatedAt.Year.Should().BeGreaterThan(2000);
         (await db.Consumers.AsNoTracking().SingleAsync()).Name.Should().Be("consumer-old");
-        (await db.ApiKeys.AsNoTracking().SingleAsync()).LastUsedAt.Should().BeNull();
+        var usage = await db.ApiKeyUsage.AsNoTracking().SingleAsync();
+        usage.Should().BeEquivalentTo(new { KeyId = keyId, LastUsedAt });
 
         var policy = await db.AccessPolicies.AsNoTracking().SingleAsync();
         policy.KeyId.Should().Be(keyId, "the old random KeyId is repaired from the key's PolicyId");

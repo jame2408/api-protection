@@ -28,6 +28,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     internal const string RotationCorrelationId = "RotationCorrelationId";
 
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+    public DbSet<ApiKeyUsage> ApiKeyUsage => Set<ApiKeyUsage>();
     public DbSet<AccessPolicy.Domain.AccessPolicy> AccessPolicies => Set<AccessPolicy.Domain.AccessPolicy>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Consumer> Consumers => Set<Consumer>();

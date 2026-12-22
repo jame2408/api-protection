@@ -2,7 +2,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
 
-/// <summary>validate-key → buffer → Redis sorted set and ApiKeys.LastUsedAt.</summary>
+/// <summary>validate-key → buffer → Redis sorted set and the ApiKeyUsage table.</summary>
 [Collection(MessagingTestGroup.Name)]
 public class TelemetryPipelineTests(MessagingFixture fixture)
 {
@@ -35,8 +37,30 @@ public class TelemetryPipelineTests(MessagingFixture fixture)
             .GetSamplesAsync(key.Id, now.AddMinutes(-1), now);
         samples.Select(s => s.Success).Should().BeEquivalentTo([true, false]);
         samples.Should().OnlyContain(s => s.TenantId == "tenant-telemetry" && s.SourceIp == "10.0.0.7");
-        var stored = await db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == key.Id);
+        var stored = await db.ApiKeyUsage.AsNoTracking().SingleAsync(u => u.KeyId == key.Id);
         stored.LastUsedAt.Should().Be(now);
+    }
+
+    [Fact]
+    public async Task ValidateKey_DoesNotMakeAConcurrentRevocationConflict()
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = "tenant-busy-key" };
+        var seeded = ctx.AddSeedKey($"key-{Guid.NewGuid():N}");
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
+        using var client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateSystemToken());
+
+        using var operatorScope = fixture.Factory.Services.CreateScope();
+        var repository = operatorScope.ServiceProvider.GetRequiredService<IApiKeyRepository>();
+        var loaded = await repository.GetByIdAsync(seeded.Id, seeded.TenantId);
+        await ValidateAsync(client, ctx.SeededRawKeys.Values.Single(), "seed:read");
+        await fixture.Factory.Services.FlushTelemetryAsync();
+        loaded!.Revoke("incident", new Actor(ActorType.User, "admin", "Admin"));
+        var revoke = () => repository.UpdateAsync(loaded);
+
+        await revoke.Should().NotThrowAsync("traffic must not block an emergency revocation");
     }
 
     private static async Task ValidateAsync(HttpClient client, string apiKey, string scope)
