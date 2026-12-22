@@ -92,6 +92,13 @@ public class AuditSteps(FunctionalTestContext ctx)
         (await DeliverAsync(_envelope)).Value.Recorded.Should().BeTrue();
     }
 
+    [Given(@"收到一筆事件，tenantId 為空")]
+    public void GivenEventWithoutTenant()
+    {
+        _envelope = HandmadeEnvelope(
+            "KeyUnlocked", Guid.NewGuid().ToString(), "ApiKey", new { }, tenantId: string.Empty);
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -110,9 +117,24 @@ public class AuditSteps(FunctionalTestContext ctx)
         _result = await DeliverAsync(_envelope);
     }
 
+    [When(@"Audit 嘗試處理該事件")]
+    public async Task WhenAuditAttemptsTheEvent()
+    {
+        _result = await DeliverAsync(_envelope);
+    }
+
     // -------------------------------------------------------------------------
     // Then
     // -------------------------------------------------------------------------
+
+    // 進 DLQ 是傳輸層行為（Consumer 丟例外），端到端由 AuditConsumerTests 證明。
+    [Then(@"寫入失敗，事件進入 DLQ 待人工處理")]
+    public async Task ThenWriteFails()
+    {
+        _result.IsFailure.Should().BeTrue();
+        _result.Error.Code.Should().Be("AUDIT_TENANT_ID_MISSING");
+        (await Db.AuditEntries.CountAsync()).Should().Be(0);
+    }
 
     [Then(@"不建立新的 AuditEntry，直接 ACK")]
     public async Task ThenNoNewEntryAndAcknowledged()

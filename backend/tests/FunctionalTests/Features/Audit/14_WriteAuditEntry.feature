@@ -36,7 +36,6 @@ Feature: 審計記錄寫入
     When  系統再次投遞 eventId "evt-123" 的事件
     Then  不建立新的 AuditEntry，直接 ACK
 
-  @ignore
   Scenario: 事件缺少 tenantId — 拒絕寫入
     Given 收到一筆事件，tenantId 為空
     When  Audit 嘗試處理該事件

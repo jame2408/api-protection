@@ -156,6 +156,33 @@ public class OutboxRelayTests(MessagingFixture fixture)
         }
     }
 
+    [Fact]
+    public async Task EventWithoutTenant_EndsUpInTheAuditErrorQueue()
+    {
+        const string errorQueue = "audit-domain-event_error";
+        await WaitForHealthyBusAsync();
+        var keyId = await SeedTwoEventsAsync(onlyRevoke: true);
+        var eventId = (await RowsAsync(keyId))[0].EventId;
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxMessages
+                .Where(m => m.EventId == eventId)
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.TenantId, (string?)null));
+        }
+
+        await RelayAsync();
+
+        await using var connection = await new ConnectionFactory { Uri = fixture.RabbitMqUri }.CreateConnectionAsync();
+        var deadline = DateTime.UtcNow + Timeout;
+        while (await MessageCountAsync(connection, errorQueue) == 0)
+        {
+            DateTime.UtcNow.Should().BeBefore(deadline, "the rejected event should be dead-lettered");
+            await Task.Delay(100);
+        }
+
+        (await IsRecordedAsync(eventId)).Should().BeFalse();
+    }
+
     private async Task<bool> IsRecordedAsync(Guid eventId)
     {
         using var scope = fixture.Factory.Services.CreateScope();

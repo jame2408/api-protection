@@ -16,6 +16,10 @@ public class RecordAuditEntryHandler(IAuditEntryRepository repository) : IRecord
         if (!AuditEventRules.ByEventType.TryGetValue(envelope.EventType, out var rule))
             return FailureProvider.CreateFailure(RecordAuditEntryFailureCodes.UnknownEventType);
 
+        // INV-3：沒有租戶的紀錄無法做查詢隔離，寧可進 DLQ 由人工處理。
+        if (string.IsNullOrWhiteSpace(envelope.TenantId))
+            return FailureProvider.CreateFailure(RecordAuditEntryFailureCodes.TenantIdMissing);
+
         // 投遞至少一次：以 eventId 去重，重複投遞視為成功。
         if (await repository.ExistsAsync(envelope.EventId, cancel))
             return new RecordAuditEntryResponse(Recorded: false);
@@ -28,7 +32,7 @@ public class RecordAuditEntryHandler(IAuditEntryRepository repository) : IRecord
             new AuditEntry
             {
                 EventId = envelope.EventId,
-                TenantId = envelope.TenantId ?? string.Empty,
+                TenantId = envelope.TenantId,
                 ActorType = envelope.Actor.Type.ToString(),
                 ActorId = envelope.Actor.Id,
                 ActorName = envelope.Actor.Name,
