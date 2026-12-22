@@ -76,7 +76,6 @@ Feature: 授權邊界
 
   # --- 認證 ---
 
-  @ignore
   Scenario: 未帶 token — 401
     Given 金鑰 "key-A" 狀態為 Active
     And   操作者未帶 token

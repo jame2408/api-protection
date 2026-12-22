@@ -21,6 +21,9 @@ public static class ApiProblem
     // authorization middleware — before any BC Handler executes — so no BC "owns" this code.
     public const string ForbiddenCode = "FORBIDDEN";
 
+    // 同上：認證失敗發生在任何 BC Handler 之前。
+    public const string UnauthorizedCode = "UNAUTHORIZED";
+
     /// <summary>Builds the RFC 9457 response for a failure. <c>errorCode</c> carries the stable
     /// <see cref="Failure.Code"/>; <c>traceId</c> ties the response to server logs.</summary>
     public static IResult FromFailure(Failure failure, HttpContext http)
