@@ -802,7 +802,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | 內部端點（Secret Scanner 服務對服務呼叫，不對外暴露） |
+| Authorization | 內部端點（Secret Scanner 服務對服務呼叫，不對外暴露）；JWT 認證＋System-only role policy（匿名 401、其他角色 403），mTLS／Internal Service Token 依 ADR-024 後置 |
 | Command | C7: RevokeKey（逐鍵語意相同，批次觸發） |
 
 **Request Body：**

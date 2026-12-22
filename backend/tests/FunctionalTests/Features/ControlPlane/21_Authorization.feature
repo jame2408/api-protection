@@ -83,7 +83,6 @@ Feature: 授權邊界
     Then  呼叫被拒絕，回應為 401 UNAUTHORIZED
     And   "key-A" 的狀態仍為 Active
 
-  @ignore
   Scenario: 匿名呼叫洩漏金鑰端點 — 401
     Given 金鑰 "key-A"（prefix "pk_live_abc"）狀態為 Active
     And   操作者未帶 token

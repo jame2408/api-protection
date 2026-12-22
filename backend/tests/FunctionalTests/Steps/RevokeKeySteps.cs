@@ -6,6 +6,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.RevokeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeLeakedKeys;
+using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -122,6 +123,7 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
     [When(@"Secret Scanner 對所有符合該 prefix 的非終態金鑰發出撤銷命令")]
     public async Task WhenSecretScannerRevokesLeakedKeys()
     {
+        _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken("secret-scanner"));
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             RevokeLeakedKeysEndpoint.Route,
             new RevokeLeakedKeysEndpoint.Request(_leakedPrefix!));
