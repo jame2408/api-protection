@@ -65,6 +65,24 @@ public class AuditSteps(FunctionalTestContext ctx)
         _envelope = await EnvelopeAsync("PolicyUpdated", policy.Id);
     }
 
+    // Monitoring 尚未存在，這一筆只能手工組信封；payload 依 integration spec §6.3。
+    [Given(@"Monitoring 發布 AnomalyDetected 事件，keyId ""(.*)"", ruleId ""(.*)""")]
+    public void GivenAnomalyDetectedPublished(string keyAlias, string ruleId)
+    {
+        var keyId = Guid.NewGuid();
+        var alertId = Guid.NewGuid();
+        _ctx.SeededKeys[keyAlias] = keyId;
+        _envelope = HandmadeEnvelope("AnomalyDetected", alertId.ToString(), "SecurityAlert", new
+        {
+            alertId,
+            keyId,
+            ruleId,
+            ruleName = "High failure rate",
+            severity = "High",
+            details = new { metric = "AUTH_FAILURE_RATE", threshold = 50, actual = 80, window = "PT5M" },
+        });
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -116,6 +134,17 @@ public class AuditSteps(FunctionalTestContext ctx)
         AllowlistOf(entry.SnapshotAfter).Should().Equal(NewRange);
     }
 
+    [Then(@"snapshotBefore 為 null，snapshotAfter 包含偵測 details")]
+    public async Task ThenSnapshotHoldsTheDetectionDetails()
+    {
+        var entry = await SingleEntryAsync();
+        entry.ResourceId.Should().Be(_ctx.SeededKeys["key-B"].ToString());
+        entry.SnapshotBefore.Should().BeNull();
+        using var after = JsonDocument.Parse(entry.SnapshotAfter!);
+        after.RootElement.GetProperty("metric").GetString().Should().Be("AUTH_FAILURE_RATE");
+        after.RootElement.GetProperty("actual").GetInt32().Should().Be(80);
+    }
+
     [Then(@"系統建立 AuditEntry：action 為 (\w+)")]
     public async Task ThenEntryIsCreatedWithAction(string action)
     {
@@ -145,6 +174,22 @@ public class AuditSteps(FunctionalTestContext ctx)
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private static DomainEventEnvelope HandmadeEnvelope(
+        string eventType, string aggregateId, string aggregateType, object payload, string? tenantId = "tenant-A",
+        Guid? eventId = null) => new(
+        eventId ?? Guid.NewGuid(),
+        eventType,
+        aggregateId,
+        aggregateType,
+        tenantId,
+        DateTimeOffset.UtcNow,
+        Version: 1,
+        CorrelationId: Guid.NewGuid(),
+        CausationId: null,
+        EventActor.System,
+        EventContext.None,
+        JsonSerializer.SerializeToElement(payload, JsonSerializerOptions.Web));
 
     private static string?[] AllowlistOf(string? snapshot)
     {

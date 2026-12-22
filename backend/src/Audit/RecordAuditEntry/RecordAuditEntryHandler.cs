@@ -13,6 +13,10 @@ public class RecordAuditEntryHandler(IAuditEntryRepository repository) : IRecord
         if (!AuditEventRules.ByEventType.TryGetValue(envelope.EventType, out var rule))
             return FailureProvider.CreateFailure(RecordAuditEntryFailureCodes.UnknownEventType);
 
+        var (resourceType, resourceId) = rule.ResourceIsPayloadKey
+            ? ("ApiKey", envelope.Payload.GetProperty("keyId").GetString()!)
+            : (envelope.AggregateType, envelope.AggregateId);
+
         await repository.AppendAsync(
             new AuditEntry
             {
@@ -22,8 +26,8 @@ public class RecordAuditEntryHandler(IAuditEntryRepository repository) : IRecord
                 ActorId = envelope.Actor.Id,
                 ActorName = envelope.Actor.Name,
                 Action = rule.Action,
-                ResourceType = envelope.AggregateType,
-                ResourceId = envelope.AggregateId,
+                ResourceType = resourceType,
+                ResourceId = resourceId,
                 SnapshotBefore = rule.Before(envelope.Payload)?.ToJsonString(),
                 SnapshotAfter = rule.After(envelope.Payload)?.ToJsonString(),
                 Reason = rule.HasReason ? envelope.Payload.GetProperty("reason").GetString() : null,

@@ -9,6 +9,12 @@ internal sealed record AuditEventRule(string Action)
     public Func<JsonElement, JsonNode?> Before { get; init; } = static _ => null;
     public Func<JsonElement, JsonNode?> After { get; init; } = static _ => null;
     public bool HasReason { get; init; }
+
+    /// <summary>
+    /// Monitoring events come from an alert aggregate, but the audited resource is the key named
+    /// in the payload.
+    /// </summary>
+    public bool ResourceIsPayloadKey { get; init; }
 }
 
 /// <summary>The single event type → extraction mapping (audit-compliance.md §3.2).</summary>
@@ -34,6 +40,11 @@ internal static class AuditEventRules
             {
                 Before = payload => Copy(payload.GetProperty("before")),
                 After = payload => Copy(payload.GetProperty("after")),
+            },
+            ["AnomalyDetected"] = new(AuditActions.AnomalyDetected)
+            {
+                After = payload => Copy(payload.GetProperty("details")),
+                ResourceIsPayloadKey = true,
             },
         };
 

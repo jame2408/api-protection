@@ -23,7 +23,6 @@ Feature: 審計記錄寫入
     Then  系統建立 AuditEntry：action 為 POLICY_UPDATED, resourceType 為 "AccessPolicy"
     And   snapshotBefore 和 snapshotAfter 分別反映修改前後的 ipAllowlist
 
-  @ignore
   Scenario: Monitoring 偵測事件 → 產生審計記錄（I9）
     Given Monitoring 發布 AnomalyDetected 事件，keyId "key-B", ruleId "high-failure-rate"
     When  Audit 接收到該事件
