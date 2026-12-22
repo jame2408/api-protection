@@ -30,7 +30,14 @@ internal static class AuditEventRules
                 After = _ => Status("Revoked"),
                 HasReason = true,
             },
+            ["PolicyUpdated"] = new(AuditActions.PolicyUpdated)
+            {
+                Before = payload => Copy(payload.GetProperty("before")),
+                After = payload => Copy(payload.GetProperty("after")),
+            },
         };
+
+    private static JsonNode? Copy(JsonElement element) => JsonNode.Parse(element.GetRawText());
 
     private static JsonObject Status(string? status) => new() { ["status"] = status };
 
@@ -40,7 +47,7 @@ internal static class AuditEventRules
         foreach (var name in names)
         {
             if (payload.TryGetProperty(name, out var value))
-                picked[name] = JsonNode.Parse(value.GetRawText());
+                picked[name] = Copy(value);
         }
 
         return picked;

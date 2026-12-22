@@ -17,7 +17,6 @@ Feature: 審計記錄寫入
     And   snapshotBefore 為 { status: Active }，snapshotAfter 為 { status: Revoked }
     And   reason 為「安全疑慮」
 
-  @ignore
   Scenario: Access Policy 變更事件 → 產生審計記錄（I5）
     Given Access Policy 發布 PolicyUpdated 事件，changedFields ["ipAllowlist"], 含 before 和 after
     When  Audit 接收到該事件

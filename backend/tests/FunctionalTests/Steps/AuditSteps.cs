@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ApiKeyManagement.AccessPolicy.Domain;
 using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Audit.RecordAuditEntry;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
@@ -17,6 +18,9 @@ namespace ApiKeyManagement.FunctionalTests.Steps;
 public class AuditSteps(FunctionalTestContext ctx)
 {
     private readonly FunctionalTestContext _ctx = ctx;
+
+    private const string PreviousRange = "192.168.0.0/24";
+    private const string NewRange = "10.0.0.0/8";
 
     private DomainEventEnvelope _envelope = null!;
 
@@ -47,6 +51,20 @@ public class AuditSteps(FunctionalTestContext ctx)
         _envelope = await EnvelopeAsync("KeyRevoked", key.Id);
     }
 
+    [Given(@"Access Policy 發布 PolicyUpdated 事件，changedFields [""ipAllowlist""], 含 before 和 after")]
+    public async Task GivenPolicyUpdatedPublished()
+    {
+        _ctx.CurrentTenantId = "tenant-A";
+        var key = _ctx.AddSeedKey("key-A");
+        await Db.SaveChangesAsync();
+        var policy = await Db.AccessPolicies.SingleAsync(p => p.KeyId == key.Id);
+        policy.UpdateIpAllowlist([CidrRange.Parse(PreviousRange).Value], DateTimeOffset.UtcNow);
+        await Db.SaveChangesAsync();
+        policy.UpdateIpAllowlist([CidrRange.Parse(NewRange).Value], DateTimeOffset.UtcNow);
+        await Db.SaveChangesAsync();
+        _envelope = await EnvelopeAsync("PolicyUpdated", policy.Id);
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -62,7 +80,7 @@ public class AuditSteps(FunctionalTestContext ctx)
     // Then
     // -------------------------------------------------------------------------
 
-    [Then(@"系統建立 AuditEntry：action 為 (\w+), resourceType 為 ""(.*)"", resourceId 為 ""(.*)""")]
+    [Then(@"系統建立 AuditEntry：action 為 (\w+), resourceType 為 ""([^""]*)"", resourceId 為 ""([^""]*)""")]
     public async Task ThenEntryIsCreatedFor(string action, string resourceType, string keyAlias)
     {
         var entry = await SingleEntryAsync();
@@ -80,6 +98,22 @@ public class AuditSteps(FunctionalTestContext ctx)
         after.RootElement.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
             "keyId", "consumerId", "tenantId", "name", "environment", "scopes", "keyPrefix",
             "expiresAt", "policyId");
+    }
+
+    [Then(@"系統建立 AuditEntry：action 為 (\w+), resourceType 為 ""([^""]*)""")]
+    public async Task ThenEntryIsCreatedForResourceType(string action, string resourceType)
+    {
+        var entry = await SingleEntryAsync();
+        entry.Action.Should().Be(action);
+        entry.ResourceType.Should().Be(resourceType);
+    }
+
+    [Then(@"snapshotBefore 和 snapshotAfter 分別反映修改前後的 ipAllowlist")]
+    public async Task ThenSnapshotsReflectTheAllowlistChange()
+    {
+        var entry = await SingleEntryAsync();
+        AllowlistOf(entry.SnapshotBefore).Should().Equal(PreviousRange);
+        AllowlistOf(entry.SnapshotAfter).Should().Equal(NewRange);
     }
 
     [Then(@"系統建立 AuditEntry：action 為 (\w+)")]
@@ -111,6 +145,14 @@ public class AuditSteps(FunctionalTestContext ctx)
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private static string?[] AllowlistOf(string? snapshot)
+    {
+        using var document = JsonDocument.Parse(snapshot!);
+
+        return document.RootElement.GetProperty("ipAllowlist").EnumerateArray()
+            .Select(e => e.GetString()).ToArray();
+    }
 
     private static string? StatusOf(string? snapshot)
     {
