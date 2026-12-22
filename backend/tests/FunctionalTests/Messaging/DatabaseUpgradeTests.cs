@@ -30,9 +30,11 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
         var keyId = Guid.NewGuid();
         var policyId = Guid.NewGuid();
         await SeedOldRowsAsync(db, keyId, policyId);
+        var olderDuplicateId = Guid.NewGuid();
+        await SeedOlderDuplicateNameAsync(db, olderDuplicateId);
         // 最後使用時間的舊欄位在中途的版本才出現，要停在搬移之前寫入。
         await migrator.MigrateAsync(LastMigrationWithLastUsedAtColumn);
-        await db.Database.ExecuteSqlAsync($"""UPDATE "ApiKeys" SET "LastUsedAt" = {LastUsedAt}""");
+        await db.Database.ExecuteSqlAsync($"""UPDATE "ApiKeys" SET "LastUsedAt" = {LastUsedAt} WHERE "Id" = {keyId}""");
 
         await migrator.MigrateAsync();
 
@@ -42,6 +44,10 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
         (await db.Consumers.AsNoTracking().SingleAsync()).Name.Should().Be("consumer-old");
         var usage = await db.ApiKeyUsage.AsNoTracking().SingleAsync();
         usage.Should().BeEquivalentTo(new { KeyId = keyId, LastUsedAt });
+
+        var names = await db.ApiKeys.AsNoTracking().ToDictionaryAsync(k => k.Id, k => k.Name);
+        names[keyId].Should().Be("old-key", "the newest of the duplicates keeps its name");
+        names[olderDuplicateId].Should().Be($"old-key-{olderDuplicateId.ToString()[..8]}");
 
         var policy = await db.AccessPolicies.AsNoTracking().SingleAsync();
         policy.KeyId.Should().Be(keyId, "the old random KeyId is repaired from the key's PolicyId");
@@ -68,6 +74,17 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
         await db.SaveChangesAsync();
         next.Sequence.Should().BeGreaterThan(messages[^1].Sequence);
     }
+
+    // 舊版沒有擋住並行建立，資料庫裡可能已有同名的 Active 金鑰。
+    private static Task<int> SeedOlderDuplicateNameAsync(AppDbContext db, Guid keyId)
+        => db.Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO "ApiKeys" ("Id", "ConsumerId", "TenantId", "Name", "Environment", "Scopes", "Status",
+                 "KeyPrefix", "KeyHash", "CreatedAt", "ExpiresAt", "PolicyId")
+             VALUES ({keyId}, 'consumer-old', 'tenant-old', 'old-key', 'Production', '["seed:read"]'::jsonb,
+                 'Active', 'apk_tena_prod', 'hash-older', now() - interval '1 day', now() + interval '30 days',
+                 {Guid.NewGuid()});
+             """);
 
     private static async Task SeedOldRowsAsync(AppDbContext db, Guid keyId, Guid policyId)
     {
