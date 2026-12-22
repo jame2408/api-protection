@@ -15,7 +15,6 @@ Feature: 管理安全警報
     When  Security Admin 解決 "alert-1"，resolution 為「誤報，該金鑰為內部測試」
     Then  "alert-1" 狀態變為 Resolved
 
-  @ignore
   Scenario: 從 Acknowledged 解決 Alert
     Given SecurityAlert "alert-1" 狀態為 Acknowledged
     When  Security Admin 解決 "alert-1"，resolution 為「已手動撤銷相關金鑰」

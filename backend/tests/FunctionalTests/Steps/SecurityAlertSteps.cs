@@ -30,11 +30,18 @@ public class SecurityAlertSteps(FunctionalTestContext ctx)
     // -------------------------------------------------------------------------
 
     [Given(@"SecurityAlert ""([^""]*)"" 狀態為 Open")]
-    public async Task GivenOpenAlert(string alias)
+    public Task GivenOpenAlert(string alias) => SeedAlertAsync(alias);
+
+    [Given(@"SecurityAlert ""([^""]*)"" 狀態為 Acknowledged")]
+    public Task GivenAcknowledgedAlert(string alias)
+        => SeedAlertAsync(alias, alert => alert.Acknowledge("seed", FrozenNow));
+
+    private async Task SeedAlertAsync(string alias, Action<SecurityAlert>? arrange = null)
     {
         var alert = SecurityAlert.Raise(
             TenantId, Guid.NewGuid(), Guid.NewGuid(), Severity.High,
             new AlertDetails("AUTH_FAILURE_RATE", 50, 65, TimeSpan.FromMinutes(5)), FrozenNow);
+        arrange?.Invoke(alert);
         Db.SecurityAlerts.Add(alert);
         await Db.SaveChangesAsync();
         _alertIds[alias] = alert.Id;
