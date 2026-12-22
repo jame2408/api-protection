@@ -34,6 +34,7 @@ Discovery → bdd-backlog.md → (用戶決定順序) → bdd-progress.md → �
 > 2026-12-23 依使用者委派晉升：Access Policy 三個 Feature（15 條）與 Data Plane「來源 IP 不在白名單 — 拒絕驗證」（1 條）已移入 `tasks/bdd-progress.md` Wave 9。
 > 2026-12-23 依使用者委派晉升：Tenant Management 三個 Feature（19 條）已移入 `tasks/bdd-progress.md` Wave 10。
 > 2026-12-23 依使用者委派晉升：Audit & Compliance 三個 Feature（13 條）已移入 `tasks/bdd-progress.md` Wave 11。
+> 2026-12-23 依使用者委派晉升：Monitoring & Detection 四個 Feature（30 條）已移入 `tasks/bdd-progress.md` Wave 12。
 
 > **2026-07-26 登記**：`docs/bdd/` 的五份 Discovery Step 5 規格中，**只有 key-lifecycle 被展開進 `.feature`**；其餘四個 BC 合計 **77 條 Gherkin 場景從未展開**，這條管線至今未被啟用。
 >
@@ -42,13 +43,6 @@ Discovery → bdd-backlog.md → (用戶決定順序) → bdd-progress.md → �
 > **以 Feature 為登記粒度而非逐條列 77 個標題**：場景全文的單一事實來源是 `docs/bdd/`，把標題複製到本檔會製造兩份需同步的清單（drift 面）。晉升時再逐條展開該 Feature 的場景即可。
 >
 > **前置條件是各 BC 的實作深度，不是場景本身**——目前 TenantManagement 只有被 KL 呼叫的最小面（`ConsumerValidatorService`）、AccessPolicy 是佔位聚合（無 `ipAllowlist`／`rateLimitConfig`）、Monitoring 與 Audit 只有空 csproj、outbox 有寫入端無消費端。各 Feature 的具體前置見下列。
-
-### Monitoring & Detection（30 條，`docs/bdd/monitoring-detection.md`）
-
-- [ ] **Feature 1: 管理偵測規則**（12 條）— C1–C3。前置：**整個 BC 只有空 csproj**。
-- [ ] **Feature 2: 異常偵測與自動防禦**（7 條）— Detection Engine；I6 的**呼叫端**（接收端 `LockKeyEndpoint` 已存在）。
-- [ ] **Feature 3: 管理安全警報**（7 條）— C4 AcknowledgeAlert／C5 ResolveAlert。
-- [ ] **Feature 4: 使用基線管理**（4 條）— I4 事件消費。前置：**outbox 無消費端**（ADR-020 Relay 後置）。
 
 ---
 
