@@ -43,7 +43,6 @@ Feature: 異常偵測與自動防禦
     When  Detection Engine 評估規則
     Then  不為 "key-A" 建立新的 SecurityAlert（cooldown 期間內）
 
-  @ignore
   Scenario: 規則已停用 — 不評估
     Given 偵測規則 "high-failure-rate" 的 isActive 為 false
     And   金鑰 "key-A" 的驗證失敗率超過閾值

@@ -23,7 +23,7 @@ public class EvaluateDetectionRulesHandler(
         var now = clock.GetUtcNow();
         var raised = 0;
 
-        foreach (var rule in await ruleRepository.GetAllAsync(cancel))
+        foreach (var rule in await ruleRepository.GetActiveAsync(cancel))
         {
             var from = now - rule.Condition.Window;
             foreach (var keyId in await metricsStore.GetActiveKeyIdsAsync(from, cancel))

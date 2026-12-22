@@ -11,8 +11,8 @@ public class DetectionRuleRepository(AppDbContext db) : IDetectionRuleRepository
     public Task<DetectionRule?> GetByIdAsync(Guid ruleId, CancellationToken cancel = default)
         => db.DetectionRules.FirstOrDefaultAsync(r => r.Id == ruleId, cancel);
 
-    public async Task<IReadOnlyList<DetectionRule>> GetAllAsync(CancellationToken cancel = default)
-        => await db.DetectionRules.AsNoTracking().ToListAsync(cancel);
+    public async Task<IReadOnlyList<DetectionRule>> GetActiveAsync(CancellationToken cancel = default)
+        => await db.DetectionRules.AsNoTracking().Where(r => r.IsActive).ToListAsync(cancel);
 
     public Task<bool> ExistsByNameAsync(string name, CancellationToken cancel = default)
         => db.DetectionRules.AnyAsync(r => r.Name == name, cancel);

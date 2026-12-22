@@ -68,7 +68,7 @@ public class UpdateDetectionRuleHandlerTests
         public Task<DetectionRule?> GetByIdAsync(Guid ruleId, CancellationToken cancel = default)
             => Task.FromResult<DetectionRule?>(ruleId == Rule.Id ? Rule : null);
 
-        public Task<IReadOnlyList<DetectionRule>> GetAllAsync(CancellationToken cancel = default)
+        public Task<IReadOnlyList<DetectionRule>> GetActiveAsync(CancellationToken cancel = default)
             => throw new NotSupportedException();
 
         public Task<bool> ExistsByNameAsync(string name, CancellationToken cancel = default)

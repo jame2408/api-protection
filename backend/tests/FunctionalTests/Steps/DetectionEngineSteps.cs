@@ -98,6 +98,22 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
     [Given(@"""([^""]*)"" 的驗證失敗率仍超過閾值")]
     public Task GivenFailureRateStillAboveThreshold(string alias) => RecordFailureRateAsync(alias, 5, 65);
 
+    [Given(@"偵測規則 ""([^""]*)"" 的 isActive 為 false")]
+    public async Task GivenInactiveRule(string name)
+    {
+        await GivenActiveFailureRateRule(name, 50);
+        var rule = await Db.DetectionRules.SingleAsync(r => r.Name == name);
+        rule.SetActive(false);
+        await Db.SaveChangesAsync();
+    }
+
+    [Given(@"金鑰 ""([^""]*)"" 的驗證失敗率超過閾值")]
+    public async Task GivenFailureRateAboveThreshold(string alias)
+    {
+        await SeedKeyAsync(alias);
+        await RecordFailureRateAsync(alias, 5, 65);
+    }
+
     [Given(@"金鑰 ""([^""]*)"" 在過去 (\d+) 分鐘內驗證失敗率為 (\d+)%")]
     public async Task GivenFailureRate(string alias, int minutes, int percent)
     {
@@ -228,6 +244,13 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
     {
         var keyId = _ctx.SeededKeys[alias];
         (await Db.SecurityAlerts.AsNoTracking().CountAsync(a => a.KeyId == keyId)).Should().Be(1);
+    }
+
+    [Then(@"""([^""]*)"" 被跳過，不建立任何 Alert")]
+    public async Task ThenRuleSkipped(string name)
+    {
+        (await Db.DetectionRules.AsNoTracking().SingleAsync(r => r.Name == name)).IsActive.Should().BeFalse();
+        await ThenNothingHappens();
     }
 
     // -------------------------------------------------------------------------
