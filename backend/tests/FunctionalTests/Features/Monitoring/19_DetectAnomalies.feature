@@ -36,7 +36,6 @@ Feature: 異常偵測與自動防禦
     When  Detection Engine 評估規則
     Then  不建立 SecurityAlert，不執行任何 action
 
-  @ignore
   Scenario: Cooldown 內同一規則 + 同一金鑰 — 不重複觸發
     Given 偵測規則 "high-failure-rate" 的 cooldown 為 30 分鐘
     And   "high-failure-rate" 在 10 分鐘前已對 "key-A" 觸發過 Alert

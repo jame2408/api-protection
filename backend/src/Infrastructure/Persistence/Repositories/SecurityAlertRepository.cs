@@ -11,6 +11,11 @@ public class SecurityAlertRepository(AppDbContext db) : ISecurityAlertRepository
     public void Add(SecurityAlert alert)
         => db.SecurityAlerts.Add(alert);
 
+    public Task<bool> ExistsSinceAsync(
+        Guid ruleId, Guid keyId, DateTimeOffset since, CancellationToken cancel = default)
+        => db.SecurityAlerts.AnyAsync(
+            a => a.RuleId == ruleId && a.KeyId == keyId && a.DetectedAt > since, cancel);
+
     public Task SaveChangesAsync(CancellationToken cancel = default)
         => db.SaveChangesAsync(cancel);
 }

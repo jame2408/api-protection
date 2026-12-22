@@ -39,8 +39,12 @@ public class EvaluateDetectionRulesHandler(
                     ? ImpossibleTravel.Farthest(samples, geoIpResolver)
                     : null;
                 var measured = travel?.DistanceKm ?? UsageMetrics.Measure(rule.Condition, samples);
-                if (measured is not { } actual || !rule.Condition.IsExceeded(actual, threshold))
+                if (measured is not { } actual
+                    || !rule.Condition.IsExceeded(actual, threshold)
+                    || await alertRepository.ExistsSinceAsync(rule.Id, keyId, now - rule.Cooldown, cancel))
+                {
                     continue;
+                }
 
                 var details = new AlertDetails(
                     RuleWire.NameOf(RuleWire.Metrics, rule.Condition.Metric), threshold, actual,

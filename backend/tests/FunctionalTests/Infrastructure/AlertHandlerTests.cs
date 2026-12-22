@@ -27,6 +27,10 @@ public class AlertHandlerTests
 
         public void Add(SecurityAlert alert) => throw new NotSupportedException();
 
+        public Task<bool> ExistsSinceAsync(
+            Guid ruleId, Guid keyId, DateTimeOffset since, CancellationToken cancel = default)
+            => throw new NotSupportedException();
+
         public Task SaveChangesAsync(CancellationToken cancel = default) => Task.CompletedTask;
     }
 }

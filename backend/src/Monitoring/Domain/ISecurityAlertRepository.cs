@@ -7,5 +7,8 @@ public interface ISecurityAlertRepository
 
     void Add(SecurityAlert alert);
 
+    /// <summary>Whether this rule raised an alert for this key after <paramref name="since"/>.</summary>
+    Task<bool> ExistsSinceAsync(Guid ruleId, Guid keyId, DateTimeOffset since, CancellationToken cancel = default);
+
     Task SaveChangesAsync(CancellationToken cancel = default);
 }

@@ -77,12 +77,38 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
     public Task GivenActiveFailureRateRule(string name, int threshold)
         => GivenActiveRule(name, "AUTH_FAILURE_RATE", 5, "GT", threshold, "Lock");
 
+    [Given(@"偵測規則 ""([^""]*)"" 的 cooldown 為 (\d+) 分鐘")]
+    public Task GivenRuleWithCooldown(string name, int cooldown)
+        => SeedRuleAsync(
+            name, "AUTH_FAILURE_RATE", 5, "GT", new ThresholdInput("static", 50, null, null), "Lock", cooldown);
+
+    [Given(@"""([^""]*)"" 在 (\d+) 分鐘前已對 ""([^""]*)"" 觸發過 Alert")]
+    public async Task GivenEarlierAlert(string ruleName, int minutesAgo, string alias)
+    {
+        await SeedKeyAsync(alias);
+        var rule = await Db.DetectionRules.SingleAsync(r => r.Name == ruleName);
+        Db.SecurityAlerts.Add(SecurityAlert.Raise(
+            TenantId, rule.Id, _ctx.SeededKeys[alias], Severity.High,
+            new AlertDetails("AUTH_FAILURE_RATE", 50, 65, TimeSpan.FromMinutes(5)),
+            FrozenNow.AddMinutes(-minutesAgo)));
+        await Db.SaveChangesAsync();
+    }
+
+    // 金鑰已由前一個 Given seed，只補超過門檻的嘗試。
+    [Given(@"""([^""]*)"" 的驗證失敗率仍超過閾值")]
+    public Task GivenFailureRateStillAboveThreshold(string alias) => RecordFailureRateAsync(alias, 5, 65);
+
     [Given(@"金鑰 ""([^""]*)"" 在過去 (\d+) 分鐘內驗證失敗率為 (\d+)%")]
     public async Task GivenFailureRate(string alias, int minutes, int percent)
     {
-        const int total = 20;
         await SeedKeyAsync(alias);
-        await RecordAsync(
+        await RecordFailureRateAsync(alias, minutes, percent);
+    }
+
+    private Task RecordFailureRateAsync(string alias, int minutes, int percent)
+    {
+        const int total = 20;
+        return RecordAsync(
             alias,
             Enumerable.Range(0, total).Select(i => (
                 Age: TimeSpan.FromSeconds(i * minutes * 60 / total),
@@ -197,6 +223,13 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
             .Should().OnlyContain(k => k.Status == ApiKeyStatus.Active);
     }
 
+    [Then(@"不為 ""([^""]*)"" 建立新的 SecurityAlert（cooldown 期間內）")]
+    public async Task ThenNoNewAlert(string alias)
+    {
+        var keyId = _ctx.SeededKeys[alias];
+        (await Db.SecurityAlerts.AsNoTracking().CountAsync(a => a.KeyId == keyId)).Should().Be(1);
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
@@ -212,11 +245,12 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
     }
 
     private async Task SeedRuleAsync(
-        string name, string metric, int window, string @operator, ThresholdInput threshold, string action)
+        string name, string metric, int window, string @operator, ThresholdInput threshold, string action,
+        int cooldown = 30)
     {
         var condition = RuleCondition.Create(new RuleConditionInput(metric, $"PT{window}M", @operator, threshold));
         Db.DetectionRules.Add(DetectionRule.Create(
-            name, condition.Value, RuleWire.Actions[action], TimeSpan.FromMinutes(30), FrozenNow));
+            name, condition.Value, RuleWire.Actions[action], TimeSpan.FromMinutes(cooldown), FrozenNow));
         await Db.SaveChangesAsync();
     }
 
