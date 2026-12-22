@@ -21,7 +21,8 @@ public class CalculateUsageBaselinesHandler(
         foreach (var baseline in await repository.GetCalculableAsync(now - UsageBaseline.ObservationPeriod, cancel))
         {
             var buckets = await repository.GetMinuteBucketsAsync(baseline.Id, since, until, cancel);
-            if (RequestRateStatistics.Of(buckets, since, until) is not { } statistics)
+            baseline.ForgetPausesBefore(since);
+            if (RequestRateStatistics.Of(buckets, since, until, baseline.WasPausedDuring) is not { } statistics)
                 continue;
 
             baseline.Recalculate(statistics.Average, statistics.P95, now);

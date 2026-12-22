@@ -12,12 +12,13 @@ public class TrackKeyLifecycleHandler(
 {
     private const string KeyCreated = "KeyCreated";
 
-    private static readonly Dictionary<string, Action<UsageBaseline>> Transitions = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, Action<UsageBaseline, DateTimeOffset>> Transitions = new(StringComparer.Ordinal)
     {
-        ["KeyLocked"] = baseline => baseline.Pause(),
-        ["KeyRevoked"] = baseline => baseline.Archive(),
-        ["KeyExpired"] = baseline => baseline.Archive(),
-        ["KeyGracePeriodExpired"] = baseline => baseline.Archive(),
+        ["KeyLocked"] = (baseline, at) => baseline.Pause(at),
+        ["KeyUnlocked"] = (baseline, at) => baseline.Resume(at),
+        ["KeyRevoked"] = (baseline, _) => baseline.Archive(),
+        ["KeyExpired"] = (baseline, _) => baseline.Archive(),
+        ["KeyGracePeriodExpired"] = (baseline, _) => baseline.Archive(),
     };
 
     public async Task<Result<TrackKeyLifecycleResponse, Failure>> HandleAsync(
@@ -35,11 +36,12 @@ public class TrackKeyLifecycleHandler(
             return FailureProvider.CreateFailure(TrackKeyLifecycleFailureCodes.TenantIdMissing);
 
         var keyId = Guid.Parse(envelope.AggregateId);
+        var occurredAt = envelope.OccurredAt.ToUniversalTime();
         var baseline = await repository.GetAsync(keyId, cancel);
         if (baseline is not null)
-            transition?.Invoke(baseline);
+            transition?.Invoke(baseline, occurredAt);
         else if (transition is null)
-            repository.Add(UsageBaseline.Start(keyId, envelope.TenantId, envelope.OccurredAt.ToUniversalTime()));
+            repository.Add(UsageBaseline.Start(keyId, envelope.TenantId, occurredAt));
 
         repository.MarkEventProcessed(envelope.EventId, clock.GetUtcNow());
         await repository.SaveChangesAsync(cancel);

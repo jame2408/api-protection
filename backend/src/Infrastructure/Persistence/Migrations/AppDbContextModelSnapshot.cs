@@ -542,6 +542,10 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<double?>("P95RequestRate")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("PausedPeriods")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)

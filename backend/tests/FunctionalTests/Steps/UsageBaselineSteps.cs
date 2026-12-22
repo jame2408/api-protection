@@ -27,6 +27,8 @@ public class UsageBaselineSteps(FunctionalTestContext ctx)
 
     private static readonly Actor Admin = new(ActorType.User, "security-admin-1", "security-admin-1");
 
+    private const int PausedMinutes = 60;
+
     private readonly FunctionalTestContext _ctx = ctx;
     private DomainEventEnvelope? _event;
     private Guid _keyId;
@@ -41,6 +43,17 @@ public class UsageBaselineSteps(FunctionalTestContext ctx)
     // -------------------------------------------------------------------------
     // Given
     // -------------------------------------------------------------------------
+
+    [Given(@"""([^""]*)"" 的 baseline 更新已暫停")]
+    public async Task GivenPausedBaseline(string alias)
+    {
+        await GivenExistingBaseline(alias);
+        var key = await Db.ApiKeys.SingleAsync(k => k.Id == _keyId);
+        key.Lock("rule", "anomaly", JsonSerializer.SerializeToElement(new { }));
+        var baseline = await Db.UsageBaselines.SingleAsync(b => b.Id == _keyId);
+        baseline.Pause(FrozenNow.AddMinutes(-PausedMinutes).ToUniversalTime());
+        await Db.SaveChangesAsync();
+    }
 
     [Given(@"Key Lifecycle 發布 KeyCreated 事件，keyId 為 ""([^""]*)""")]
     public async Task GivenKeyCreatedPublished(string alias)
@@ -66,6 +79,10 @@ public class UsageBaselineSteps(FunctionalTestContext ctx)
     [Given(@"Key Lifecycle 發布 KeyLocked 事件，keyId 為 ""([^""]*)""")]
     public Task GivenKeyLockedPublished(string alias) => PublishFromKeyAsync(
         alias, "KeyLocked", key => key.Lock("rule", "anomaly", JsonSerializer.SerializeToElement(new { })));
+
+    [Given(@"Key Lifecycle 發布 KeyUnlocked 事件，keyId 為 ""([^""]*)""")]
+    public Task GivenKeyUnlockedPublished(string alias)
+        => PublishFromKeyAsync(alias, "KeyUnlocked", key => key.Unlock(Admin));
 
     // -------------------------------------------------------------------------
     // When
@@ -136,6 +153,26 @@ public class UsageBaselineSteps(FunctionalTestContext ctx)
         var baseline = await ReadBaselineAsync(alias);
         baseline.AvgRequestRate.Should().Be(1);
         baseline.P95RequestRate.Should().Be(2);
+    }
+
+    [Then(@"系統恢復 ""([^""]*)"" 的 baseline 計算")]
+    public async Task ThenBaselineResumes(string alias)
+    {
+        // 暫停期間預設為 Active 的基線要回到 Active。
+        (await ReadBaselineAsync(alias)).Status.Should().Be(BaselineStatus.Active);
+
+        // 一週中暫停的那一小時流量異常大，計算結果只反映其餘時間。
+        const int weekMinutes = 7 * 24 * 60;
+        var until = UsageMinuteBucket.MinuteOf(FrozenNow);
+        Db.UsageMinuteBuckets.AddRange(Enumerable.Range(1, weekMinutes).Select(i => new UsageMinuteBucket(
+            _keyId, until.AddMinutes(-i), i <= PausedMinutes ? 600_000 : 180)));
+        await Db.SaveChangesAsync();
+        await CalculateAsync();
+
+        var baseline = await ReadBaselineAsync(alias);
+        baseline.AvgRequestRate.Should().BeApproximately(3, 1e-9);
+        baseline.P95RequestRate.Should().Be(3);
+        baseline.LastCalculatedAt.Should().Be(FrozenNow);
     }
 
     // -------------------------------------------------------------------------

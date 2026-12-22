@@ -4,6 +4,9 @@ namespace ApiKeyManagement.Monitoring.Domain;
 
 public enum BaselineStatus { Observing, Active, Paused, Archived }
 
+/// <summary>A stretch whose traffic does not count; <paramref name="Until"/> is null while it lasts.</summary>
+public sealed record PausedPeriod(DateTimeOffset From, DateTimeOffset? Until);
+
 /// <summary>Periodically computed request-rate statistics of one key, in requests per second.</summary>
 public class UsageBaseline : Entity<Guid>
 {
@@ -17,6 +20,8 @@ public class UsageBaseline : Entity<Guid>
     public DateTimeOffset ObservationStartedAt { get; private set; }
 
     public BaselineStatus? StatusBeforePause { get; private set; }
+
+    public IReadOnlyList<PausedPeriod> PausedPeriods { get; private set; } = [];
 
     public double? AvgRequestRate { get; private set; }
 
@@ -39,14 +44,32 @@ public class UsageBaseline : Entity<Guid>
     /// <summary>Final: the key is gone, so the statistics are kept but never updated again.</summary>
     public void Archive() => Status = BaselineStatus.Archived;
 
-    public void Pause()
+    public void Pause(DateTimeOffset at)
     {
         if (Status is not (BaselineStatus.Observing or BaselineStatus.Active))
             return;
 
         StatusBeforePause = Status;
         Status = BaselineStatus.Paused;
+        PausedPeriods = [.. PausedPeriods, new PausedPeriod(at, null)];
     }
+
+    public void Resume(DateTimeOffset at)
+    {
+        if (Status != BaselineStatus.Paused)
+            return;
+
+        Status = StatusBeforePause ?? BaselineStatus.Observing;
+        StatusBeforePause = null;
+        PausedPeriods = [.. PausedPeriods.Select(p => p.Until is null ? p with { Until = at } : p)];
+    }
+
+    /// <summary>Forgets pauses that no longer overlap anything still measured.</summary>
+    public void ForgetPausesBefore(DateTimeOffset since)
+        => PausedPeriods = [.. PausedPeriods.Where(p => p.Until is null || p.Until > since)];
+
+    public bool WasPausedDuring(DateTimeOffset minute)
+        => PausedPeriods.Any(p => p.From < minute.AddMinutes(1) && (p.Until is null || p.Until > minute));
 
     public void Recalculate(double avgRequestRate, double p95RequestRate, DateTimeOffset now)
     {

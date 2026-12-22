@@ -24,7 +24,7 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                 type: "character varying(20)",
                 maxLength: 20,
                 nullable: false,
-                defaultValue: "");
+                defaultValue: "Observing");
 
             migrationBuilder.CreateTable(
                 name: "ProcessedEvents",
