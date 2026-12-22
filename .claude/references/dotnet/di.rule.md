@@ -153,7 +153,7 @@ public class MyScopedWorkMiddleware(
 }
 ```
 
-> 本 repo `scripts/source-lint.sh`（`bad_scope` 檢查段）僅豁免 `*Middleware.cs` 與 `Program.cs` 使用 `IServiceScopeFactory` / `.CreateScope(`；非 Middleware 的 Singleton 需要 Scoped 依賴時，本 repo 欽定路徑是 `IDbContextFactory<T>`（見 `ef-core.rule.md` §D 例外註記）或重新設計生命週期，不得用 `CreateScope()` 繞過。
+> 本 repo `scripts/source-lint.sh`（`bad_scope` 檢查段）僅豁免 `*Middleware.cs`、`*BackgroundService.cs` 與 `Program.cs` 使用 `IServiceScopeFactory` / `.CreateScope(`。背景服務只做排程、scope、記錄，不含業務邏輯（`docs/adr/adr-032-outbox-relay-and-event-consumers.md` §4）；其他 Singleton 需要 Scoped 依賴時，本 repo 欽定路徑是 `IDbContextFactory<T>`（見 `ef-core.rule.md` §D 例外註記）或重新設計生命週期，不得用 `CreateScope()` 繞過。
 
 ### Socket Exhaustion (HttpClient)
 

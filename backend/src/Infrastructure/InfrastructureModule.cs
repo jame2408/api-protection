@@ -1,4 +1,5 @@
 using ApiKeyManagement.AccessPolicy.Domain;
+using ApiKeyManagement.Infrastructure.Events;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Infrastructure.Persistence.Repositories;
 using ApiKeyManagement.Infrastructure.Security;
@@ -21,6 +22,10 @@ public static class InfrastructureModule
 
         services.AddDbContextPool<AppDbContext>(options =>
             options.UseNpgsql(connectionString));
+
+        // ADR-032 §1: singleton so the pooled DbContext can resolve it while harvesting.
+        services.AddHttpContextAccessor();
+        services.AddSingleton<IEventMetadataAccessor, HttpEventMetadataAccessor>();
 
         // Register ITenantQueryContext (AppDbContext implements it)
         services.AddScoped<ITenantQueryContext>(sp => sp.GetRequiredService<AppDbContext>());

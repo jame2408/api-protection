@@ -146,7 +146,7 @@ JWT Claims：
 | `Authorization` | Request | 是 | Bearer JWT（Control Plane） |
 | `Content-Type` | Both | 是 | `application/json` |
 | `X-Request-Id` | Request | 否 | 客戶端請求追蹤 ID（未提供則伺服器自動產生） |
-| `X-Correlation-Id` | Response | — | 伺服器端關聯 ID，追蹤同一業務流程 |
+| `X-Correlation-Id` | Both | 否 | 關聯 ID，追蹤同一業務流程；請求值為合法 UUID 時沿用，否則伺服器每請求產生一個，回應一律帶回 |
 
 ### 2.5 HTTP Status Code 慣例
 

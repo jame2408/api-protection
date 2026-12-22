@@ -382,6 +382,7 @@ KL 端的 LockKey 天然冪等——金鑰已為 Locked 時回傳 KEY_ALREADY_LO
 |:------|:---------|:---------------|
 | KeyCreated | 建立新的 KeyValidationView 條目 | 否（首次使用時自然回源） |
 | KeyRotationInitiated | 舊金鑰 status → Rotating | 否 |
+| KeyGracePeriodExpired | 舊金鑰 status → Revoked | 否（寬限期截止時間已知，由驗證端依期限判定） |
 | KeyRevoked | status → Revoked | **是** |
 | KeyExpired | status → Expired | 否（已過期金鑰不會再被查詢） |
 | KeyLocked | status → Locked | **是** |

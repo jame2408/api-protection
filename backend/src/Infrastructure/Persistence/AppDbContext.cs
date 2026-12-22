@@ -1,10 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ApiKeyManagement.AccessPolicy.Domain;
+using ApiKeyManagement.Infrastructure.Events;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace ApiKeyManagement.Infrastructure.Persistence;
 
@@ -59,9 +61,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             .Where(entry => entry.Entity.DomainEvents.Count > 0)
             .ToList();
 
+        if (entries.Count == 0)
+            return;
+
+        // Pooled context: the constructor may only take options, so resolve from the provider.
+        var metadata = this.GetService<IEventMetadataAccessor>().Current;
+        var actor = JsonSerializer.Serialize(metadata.Actor, OutboxPayloadOptions);
+        var context = JsonSerializer.Serialize(metadata.Context, OutboxPayloadOptions);
+
         foreach (var entry in entries)
         {
             var aggregateId = entry.Property("Id").CurrentValue?.ToString() ?? string.Empty;
+            var tenantId = entry.Metadata.FindProperty("TenantId") is null
+                ? null
+                : entry.Property("TenantId").CurrentValue?.ToString();
 
             foreach (var domainEvent in entry.Entity.DomainEvents)
             {
@@ -70,6 +83,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                     EventId = domainEvent.EventId,
                     EventType = domainEvent.GetType().Name,
                     AggregateId = aggregateId,
+                    AggregateType = entry.Metadata.ClrType.Name,
+                    TenantId = tenantId,
+                    Actor = actor,
+                    CorrelationId = metadata.CorrelationId,
+                    CausationId = metadata.CausationId,
+                    Context = context,
                     OccurredAt = domainEvent.OccurredAt,
                     Payload = JsonSerializer.Serialize(domainEvent, domainEvent.GetType(), OutboxPayloadOptions),
                     CreatedAt = DateTimeOffset.UtcNow,

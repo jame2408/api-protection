@@ -74,11 +74,12 @@ fi
 # must have dependencies injected directly, never build a child scope via
 # IServiceScopeFactory.CreateScope() — that pattern is reserved for Singleton Middleware
 # avoiding captive dependencies (di.rule.md §C's CookieValidationMiddleware example).
-# *Middleware.cs and Program.cs are exempt as the legitimate call sites.
+# *Middleware.cs, *BackgroundService.cs (ADR-032 §4) and Program.cs are exempt as the
+# legitimate call sites.
 bad_scope=$(grep -rnE 'IServiceScopeFactory|\.CreateScope\(' "$SRC" --include='*.cs' \
-    | grep -v '/obj/' | grep -vE '/[^/]*Middleware\.cs:' | grep -vE '/Program\.cs:' || true)
+    | grep -v '/obj/' | grep -vE '/[^/]*(Middleware|BackgroundService)\.cs:' | grep -vE '/Program\.cs:' || true)
 if [[ -n "$bad_scope" ]]; then
-    echo "[source-lint] forbidden IServiceScopeFactory / .CreateScope( outside *Middleware.cs / Program.cs — Scoped services inject dependencies directly (di.rule.md §C):" >&2
+    echo "[source-lint] forbidden IServiceScopeFactory / .CreateScope( outside *Middleware.cs / *BackgroundService.cs / Program.cs — Scoped services inject dependencies directly (di.rule.md §C):" >&2
     echo "$bad_scope" | sed 's/^/  /' >&2
     status=1
 fi

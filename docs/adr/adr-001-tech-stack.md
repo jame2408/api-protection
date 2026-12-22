@@ -40,7 +40,7 @@ Accepted (2026-04-03)
 
 | 設計概念 | 技術實現 |
 |:---------|:---------|
-| Outbox Pattern（Integration Spec §7.1） | MassTransit EF Core Outbox |
+| Outbox Pattern（Integration Spec §7.1） | MassTransit EF Core Outbox（已由 `docs/adr/adr-032-outbox-relay-and-event-consumers.md` 修訂：outbox 用 ADR-020 自有表，MassTransit 只負責傳輸與消費） |
 | Pub-Sub 事件（I3, I4, I5, I9） | MassTransit + RabbitMQ Exchange |
 | 同步查詢（I1, I2, I6） | 進程內方法呼叫（同一 deployable unit）或 HTTP API |
 | API Key 驗證快取 | Redis Hash（keyPrefix → 驗證資料） |

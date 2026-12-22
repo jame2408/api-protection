@@ -37,3 +37,4 @@
 | [029](adr-029-validation-funnel-execution-side.md) | 2026-07-26 | 驗證漏斗執行側與 pepper 邊界：漏斗一律在金鑰管理系統內執行 |
 | [030](adr-030-discovery-freeze-scoped-lift.md) | 2026-07-26 | Discovery 凍結的範圍化解除：規格已產出但場景從未產出的 BC |
 | [031](adr-031-shared-web-boundary-project.md) | 2026-12-23 | 共用 HTTP 邊界專案 SharedWeb：錯誤信封單一來源與各 BC 自有映射 |
+| [032](adr-032-outbox-relay-and-event-consumers.md) | 2026-12-23 | Outbox Relay 與事件消費端：自有 outbox 表經 MassTransit 發佈至 RabbitMQ |
