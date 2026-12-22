@@ -21,6 +21,17 @@ public class TenantGuardTests
     public void NormalizeName_Blank_IsRejected(string? name)
         => EntityName.Normalize(name).Error.Code.Should().Be(TenantManagementFailureCodes.ValidationErrorNameEmpty);
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public void Suspend_WithoutReason_IsRejected(string? reason)
+    {
+        var tenant = Tenant.Create("tenant-A", "tenant-A", DateTimeOffset.UnixEpoch);
+
+        tenant.Suspend(reason).Error.Code.Should().Be(TenantManagementFailureCodes.ValidationErrorReasonEmpty);
+        tenant.Status.Should().Be(TenantStatus.Active);
+    }
+
     [Fact]
     public void NormalizeName_OverMaxLength_IsRejected()
         => EntityName.Normalize(new string('a', 201)).Error.Code

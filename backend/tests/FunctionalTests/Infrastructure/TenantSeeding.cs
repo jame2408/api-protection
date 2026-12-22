@@ -13,12 +13,12 @@ public static class TenantSeeding
     {
         var db = ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
         var tenant = Tenant.Create(tenantId, tenantId, DateTimeOffset.UtcNow);
-        db.Tenants.Add(tenant);
-
-        if (status != TenantStatus.Active)
+        if (status == TenantStatus.Suspended)
         {
-            db.Entry(tenant).Property(t => t.Status).CurrentValue = status;
+            tenant.Suspend("seed");
         }
+
+        db.Tenants.Add(tenant);
 
         return tenant;
     }

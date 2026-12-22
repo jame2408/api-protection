@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.TenantManagement.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,7 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
     private readonly FunctionalTestContext _ctx = ctx;
 
     private string _requestedName = string.Empty;
+    private string? _requestedReason;
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -38,6 +40,14 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"租戶 ""(.*)"" status 為 (Active|Suspended)")]
+    public async Task GivenTenantStatus(string tenantId, TenantStatus status)
+    {
+        _ctx.CurrentTenantId = tenantId;
+        _ctx.AddSeedTenant(tenantId, status);
+        await Db.SaveChangesAsync();
+    }
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -50,6 +60,13 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
 
     [When(@"Platform Admin 建立租戶，name 為空")]
     public Task WhenPlatformAdminCreatesUnnamedTenant() => PostTenantAsync(string.Empty);
+
+    [When(@"Platform Admin 暫停 ""([^""]*)""，reason 為「(.*)」")]
+    public Task WhenPlatformAdminSuspends(string tenantId, string reason)
+    {
+        _requestedReason = reason;
+        return PostTenantActionAsync(tenantId, "suspend", new { reason });
+    }
 
     // -------------------------------------------------------------------------
     // Then
@@ -71,6 +88,35 @@ public class TenantManagementSteps(FunctionalTestContext ctx)
         var tenant = await Db.Tenants.AsNoTracking().SingleAsync(t => t.Id == tenantId);
         tenant.Name.Should().Be(_requestedName);
         tenant.CreatedAt.Should().Be(FrozenNow);
+    }
+
+    [Then(@"""([^""]*)"" 的 status 變為 (Active|Suspended)")]
+    public async Task ThenTenantStatusBecomes(string tenantId, TenantStatus status)
+    {
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var doc = JsonDocument.Parse(_ctx.ResponseBody!);
+        doc.RootElement.GetProperty("tenantId").GetString().Should().Be(tenantId);
+        doc.RootElement.GetProperty("name").GetString().Should().Be(tenantId);
+        doc.RootElement.GetProperty("status").GetString().Should().Be(status.ToString());
+
+        var tenant = await Db.Tenants.AsNoTracking().SingleAsync(t => t.Id == tenantId);
+        tenant.Status.Should().Be(status);
+        tenant.SuspensionReason.Should().Be(status == TenantStatus.Suspended ? _requestedReason : null);
+    }
+
+    private async Task PostTenantActionAsync(string tenantId, string action, object? body = null)
+    {
+        _ctx.AuthenticateAs(TestTokenFactory.CreatePlatformAdminToken());
+        var url = $"/api/v1/admin/tenants/{tenantId}/{action}";
+        if (body is null)
+        {
+            await _ctx.PostNoBodyAndCaptureAsync(url);
+            return;
+        }
+
+        _ctx.Response = await _ctx.Client.PostAsJsonAsync(url, body);
+        _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
     }
 
     private DateTimeOffset FrozenNow =>

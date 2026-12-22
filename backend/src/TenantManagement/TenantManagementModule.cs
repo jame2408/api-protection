@@ -1,6 +1,7 @@
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TenantManagement.Application;
 using ApiKeyManagement.TenantManagement.CreateTenant;
+using ApiKeyManagement.TenantManagement.SuspendTenant;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -23,12 +24,14 @@ public static class TenantManagementModule
         services.AddSingleton(FailureStatuses);
         services.AddScoped<IConsumerValidator, ConsumerValidatorService>();
         services.AddScoped<ICreateTenantHandler, CreateTenantHandler>();
+        services.AddScoped<ISuspendTenantHandler, SuspendTenantHandler>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapTenantManagementEndpoints(this IEndpointRouteBuilder app)
     {
         CreateTenantEndpoint.Map(app);
+        SuspendTenantEndpoint.Map(app);
         return app;
     }
 }

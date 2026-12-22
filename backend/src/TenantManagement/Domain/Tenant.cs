@@ -12,6 +12,8 @@ public class Tenant : AggregateRoot<string>
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    public string? SuspensionReason { get; private set; }
+
     private Tenant() { }
 
     private Tenant(string tenantId, string name, DateTimeOffset createdAt) : base(tenantId)
@@ -23,4 +25,14 @@ public class Tenant : AggregateRoot<string>
 
     public static Tenant Create(string tenantId, string name, DateTimeOffset now)
         => new(tenantId, name, now);
+
+    public Result<Tenant, Failure> Suspend(string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.ValidationErrorReasonEmpty);
+
+        Status = TenantStatus.Suspended;
+        SuspensionReason = reason.Trim();
+        return this;
+    }
 }

@@ -19,7 +19,6 @@ Feature: 管理租戶
 
   # === C2: SuspendTenant ===
 
-  @ignore
   Scenario: 暫停租戶
     Given 租戶 "tenant-A" status 為 Active
     When  Platform Admin 暫停 "tenant-A"，reason 為「違反使用條款」

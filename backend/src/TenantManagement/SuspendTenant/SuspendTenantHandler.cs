@@ -1,0 +1,21 @@
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TenantManagement.Domain;
+
+namespace ApiKeyManagement.TenantManagement.SuspendTenant;
+
+public class SuspendTenantHandler(ITenantRepository repository) : ISuspendTenantHandler
+{
+    public async Task<Result<SuspendTenantResponse, Failure>> HandleAsync(
+        SuspendTenantCommand command, CancellationToken cancel = default)
+    {
+        var tenant = await repository.GetByIdAsync(command.TenantId, cancel);
+
+        var suspended = tenant!.Suspend(command.Reason);
+        if (suspended.IsFailure)
+            return suspended.Error;
+
+        await repository.SaveChangesAsync(cancel);
+
+        return new SuspendTenantResponse(tenant.Id, tenant.Name, tenant.Status);
+    }
+}
