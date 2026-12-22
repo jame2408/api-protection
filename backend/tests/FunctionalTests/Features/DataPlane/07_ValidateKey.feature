@@ -31,6 +31,12 @@ Feature: 金鑰驗證（Data Plane）
     When  Gateway 以該金鑰字串、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
     Then  驗證失敗，errorCode 為 "KEY_FORMAT_INVALID"，httpStatusHint 為 401
 
+  @ignore
+  Scenario: 金鑰 checksum 不合法 — 拒絕驗證
+    Given 一個 checksum 不合法的金鑰字串
+    When  Gateway 以該金鑰字串、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
+    Then  驗證失敗，errorCode 為 "KEY_FORMAT_INVALID"，httpStatusHint 為 401
+
   # --- Layer 2: 狀態檢查 ---
 
   @ignore
@@ -51,6 +57,21 @@ Feature: 金鑰驗證（Data Plane）
     When  Gateway 以 "key-A" 的完整金鑰、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
     Then  驗證失敗，errorCode 為 "KEY_REVOKED"，httpStatusHint 為 401
 
+  # 以下兩條：到期掃描尚未處理時，正確性由日期判斷承擔，不依賴 job 時效。
+  @ignore
+  Scenario: 金鑰已過 expiresAt 但尚未被到期掃描處理 — 拒絕驗證
+    Given 金鑰 "key-A" 狀態為 Active
+    And   當前時間已超過 "key-A" 的 expiresAt
+    When  Gateway 以 "key-A" 的完整金鑰、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
+    Then  驗證失敗，errorCode 為 "KEY_EXPIRED"，httpStatusHint 為 401
+
+  @ignore
+  Scenario: Rotating 金鑰已超過寬限期但尚未被掃描處理 — 拒絕驗證
+    Given 金鑰 "key-A" 狀態為 Rotating
+    And   當前時間已超過 "key-A" 的 graceDeadline
+    When  Gateway 以 "key-A" 的完整金鑰、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
+    Then  驗證失敗，errorCode 為 "KEY_REVOKED"，httpStatusHint 為 401
+
   # --- Layer 4: 雜湊驗證 ---
 
   @ignore
@@ -67,6 +88,14 @@ Feature: 金鑰驗證（Data Plane）
     And   "key-A" 的 scopes 為 ["orders:read"]
     When  Gateway 以 "key-A" 的完整金鑰、來源 IP "203.0.113.42"、requestedScope "orders:write" 呼叫驗證
     Then  驗證失敗，errorCode 為 "SCOPE_INSUFFICIENT"，httpStatusHint 為 403
+
+  # --- 呼叫者授權（端點層；回應為 RFC 9457，非扁平 body） ---
+
+  @ignore
+  Scenario: 非 System 角色呼叫驗證 — 拒絕
+    Given 金鑰 "key-A" 狀態為 Active
+    When  非 System 角色以 "key-A" 的完整金鑰、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
+    Then  呼叫被拒絕，回應為 403 FORBIDDEN
 
   # --- Layer 3: IP 檢查（Wave 9 — 需 AccessPolicy 側 ipAllowlist） ---
   #
