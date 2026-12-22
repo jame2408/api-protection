@@ -2,6 +2,7 @@ using ApiKeyManagement.Monitoring.AcknowledgeAlert;
 using ApiKeyManagement.Monitoring.CreateDetectionRule;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
 using ApiKeyManagement.Monitoring.ResolveAlert;
+using ApiKeyManagement.Monitoring.RetryLockDeadLetters;
 using ApiKeyManagement.Monitoring.ToggleDetectionRule;
 using ApiKeyManagement.Monitoring.UpdateDetectionRule;
 using ApiKeyManagement.SharedWeb;
@@ -29,6 +30,7 @@ public static class MonitoringModule
         services.AddScoped<IAcknowledgeAlertHandler, AcknowledgeAlertHandler>();
         services.AddScoped<IResolveAlertHandler, ResolveAlertHandler>();
         services.AddScoped<IEvaluateDetectionRulesHandler, EvaluateDetectionRulesHandler>();
+        services.AddScoped<IRetryLockDeadLettersHandler, RetryLockDeadLettersHandler>();
         return services;
     }
 

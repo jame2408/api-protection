@@ -37,6 +37,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<DetectionRule> DetectionRules => Set<DetectionRule>();
     public DbSet<SecurityAlert> SecurityAlerts => Set<SecurityAlert>();
     public DbSet<UsageBaseline> UsageBaselines => Set<UsageBaseline>();
+    public DbSet<LockRequestDeadLetter> LockRequestDeadLetters => Set<LockRequestDeadLetter>();
 
     // ITenantQueryContext implementation
     IQueryable<Tenant> ITenantQueryContext.Tenants => Tenants;

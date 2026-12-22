@@ -8,6 +8,7 @@ using ApiKeyManagement.Infrastructure.Persistence.Repositories;
 using ApiKeyManagement.Infrastructure.Security;
 using ApiKeyManagement.Infrastructure.Telemetry;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +47,8 @@ public static class InfrastructureModule
         services.AddScoped<IDetectionRuleRepository, DetectionRuleRepository>();
         services.AddScoped<ISecurityAlertRepository, SecurityAlertRepository>();
         services.AddScoped<IUsageBaselineRepository, UsageBaselineRepository>();
+        services.AddScoped<ILockRequestDeadLetterRepository, LockRequestDeadLetterRepository>();
+        services.AddOptions<DetectionOptions>().Bind(configuration.GetSection(DetectionOptions.SectionName));
         services.AddNotifications(configuration);
         services.AddOptions<GeoIpOptions>().Bind(configuration.GetSection(GeoIpOptions.SectionName));
         services.AddSingleton<IGeoIpResolver, ConfiguredGeoIpResolver>();

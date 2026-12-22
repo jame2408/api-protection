@@ -2,6 +2,7 @@ using System.Text.Json;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
+using Microsoft.Extensions.Options;
 
 namespace ApiKeyManagement.Monitoring.EvaluateDetectionRules;
 
@@ -14,6 +15,8 @@ public class EvaluateDetectionRulesHandler(
     IGeoIpResolver geoIpResolver,
     IKeyLockService keyLockService,
     INotificationSender notificationSender,
+    ILockRequestDeadLetterRepository deadLetterRepository,
+    IOptions<DetectionOptions> options,
     TimeProvider clock
 ) : IEvaluateDetectionRulesHandler
 {
@@ -57,7 +60,7 @@ public class EvaluateDetectionRulesHandler(
                 raised++;
 
                 if (rule.Action == RuleAction.Lock)
-                    await keyLockService.LockAsync(LockRequestFor(rule, alert), cancel);
+                    await LockWithRetryAsync(LockRequestFor(rule, alert), cancel);
                 else
                     await notificationSender.SendAsync(NotificationFor(rule, alert), cancel);
             }
@@ -65,6 +68,51 @@ public class EvaluateDetectionRulesHandler(
 
         return new EvaluateDetectionRulesResponse(raised);
     }
+
+    private async Task LockWithRetryAsync(KeyLockRequest request, CancellationToken cancel)
+    {
+        var settings = options.Value;
+        var result = await keyLockService.LockAsync(request, cancel);
+        for (var retry = 1; result.IsFailure && retry <= settings.LockRetries; retry++)
+        {
+            // 退避用真實時間；注入的時鐘在測試中是凍結的。
+            await Task.Delay(settings.DelayBeforeRetry(retry), cancel);
+            result = await keyLockService.LockAsync(request, cancel);
+        }
+
+        if (result.IsSuccess)
+        {
+            if (result.Value == KeyLockOutcome.KeyNotFound)
+            {
+                await NotifyLockProblemAsync(
+                    request, "Medium", "Lock target not found", "The key to lock does not exist.", cancel);
+            }
+
+            return;
+        }
+
+        var deadLetter = LockRequestDeadLetter.From(request, clock.GetUtcNow());
+        deadLetterRepository.Add(deadLetter);
+        await deadLetterRepository.SaveAsync(deadLetter, cancel);
+        await NotifyLockProblemAsync(
+            request, "Critical", "Automatic key lock failed",
+            "The key is still usable; the lock is queued for retry.", cancel);
+    }
+
+    private Task NotifyLockProblemAsync(
+        KeyLockRequest request, string severity, string subject, string message, CancellationToken cancel)
+        => notificationSender.SendAsync(
+            new Notification(
+                request.TenantId,
+                subject,
+                $"Key {request.KeyId}: {message}",
+                new Dictionary<string, string>
+                {
+                    ["keyId"] = request.KeyId.ToString(),
+                    ["severity"] = severity,
+                    ["recipientRole"] = "SecurityAdmin",
+                }),
+            cancel);
 
     /// <returns>Null when a baseline rule has no baseline to compare against yet.</returns>
     private async Task<double?> ThresholdForAsync(RuleThreshold threshold, Guid keyId, CancellationToken cancel)

@@ -23,11 +23,14 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
     private const string TenantId = "tenant-A";
 
     private readonly FunctionalTestContext _ctx = ctx;
+    private string _lockTarget = string.Empty;
 
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
 
     private static IServiceProvider Host => TestHooks.Factory.Services;
+
+    private static KeyLockFaults Faults => Host.GetRequiredService<KeyLockFaults>();
 
     private static DateTimeOffset FrozenNow => Host.GetRequiredService<TimeProvider>().GetUtcNow();
 
@@ -144,6 +147,17 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
             ]);
     }
 
+    [Given(@"Detection Engine 觸發 Lock action 對 ""([^""]*)""")]
+    public async Task GivenEngineWillLock(string alias)
+    {
+        await GivenActiveFailureRateRule("high-failure-rate", 50);
+        await GivenFailureRateAboveThreshold(alias);
+        _lockTarget = alias;
+    }
+
+    [Given(@"Key Lifecycle LockKey API 連續 3 次回傳錯誤")]
+    public void GivenLockKeyFails() => Faults.Fail(_ctx.SeededKeys[_lockTarget]);
+
     // -------------------------------------------------------------------------
     // When
     // -------------------------------------------------------------------------
@@ -154,6 +168,15 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
         await using var scope = Host.CreateAsyncScope();
         var result = await scope.ServiceProvider.GetRequiredService<IEvaluateDetectionRulesHandler>().HandleAsync();
         result.IsSuccess.Should().BeTrue();
+    }
+
+    [When(@"Detection Engine 重試 3 次（指數退避）均失敗")]
+    public async Task WhenAllRetriesFail()
+    {
+        await WhenDetectionEngineEvaluates();
+
+        // 首次呼叫加上 3 次重試。
+        Faults.FailedCalls(_ctx.SeededKeys[_lockTarget]).Should().Be(4);
     }
 
     // -------------------------------------------------------------------------
@@ -251,6 +274,31 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
     {
         (await Db.DetectionRules.AsNoTracking().SingleAsync(r => r.Name == name)).IsActive.Should().BeFalse();
         await ThenNothingHappens();
+    }
+
+    [Then(@"該鎖定請求進入 DLQ")]
+    public async Task ThenLockRequestIsDeadLettered()
+    {
+        var keyId = _ctx.SeededKeys[_lockTarget];
+        var deadLetter = await Db.LockRequestDeadLetters.AsNoTracking().SingleAsync();
+        var alert = await Db.SecurityAlerts.AsNoTracking().SingleAsync();
+
+        deadLetter.KeyId.Should().Be(keyId);
+        deadLetter.RuleId.Should().Be(alert.RuleId.ToString());
+        deadLetter.TenantId.Should().Be(TenantId);
+        deadLetter.CompletedAt.Should().BeNull();
+        (await Db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == keyId))
+            .Status.Should().Be(ApiKeyStatus.Active);
+    }
+
+    [Then(@"系統發出 Critical 等級告警")]
+    public void ThenCriticalNotificationSent()
+    {
+        var keyId = _ctx.SeededKeys[_lockTarget].ToString();
+        var sender = (RecordingNotificationSender)Host.GetRequiredService<INotificationSender>();
+
+        sender.Sent.Should().ContainSingle(n => n.Data.GetValueOrDefault("keyId") == keyId)
+            .Which.Data["severity"].Should().Be("Critical");
     }
 
     // -------------------------------------------------------------------------

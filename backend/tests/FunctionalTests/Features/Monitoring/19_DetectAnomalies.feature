@@ -51,7 +51,6 @@ Feature: 異常偵測與自動防禦
 
   # --- LockKey 呼叫失敗 ---
 
-  @ignore
   Scenario: LockKey 呼叫失敗 — 重試後進入 DLQ
     Given Detection Engine 觸發 Lock action 對 "key-A"
     And   Key Lifecycle LockKey API 連續 3 次回傳錯誤

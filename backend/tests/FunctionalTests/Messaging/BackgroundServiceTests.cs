@@ -4,6 +4,8 @@ using ApiKeyManagement.Infrastructure.BackgroundJobs;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
 using ApiKeyManagement.KeyLifecycle.ExpireKey;
+using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
+using ApiKeyManagement.Monitoring.RetryLockDeadLetters;
 using ApiKeyManagement.SharedKernel.Domain;
 using FluentAssertions;
 using MassTransit;
@@ -26,7 +28,8 @@ public class BackgroundServiceTests(MessagingFixture fixture)
     {
         OutboxRelayInterval = TimeSpan.FromMilliseconds(20),
         KeyLifecycleInterval = TimeSpan.FromMilliseconds(20),
-        AuditExportInterval = TimeSpan.FromMilliseconds(20)
+        AuditExportInterval = TimeSpan.FromMilliseconds(20),
+        DetectionInterval = TimeSpan.FromMilliseconds(20)
     });
 
     [Fact]
@@ -91,6 +94,23 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
     }
 
+    [Fact]
+    public async Task DetectionJob_EvaluatesAndRetriesDeadLettersEveryRound_EvenWhenEvaluationThrows()
+    {
+        var detection = new FakeDetection();
+        await using var services = new ServiceCollection()
+            .AddSingleton<IEvaluateDetectionRulesHandler>(detection)
+            .AddSingleton<IRetryLockDeadLettersHandler>(detection)
+            .BuildServiceProvider();
+        using var job = new DetectionBackgroundService(
+            services.GetRequiredService<IServiceScopeFactory>(), FastJobs,
+            NullLogger<DetectionBackgroundService>.Instance);
+
+        await job.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => Task.FromResult(detection is { Evaluations: >= 2, Retries: >= 2 }));
+        await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
+    }
+
     [Theory]
     [InlineData(null, 5)]
     [InlineData("false", 0)]
@@ -136,6 +156,31 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         {
             DateTime.UtcNow.Should().BeBefore(deadline, "the background service should have acted by now");
             await Task.Delay(20);
+        }
+    }
+
+    private sealed class FakeDetection : IEvaluateDetectionRulesHandler, IRetryLockDeadLettersHandler
+    {
+        private int _evaluations;
+        private int _retries;
+
+        public int Evaluations => Volatile.Read(ref _evaluations);
+        public int Retries => Volatile.Read(ref _retries);
+
+        Task<Result<EvaluateDetectionRulesResponse, Failure>> IEvaluateDetectionRulesHandler.HandleAsync(
+            CancellationToken cancel)
+        {
+            Interlocked.Increment(ref _evaluations);
+            // Redis 停擺時的行為：本輪記錄錯誤後略過。
+            throw new InvalidOperationException("metrics unavailable");
+        }
+
+        Task<Result<RetryLockDeadLettersResponse, Failure>> IRetryLockDeadLettersHandler.HandleAsync(
+            CancellationToken cancel)
+        {
+            Interlocked.Increment(ref _retries);
+            return Task.FromResult<Result<RetryLockDeadLettersResponse, Failure>>(
+                new RetryLockDeadLettersResponse(0));
         }
     }
 
