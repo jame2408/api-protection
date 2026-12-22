@@ -33,6 +33,7 @@ Discovery → bdd-backlog.md → (用戶決定順序) → bdd-progress.md → �
 
 > 2026-12-23 依使用者委派晉升：Access Policy 三個 Feature（15 條）與 Data Plane「來源 IP 不在白名單 — 拒絕驗證」（1 條）已移入 `tasks/bdd-progress.md` Wave 9。
 > 2026-12-23 依使用者委派晉升：Tenant Management 三個 Feature（19 條）已移入 `tasks/bdd-progress.md` Wave 10。
+> 2026-12-23 依使用者委派晉升：Audit & Compliance 三個 Feature（13 條）已移入 `tasks/bdd-progress.md` Wave 11。
 
 > **2026-07-26 登記**：`docs/bdd/` 的五份 Discovery Step 5 規格中，**只有 key-lifecycle 被展開進 `.feature`**；其餘四個 BC 合計 **77 條 Gherkin 場景從未展開**，這條管線至今未被啟用。
 >
@@ -48,12 +49,6 @@ Discovery → bdd-backlog.md → (用戶決定順序) → bdd-progress.md → �
 - [ ] **Feature 2: 異常偵測與自動防禦**（7 條）— Detection Engine；I6 的**呼叫端**（接收端 `LockKeyEndpoint` 已存在）。
 - [ ] **Feature 3: 管理安全警報**（7 條）— C4 AcknowledgeAlert／C5 ResolveAlert。
 - [ ] **Feature 4: 使用基線管理**（4 條）— I4 事件消費。前置：**outbox 無消費端**（ADR-020 Relay 後置）。
-
-### Audit & Compliance（13 條，`docs/bdd/audit-compliance.md`）
-
-- [ ] **Feature 1: 審計記錄寫入**（6 條）— I3／I5／I9 事件消費。前置：**outbox 無消費端**——事件目前確實寫進表裡，但沒有任何東西讀它。
-- [ ] **Feature 2: 審計記錄不可變性**（2 條）— 同上。
-- [ ] **Feature 3: 審計記錄查詢**（5 條）— Q: SearchAuditLogs／ExportAuditLogs 端點。
 
 ---
 

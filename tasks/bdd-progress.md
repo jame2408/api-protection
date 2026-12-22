@@ -1,6 +1,6 @@
 # BDD 場景實作進度
 
-> 場景定義與順序以 `tests/FunctionalTests/Features/` 內的 `.feature` 文件為準（目前有 `KeyLifecycle/`、`DataPlane/`、`AccessPolicy/` 與 `TenantManagement/` 四個子目錄）。
+> 場景定義與順序以 `tests/FunctionalTests/Features/` 內的 `.feature` 文件為準（目前有 `KeyLifecycle/`、`DataPlane/`、`AccessPolicy/`、`TenantManagement/` 與 `Audit/` 五個子目錄）。
 > 未實作場景標記 `@ignore`；`.feature` 文件已用數字前綴排序，字母序 = Wave 順序。**檔內場景順序即實作順序**——`07_ValidateKey.feature` 的 IP 白名單場景刻意置於檔尾（Wave 9），與漏斗層序脫鉤。
 
 ---
@@ -23,11 +23,12 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 97 / 97  
-**下一個：** 無（佇列清空）
+**已通過：** 97 / 110  
+**下一個：** `14_WriteAuditEntry.feature` —「Key Lifecycle 建立事件 → 產生審計記錄（I3）」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。
+> Wave 11（2026-12-23 依使用者委派晉升）實作順序：`14` → `15` → `16`。
 
 ---
 
@@ -48,6 +49,9 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 | `11_ManageTenant.feature` | 10 | 管理租戶 | 8 | TenantManagement | `Tenants` 欄位與唯一索引 migration、PlatformAdmin token |
 | `12_ManageConsumer.feature` | 10 | 管理 Consumer | 7 | TenantManagement | `Consumers` 欄位與複合唯一索引 migration |
 | `13_ValidateConsumer.feature` | 10 | 驗證 Consumer 身份 | 4 | TenantManagement（I1） | 實作已存在 |
+| `14_WriteAuditEntry.feature` | 11 | 審計記錄寫入 | 6 | Audit（I3／I5／I9） | outbox relay 與消費端（ADR-032）、`AuditEntries` migration |
+| `15_AuditImmutability.feature` | 11 | 審計記錄不可變性 | 2 | Audit | WORM trigger |
+| `16_QueryAuditLogs.feature` | 11 | 審計記錄查詢 | 5 | Audit | keyset 分頁、匯出背景工作 |
 
 ---
 
