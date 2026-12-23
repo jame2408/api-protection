@@ -15,7 +15,6 @@ Feature: 跨團隊存取授權
     Then  授權狀態為 Requested，scope 為 "payments:read"
     And   該授權產生 AccessRequested 事件
 
-  @ignore
   Scenario: 申請不屬於提供方的 scope — 拒絕
     Given Scope Registry 有無擁有者的 scope "legacy:read"
     And   操作者為團隊管理者 "bob"

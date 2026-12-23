@@ -14,7 +14,6 @@ namespace ApiKeyManagement.FunctionalTests.Messaging;
 [Collection(MessagingTestGroup.Name)]
 public class TeamAccessApiTests(MessagingFixture fixture)
 {
-    private static readonly string[] SomeScopes = ["a:b"];
     private static readonly string[] OtherAdmins = ["admin-2"];
 
     [Fact]
@@ -106,12 +105,14 @@ public class TeamAccessApiTests(MessagingFixture fixture)
         using var provider = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         var providerId = provider.RootElement.GetProperty("teamId").GetGuid();
 
+        await SeedScopeAsync("a:b-" + tenantId, providerId);
+
         var response = await client.PostAsJsonAsync(
             $"/api/v1/tenants/{tenantId}/teams/{(flaw == "unknown-consumer" ? Guid.NewGuid() : teamId)}/access-requests",
             new
             {
                 providerTeamId = flaw switch { "unknown-provider" => Guid.NewGuid(), "self" => teamId, _ => providerId },
-                scopes = flaw == "no-scopes" ? Array.Empty<string>() : SomeScopes,
+                scopes = flaw == "no-scopes" ? Array.Empty<string>() : ["a:b-" + tenantId],
                 justification = flaw == "no-justification" ? " " : "why"
             });
 
@@ -156,11 +157,11 @@ public class TeamAccessApiTests(MessagingFixture fixture)
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
     }
 
-    private async Task SeedScopeAsync(string name)
+    private async Task SeedScopeAsync(string name, Guid? ownerTeamId = null)
     {
         using var scope = fixture.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.ScopeRegistryEntries.Add(new(name));
+        db.ScopeRegistryEntries.Add(new(name) { OwnerTeamId = ownerTeamId });
         await db.SaveChangesAsync();
     }
 }

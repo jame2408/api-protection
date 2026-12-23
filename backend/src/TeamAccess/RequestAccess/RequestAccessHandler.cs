@@ -1,3 +1,4 @@
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TeamAccess.Domain;
 
@@ -20,6 +21,7 @@ public interface IRequestAccessHandler
 public class RequestAccessHandler(
     ITeamRepository teams,
     IAccessGrantRepository grants,
+    IScopeCatalog scopeCatalog,
     TimeProvider clock
 ) : IRequestAccessHandler
 {
@@ -43,6 +45,10 @@ public class RequestAccessHandler(
         var scopes = AccessGrant.RequireScopes(command.Scopes);
         if (scopes.IsFailure)
             return scopes.Error;
+
+        var owned = await scopeCatalog.ListOwnedByAsync(provider.Id, cancel);
+        if (scopes.Value.Except(owned, StringComparer.Ordinal).Any())
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.ScopeNotOwnedByProvider);
 
         var grant = AccessGrant.Request(provider, consumer, scopes.Value, justification.Value, clock.GetUtcNow());
         grants.Add(grant);

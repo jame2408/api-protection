@@ -2,6 +2,7 @@ namespace ApiKeyManagement.TeamAccess.Domain;
 
 public static class AccessGrantFailureCodes
 {
+    public const string ScopeNotOwnedByProvider = "SCOPE_NOT_OWNED_BY_PROVIDER";
     public const string ValidationErrorScopesEmpty = "VALIDATION_ERROR:scopes_empty";
     public const string ValidationErrorScopesTooMany = "VALIDATION_ERROR:scopes_too_many";
     public const string ValidationErrorJustificationEmpty = "VALIDATION_ERROR:justification_empty";
