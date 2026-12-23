@@ -1780,6 +1780,8 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 
 帶 `Content-Encoding` 的請求不在 profile 內：Gateway 回 415，不呼叫驗證。
 
+**Gateway 對 `requestedScope` 的義務**（系統無從查核它是否對應實際被呼叫的資源，`Bearer` 與簽章請求皆適用）：決定它所用的路徑解讀必須與上游相同。路徑含可省略的百分比編碼（unreserved 字元被編碼）、`;` 參數、`.`／`..` 片段、編碼斜線（`%2F`、`%5C`）者應拒絕，不呼叫驗證，也不由 Gateway 改寫後放行；路由規則比對採最長前綴，不依設定順序。
+
 簽章 profile：必簽 `@method`、`@authority`、`@path`、`@query`，有內容時加 `content-digest`、`content-type`（沒有內容時不強制，但列入簽章者仍須存在且正確）；不接受其他元件、重複元件或元件參數。參數必填 `created`、`nonce`（22–128 個 base64url 字元）、`keyid`（金鑰的 `keyId`）、`tag="apikeymgmt-v1"`；`expires`、`alg`（只能是 `ecdsa-p256-sha256`）可選；不接受其他參數。`@signature-params` 行由解析後的結構依 RFC 9421 §2.3 重新序列化，參數順序照送來的。簽章為 64 bytes 的 r‖s。`created` 可早於現在至多 300 秒、晚於現在至多 60 秒。帶本 tag 的簽章必須恰有一個。結構化欄位的重複鍵一律拒絕。
 
 驗證順序：解析 → keyid 找公鑰 → 驗簽 → 時間窗 → 內容摘要 → 寫入 nonce → 狀態與到期 → IP → scope。通過驗簽的請求不論結果只能送一次。成功回應的 `cacheable` 為 `false`，Gateway 不得快取；`Bearer` 為 `true`。

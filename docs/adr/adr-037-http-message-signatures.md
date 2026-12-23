@@ -97,6 +97,12 @@ Content-Digest: sha-256=:…:
 
 Gateway 的義務：`authority` 用對外的主機名稱而非改寫後的；`path`／`query` 用原始未解碼的值；帶 `Content-Encoding` 的請求直接回 415，不呼叫驗證；`bodySha256` 由它自己對原始內容計算，不得抄 header；內容在驗證通過前不得轉發。
 
+`requestedScope` 由 Gateway 決定，系統無從查核它是否對應實際被呼叫的資源，因此：
+
+- 決定 `requestedScope` 所用的路徑解讀必須與上游相同。路徑含可省略的百分比編碼（unreserved 字元被編碼）、`;` 參數、`.`／`..` 片段、編碼斜線（`%2F`、`%5C`）者應拒絕，不呼叫驗證，也不由 Gateway 改寫後放行。
+- 路由規則比對採最長前綴，不依設定順序。
+
+
 ### 5. 驗證順序
 
 解析 → 以 keyid 找公鑰 → 驗簽 → 時間窗 → 內容摘要 → 寫入 nonce → 狀態與到期 → IP → scope。
