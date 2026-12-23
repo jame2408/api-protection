@@ -32,6 +32,7 @@ public class TestHooks
     private static RedisContainer _redis = null!;
     private static ApiKeyManagementWebApplicationFactory _factory = null!;
     private static Respawner _respawner = null!;
+    private static NpgsqlConnection _resetConnection = null!;
 
     public static ApiKeyManagementWebApplicationFactory Factory => _factory;
     public static string PostgresConnectionString => _postgres.GetConnectionString();
@@ -73,9 +74,9 @@ public class TestHooks
         await db.Database.MigrateAsync();
 
         // Initialise Respawn checkpoint
-        await using var conn = new NpgsqlConnection(_postgres.GetConnectionString());
-        await conn.OpenAsync();
-        _respawner = await Respawner.CreateAsync(conn, new RespawnerOptions
+        _resetConnection = new NpgsqlConnection(_postgres.GetConnectionString());
+        await _resetConnection.OpenAsync();
+        _respawner = await Respawner.CreateAsync(_resetConnection, new RespawnerOptions
         {
             DbAdapter = DbAdapter.Postgres
         });
@@ -85,6 +86,7 @@ public class TestHooks
     public static async Task StopInfrastructureAsync()
     {
         await _factory.DisposeAsync();
+        await _resetConnection.DisposeAsync();
         await Task.WhenAll(
             _postgres.DisposeAsync().AsTask(),
             _rabbitmq.DisposeAsync().AsTask(),
@@ -120,9 +122,7 @@ public class TestHooks
         await _redis.ExecAsync(["redis-cli", "flushall"]);
 
         // Reset DB to clean state between scenarios
-        await using var conn = new NpgsqlConnection(_postgres.GetConnectionString());
-        await conn.OpenAsync();
-        await _respawner.ResetAsync(conn);
+        await _respawner.ResetAsync(_resetConnection);
 
         _context.Client.Dispose();
         if (_context.Response is not null)

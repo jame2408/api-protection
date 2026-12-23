@@ -7,14 +7,14 @@ namespace ApiKeyManagement.TestInfrastructure;
 /// Single signing point for functional-test JWTs (ADR-024 §5 Rule 5: step definitions must
 /// not assemble tokens themselves). Signs with the same symmetric key
 /// <see cref="ApiKeyManagementWebApplicationFactory"/> injects into the test host via
-/// "Jwt__SigningKey" — same pattern as the ApiKeyHashing__Pepper test constant.
+/// "Jwt:SigningKey" — same pattern as the ApiKeyHashing:Pepper test constant.
 /// </summary>
 public static class TestTokenFactory
 {
     // ADR-024 §5: the one place this Base64 (32-byte) test signing key is declared;
     // ApiKeyManagementWebApplicationFactory reads this same constant for env var injection.
     // Decodes to the 32-byte ASCII string "functional-test-jwt-signing-32b!" (same
-    // fake-secret pattern as ApiKeyHashing__Pepper — not a real secret).
+    // fake-secret pattern as ApiKeyHashing:Pepper — not a real secret).
     public const string SigningKeyBase64 = "ZnVuY3Rpb25hbC10ZXN0LWp3dC1zaWduaW5nLTMyYiE=";
 
     private static readonly JsonWebTokenHandler Handler = new();
