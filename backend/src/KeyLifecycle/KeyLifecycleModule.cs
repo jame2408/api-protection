@@ -1,5 +1,6 @@
 using ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
 using ApiKeyManagement.KeyLifecycle.CreateApiKey;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.ExpireKey;
 using ApiKeyManagement.KeyLifecycle.GetKey;
 using ApiKeyManagement.KeyLifecycle.ListKeys;
@@ -40,6 +41,8 @@ public static class KeyLifecycleModule
         [SuspendKeyFailureCodes.HumanActorRequired] = new(StatusCodes.Status422UnprocessableEntity, "Human Actor Required"),
         [RevokeLeakedKeysFailureCodes.LeakedPrefixAmbiguous] =
             new(StatusCodes.Status409Conflict, "Leaked Prefix Ambiguous"),
+        [ApiKeyFailureCodes.SignatureRequiredByScope] =
+            new(StatusCodes.Status422UnprocessableEntity, "Signature Required By Scope"),
         [AccessGrantValidationFailureCodes.GrantNotFound] =
             new(StatusCodes.Status422UnprocessableEntity, "Grant Not Found"),
         [AccessGrantValidationFailureCodes.GrantNotActive] = new(StatusCodes.Status409Conflict, "Grant Not Active"),

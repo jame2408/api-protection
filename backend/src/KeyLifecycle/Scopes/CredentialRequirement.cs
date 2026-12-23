@@ -18,7 +18,11 @@ public class CredentialRequirement(IScopeRegistry scopeRegistry)
         var required = await scopeRegistry.AnyRequiresSignatureAsync(scopes, cancel);
         var type = requested ?? (required ? CredentialType.Signature : CredentialType.Bearer);
         if (type == CredentialType.Bearer)
-            return new NewCredential(type);
+        {
+            return required
+                ? FailureProvider.CreateFailure(ApiKeyFailureCodes.SignatureRequiredByScope)
+                : new NewCredential(type);
+        }
 
         if (!SignaturePublicKey.TryParse(publicKey, out var spki, out var thumbprint))
             return FailureProvider.CreateFailure(ApiKeyFailureCodes.ValidationErrorPublicKeyInvalid);

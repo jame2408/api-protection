@@ -14,7 +14,6 @@ Feature: 簽章金鑰
     And   "key-S" 只保存公鑰，沒有雜湊與前綴
     And   "key-S" 的 KeyCreated 事件記錄憑證類型與 thumbprint
 
-  @ignore
   Scenario: 需要簽章的 scope — 不能建立 Bearer 金鑰
     When  "consumer-1" 指定 Bearer 建立金鑰，scope 為 "pii:read"
     Then  回應為錯誤 422 SIGNATURE_REQUIRED_BY_SCOPE
