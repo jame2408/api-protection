@@ -66,7 +66,6 @@ Feature: scope 核可與歸屬變更
     Then  scope 登錄依序為 "payments:read"
     And   scope 登錄中 "payments:read" 的擁有團隊為 "payments"，租戶為 "tenant-A"
 
-  @ignore
   Scenario: SecurityAdmin 可查詢無主清單但不能核可
     Given 團隊 "orders" 擁有 scope "orders:read"
     And   Scope Registry 有無擁有者的 scope "legacy:read"

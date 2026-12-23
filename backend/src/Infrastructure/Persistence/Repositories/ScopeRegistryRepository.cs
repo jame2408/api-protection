@@ -58,6 +58,8 @@ public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
         var matching = db.ScopeRegistryEntries.AsNoTracking();
         if (filter.Status is { } status)
             matching = matching.Where(s => s.Status == status);
+        if (filter.Owned is { } owned)
+            matching = matching.Where(s => (s.OwnerTeamId != null) == owned);
         if (!string.IsNullOrEmpty(filter.Name))
         {
             var pattern = LikePattern.Contains(filter.Name);

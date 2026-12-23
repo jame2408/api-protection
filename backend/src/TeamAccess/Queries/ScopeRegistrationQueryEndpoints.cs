@@ -14,6 +14,7 @@ public static class ScopeRegistrationQueryEndpoints
             "/api/v1/admin/scopes",
             async (
                 ScopeStatus? status,
+                bool? owned,
                 string? name,
                 int? pageSize,
                 string? cursor,
@@ -22,13 +23,13 @@ public static class ScopeRegistrationQueryEndpoints
                 CancellationToken cancel) =>
             {
                 var query = new ListScopeRegistrationsQuery(
-                    new ScopeRegistrationFilter(status, name), pageSize, cursor);
+                    new ScopeRegistrationFilter(status, owned, name), pageSize, cursor);
                 var result = await handler.ListAsync(query, cancel);
 
                 return result.IsFailure
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value.ToResponse());
             })
-            .RequireAuthorization(policy => policy.RequireRole("PlatformAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("PlatformAdmin", "SecurityAdmin"));
     }
 }

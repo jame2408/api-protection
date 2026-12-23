@@ -19,7 +19,7 @@ public record ScopeRegistration(string Name, ScopeStatus Status, Guid? OwnerTeam
 
 /// <summary>Null members do not restrict.</summary>
 /// <param name="Name">Matches part of the name, ignoring case.</param>
-public record ScopeRegistrationFilter(ScopeStatus? Status, string? Name);
+public record ScopeRegistrationFilter(ScopeStatus? Status, bool? Owned, string? Name);
 
 /// <summary>
 /// The scope registry as seen by team ownership (ADR-035 §3, §6). Changes are committed with the
