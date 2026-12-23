@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
 
-public class ScopeRegistryService(AppDbContext db) : IScopeRegistry
+public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
 {
     public async Task<bool> AllExistAsync(
         IEnumerable<string> scopes, CancellationToken cancel = default)

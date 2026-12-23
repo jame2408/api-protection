@@ -216,7 +216,7 @@ public static class InfrastructureModule
 
         services.AddScoped<IApiKeyRepository, ApiKeyRepository>();
         services.AddScoped<IAccessPolicyRepository, AccessPolicyRepository>();
-        services.AddScoped<IScopeRegistry, ScopeRegistryService>();
+        services.AddScoped<IScopeRegistry, ScopeRegistryRepository>();
         return services;
     }
 }
