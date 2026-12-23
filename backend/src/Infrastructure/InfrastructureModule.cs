@@ -41,6 +41,7 @@ public static class InfrastructureModule
         services.AddScoped<IAccessPolicyRepository, AccessPolicyRepository>();
         services.AddScoped<ITenantRepository, TenantRepository>();
         services.AddScoped<IConsumerRepository, ConsumerRepository>();
+        services.AddScoped<IConsumerReadRepository, ConsumerRepository>();
         services.AddScoped<IScopeRegistry, ScopeRegistryService>();
         services.AddScoped<IAuditEntryRepository, AuditEntryRepository>();
         services.AddScoped<IAuditExportJobRepository, AuditExportJobRepository>();

@@ -16,7 +16,6 @@ Feature: 查詢端點
 
   # --- Consumer（§3.1.6／3.1.7） ---
 
-  @ignore
   Scenario: 查詢 Consumer 列表 — 分頁且只含本租戶
     Given 租戶 "tenant-A" 有 3 個 Consumer，另一個租戶有 1 個
     And   操作者為租戶 "tenant-A" 的 TenantAdmin
