@@ -29,6 +29,9 @@
 
 ## Non-blocking follow-ups（已登記，未排程）
 
+- `UsageBaseline` 沒有 `xmin` 並行權杖：同一金鑰的兩個事件被並行消費時，後寫者可能蓋掉較新的狀態（影響限於基線暫停／恢復，機率低）。加上時需一併處理每小時計算工作遇衝突的重試。
+- 稽核匯出內容存在資料庫欄位（每租戶同時 3 筆、每筆上限 10 萬列、保留 7 天）；量大時改外部物件儲存與串流下載。
+
 - Value-level secret redaction coverage could be extended for additional token shapes:
   - Slack tokens: `xoxb-` / `xoxp-`
   - GitLab personal access tokens: `glpat-`

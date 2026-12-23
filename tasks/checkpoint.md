@@ -10,7 +10,7 @@
 
 ## 已完成（含 commit hash）
 
-> **2026-12-22～23：產品後端開發完成**。使用者以 /goal 指示「完成本專案開發，功能或需求問題依最佳實務自行處理，過程都自己決策」，據此 backlog 晉升與規格缺口裁決委派給協調者。範圍 `cbe1a91..HEAD`；`.feature` 173/173、無 `@ignore`。
+> **2026-12-22～23：產品後端開發完成**。使用者以 /goal 指示「完成本專案開發，功能或需求問題依最佳實務自行處理，過程都自己決策」，據此 backlog 晉升與規格缺口裁決委派給協調者。範圍 `cbe1a91..HEAD`；`.feature` 174/174、無 `@ignore`。
 
 - **Wave 8–9**（`89fcd27`～）：validate-key 五層漏斗完成；Access Policy 完成。修掉既有缺陷：policy 的 `KeyId` 從未連到真正的金鑰，且與金鑰分兩次提交。
 - **Wave 10**：Tenant Management。
@@ -18,9 +18,10 @@
 - **Wave 12**：Monitoring（規則、警報、Redis 遙測、偵測引擎、自動鎖定、基線）。
 - **Wave 13**：租戶隔離與角色授權、並行衝突 409、八個查詢端點（ADR-033）；共用 HTTP 邊界 `SharedWeb`（ADR-031）。
 - **Wave 14**：獨立安全審查 16 項缺陷修復；scope 改由設定 `ScopeRegistry:Scopes` 於啟動時登錄；本機 compose 環境、`docs/operations.md`、效能 smoke。
+- **Wave 15**（`dc7ff97`～`a5dd21c`）：複審發現的 10 項收尾修正。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
-**驗收證據**：full gate 綠（功能測試 437 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；效能數字見 `docs/verification-matrix.md` 第 19f 項。
+**驗收證據**：full gate 綠（功能測試 485 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；效能數字見 `docs/verification-matrix.md` 第 19f 項。
 
 ## 待驗證
 
