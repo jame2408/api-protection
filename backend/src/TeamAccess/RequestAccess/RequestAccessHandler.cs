@@ -32,6 +32,9 @@ public class RequestAccessHandler(
         if (consumer is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
 
+        if (!consumer.IsAdmin(command.Actor.Id))
+            return FailureProvider.CreateFailure(TeamFailureCodes.Forbidden);
+
         var provider = await teams.GetByIdAsync(command.ProviderTeamId, command.TenantId, cancel);
         if (provider is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);

@@ -27,7 +27,6 @@ Feature: 跨團隊存取授權
     When  操作者代表團隊 "orders" 向 "payments" 申請 scope "payments:write"
     Then  回應為錯誤 409 ACCESS_GRANT_ALREADY_EXISTS
 
-  @ignore
   Scenario: 非使用方團隊管理者代為申請 — 拒絕
     Given 操作者為團隊管理者 "alice"
     When  操作者代表團隊 "orders" 向 "payments" 申請 scope "payments:read"
