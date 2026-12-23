@@ -9,7 +9,6 @@ Feature: 查詢端點
     When  操作者查詢租戶 "tenant-A"
     Then  回應的租戶資料與 "tenant-A" 相符
 
-  @ignore
   Scenario: 查詢不存在的租戶 — 404
     Given 操作者為 Platform Admin
     When  操作者查詢租戶 "tenant-X"
