@@ -1,0 +1,67 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using ApiKeyManagement.FunctionalTests.Infrastructure;
+using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.TeamAccess.Domain;
+using ApiKeyManagement.TeamAccess.RegisterTeam;
+using ApiKeyManagement.TestInfrastructure;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Reqnroll;
+
+namespace ApiKeyManagement.FunctionalTests.Steps;
+
+/// <summary>24_ManageTeams.feature.</summary>
+[Binding]
+public class TeamSteps(FunctionalTestContext ctx)
+{
+    private readonly FunctionalTestContext _ctx = ctx;
+
+    private AppDbContext Db =>
+        _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+
+    private string TeamsUrl => $"/api/v1/tenants/{_ctx.CurrentTenantId}/teams";
+
+    private Task<Team> TeamNamedAsync(string name)
+        => Db.Teams.AsNoTracking().SingleAsync(t => t.Name == name && t.TenantId == _ctx.CurrentTenantId);
+
+    private async Task CaptureAsync(Task<HttpResponseMessage> request)
+    {
+        _ctx.Response = await request;
+        _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
+    }
+
+    [Given(@"租戶 ""([^""]*)"" 有尚未屬於任何團隊的 Consumer ""([^""]*)""")]
+    public async Task GivenUnlinkedConsumer(string tenantId, string consumerId)
+    {
+        _ctx.CurrentTenantId = tenantId;
+        _ctx.AddSeedTenant(tenantId);
+        _ctx.AddSeedConsumer(consumerId, tenantId);
+        await Db.SaveChangesAsync();
+    }
+
+    [When(@"操作者註冊團隊 ""([^""]*)""，Consumer 為 ""([^""]*)""，管理者為 ""([^""]*)""")]
+    public Task WhenRegisteringTeam(string name, string consumerId, string admin)
+        => CaptureAsync(_ctx.Client.PostAsJsonAsync(
+            TeamsUrl, new RegisterTeamEndpoint.Request(name, consumerId, [admin])));
+
+    [Then(@"團隊 ""([^""]*)"" 建立成功，管理者為 ""([^""]*)""")]
+    public async Task ThenTeamCreated(string name, string admin)
+    {
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.Created, _ctx.ResponseBody);
+        using var body = JsonDocument.Parse(_ctx.ResponseBody!);
+        var team = await TeamNamedAsync(name);
+        body.RootElement.GetProperty("teamId").GetGuid().Should().Be(team.Id);
+        team.AdminSubjects.Should().Equal(admin);
+    }
+
+    [Then(@"團隊 ""([^""]*)"" 產生 (Team\w+) 事件")]
+    public async Task ThenTeamEvent(string name, string eventType)
+    {
+        var team = await TeamNamedAsync(name);
+        using var payload = Db.RequireOutboxEvent(eventType, team.Id);
+        payload.RootElement.GetProperty("tenantId").GetString().Should().Be(_ctx.CurrentTenantId);
+    }
+}

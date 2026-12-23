@@ -7,6 +7,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Domain.Events;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -44,6 +45,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<UsageMinuteBucket> UsageMinuteBuckets => Set<UsageMinuteBucket>();
     public DbSet<ProcessedEvent> ProcessedEvents => Set<ProcessedEvent>();
     public DbSet<LockRequestDeadLetter> LockRequestDeadLetters => Set<LockRequestDeadLetter>();
+
+    public DbSet<Team> Teams => Set<Team>();
 
     // ITenantQueryContext implementation
     IQueryable<Tenant> ITenantQueryContext.Tenants => Tenants;

@@ -26,6 +26,8 @@ internal static class AuditEventRules
         "keyId", "consumerId", "tenantId", "name", "environment", "scopes", "keyPrefix", "expiresAt", "policyId"
     ];
 
+    private static readonly string[] TeamAttributes = ["teamId", "tenantId", "name", "consumerId", "adminSubjects"];
+
     private static readonly string[] PolicyAttributes = ["policyId", "keyId", "ipAllowlist", "rateLimitConfig"];
 
     /// <summary>Events that are deliberately not part of the audit trail.</summary>
@@ -62,6 +64,7 @@ internal static class AuditEventRules
                 Before = payload => Copy(payload.GetProperty("before")),
                 After = payload => Copy(payload.GetProperty("after")),
             },
+            ["TeamRegistered"] = new(AuditActions.TeamRegistered) { After = payload => Pick(payload, TeamAttributes) },
             ["AnomalyDetected"] = new(AuditActions.AnomalyDetected)
             {
                 After = payload => Copy(payload.GetProperty("details")),

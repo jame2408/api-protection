@@ -11,6 +11,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle;
 using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.SharedWeb;
+using ApiKeyManagement.TeamAccess;
 using ApiKeyManagement.TenantManagement;
 using Microsoft.AspNetCore.Authorization;
 
@@ -27,6 +28,7 @@ builder.Services.AddReadinessChecks();
 builder.Services.AddMessaging(builder.Configuration, AuditModule.AddAuditConsumers, MonitoringModule.AddMonitoringConsumers);
 builder.Services.AddBackgroundJobs(builder.Configuration);
 builder.Services.AddTenantManagementModule();
+builder.Services.AddTeamAccessModule();
 builder.Services.AddKeyLifecycleModule();
 builder.Services.AddAccessPolicyModule();
 builder.Services.AddAuditModule();
@@ -76,6 +78,7 @@ var api = app.MapTenantScopedGroup();
 api.MapKeyLifecycleEndpoints();
 api.MapAccessPolicyEndpoints();
 api.MapTenantManagementEndpoints();
+api.MapTeamAccessEndpoints();
 api.MapAuditEndpoints();
 api.MapMonitoringEndpoints();
 

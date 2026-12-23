@@ -1,0 +1,33 @@
+using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedWeb;
+using ApiKeyManagement.TeamAccess.RegisterTeam;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ApiKeyManagement.TeamAccess;
+
+public static class TeamAccessModule
+{
+    // 只列本 BC 獨有的碼；共用碼由 SharedWeb 內建（ADR-031 §2）。
+    private static readonly FailureStatusMap FailureStatuses = new(new Dictionary<string, FailureStatus>
+    {
+        [ConsumerValidationFailureCodes.TenantNotFound] = new(StatusCodes.Status404NotFound, "Tenant Not Found"),
+        [ConsumerValidationFailureCodes.ConsumerNotFound] = new(StatusCodes.Status404NotFound, "Consumer Not Found"),
+        [ConsumerValidationFailureCodes.TenantSuspended] = new(StatusCodes.Status403Forbidden, "Tenant Suspended"),
+    });
+
+    public static IServiceCollection AddTeamAccessModule(this IServiceCollection services)
+    {
+        services.AddSingleton(FailureStatuses);
+        services.AddScoped<IRegisterTeamHandler, RegisterTeamHandler>();
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapTeamAccessEndpoints(this IEndpointRouteBuilder app)
+    {
+        RegisterTeamEndpoint.Map(app);
+        return app;
+    }
+}

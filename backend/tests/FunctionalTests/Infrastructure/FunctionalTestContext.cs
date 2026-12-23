@@ -39,4 +39,7 @@ public class FunctionalTestContext
     /// plaintext), for steps that need to send the actual key material over the wire (e.g. the
     /// Data Plane validate-key When step) — mirrors <see cref="SeededKeys"/>.</summary>
     public Dictionary<string, string> SeededRawKeys { get; } = new();
+
+    /// <summary>The access grant the scenario is currently about.</summary>
+    public Guid CurrentGrantId { get; set; }
 }

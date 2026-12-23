@@ -1,7 +1,6 @@
 # 場景來源：role-management discovery R8／R10／H4；ADR-035 §1、§3；docs/detailed-design/team-access.md §1
 Feature: 管理團隊與 scope 歸屬
 
-  @ignore
   Scenario: TenantAdmin 註冊團隊 — 成功
     Given 租戶 "tenant-A" 有尚未屬於任何團隊的 Consumer "consumer-pay"
     And   操作者為租戶 "tenant-A" 的 TenantAdmin

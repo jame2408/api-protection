@@ -20,6 +20,7 @@ internal static class ArchitectureRules
         "ApiKeyManagement.Audit",
         "ApiKeyManagement.KeyLifecycle",
         "ApiKeyManagement.Monitoring",
+        "ApiKeyManagement.TeamAccess",
         "ApiKeyManagement.TenantManagement",
         "ApiKeyManagement.Infrastructure",
     ];

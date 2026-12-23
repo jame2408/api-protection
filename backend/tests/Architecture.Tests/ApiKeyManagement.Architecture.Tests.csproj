@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SharedKernel\ApiKeyManagement.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\src\TeamAccess\ApiKeyManagement.TeamAccess.csproj" />
     <ProjectReference Include="..\..\src\KeyLifecycle\ApiKeyManagement.KeyLifecycle.csproj" />
     <ProjectReference Include="..\..\src\AccessPolicy\ApiKeyManagement.AccessPolicy.csproj" />
     <ProjectReference Include="..\..\src\Monitoring\ApiKeyManagement.Monitoring.csproj" />

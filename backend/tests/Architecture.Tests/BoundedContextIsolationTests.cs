@@ -28,6 +28,7 @@ public class BoundedContextIsolationTests
         "ApiKeyManagement.Audit",
         "ApiKeyManagement.KeyLifecycle",
         "ApiKeyManagement.Monitoring",
+        "ApiKeyManagement.TeamAccess",
         "ApiKeyManagement.TenantManagement",
     ];
 

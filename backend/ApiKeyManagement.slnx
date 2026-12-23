@@ -24,6 +24,9 @@
   <Folder Name="/src/SharedWeb/">
     <Project Path="src/SharedWeb/ApiKeyManagement.SharedWeb.csproj" />
   </Folder>
+  <Folder Name="/src/TeamAccess/">
+    <Project Path="src/TeamAccess/ApiKeyManagement.TeamAccess.csproj" />
+  </Folder>
   <Folder Name="/src/TenantManagement/">
     <Project Path="src/TenantManagement/ApiKeyManagement.TenantManagement.csproj" />
   </Folder>

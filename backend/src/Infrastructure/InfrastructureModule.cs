@@ -10,6 +10,7 @@ using ApiKeyManagement.Infrastructure.Telemetry;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -45,6 +46,7 @@ public static class InfrastructureModule
         services.AddScoped<IConsumerRepository, ConsumerRepository>();
         services.AddScoped<IConsumerReadRepository, ConsumerRepository>();
         services.AddScoped<IScopeRegistry, ScopeRegistryRepository>();
+        services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<IAuditEntryRepository, AuditEntryRepository>();
         services.AddScoped<IAuditExportJobRepository, AuditExportJobRepository>();
         services.AddScoped<IDetectionRuleRepository, DetectionRuleRepository>();
