@@ -57,6 +57,28 @@ public class NulCharacterTests(MessagingFixture fixture)
         problem.RootElement.GetProperty("errorCode").GetString().Should().StartWith("VALIDATION_ERROR");
     }
 
+    /// <summary>PostgreSQL stores every other control character, so none of them needs refusing.</summary>
+    [Theory]
+    [InlineData("%01")]
+    [InlineData("%08")]
+    [InlineData("%0A")]
+    [InlineData("%1F")]
+    [InlineData("%7F")]
+    public async Task OtherControlCharacters_AreOrdinaryInput(string encoded)
+    {
+        var cursor = Base64Url.EncodeToString(Encoding.UTF8.GetBytes(
+            $$"""{"at":"2026-01-01T00:00:00+00:00","id":"a\u00{{encoded[1..]}}"}"""));
+        var token = TestTokenFactory.CreatePlatformAdminToken();
+
+        using var query = await SendAsync(
+            "GET", $"/api/v1/tenants/{Tenant}/audit-logs?actor={encoded}", null, token);
+        using var paged = await SendAsync(
+            "GET", $"/api/v1/tenants/{Tenant}/consumers?cursor={cursor}", null, token);
+
+        ((int)query.StatusCode).Should().BeLessThan(500);
+        ((int)paged.StatusCode).Should().BeLessThan(500);
+    }
+
     /// <summary>A backslash followed by "u0000" is six ordinary characters.</summary>
     [Fact]
     public async Task EscapedBackslashBeforeU0000_IsOrdinaryText()
