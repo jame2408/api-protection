@@ -83,6 +83,14 @@ public class AccessGrantSteps(FunctionalTestContext ctx)
     public Task WhenRejecting(string reason)
         => PostToGrantAsync("reject", new AccessGrantWorkflowEndpoints.ReasonRequest(reason));
 
+    [When(@"操作者申請將該授權的 scope 改為 ""([^""]*)""")]
+    public Task WhenAmending(string scopes)
+        => PostToGrantAsync("amend", new AccessGrantWorkflowEndpoints.ScopesRequest(Split(scopes)));
+
+    [Then(@"授權的待審 scope 為 ""([^""]*)""")]
+    public async Task ThenPendingScopes(string scopes)
+        => (await CurrentGrantAsync()).PendingScopes.Should().Equal(Split(scopes));
+
     [Then(@"授權狀態為 (Requested|Active|Rejected|Revoked)，裁決原因為「([^」]*)」")]
     public async Task ThenGrantDecision(AccessGrantStatus status, string reason)
     {

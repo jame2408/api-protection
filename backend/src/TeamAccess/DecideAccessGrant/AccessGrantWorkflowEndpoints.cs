@@ -14,6 +14,8 @@ public static class AccessGrantWorkflowEndpoints
 
     public record ReasonRequest(string? Reason);
 
+    public record ScopesRequest(IReadOnlyList<string>? Scopes);
+
     public static void Map(IEndpointRouteBuilder app)
     {
         app.MapPost(
@@ -45,6 +47,23 @@ public static class AccessGrantWorkflowEndpoints
                     tenantId, grantId, Actor.FromClaims(httpContext.User), request.Reason);
 
                 return Respond(await handler.RejectAsync(command, cancel), httpContext);
+            })
+            .RequireAuthorization(policy => policy.RequireRole(Members));
+
+        app.MapPost(
+            Route + "amend",
+            async (
+                string tenantId,
+                Guid grantId,
+                ScopesRequest request,
+                IAccessGrantWorkflowHandler handler,
+                HttpContext httpContext,
+                CancellationToken cancel) =>
+            {
+                var command = new GrantCommand(
+                    tenantId, grantId, Actor.FromClaims(httpContext.User), Scopes: request.Scopes);
+
+                return Respond(await handler.AmendAsync(command, cancel), httpContext);
             })
             .RequireAuthorization(policy => policy.RequireRole(Members));
     }

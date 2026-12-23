@@ -1,9 +1,11 @@
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TeamAccess.Domain;
 
 namespace ApiKeyManagement.TeamAccess.DecideAccessGrant;
 
-public record GrantCommand(string TenantId, Guid GrantId, Actor Actor, string? Reason = null);
+public record GrantCommand(
+    string TenantId, Guid GrantId, Actor Actor, string? Reason = null, IReadOnlyList<string>? Scopes = null);
 
 /// <summary>The transitions a team administrator makes on an existing grant (detailed-design §2.1).</summary>
 public interface IAccessGrantWorkflowHandler
@@ -11,11 +13,14 @@ public interface IAccessGrantWorkflowHandler
     Task<Result<AccessGrantView, Failure>> ApproveAsync(GrantCommand command, CancellationToken cancel = default);
 
     Task<Result<AccessGrantView, Failure>> RejectAsync(GrantCommand command, CancellationToken cancel = default);
+
+    Task<Result<AccessGrantView, Failure>> AmendAsync(GrantCommand command, CancellationToken cancel = default);
 }
 
 public class AccessGrantWorkflowHandler(
     IAccessGrantRepository grants,
     ITeamRepository teams,
+    IScopeCatalog scopeCatalog,
     TimeProvider clock
 ) : IAccessGrantWorkflowHandler
 {
@@ -38,6 +43,27 @@ public class AccessGrantWorkflowHandler(
                     : grant.Reject(reason.Value, command.Actor, clock.GetUtcNow());
             },
             cancel);
+
+    public async Task<Result<AccessGrantView, Failure>> AmendAsync(
+        GrantCommand command, CancellationToken cancel = default)
+    {
+        var scopes = AccessGrant.RequireScopes(command.Scopes);
+        if (scopes.IsFailure)
+            return scopes.Error;
+
+        var grant = await grants.GetByIdAsync(command.GrantId, command.TenantId, cancel);
+        if (grant is null)
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.NotFound);
+
+        var owned = await scopeCatalog.ListOwnedByAsync(grant.ProviderTeamId, cancel);
+
+        return await ApplyAsync(
+            command, Side.Consumer,
+            tracked => scopes.Value.Except(owned, StringComparer.Ordinal).Any()
+                ? FailureProvider.CreateFailure(AccessGrantFailureCodes.ScopeNotOwnedByProvider)
+                : tracked.RequestAmendment(scopes.Value, clock.GetUtcNow()),
+            cancel);
+    }
 
     private async Task<Result<AccessGrantView, Failure>> ApplyAsync(
         GrantCommand command, Side side, Func<AccessGrant, Result<AccessGrant, Failure>> transition,

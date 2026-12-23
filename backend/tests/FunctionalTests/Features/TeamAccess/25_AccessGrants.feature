@@ -59,7 +59,6 @@ Feature: 跨團隊存取授權
     When  操作者拒絕該授權，原因為「」
     Then  回應為錯誤 400 VALIDATION_ERROR:reason_empty
 
-  @ignore
   Scenario: 使用方申請修改生效中的授權 — 待審
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Active
     And   操作者為團隊管理者 "bob"

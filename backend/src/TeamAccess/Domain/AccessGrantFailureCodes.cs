@@ -8,6 +8,7 @@ public static class AccessGrantFailureCodes
     public const string InvalidStateTransition = "INVALID_STATE_TRANSITION";
     public const string ValidationErrorReasonEmpty = "VALIDATION_ERROR:reason_empty";
     public const string ValidationErrorReasonTooLong = "VALIDATION_ERROR:reason_too_long";
+    public const string ValidationErrorScopesUnchanged = "VALIDATION_ERROR:scopes_unchanged";
     public const string ValidationErrorScopesEmpty = "VALIDATION_ERROR:scopes_empty";
     public const string ValidationErrorScopesTooMany = "VALIDATION_ERROR:scopes_too_many";
     public const string ValidationErrorJustificationEmpty = "VALIDATION_ERROR:justification_empty";

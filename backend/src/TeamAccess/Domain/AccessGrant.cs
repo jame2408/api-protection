@@ -90,6 +90,21 @@ public class AccessGrant : AggregateRoot<Guid>
         return this;
     }
 
+    /// <summary><paramref name="scopes"/> is the whole new set, not a delta.</summary>
+    public Result<AccessGrant, Failure> RequestAmendment(IReadOnlyList<string> scopes, DateTimeOffset now)
+    {
+        if (Status != AccessGrantStatus.Active || PendingScopes is not null)
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.InvalidStateTransition);
+        if (scopes.Order(StringComparer.Ordinal).SequenceEqual(Scopes.Order(StringComparer.Ordinal)))
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.ValidationErrorScopesUnchanged);
+
+        PendingScopes = scopes;
+        UpdatedAt = now;
+        AddDomainEvent(new AccessGrantAmendmentRequested(Guid.NewGuid(), now, Id, TenantId, Scopes, scopes));
+
+        return this;
+    }
+
     public static AccessGrant Request(
         Team provider, Team consumer, IReadOnlyList<string> scopes, string justification, DateTimeOffset now)
     {
