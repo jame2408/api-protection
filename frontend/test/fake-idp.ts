@@ -1,0 +1,85 @@
+// 只給測試用的假 IdP 兼假 API：一次性 code、PKCE 與 client secret 都照真的檢查。
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { fakeToken } from './fake-token'
+
+export const CLIENT_ID = 'fake-web-client'
+export const CLIENT_SECRET = 'fake-client-secret-for-tests-only'
+
+interface Grant {
+  accessToken: string
+  nonce: string
+  challenge: string
+  redirectUri: string
+}
+
+export async function startFakeIdp() {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const grants = new Map<string, Grant>()
+  const state = { apiStatus: 200, tokenRequests: 0, issuer: '', nonceOverride: '' }
+
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const idToken = (nonce: string) => {
+    const now = Math.floor(Date.now() / 1000)
+    const input = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({
+      iss: state.issuer, aud: CLIENT_ID, sub: 'fake-user', nonce: state.nonceOverride || nonce, iat: now, exp: now + 300,
+    })}`
+    return `${input}.${sign('sha256', Buffer.from(input), privateKey).toString('base64url')}`
+  }
+
+  const server = createServer((request, response) => {
+    let body = ''
+    request.on('data', chunk => (body += chunk))
+    request.on('end', () => {
+      const reply = (status: number, value: unknown) => {
+        response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+      }
+      if (request.url === '/.well-known/openid-configuration') {
+        return reply(200, {
+          issuer: state.issuer,
+          authorization_endpoint: `${state.issuer}/authorize`,
+          token_endpoint: `${state.issuer}/token`,
+          end_session_endpoint: `${state.issuer}/logout`,
+          jwks_uri: `${state.issuer}/jwks`,
+          response_types_supported: ['code'],
+          id_token_signing_alg_values_supported: ['RS256'],
+          code_challenge_methods_supported: ['S256'],
+        })
+      }
+      if (request.url === '/api/v1/scopes') return reply(state.apiStatus, [])
+      if (request.url !== '/token') return reply(404, {})
+
+      state.tokenRequests++
+      const form = new URLSearchParams(body)
+      const grant = grants.get(form.get('code') ?? '')
+      grants.delete(form.get('code') ?? '')
+      const challenge = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')
+      if (form.get('client_id') !== CLIENT_ID || form.get('client_secret') !== CLIENT_SECRET
+        || !grant || grant.challenge !== challenge || grant.redirectUri !== form.get('redirect_uri')) {
+        return reply(400, { error: 'invalid_grant' })
+      }
+      return reply(200, { access_token: grant.accessToken, token_type: 'Bearer', id_token: idToken(grant.nonce) })
+    })
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  state.issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  return {
+    state,
+    /** 模擬使用者在 IdP 完成登入：回傳 IdP 導回的 callback 查詢字串。 */
+    authorize(authorizationUrl: URL, claims: Record<string, unknown> = {}) {
+      const query = authorizationUrl.searchParams
+      const code = `fake-code-${randomUUID()}`
+      const accessToken = fakeToken(claims)
+      grants.set(code, {
+        accessToken,
+        nonce: query.get('nonce')!,
+        challenge: query.get('code_challenge')!,
+        redirectUri: query.get('redirect_uri')!,
+      })
+      return { code, accessToken, search: `?${new URLSearchParams({ code, state: query.get('state')! })}` }
+    },
+    close: () => new Promise(resolve => server.close(resolve)),
+  }
+}

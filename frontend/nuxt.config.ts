@@ -17,10 +17,23 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
 
   // 伺服器端設定，由 NUXT_API_BASE_URL、NUXT_SESSION_PASSWORD、NUXT_COOKIE_SECURE 覆寫。
+  // 全部只在伺服器端；登入方式由 /api/auth/session 告知介面。
   runtimeConfig: {
     apiBaseUrl: '',
     sessionPassword: '',
     cookieSecure: !import.meta.dev,
+    // NUXT_APP_ORIGIN：OIDC 模式必填，redirect_uri 由它組出。
+    appOrigin: '',
+    // NUXT_OIDC_*：設定 issuer 即停用貼 token 登入。claim 名稱需與 API 的 Jwt:Claims:* 一致。
+    oidc: {
+      issuer: '',
+      clientId: '',
+      clientSecret: '',
+      scope: 'openid profile',
+      roleClaim: 'role',
+      tenantIdClaim: 'tenantId',
+      consumerIdClaim: 'consumerId',
+    },
   },
 
   routeRules: {

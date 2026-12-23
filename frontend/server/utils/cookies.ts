@@ -1,0 +1,82 @@
+// 加密後的值可能超過單一 cookie 的 4 KiB 上限（IdP 的 token 很大），分段存放。
+import { deleteCookie, getCookie, sealSession, setCookie, unsealSession, type H3Event, type SessionConfig } from 'h3'
+
+const CHUNK_SIZE = 3800
+const MAX_CHUNKS = 5
+
+export interface SealedCookie {
+  name: string
+  maxAge: number
+  sameSite: 'strict' | 'lax'
+  path: string
+}
+
+const partName = (name: string, index: number) => (index === 0 ? name : `${name}.${index}`)
+
+function sessionConfig(event: H3Event, cookie: SealedCookie): SessionConfig {
+  const config = useRuntimeConfig(event)
+  return {
+    name: cookie.name,
+    password: config.sessionPassword,
+    maxAge: cookie.maxAge,
+    // 不接受以 header 帶入。
+    sessionHeader: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: cookie.sameSite,
+      secure: String(config.cookieSecure) !== 'false',
+      path: cookie.path,
+    },
+  }
+}
+
+export async function writeSealed(event: H3Event, cookie: SealedCookie, data: object): Promise<void> {
+  const config = sessionConfig(event, cookie)
+  // 一律建立新的內容：useSession 會沿用舊 cookie 的建立時間與效期。
+  event.context.sessions = {
+    ...event.context.sessions,
+    [cookie.name]: { id: crypto.randomUUID(), createdAt: Date.now(), data: { ...data } },
+  }
+  const sealed = await sealSession(event, config)
+  const parts = sealed.match(new RegExp(`.{1,${CHUNK_SIZE}}`, 'g'))!
+  if (parts.length > MAX_CHUNKS) throw new Error('sealed cookie too large')
+
+  for (let index = 0; index < MAX_CHUNKS; index++) {
+    const name = partName(cookie.name, index)
+    const part = parts[index]
+    if (part) setCookie(event, name, part, { ...config.cookie, maxAge: cookie.maxAge })
+    // 上一份比較長時留下的分段。
+    else if (getCookie(event, name) !== undefined) deleteCookie(event, name, config.cookie || undefined)
+  }
+}
+
+export function hasCookie(event: H3Event, cookie: SealedCookie): boolean {
+  return Boolean(getCookie(event, cookie.name))
+}
+
+/** 沒有、過期、缺段或被竄改一律回 null。 */
+export async function readSealed(event: H3Event, cookie: SealedCookie): Promise<Record<string, unknown> | null> {
+  let sealed = ''
+  for (let index = 0; index < MAX_CHUNKS; index++) {
+    const part = getCookie(event, partName(cookie.name, index))
+    if (!part) break
+    sealed += part
+  }
+  if (!sealed) return null
+
+  try {
+    const { data } = await unsealSession(event, sessionConfig(event, cookie), sealed)
+    return data ?? null
+  }
+  catch {
+    return null
+  }
+}
+
+export function clearSealed(event: H3Event, cookie: SealedCookie): void {
+  const options = sessionConfig(event, cookie).cookie || undefined
+  for (let index = 0; index < MAX_CHUNKS; index++) {
+    const name = partName(cookie.name, index)
+    if (index === 0 || getCookie(event, name) !== undefined) deleteCookie(event, name, options)
+  }
+}

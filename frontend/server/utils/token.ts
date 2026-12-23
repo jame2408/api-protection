@@ -3,19 +3,46 @@ import { HUMAN_ROLES, type Role, type SessionUser } from '../../shared/utils/rol
 /** 工作階段最長 8 小時，且不超過 token 的 exp。 */
 export const MAX_SESSION_SECONDS = 8 * 60 * 60
 
-// 加密後的 cookie 必須放得進瀏覽器的 4 KiB 上限。
-const MAX_TOKEN_LENGTH = 2500
+// 貼上的 token 與 IdP 簽發的 access token 上限；後者常帶很多群組，cookie 分段存放。
+const MAX_PASTED_TOKEN_LENGTH = 2500
+const MAX_ISSUED_TOKEN_LENGTH = 8000
+
+/** IdP 使用的 claim 名稱，需與 API 的 Jwt:Claims:* 一致。 */
+export interface ClaimNames {
+  role: string
+  tenantId: string
+  consumerId: string
+}
 
 export type TokenResult
   = | { ok: true, user: SessionUser }
     | { ok: false, errorCode: 'INVALID_TOKEN' | 'UNSUPPORTED_ROLE' }
 
+const isHuman = (role: unknown): role is Role => (HUMAN_ROLES as readonly unknown[]).includes(role)
+
+/** 與 API 相同：多值時只挑本系統認得的角色，必須恰好一個。 */
+function issuedRole(claim: unknown): Role | null {
+  const known = new Set([claim].flat().filter(r => r === 'System' || isHuman(r)))
+  const [role] = known
+  return known.size === 1 && isHuman(role) ? role : null
+}
+
+/** 缺少回 null；多值或非字串回 undefined（API 會拒絕這種 token）。 */
+function single(claim: unknown): string | null | undefined {
+  if (claim === undefined || claim === null) return null
+  const values = [claim].flat()
+  if (values.length === 0) return null
+  return values.length === 1 && typeof values[0] === 'string' ? values[0] : undefined
+}
+
 /**
  * 只解析宣告供介面顯示；簽章由 API 驗證，這裡的結果不能拿來做授權判斷。
+ * 給了 <paramref name="idp"/> 表示 token 由 IdP 簽發。
  */
-export function readToken(token: string, nowSeconds: number): TokenResult {
+export function readToken(token: string, nowSeconds: number, idp?: ClaimNames): TokenResult {
   const invalid: TokenResult = { ok: false, errorCode: 'INVALID_TOKEN' }
-  if (token.length > MAX_TOKEN_LENGTH || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) return invalid
+  const maxLength = idp ? MAX_ISSUED_TOKEN_LENGTH : MAX_PASTED_TOKEN_LENGTH
+  if (token.length > maxLength || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) return invalid
 
   let claims: Record<string, unknown>
   try {
@@ -30,20 +57,14 @@ export function readToken(token: string, nowSeconds: number): TokenResult {
   const exp = claims?.exp
   if (!sub || typeof exp !== 'number' || exp <= nowSeconds) return invalid
 
-  const role = text('role')
-  if (!role || !(HUMAN_ROLES as readonly string[]).includes(role)) return { ok: false, errorCode: 'UNSUPPORTED_ROLE' }
+  const role = idp ? issuedRole(claims[idp.role]) : text('role')
+  if (!isHuman(role)) return { ok: false, errorCode: 'UNSUPPORTED_ROLE' }
 
-  return {
-    ok: true,
-    user: {
-      sub,
-      name: text('name') ?? sub,
-      role: role as Role,
-      tenantId: text('tenantId'),
-      consumerId: text('consumerId'),
-      exp,
-    },
-  }
+  const tenantId = idp ? single(claims[idp.tenantId]) : text('tenantId')
+  const consumerId = idp ? single(claims[idp.consumerId]) : text('consumerId')
+  if (tenantId === undefined || consumerId === undefined) return invalid
+
+  return { ok: true, user: { sub, name: text('name') ?? sub, role, tenantId, consumerId, exp } }
 }
 
 export function sessionLifetime(exp: number, nowSeconds: number): number {

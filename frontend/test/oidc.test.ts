@@ -1,0 +1,348 @@
+import { createApp, createRouter, eventHandler, toWebHandler, type EventHandler } from 'h3'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { oidcProblems } from '../server/utils/oidc-config'
+import { safeReturnPath } from '../server/utils/return-path'
+import { CLIENT_ID, CLIENT_SECRET, startFakeIdp } from './fake-idp'
+import { fakeToken } from './fake-token'
+
+const APP = 'http://app.example.test'
+
+let idp: Awaited<ReturnType<typeof startFakeIdp>>
+let handle: (request: Request) => Promise<Response>
+const config = {
+  sessionPassword: 'fake-session-password-for-tests-only-0000',
+  cookieSecure: false,
+  apiBaseUrl: '',
+  appOrigin: APP,
+  oidc: {
+    issuer: '', clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, scope: 'openid profile',
+    roleClaim: 'role', tenantIdClaim: 'tenantId', consumerIdClaim: 'consumerId',
+  },
+}
+
+beforeAll(async () => {
+  idp = await startFakeIdp()
+  config.apiBaseUrl = idp.state.issuer
+  config.oidc.issuer = idp.state.issuer
+  vi.stubGlobal('useRuntimeConfig', () => config)
+  vi.stubGlobal('defineEventHandler', eventHandler)
+
+  const route = async (path: string) => ((await import(path)) as { default: EventHandler }).default
+  const router = createRouter()
+    .get('/api/auth/oidc/login', await route('../server/api/auth/oidc/login.get'))
+    .get('/api/auth/oidc/callback', await route('../server/api/auth/oidc/callback.get'))
+    .get('/api/auth/oidc/logout', await route('../server/api/auth/oidc/logout.get'))
+    .get('/api/auth/session', await route('../server/api/auth/session.get'))
+    .post('/api/auth/login', await route('../server/api/auth/login.post'))
+    .post('/api/auth/logout', await route('../server/api/auth/logout.post'))
+  handle = toWebHandler(createApp().use(router))
+})
+
+afterAll(() => idp.close())
+
+beforeEach(() => {
+  idp.state.apiStatus = 200
+  idp.state.nonceOverride = ''
+  Object.assign(config.oidc, { roleClaim: 'role', tenantIdClaim: 'tenantId', consumerIdClaim: 'consumerId' })
+})
+
+/** 最小的 cookie jar：照 Set-Cookie 增刪。 */
+function browser() {
+  const jar = new Map<string, string>()
+  return {
+    jar,
+    async request(path: string, init: RequestInit = {}) {
+      const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join('; ')
+      const response = await handle(new Request(`http://test${path}`, {
+        ...init, headers: { ...init.headers as Record<string, string>, cookie },
+      }))
+      for (const header of response.headers.getSetCookie()) {
+        const [pair] = header.split(';') as [string]
+        const name = pair.slice(0, pair.indexOf('='))
+        const value = pair.slice(pair.indexOf('=') + 1)
+        if (!value || /Max-Age=0\b/i.test(header)) jar.delete(name)
+        else jar.set(name, value)
+      }
+      return response
+    },
+  }
+}
+
+type Browser = ReturnType<typeof browser>
+
+async function start(client: Browser, returnTo?: string) {
+  const query = returnTo === undefined ? '' : `?returnTo=${encodeURIComponent(returnTo)}`
+  const response = await client.request(`/api/auth/oidc/login${query}`, { headers: { host: 'evil.example.test' } })
+  expect(response.status).toBe(302)
+  return { response, url: new URL(response.headers.get('location')!) }
+}
+
+async function finish(client: Browser, search: string) {
+  const response = await client.request(`/api/auth/oidc/callback${search}`)
+  expect(response.status).toBe(302)
+  return { response, location: response.headers.get('location')! }
+}
+
+async function login(claims: Record<string, unknown> = {}, client = browser()) {
+  const { url } = await start(client)
+  const granted = idp.authorize(url, claims)
+  return { client, ...granted, ...await finish(client, granted.search) }
+}
+
+const user = async (client: Browser) =>
+  (await (await client.request('/api/auth/session')).json() as { user: Record<string, unknown> | null, loginMode: string })
+
+describe('授權碼＋PKCE', () => {
+  it('導向 IdP 時帶 state、nonce、S256 challenge，redirect_uri 不從 Host 推導', async () => {
+    const client = browser()
+    const { url, response } = await start(client)
+
+    expect(url.origin).toBe(idp.state.issuer)
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      client_id: CLIENT_ID,
+      response_type: 'code',
+      scope: 'openid profile',
+      redirect_uri: `${APP}/api/auth/oidc/callback`,
+      code_challenge_method: 'S256',
+    })
+    for (const name of ['state', 'nonce', 'code_challenge']) expect(url.searchParams.get(name)).toBeTruthy()
+
+    const [cookie] = response.headers.getSetCookie()
+    expect(cookie).toContain('HttpOnly')
+    expect(cookie).toContain('SameSite=Lax')
+    expect(cookie).toContain('Path=/api/auth/oidc')
+    // 加密保存：state 與 nonce 不以明文出現。
+    expect(cookie).not.toContain(url.searchParams.get('state'))
+    expect(cookie).not.toContain(url.searchParams.get('nonce'))
+  })
+
+  it('完成後建立工作階段、回到原頁，回應不帶 token', async () => {
+    const client = browser()
+    const { url } = await start(client, '/keys?status=Active')
+    const granted = idp.authorize(url, { name: '王小明' })
+    const { location, response } = await finish(client, granted.search)
+
+    expect(location).toBe('/keys?status=Active')
+    expect([...client.jar.keys()]).toEqual(['apikm_session'])
+    for (const part of granted.accessToken.split('.')) {
+      expect(response.headers.getSetCookie().join()).not.toContain(part)
+    }
+    const session = await user(client)
+    expect(session).toMatchObject({ loginMode: 'oidc', user: { name: '王小明', role: 'TenantAdmin' } })
+    expect(JSON.stringify(session)).not.toContain(granted.accessToken.split('.')[1])
+  })
+
+  it('站外的返回路徑改回首頁', async () => {
+    const client = browser()
+    const { url } = await start(client, '//evil.example.test/x')
+
+    expect((await finish(client, idp.authorize(url).search)).location).toBe('/')
+  })
+
+  it('state 不符時不換 token', async () => {
+    const client = browser()
+    const { url } = await start(client)
+    const { code } = idp.authorize(url)
+    const before = idp.state.tokenRequests
+
+    const { location } = await finish(client, `?code=${code}&state=forged`)
+
+    expect(location).toBe('/login?error=failed')
+    expect(idp.state.tokenRequests).toBe(before)
+    expect((await user(client)).user).toBeNull()
+  })
+
+  it('沒有交易 cookie（別人的 callback 網址）不接受', async () => {
+    const { url } = await start(browser())
+    const victim = browser()
+    const before = idp.state.tokenRequests
+
+    expect((await finish(victim, idp.authorize(url).search)).location).toBe('/login?error=expired')
+    expect(idp.state.tokenRequests).toBe(before)
+    expect(victim.jar.size).toBe(0)
+  })
+
+  it('同一個 callback 不能重放', async () => {
+    const client = browser()
+    const { url } = await start(client)
+    const { search } = idp.authorize(url)
+    const [name, value] = [...client.jar][0]!
+    await finish(client, search)
+    await client.request('/api/auth/logout', { method: 'POST' })
+    client.jar.clear()
+
+    expect((await finish(client, search)).location).toBe('/login?error=expired')
+    // 即使交易 cookie 也被抄走，IdP 的一次性 code 仍擋下。
+    client.jar.set(name, value)
+    expect((await finish(client, search)).location).toBe('/login?error=failed')
+    expect((await user(client)).user).toBeNull()
+  })
+
+  it('IdP 回錯誤時不反射它的內容', async () => {
+    const client = browser()
+    const { url } = await start(client)
+    const state = url.searchParams.get('state')!
+
+    const { location } = await finish(client, `?error=access_denied&error_description=<script>&state=${state}`)
+
+    expect(location).toBe('/login?error=failed')
+    expect((await user(client)).user).toBeNull()
+  })
+
+  it('ID token 的 nonce 不符時拒絕', async () => {
+    idp.state.nonceOverride = 'forged-nonce'
+    const { location, client } = await login()
+
+    expect(location).toBe('/login?error=failed')
+    expect((await user(client)).user).toBeNull()
+  })
+
+  it('API 不接受 token 時不建立工作階段', async () => {
+    idp.state.apiStatus = 401
+    const { location, client } = await login()
+
+    expect(location).toBe('/login?error=failed')
+    expect((await user(client)).user).toBeNull()
+  })
+
+  it.each([
+    ['System', 'System'],
+    ['沒有角色', undefined],
+    ['未知角色', 'Auditor'],
+    ['兩個角色', ['TenantAdmin', 'PlatformAdmin']],
+  ])('%s 不能登入介面', async (_, role) => {
+    const { location, client } = await login({ role })
+
+    expect(location).toBe('/login?error=role')
+    expect((await user(client)).user).toBeNull()
+  })
+
+  it('多值角色只認得一個時採用它', async () => {
+    const { client } = await login({ role: ['offline_access', 'SecurityAdmin'] })
+
+    expect((await user(client)).user).toMatchObject({ role: 'SecurityAdmin' })
+  })
+
+  it('claim 名稱可對應，預設名稱不再生效', async () => {
+    Object.assign(config.oidc, { roleClaim: 'https://example.test/role', tenantIdClaim: 'org_id' })
+    const { client } = await login({
+      'https://example.test/role': 'Consumer', org_id: 'mapped', role: 'PlatformAdmin', tenantId: 'ignored',
+    })
+
+    expect((await user(client)).user).toMatchObject({ role: 'Consumer', tenantId: 'mapped' })
+  })
+
+  it('多個 tenantId 時拒絕', async () => {
+    const { location } = await login({ tenantId: ['a', 'b'] })
+
+    expect(location).toBe('/login?error=failed')
+  })
+
+  it('大的 token 分段存放，改成小的之後清掉多餘分段', async () => {
+    const big = await login({ groups: 'g'.repeat(4500) })
+    const chunks = [...big.client.jar]
+
+    expect(chunks.length).toBeGreaterThan(1)
+    for (const [name, value] of chunks) expect(name.length + value.length).toBeLessThan(4000)
+    expect((await user(big.client)).user).not.toBeNull()
+
+    await login({}, big.client)
+    expect([...big.client.jar.keys()]).toEqual(['apikm_session'])
+    expect((await user(big.client)).user).not.toBeNull()
+  })
+})
+
+describe('OIDC 模式的登入與登出', () => {
+  it('停用貼 token 登入', async () => {
+    const response = await browser().request('/api/auth/login', {
+      method: 'POST', body: JSON.stringify({ token: fakeToken() }), headers: { 'content-type': 'application/json' },
+    })
+
+    expect(response.status).toBe(404)
+    expect(response.headers.getSetCookie()).toEqual([])
+  })
+
+  it('登出清掉工作階段並導向 IdP 的 end-session', async () => {
+    const { client, accessToken } = await login()
+
+    const posted = await client.request('/api/auth/logout', { method: 'POST' })
+    const body = await posted.text()
+    expect(JSON.parse(body)).toEqual({ ok: true, next: '/api/auth/oidc/logout' })
+    expect((await user(client)).user).toBeNull()
+
+    const redirect = await client.request('/api/auth/oidc/logout')
+    const url = new URL(redirect.headers.get('location')!)
+    expect(url.pathname).toBe('/logout')
+    expect(url.searchParams.get('post_logout_redirect_uri')).toBe(`${APP}/login`)
+    expect(url.searchParams.get('id_token_hint')).toBeTruthy()
+    expect(url.href).not.toContain(accessToken)
+    expect(client.jar.size).toBe(0)
+  })
+
+  it('沒經過登出請求的 GET 不會結束 IdP 工作階段', async () => {
+    const { client } = await login()
+
+    const response = await client.request('/api/auth/oidc/logout')
+
+    expect(response.headers.get('location')).toBe('/login')
+    expect((await user(client)).user).not.toBeNull()
+  })
+
+  it('沒設定 issuer 時沒有 OIDC 端點', async () => {
+    const issuer = config.oidc.issuer
+    config.oidc.issuer = ''
+    try {
+      expect((await browser().request('/api/auth/oidc/login')).status).toBe(404)
+      expect((await browser().request('/api/auth/oidc/callback?code=x&state=y')).status).toBe(404)
+      expect(await user(browser())).toEqual({ user: null, loginMode: 'token' })
+    }
+    finally {
+      config.oidc.issuer = issuer
+    }
+  })
+})
+
+describe('返回路徑', () => {
+  it.each(['/', '/keys', '/keys/abc?tab=policy#x'])('接受站內路徑 %s', (path) => {
+    expect(safeReturnPath(path)).toBe(path)
+  })
+
+  it.each([
+    undefined, ['/keys'], '', 'keys', 'https://evil.example.test', '//evil.example.test', '/\\evil.example.test',
+    '/..//evil.example.test', '/\t/evil.example.test', 'javascript:alert(1)', '/api/auth/oidc/logout', '/login', `/${'a'.repeat(600)}`,
+  ])('拒絕 %j', (path) => {
+    expect(safeReturnPath(path)).toBe('/')
+  })
+})
+
+describe('啟動設定', () => {
+  const valid = {
+    cookieSecure: true,
+    appOrigin: 'https://admin.example.test',
+    oidc: { issuer: 'https://idp.example.test/realms/x', clientId: 'web', clientSecret: 'fake-secret' },
+  }
+  const problems = (change: Record<string, unknown> = {}, oidc: Record<string, unknown> = {}) =>
+    oidcProblems({ ...valid, ...change, oidc: { ...valid.oidc, ...oidc } })
+
+  it('完整設定或完全沒設定都可以', () => {
+    expect(problems()).toEqual([])
+    expect(oidcProblems({ cookieSecure: true, appOrigin: '', oidc: { issuer: '', clientId: '', clientSecret: '' } })).toEqual([])
+  })
+
+  it.each([
+    ['NUXT_OIDC_ISSUER', {}, { issuer: 'http://idp.example.test' }],
+    ['NUXT_OIDC_ISSUER', {}, { issuer: 'idp.example.test' }],
+    ['NUXT_OIDC_ISSUER', {}, { issuer: '' }],
+    ['NUXT_OIDC_CLIENT_ID', {}, { clientId: '' }],
+    ['NUXT_OIDC_CLIENT_SECRET', {}, { clientSecret: '' }],
+    ['NUXT_APP_ORIGIN', { appOrigin: '' }, {}],
+    ['NUXT_APP_ORIGIN', { appOrigin: 'https://admin.example.test/path' }, {}],
+  ])('指出 %s', (name, change, oidc) => {
+    expect(problems(change, oidc).join()).toContain(name)
+    expect(problems(change, oidc).join()).not.toContain('fake-secret')
+  })
+
+  it('純 HTTP 的本機測試（NUXT_COOKIE_SECURE=false）才接受 http issuer', () => {
+    expect(problems({ cookieSecure: 'false' }, { issuer: 'http://idp.localhost:8081' })).toEqual([])
+  })
+})

@@ -1,9 +1,13 @@
 import { readBody } from 'h3'
+import { oidcEnabled } from '../../utils/oidc-config'
 import { problem, startSession } from '../../utils/session'
 import { readToken } from '../../utils/token'
 import { callUpstream } from '../../utils/upstream'
 
 export default defineEventHandler(async (event) => {
+  // 接了 IdP 就不能再繞過它（ADR-036 §3）。
+  if (oidcEnabled(useRuntimeConfig(event))) throw problem(404, 'NOT_FOUND')
+
   const body = await readBody<{ token?: unknown }>(event)
   const token = typeof body?.token === 'string' ? body.token.trim().replace(/^Bearer\s+/i, '') : ''
   const result = readToken(token, Date.now() / 1000)

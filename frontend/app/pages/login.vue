@@ -4,7 +4,20 @@ import { toApiError } from '~~/shared/utils/errors'
 definePageMeta({ layout: 'plain' })
 
 const route = useRoute()
-const { login } = useAuth()
+const { login, loginMode } = useAuth()
+
+// 固定的訊息：網址上的值只用來挑選，不顯示。
+const OIDC_ERRORS: Record<string, string> = {
+  failed: '登入未完成，請再試一次。',
+  expired: '登入流程逾時或已使用過，請重新開始。',
+  role: '這個帳號沒有可使用管理介面的角色。',
+  unavailable: '身分提供者或 API 暫時無法使用，請稍後再試。',
+}
+const oidcError = computed(() => OIDC_ERRORS[String(route.query.error ?? '')])
+const oidcLogin = computed(() => {
+  const returnTo = typeof route.query.returnTo === 'string' ? route.query.returnTo : '/'
+  return `/api/auth/oidc/login?${new URLSearchParams({ returnTo })}`
+})
 const form = useSubmit()
 const token = ref('')
 
@@ -29,16 +42,52 @@ async function run() {
     <h1 class="text-xl font-semibold">
       登入 API 金鑰管理
     </h1>
-    <p class="text-sm text-neutral-600">
+    <template v-if="loginMode === 'oidc'">
+      <UAlert
+        v-if="oidcError"
+        color="error"
+        variant="subtle"
+        :title="oidcError"
+      />
+      <UAlert
+        v-else-if="route.query.expired"
+        color="warning"
+        variant="subtle"
+        title="登入已失效，請重新登入。"
+      />
+      <UButton
+        :to="oidcLogin"
+        external
+        color="neutral"
+        block
+      >
+        以公司帳號登入
+      </UButton>
+      <UButton
+        v-if="route.query.error === 'role'"
+        to="/api/auth/oidc/logout"
+        external
+        color="neutral"
+        variant="outline"
+        block
+      >
+        登出身分提供者，改用其他帳號
+      </UButton>
+    </template>
+    <p
+      v-if="loginMode === 'token'"
+      class="text-sm text-neutral-600"
+    >
       貼上身分提供者（IdP）簽發給你的 JWT。它只會加密保存在瀏覽器無法讀取的 cookie，到期即失效。
     </p>
     <UAlert
-      v-if="route.query.expired && !form.error.value"
+      v-if="loginMode === 'token' && route.query.expired && !form.error.value"
       color="warning"
       variant="subtle"
       title="登入已失效，請重新登入。"
     />
     <form
+      v-if="loginMode === 'token'"
       class="space-y-4"
       novalidate
       @submit.prevent="run"
