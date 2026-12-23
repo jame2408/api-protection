@@ -11,8 +11,8 @@ public static class TeamFailureCodes
     public const string ValidationErrorScopeNameInvalid = "VALIDATION_ERROR:scope_name_invalid";
     public const string ScopeNameDuplicate = "SCOPE_NAME_DUPLICATE";
     public const string ScopeNotFound = "NOT_FOUND";
-    public const string ScopeNotPending = "INVALID_STATE_TRANSITION";
-    public const string ScopeAwaitingReview = "INVALID_STATE_TRANSITION";
+    /// <summary>Review applies to pending scopes only; a change of owner to approved ones only.</summary>
+    public const string ScopeInvalidStateTransition = "INVALID_STATE_TRANSITION";
     public const string ScopeInUse = "SCOPE_IN_USE";
     public const string ScopeInActiveGrant = "SCOPE_IN_ACTIVE_GRANT";
     public const string NameDuplicate = "TEAM_NAME_DUPLICATE";

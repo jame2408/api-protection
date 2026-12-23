@@ -34,7 +34,7 @@ public class AssignScopeOwnerHandler(
         if (scope is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.ScopeNotFound);
         if (scope.Status == ScopeStatus.Pending)
-            return FailureProvider.CreateFailure(TeamFailureCodes.ScopeAwaitingReview);
+            return FailureProvider.CreateFailure(TeamFailureCodes.ScopeInvalidStateTransition);
         if (scope.OwnerTeamId == command.TeamId)
             return new AssignScopeOwnerResponse(
                 new ScopeOwnerResponse(scope.Name, scope.OwnerTeamId, scope.Status), InUse: null);
