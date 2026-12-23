@@ -1,3 +1,4 @@
+using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.Extensions.Logging;
 
@@ -8,11 +9,16 @@ public sealed partial class LogNotificationSender(ILogger<LogNotificationSender>
 {
     public Task SendAsync(Notification notification, CancellationToken cancel = default)
     {
-        LogNotification(logger, notification.TenantId, notification.Subject, notification.Message);
+        // 沒有其他通道時，Critical 通知要能被 Error 告警抓到。
+        var level = notification.Data.GetValueOrDefault("severity") == nameof(Severity.Critical)
+            ? LogLevel.Error
+            : LogLevel.Information;
+        LogNotification(logger, level, notification.TenantId, notification.Subject, notification.Message);
 
         return Task.CompletedTask;
     }
 
-    [LoggerMessage(LogLevel.Information, "Notification for tenant {TenantId}: {Subject} — {Message}")]
-    private static partial void LogNotification(ILogger logger, string tenantId, string subject, string message);
+    [LoggerMessage("Notification for tenant {TenantId}: {Subject} — {Message}")]
+    private static partial void LogNotification(
+        ILogger logger, LogLevel level, string tenantId, string subject, string message);
 }

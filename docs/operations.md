@@ -1,5 +1,19 @@
 # 維運手冊
 
+## 啟動必要設定
+
+下列任一缺漏或格式錯誤，服務拒絕啟動，錯誤訊息只列鍵名、不含值。環境變數以 `__` 取代 `:`。
+
+| 鍵 | 格式 |
+|:---|:-----|
+| `ConnectionStrings:Default` | PostgreSQL 連線字串（需含 Host） |
+| `Redis:ConnectionString` | Redis 連線設定字串 |
+| `RabbitMq:Host` | amqp URI |
+| `ApiKeyHashing:Pepper` | Base64，解碼後至少 32 bytes |
+| `Jwt:SigningKey` | Base64，解碼後至少 32 bytes |
+
+`Notifications:WebhookUrl` 為選填。未設定時啟動記一筆 Warning，通知只寫日誌，其中 Critical 以 Error 等級記錄。
+
 ## 死信
 
 系統有兩處死信，處理方式不同。

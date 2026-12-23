@@ -15,6 +15,8 @@ using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
+RequiredConfiguration.Validate(builder.Configuration);
+
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -29,12 +31,10 @@ builder.Services.AddAuditModule();
 builder.Services.AddMonitoringModule();
 
 // ADR-024 §1: control-plane JWT auth. Signing key has one source — configuration
-// "Jwt:SigningKey" (Base64, HMAC-SHA256, >= 32 bytes) — fail-loud at startup if missing;
+// "Jwt:SigningKey" (Base64, HMAC-SHA256, >= 32 bytes), checked by RequiredConfiguration above;
 // no hardcoded fallback. issuer/audience intentionally unvalidated (single symmetric signer;
 // see ADR-024 Rationale). NameClaimType/RoleClaimType align with api-spec.md §2.1 claims.
-var jwtSigningKey = builder.Configuration["Jwt:SigningKey"]
-    ?? throw new InvalidOperationException(
-        "Configuration \"Jwt:SigningKey\" is required (ADR-024 §1) but was not set.");
+var jwtSigningKey = builder.Configuration["Jwt:SigningKey"]!;
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

@@ -1,6 +1,7 @@
 using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace ApiKeyManagement.Infrastructure.Notifications;
@@ -15,7 +16,10 @@ public static class NotificationsModule
     {
         var url = configuration["Notifications:WebhookUrl"];
         if (string.IsNullOrWhiteSpace(url))
+        {
+            services.AddHostedService<MissingWebhookWarning>();
             return services.AddSingleton<INotificationSender, LogNotificationSender>();
+        }
 
         services.AddHttpClient(nameof(WebhookNotificationSender), client => client.Timeout = WebhookTimeout);
 
