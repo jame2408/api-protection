@@ -1,4 +1,5 @@
 import { getRequestHeader, type H3Event } from 'h3'
+import { forwardedFor } from './forwarded'
 import { problem } from './session'
 
 const TIMEOUT_MS = 30_000
@@ -14,6 +15,8 @@ export async function callUpstream(
   // 保留使用者的 User-Agent，稽核紀錄才看得出是誰的瀏覽器。
   const userAgent = getRequestHeader(event, 'user-agent')
   if (userAgent) headers['user-agent'] = userAgent
+  const chain = forwardedFor(getRequestHeader(event, 'x-forwarded-for'), event.node.req.socket.remoteAddress)
+  if (chain) headers['x-forwarded-for'] = chain
 
   try {
     return await fetch(`${base}${path}`, {
