@@ -1,0 +1,10 @@
+namespace ApiKeyManagement.TeamAccess.Domain;
+
+public static class AccessGrantFailureCodes
+{
+    public const string ValidationErrorScopesEmpty = "VALIDATION_ERROR:scopes_empty";
+    public const string ValidationErrorScopesTooMany = "VALIDATION_ERROR:scopes_too_many";
+    public const string ValidationErrorJustificationEmpty = "VALIDATION_ERROR:justification_empty";
+    public const string ValidationErrorJustificationTooLong = "VALIDATION_ERROR:justification_too_long";
+    public const string ValidationErrorSelfRequest = "VALIDATION_ERROR:self_request";
+}

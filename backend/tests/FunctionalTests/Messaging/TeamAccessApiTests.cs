@@ -14,6 +14,9 @@ namespace ApiKeyManagement.FunctionalTests.Messaging;
 [Collection(MessagingTestGroup.Name)]
 public class TeamAccessApiTests(MessagingFixture fixture)
 {
+    private static readonly string[] SomeScopes = ["a:b"];
+    private static readonly string[] OtherAdmins = ["admin-2"];
+
     [Fact]
     public async Task Teams_CanBeReadWithTheirScopes()
     {
@@ -82,6 +85,39 @@ public class TeamAccessApiTests(MessagingFixture fixture)
         (await Assign(scope, Guid.NewGuid())).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Assign(scope, teamId)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await Assign(scope, teamId)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Theory]
+    [InlineData("unknown-consumer", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("unknown-provider", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("self", HttpStatusCode.BadRequest, "VALIDATION_ERROR:self_request")]
+    [InlineData("no-justification", HttpStatusCode.BadRequest, "VALIDATION_ERROR:justification_empty")]
+    [InlineData("no-scopes", HttpStatusCode.BadRequest, "VALIDATION_ERROR:scopes_empty")]
+    public async Task RequestingAccess_ValidatesItsInput(string flaw, HttpStatusCode status, string errorCode)
+    {
+        var (tenantId, teamId) = await SeedTeamAsync();
+        await SeedConsumerAsync(tenantId, "free-" + tenantId);
+        using var client = Client(TestTokenFactory.CreateConsumerToken(
+            sub: "admin-1", tenantId: tenantId, consumerId: "c-" + tenantId));
+        using var admin = Client(TestTokenFactory.CreateTenantAdminToken(tenantId: tenantId));
+        var created = await admin.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/teams",
+            new { name = "provider", consumerId = "free-" + tenantId, adminSubjects = OtherAdmins });
+        using var provider = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var providerId = provider.RootElement.GetProperty("teamId").GetGuid();
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/teams/{(flaw == "unknown-consumer" ? Guid.NewGuid() : teamId)}/access-requests",
+            new
+            {
+                providerTeamId = flaw switch { "unknown-provider" => Guid.NewGuid(), "self" => teamId, _ => providerId },
+                scopes = flaw == "no-scopes" ? Array.Empty<string>() : SomeScopes,
+                justification = flaw == "no-justification" ? " " : "why"
+            });
+
+        response.StatusCode.Should().Be(status);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        body.RootElement.GetProperty("errorCode").GetString().Should().Be(errorCode);
     }
 
     private static async Task<JsonDocument> GetAsync(HttpClient client, string url)

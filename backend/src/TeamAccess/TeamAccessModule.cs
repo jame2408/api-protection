@@ -6,6 +6,7 @@ using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TeamAccess.Queries;
 using ApiKeyManagement.TeamAccess.RegisterScope;
 using ApiKeyManagement.TeamAccess.RegisterTeam;
+using ApiKeyManagement.TeamAccess.RequestAccess;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -36,6 +37,7 @@ public static class TeamAccessModule
         services.AddScoped<IRegisterScopeHandler, RegisterScopeHandler>();
         services.AddScoped<IAssignScopeOwnerHandler, AssignScopeOwnerHandler>();
         services.AddScoped<ITeamQueryHandler, TeamQueryHandler>();
+        services.AddScoped<IRequestAccessHandler, RequestAccessHandler>();
         return services;
     }
 
@@ -46,6 +48,7 @@ public static class TeamAccessModule
         RegisterScopeEndpoint.Map(app);
         AssignScopeOwnerEndpoint.Map(app);
         TeamQueryEndpoints.Map(app);
+        RequestAccessEndpoint.Map(app);
         return app;
     }
 }

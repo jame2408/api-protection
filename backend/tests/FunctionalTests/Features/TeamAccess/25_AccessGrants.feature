@@ -9,7 +9,6 @@ Feature: 跨團隊存取授權
     And   團隊 "payments" 擁有 scope "payments:read"
     And   團隊 "payments" 擁有 scope "payments:write"
 
-  @ignore
   Scenario: 使用方團隊管理者申請存取 — 成功
     Given 操作者為團隊管理者 "bob"
     When  操作者代表團隊 "orders" 向 "payments" 申請 scope "payments:read"

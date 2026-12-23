@@ -1,0 +1,79 @@
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TeamAccess.Domain.Events;
+
+namespace ApiKeyManagement.TeamAccess.Domain;
+
+public enum AccessGrantStatus
+{
+    Requested,
+    Active,
+    Rejected,
+    Revoked
+}
+
+/// <summary>A provider team's consent to a consumer team using its scopes (detailed-design §2).</summary>
+public class AccessGrant : AggregateRoot<Guid>
+{
+    private const int MaxScopes = 100;
+
+    public string TenantId { get; private set; } = string.Empty;
+    public Guid ProviderTeamId { get; private set; }
+    public Guid ConsumerTeamId { get; private set; }
+
+    /// <summary>The consumer team's consumer; fixed because the two are 1:1.</summary>
+    public string ConsumerId { get; private set; } = string.Empty;
+
+    public IReadOnlyList<string> Scopes { get; private set; } = [];
+    public IReadOnlyList<string>? PendingScopes { get; private set; }
+    public AccessGrantStatus Status { get; private set; }
+    public string Justification { get; private set; } = string.Empty;
+    public string? DecisionReason { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    // EF Core
+    private AccessGrant() { }
+
+    public static Result<string[], Failure> RequireScopes(IReadOnlyList<string>? scopes)
+    {
+        if (scopes is not { Count: > 0 })
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.ValidationErrorScopesEmpty);
+        if (scopes.Count > MaxScopes)
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.ValidationErrorScopesTooMany);
+
+        return scopes.Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    public static Result<string, Failure> RequireJustification(string? justification)
+    {
+        if (string.IsNullOrWhiteSpace(justification))
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.ValidationErrorJustificationEmpty);
+        if (InputLimits.IsTooLong(justification))
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.ValidationErrorJustificationTooLong);
+
+        return justification;
+    }
+
+    public static AccessGrant Request(
+        Team provider, Team consumer, IReadOnlyList<string> scopes, string justification, DateTimeOffset now)
+    {
+        var grant = new AccessGrant
+        {
+            Id = Guid.NewGuid(),
+            TenantId = consumer.TenantId,
+            ProviderTeamId = provider.Id,
+            ConsumerTeamId = consumer.Id,
+            ConsumerId = consumer.ConsumerId,
+            Scopes = scopes,
+            Status = AccessGrantStatus.Requested,
+            Justification = justification,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+
+        grant.AddDomainEvent(new AccessRequested(
+            Guid.NewGuid(), now, grant.Id, grant.TenantId, provider.Id, consumer.Id, scopes, justification));
+
+        return grant;
+    }
+}

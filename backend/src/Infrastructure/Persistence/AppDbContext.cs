@@ -47,6 +47,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<LockRequestDeadLetter> LockRequestDeadLetters => Set<LockRequestDeadLetter>();
 
     public DbSet<Team> Teams => Set<Team>();
+    public DbSet<AccessGrant> AccessGrants => Set<AccessGrant>();
 
     // ITenantQueryContext implementation
     IQueryable<Tenant> ITenantQueryContext.Tenants => Tenants;

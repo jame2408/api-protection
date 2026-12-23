@@ -1,0 +1,53 @@
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TeamAccess.Domain;
+
+namespace ApiKeyManagement.TeamAccess.RequestAccess;
+
+public record RequestAccessCommand(
+    string TenantId,
+    Guid ConsumerTeamId,
+    Guid ProviderTeamId,
+    IReadOnlyList<string>? Scopes,
+    string? Justification,
+    Actor Actor);
+
+public interface IRequestAccessHandler
+{
+    Task<Result<AccessGrantView, Failure>> HandleAsync(
+        RequestAccessCommand command, CancellationToken cancel = default);
+}
+
+public class RequestAccessHandler(
+    ITeamRepository teams,
+    IAccessGrantRepository grants,
+    TimeProvider clock
+) : IRequestAccessHandler
+{
+    public async Task<Result<AccessGrantView, Failure>> HandleAsync(
+        RequestAccessCommand command, CancellationToken cancel = default)
+    {
+        var consumer = await teams.GetByIdAsync(command.ConsumerTeamId, command.TenantId, cancel);
+        if (consumer is null)
+            return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
+
+        var provider = await teams.GetByIdAsync(command.ProviderTeamId, command.TenantId, cancel);
+        if (provider is null)
+            return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
+        if (provider.Id == consumer.Id)
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.ValidationErrorSelfRequest);
+
+        var justification = AccessGrant.RequireJustification(command.Justification);
+        if (justification.IsFailure)
+            return justification.Error;
+
+        var scopes = AccessGrant.RequireScopes(command.Scopes);
+        if (scopes.IsFailure)
+            return scopes.Error;
+
+        var grant = AccessGrant.Request(provider, consumer, scopes.Value, justification.Value, clock.GetUtcNow());
+        grants.Add(grant);
+        await grants.SaveChangesAsync(cancel);
+
+        return AccessGrantView.From(grant, provider, consumer, command.Actor.Id);
+    }
+}
