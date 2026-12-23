@@ -3,6 +3,8 @@ import { deleteCookie, getCookie, sealSession, setCookie, unsealSession, type H3
 
 const CHUNK_SIZE = 3800
 const MAX_CHUNKS = 5
+// 常見代理的單行標頭上限是 8k；Cookie 超過就每個請求都被擋，使用者只能手動清除。
+const MAX_COOKIE_LENGTH = 7000
 
 export interface SealedCookie {
   name: string
@@ -32,7 +34,8 @@ function sessionConfig(event: H3Event, cookie: SealedCookie): SessionConfig & { 
   }
 }
 
-export async function writeSealed(event: H3Event, cookie: SealedCookie, data: object): Promise<void> {
+/** 超過 Cookie 長度上限時什麼都不寫，回 false。 */
+export async function writeSealed(event: H3Event, cookie: SealedCookie, data: object): Promise<boolean> {
   const config = sessionConfig(event, cookie)
   // 一律建立新的內容：useSession 會沿用舊 cookie 的建立時間與效期。
   event.context.sessions = {
@@ -41,7 +44,8 @@ export async function writeSealed(event: H3Event, cookie: SealedCookie, data: ob
   }
   const sealed = await sealSession(event, config)
   const parts = sealed.match(new RegExp(`.{1,${CHUNK_SIZE}}`, 'g'))!
-  if (parts.length > MAX_CHUNKS) throw new Error('sealed cookie too large')
+  const length = parts.reduce((total, part, index) => total + `${partName(config.name, index)}=${part}; `.length, 0)
+  if (length > MAX_COOKIE_LENGTH) return false
 
   for (let index = 0; index < MAX_CHUNKS; index++) {
     const name = partName(config.name, index)
@@ -50,6 +54,7 @@ export async function writeSealed(event: H3Event, cookie: SealedCookie, data: ob
     // 上一份比較長時留下的分段。
     else if (getCookie(event, name) !== undefined) deleteCookie(event, name, config.cookie || undefined)
   }
+  return true
 }
 
 export function hasCookie(event: H3Event, cookie: SealedCookie): boolean {

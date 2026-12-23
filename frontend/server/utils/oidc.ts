@@ -1,7 +1,7 @@
 // 授權碼＋PKCE（ADR-036 §3）。code、state、token 不寫進日誌，也不回給瀏覽器腳本。
 import { getQuery, getRequestURL, type H3Event } from 'h3'
 import * as client from 'openid-client'
-import { clearSealed, readSealed, writeSealed, type SealedCookie } from './cookies'
+import { clearSealed, hasCookie, readSealed, writeSealed, type SealedCookie } from './cookies'
 import { oidcEnabled } from './oidc-config'
 import { safeReturnPath } from './return-path'
 import { endSession, problem, readSession, startSession } from './session'
@@ -14,11 +14,16 @@ const CALLBACK_PATH = '/api/auth/oidc/callback'
 const TRANSACTION: SealedCookie = { name: 'apikm_oidc', maxAge: 600, sameSite: 'lax', path: '/api/auth/oidc' }
 const LOGOUT: SealedCookie = { name: 'apikm_logout', maxAge: 300, sameSite: 'strict', path: '/api/auth/oidc' }
 
-export type LoginError = 'failed' | 'expired' | 'role' | 'unavailable'
+export type LoginError = 'failed' | 'expired' | 'role' | 'size' | 'unavailable'
 
 const failed = (error: LoginError) => `/login?error=${error}`
 
 let discovered: { key: string, configuration: Promise<client.Configuration> } | undefined
+
+/** 記下 end-session 要用的 id_token；太大就不帶，IdP 會改為詢問使用者。 */
+async function writeLogoutHint(event: H3Event, idToken: string | undefined): Promise<void> {
+  if (!await writeSealed(event, LOGOUT, { idToken })) await writeSealed(event, LOGOUT, {})
+}
 
 /** 端點一律要求 OIDC 模式。 */
 export function requireOidc(event: H3Event) {
@@ -119,7 +124,7 @@ export async function completeLogin(event: H3Event): Promise<string> {
   if (!result.ok) {
     await endSession(event)
     // IdP 的工作階段還在，給使用者一條登出換帳號的路。
-    await writeSealed(event, LOGOUT, { idToken: tokens.id_token })
+    await writeLogoutHint(event, tokens.id_token)
     return failed(result.errorCode === 'UNSUPPORTED_ROLE' ? 'role' : 'failed')
   }
 
@@ -134,7 +139,12 @@ export async function completeLogin(event: H3Event): Promise<string> {
     return failed('unavailable')
   }
 
-  await startSession(event, tokens.access_token, result.user, tokens.id_token)
+  if (!await startSession(event, tokens.access_token, result.user, tokens.id_token)) {
+    await writeLogoutHint(event, tokens.id_token)
+    return failed('size')
+  }
+  // 先前失敗留下的登出提示不能跟工作階段一起佔標頭。
+  if (hasCookie(event, LOGOUT)) clearSealed(event, LOGOUT)
   return returnTo ?? '/'
 }
 
@@ -142,7 +152,7 @@ export async function completeLogin(event: H3Event): Promise<string> {
 export async function prepareLogout(event: H3Event): Promise<string> {
   const session = await readSession(event)
   await endSession(event)
-  await writeSealed(event, LOGOUT, { idToken: session?.idToken })
+  await writeLogoutHint(event, session?.idToken)
   return '/api/auth/oidc/logout'
 }
 

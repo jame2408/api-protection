@@ -80,6 +80,7 @@ const MESSAGES: Record<string, string> = {
   'UPSTREAM_UNAVAILABLE': '暫時連不上 API 服務，請稍後再試。',
   'INVALID_TOKEN': '這個 token 無法使用：格式不正確、已到期，或 API 不接受。',
   'UNSUPPORTED_ROLE': '這個角色不能使用管理介面。',
+  'SESSION_TOO_LARGE': '登入資訊太大，無法建立工作階段。',
   'ORIGIN_REJECTED': '請求來源不符，已拒絕。請重新整理頁面。',
 }
 

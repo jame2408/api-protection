@@ -11,6 +11,7 @@ const OIDC_ERRORS: Record<string, string> = {
   failed: '登入未完成，請再試一次。',
   expired: '登入流程逾時或已使用過，請重新開始。',
   role: '這個帳號沒有可使用管理介面的角色。',
+  size: '登入資訊太大，無法建立工作階段。請管理員減少 token 內的宣告（例如群組清單）後再登入。',
   unavailable: '身分提供者或 API 暫時無法使用，請稍後再試。',
 }
 const oidcError = computed(() => OIDC_ERRORS[String(route.query.error ?? '')])
@@ -64,7 +65,7 @@ async function run() {
         以公司帳號登入
       </UButton>
       <UButton
-        v-if="route.query.error === 'role'"
+        v-if="route.query.error === 'role' || route.query.error === 'size'"
         to="/api/auth/oidc/logout"
         external
         color="neutral"

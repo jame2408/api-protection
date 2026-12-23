@@ -5,9 +5,6 @@ import { MAX_SESSION_SECONDS, sessionLifetime } from './token'
 
 export const SESSION_COOKIE = 'apikm_session'
 
-// 所有分段加起來必須放得進 Node 的 16 KiB 請求標頭上限。
-const MAX_STORED_TOKENS = 8000
-
 /** token 只存在加密的 cookie 內，任何回應都不得帶出。 */
 export interface AdminSession {
   token: string
@@ -18,13 +15,15 @@ export interface AdminSession {
 
 const cookie = (maxAge: number): SealedCookie => ({ name: SESSION_COOKIE, maxAge, sameSite: 'strict', path: '/' })
 
-export async function startSession(event: H3Event, token: string, user: SessionUser, idToken?: string): Promise<void> {
-  const fits = idToken !== undefined && token.length + idToken.length <= MAX_STORED_TOKENS
-  await writeSealed(event, cookie(sessionLifetime(user.exp, Date.now() / 1000)), {
-    token,
-    user,
-    ...(fits && { idToken }),
-  })
+/** 放不下時先捨棄 idToken；仍放不下回 false，且不留任何工作階段。 */
+export async function startSession(event: H3Event, token: string, user: SessionUser, idToken?: string): Promise<boolean> {
+  const write = (data: AdminSession) =>
+    writeSealed(event, cookie(sessionLifetime(user.exp, Date.now() / 1000)), data)
+  if (idToken !== undefined && await write({ token, user, idToken })) return true
+  if (await write({ token, user })) return true
+
+  await endSession(event)
+  return false
 }
 
 export async function endSession(event: H3Event): Promise<void> {

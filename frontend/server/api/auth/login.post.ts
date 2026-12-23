@@ -27,6 +27,6 @@ export default defineEventHandler(async (event) => {
   await probe.body?.cancel()
   if (probe.status === 401) throw problem(401, 'INVALID_TOKEN')
 
-  await startSession(event, token, result.user)
+  if (!await startSession(event, token, result.user)) throw problem(413, 'SESSION_TOO_LARGE')
   return { user: result.user }
 })

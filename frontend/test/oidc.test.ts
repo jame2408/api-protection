@@ -255,7 +255,7 @@ describe('授權碼＋PKCE', () => {
   })
 
   it('大的 token 分段存放，改成小的之後清掉多餘分段', async () => {
-    const big = await login({ groups: 'g'.repeat(4500) })
+    const big = await login({ groups: 'g'.repeat(3000) })
     const chunks = [...big.client.jar]
 
     expect(chunks.length).toBeGreaterThan(1)
@@ -265,6 +265,26 @@ describe('授權碼＋PKCE', () => {
     await login({}, big.client)
     expect([...big.client.jar.keys()]).toEqual(['apikm_session'])
     expect((await user(big.client)).user).not.toBeNull()
+  })
+})
+
+describe('工作階段放不下', () => {
+  it('導回登入頁說明原因，不建立工作階段，仍可登出 IdP', async () => {
+    const { client, location, accessToken } = await login({ groups: 'g'.repeat(4500) })
+
+    expect(accessToken.length).toBeGreaterThan(5500)
+    expect(location).toBe('/login?error=size')
+    expect((await user(client)).user).toBeNull()
+    expect([...client.jar.keys()]).toEqual(['apikm_logout'])
+  })
+
+  it('之後登入成功會清掉登出提示，不讓它跟工作階段一起佔標頭', async () => {
+    const { client } = await login({ role: 'System' })
+    expect([...client.jar.keys()]).toEqual(['apikm_logout'])
+
+    await login({}, client)
+
+    expect([...client.jar.keys()]).toEqual(['apikm_session'])
   })
 })
 

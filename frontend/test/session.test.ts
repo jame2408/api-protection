@@ -1,4 +1,4 @@
-import { createApp, eventHandler, toWebHandler } from 'h3'
+import { createApp, eventHandler, getQuery, toWebHandler } from 'h3'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { endSession, readSession, SESSION_COOKIE, startSession } from '../server/utils/session'
 import { MAX_SESSION_SECONDS, readToken, sessionLifetime } from '../server/utils/token'
@@ -18,6 +18,11 @@ beforeAll(() => {
     if (!result.ok) return { ok: false }
     await startSession(event, token, result.user)
     return { ok: true }
+  }))
+  app.use('/store', eventHandler(async (event) => {
+    const { token, id } = getQuery(event)
+    const user = { sub: 's', name: 'n', role: 'TenantAdmin' as const, tenantId: 't', consumerId: null, exp: Date.now() / 1000 + 60 }
+    return { stored: await startSession(event, 't'.repeat(Number(token)), user, 'i'.repeat(Number(id))) }
   }))
   app.use('/read', eventHandler(async event => ({ session: await readSession(event) })))
   app.use('/logout', eventHandler(async (event) => {
@@ -108,6 +113,46 @@ describe('工作階段 cookie', () => {
     const response = await handle(new Request('http://test/read', { headers: { [`x-${SESSION_COOKIE}-session`]: sealed } }))
 
     expect(await response.json()).toEqual({ session: null })
+  })
+})
+
+describe('工作階段的合計大小', () => {
+  /** 回傳是否建立成功，以及瀏覽器接下來會送出的 Cookie 標頭。 */
+  async function store(token: number, id: number, cookie = '') {
+    const response = await handle(new Request(`http://test/store?token=${token}&id=${id}`, { headers: { cookie } }))
+    const kept = response.headers.getSetCookie().filter(c => !/Max-Age=0\b/.test(c))
+    const { stored } = await response.json() as { stored: boolean }
+    return { stored, header: kept.map(c => c.split(';')[0]).join('; '), setCookie: response.headers.getSetCookie() }
+  }
+  const session = async (cookie: string) =>
+    ((await (await handle(new Request('http://test/read', { headers: { cookie } }))).json()) as {
+      session: { token: string, idToken?: string } | null
+    }).session
+
+  it('放得下時連 id_token 一起存', async () => {
+    const { stored, header } = await store(3000, 1000)
+
+    expect(stored).toBe(true)
+    expect(header.length).toBeLessThanOrEqual(7000)
+    expect((await session(header))?.idToken).toHaveLength(1000)
+  })
+
+  it('超過上限先捨棄 id_token', async () => {
+    const { stored, header } = await store(4500, 2000)
+
+    expect(stored).toBe(true)
+    expect(header.length).toBeLessThanOrEqual(7000)
+    expect((await session(header))?.token).toHaveLength(4500)
+    expect((await session(header))?.idToken).toBeUndefined()
+  })
+
+  it('仍超過上限就不建立，舊的工作階段一併清掉', async () => {
+    const previous = await store(100, 0)
+    const { stored, header, setCookie } = await store(6000, 0, previous.header)
+
+    expect(stored).toBe(false)
+    expect(header).toBe('')
+    expect(setCookie.join()).toMatch(new RegExp(`${NAME}=;.*Max-Age=0`))
   })
 })
 
