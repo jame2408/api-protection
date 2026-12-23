@@ -87,6 +87,43 @@ public class BackgroundServiceTests(MessagingFixture fixture)
     }
 
     [Fact]
+    public async Task DeadLetterRetryJob_StartedBeforeTheBusIsReady_DoesNotWaitAWholeInterval()
+    {
+        var keyId = await SeedPendingEventAsync();
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxMessages
+                .Where(m => m.AggregateId == keyId.ToString())
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.DeadLetteredAt, DateTimeOffset.UtcNow));
+        }
+
+        var bus = Bus.Factory.CreateUsingRabbitMq(cfg => cfg.Host(fixture.RabbitMqUri));
+        using var job = new DeadLetterRetryBackgroundService(
+            fixture.Factory.Services.GetRequiredService<IServiceScopeFactory>(), bus,
+            Options.Create(new BackgroundJobOptions
+            {
+                DeadLetterRetryInterval = TimeSpan.FromHours(1),
+                DeadLetterBusNotReadyDelay = TimeSpan.FromMilliseconds(20),
+            }),
+            NullLogger<DeadLetterRetryBackgroundService>.Instance);
+
+        await job.StartAsync(CancellationToken.None);
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        (await RowAsync(keyId)).ProcessedAt.Should().BeNull("the bus has not started");
+
+        await bus.StartAsync().WaitAsync(Timeout);
+        try
+        {
+            await WaitUntilAsync(async () => (await RowAsync(keyId)).ProcessedAt is not null);
+        }
+        finally
+        {
+            await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
+            await bus.StopAsync().WaitAsync(Timeout);
+        }
+    }
+
+    [Fact]
     public async Task OutboxRelayJob_WhileTheBusIsNotHealthy_DoesNotSpendAttempts()
     {
         var keyId = await SeedPendingEventAsync();

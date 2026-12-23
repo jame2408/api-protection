@@ -41,7 +41,7 @@ consumer 以 eventId 去重，重送已處理過的訊息不會重複生效。
 
 ### 發佈端：`OutboxMessages` 資料表
 
-發佈失敗 5 次的事件設有 `DeadLetteredAt`。背景工作每小時逐筆重試，成功即填 `ProcessedAt`；
+發佈失敗 5 次的事件設有 `DeadLetteredAt`。背景工作每小時逐筆重試（broker 連不上時每分鐘再看一次），成功即填 `ProcessedAt`；
 進死信滿 7 天後停止，記一筆 Error，並在 `LastError` 前加上 `[abandoned] `。
 payload 超過 8 MiB 的事件一開始就是這個狀態。
 

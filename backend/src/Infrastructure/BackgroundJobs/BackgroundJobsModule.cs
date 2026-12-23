@@ -17,6 +17,9 @@ public sealed class BackgroundJobOptions
     public TimeSpan BaselineCalculationInterval { get; set; } = TimeSpan.FromHours(1);
     public TimeSpan RetentionInterval { get; set; } = TimeSpan.FromDays(1);
     public TimeSpan DeadLetterRetryInterval { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>How soon the dead letter retry looks again while the broker is unreachable.</summary>
+    public TimeSpan DeadLetterBusNotReadyDelay { get; set; } = TimeSpan.FromMinutes(1);
 }
 
 public static class BackgroundJobsModule

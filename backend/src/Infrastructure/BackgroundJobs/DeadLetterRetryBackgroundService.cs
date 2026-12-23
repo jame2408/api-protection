@@ -14,13 +14,13 @@ public sealed class DeadLetterRetryBackgroundService(
     ILogger<DeadLetterRetryBackgroundService> logger)
     : PollingBackgroundService(scopeFactory, options.Value.DeadLetterRetryInterval, logger)
 {
-    protected override Task RunOnceAsync(CancellationToken cancel)
+    protected override async Task RunOnceAsync(CancellationToken cancel)
     {
-        // 與 relay 同理：broker 不可用時不嘗試。
-        if (bus.CheckHealth().Status != BusHealthStatus.Healthy)
-            return Task.CompletedTask;
+        // 與 relay 同理：broker 不可用時不嘗試。週期很長，啟動時 bus 常還沒就緒，不能整輪跳過。
+        while (bus.CheckHealth().Status != BusHealthStatus.Healthy)
+            await Task.Delay(options.Value.DeadLetterBusNotReadyDelay, cancel);
 
-        return RunJobAsync(
+        await RunJobAsync(
             "outbox dead letter retry",
             services => services.GetRequiredService<OutboxRelay>().RetryDeadLettersAsync(cancel),
             cancel);
