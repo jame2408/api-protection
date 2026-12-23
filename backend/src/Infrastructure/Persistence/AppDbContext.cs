@@ -158,6 +158,3 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         }
     }
 }
-
-/// <summary>Reference data entry for the Scope Registry.</summary>
-public record ScopeRegistryEntry(string ScopeName);

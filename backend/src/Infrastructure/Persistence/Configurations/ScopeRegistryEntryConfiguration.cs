@@ -1,3 +1,4 @@
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;

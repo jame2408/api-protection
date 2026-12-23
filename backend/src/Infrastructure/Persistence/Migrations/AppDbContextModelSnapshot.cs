@@ -296,7 +296,7 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("ProcessedEvents", (string)null);
                 });
 
-            modelBuilder.Entity("ApiKeyManagement.Infrastructure.Persistence.ScopeRegistryEntry", b =>
+            modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.ScopeRegistryEntry", b =>
                 {
                     b.Property<string>("ScopeName")
                         .HasMaxLength(200)
