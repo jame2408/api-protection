@@ -221,6 +221,7 @@ test('在授權下建立金鑰、輪替改授權、收回後金鑰撤銷', async
 
   await page.getByRole('button', { name: '收回授權' }).click()
   await expect(form).toContainText('立即撤銷這筆授權下的所有金鑰')
+  await expect(form).toContainText('沒有掛授權的舊金鑰不會被撤銷')
   const confirm = form.getByRole('button', { name: '確認收回' })
   await expect(confirm).toBeDisabled()
   await form.getByRole('checkbox', { name: '我了解底下的金鑰會立即失效' }).click()

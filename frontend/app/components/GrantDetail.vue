@@ -35,7 +35,7 @@ const META: Record<GrantAction, Meta> = {
     endpoint: 'revoke',
     label: '收回授權',
     confirm: '確認收回',
-    description: '會立即撤銷這筆授權下的所有金鑰，使用它們的服務會立即失效。收回與撤銷都無法復原。',
+    description: '會立即撤銷這筆授權下的所有金鑰，使用它們的服務會立即失效。沒有掛授權的舊金鑰不會被撤銷。收回與撤銷都無法復原。',
     needsReason: true,
     danger: true,
   },
