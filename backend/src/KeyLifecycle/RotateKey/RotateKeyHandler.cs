@@ -1,4 +1,5 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.KeyLifecycle.Scopes;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 
@@ -6,6 +7,7 @@ namespace ApiKeyManagement.KeyLifecycle.RotateKey;
 
 public class RotateKeyHandler(
     IApiKeyRepository keyRepository,
+    KeyGrantGuard grantGuard,
     IAccessPolicyService accessPolicyService,
     IApiKeyHasher keyHasher,
     TimeProvider clock
@@ -68,6 +70,12 @@ public class RotateKeyHandler(
         if (await keyRepository.ExistsRotatingAsync(keyA.ConsumerId, keyA.Environment, command.TenantId, cancel))
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.RotationInProgress);
 
+        // 新金鑰依當下的 scope 歸屬與授權檢查（ADR-035 §3）。
+        var grant = await grantGuard.CheckAsync(
+            command.GrantId ?? keyA.GrantId, command.TenantId, keyA.ConsumerId, keyA.Scopes, cancel);
+        if (grant.IsFailure)
+            return grant.Error;
+
         // 6. Create AccessPolicy (I2) for Key B — gets policyId before creating the key, same
         //    call-time sequencing as CreateApiKeyHandler (same DI scope / DbContext = same
         //    transaction).
@@ -89,7 +97,7 @@ public class RotateKeyHandler(
             policy.PolicyId!.Value,
             keyHasher,
             keyBId,
-            command.GrantId ?? keyA.GrantId);
+            grant.Value);
 
         // 8. Transition Key A → Rotating + link successor; link Key B's predecessor.
         keyA.InitiateRotation(keyB.Id, command.GracePeriod ?? DefaultGracePeriod, now);

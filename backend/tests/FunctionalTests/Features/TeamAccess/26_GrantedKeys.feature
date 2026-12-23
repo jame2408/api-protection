@@ -48,7 +48,6 @@ Feature: 授權下的金鑰
     Then  輪替成功
     And   後繼金鑰的 grantId 為該授權
 
-  @ignore
   Scenario: 輪替前 scope 已歸屬其他團隊且無授權 — 拒絕輪替
     Given "orders" 持有無授權的金鑰 "key-A"，scope 為 "payments:read"
     When  操作者輪替 "key-A"

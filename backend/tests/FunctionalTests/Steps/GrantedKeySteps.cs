@@ -75,6 +75,13 @@ public class GrantedKeySteps(FunctionalTestContext ctx)
         ThenKeyCreated();
     }
 
+    [Given(@"""([^""]*)"" 持有無授權的金鑰 ""([^""]*)""，scope 為 ""([^""]*)""")]
+    public async Task GivenKeyWithoutGrant(string team, string keyAlias, string scope)
+    {
+        _ctx.AddSeedKey(keyAlias, consumerId: (await TeamNamedAsync(team)).ConsumerId, scopes: [scope]);
+        await Db.SaveChangesAsync();
+    }
+
     [When(@"操作者輪替 ""([^""]*)""")]
     public Task WhenRotating(string keyAlias)
         => CaptureAsync(_ctx.Client.PostAsJsonAsync(
