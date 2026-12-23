@@ -7,7 +7,7 @@
 #   API（ConfigMap apikeymgmt-api）：Jwt__Authority、Jwt__Audience；選填 Jwt__Claims__Role、
 #     Jwt__Claims__TenantId、Jwt__Claims__ConsumerId。不可同時設定 Jwt__SigningKey。
 #   管理介面（ConfigMap apikeymgmt-web）：NUXT_OIDC_ISSUER、NUXT_OIDC_CLIENT_ID、NUXT_OIDC_SCOPE、
-#     NUXT_APP_ORIGIN，以及登入模式的 NUXT_PUBLIC_ 變數。
+#     NUXT_APP_ORIGIN。登入模式由這些設定推得，沒有另外的開關。
 #   管理介面（Secret apikeymgmt-web）：NUXT_OIDC_CLIENT_SECRET。
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
