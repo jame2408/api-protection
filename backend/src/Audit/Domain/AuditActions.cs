@@ -18,6 +18,7 @@ public static class AuditActions
     public const string TeamAdminsChanged = "TEAM_ADMINS_CHANGED";
     public const string TeamScopeRegistered = "TEAM_SCOPE_REGISTERED";
     public const string AccessRequested = "ACCESS_REQUESTED";
+    public const string AccessApproved = "ACCESS_APPROVED";
     public const string AnomalyDetected = "ANOMALY_DETECTED";
     public const string ImpossibleTravelDetected = "IMPOSSIBLE_TRAVEL_DETECTED";
 
@@ -27,5 +28,6 @@ public static class AuditActions
         KeyUnlocked, KeySuspended, KeyResumed, PolicyCreated, PolicyUpdated, AnomalyDetected,
         ImpossibleTravelDetected, TeamRegistered, TeamAdminsChanged,
         TeamScopeRegistered, AccessRequested,
+        AccessApproved,
     };
 }

@@ -32,7 +32,6 @@ Feature: 跨團隊存取授權
     When  操作者代表團隊 "orders" 向 "payments" 申請 scope "payments:read"
     Then  回應為錯誤 403 FORBIDDEN
 
-  @ignore
   Scenario: 提供方團隊管理者核准 — 授權生效
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Requested
     And   操作者為團隊管理者 "alice"

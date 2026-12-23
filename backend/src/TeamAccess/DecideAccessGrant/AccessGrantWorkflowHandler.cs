@@ -1,0 +1,47 @@
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TeamAccess.Domain;
+
+namespace ApiKeyManagement.TeamAccess.DecideAccessGrant;
+
+public record GrantCommand(string TenantId, Guid GrantId, Actor Actor);
+
+/// <summary>The transitions a team administrator makes on an existing grant (detailed-design §2.1).</summary>
+public interface IAccessGrantWorkflowHandler
+{
+    Task<Result<AccessGrantView, Failure>> ApproveAsync(GrantCommand command, CancellationToken cancel = default);
+}
+
+public class AccessGrantWorkflowHandler(
+    IAccessGrantRepository grants,
+    ITeamRepository teams,
+    TimeProvider clock
+) : IAccessGrantWorkflowHandler
+{
+    private enum Side { Provider, Consumer }
+
+    public Task<Result<AccessGrantView, Failure>> ApproveAsync(
+        GrantCommand command, CancellationToken cancel = default)
+        => ApplyAsync(command, Side.Provider, grant => grant.Approve(command.Actor, clock.GetUtcNow()), cancel);
+
+    private async Task<Result<AccessGrantView, Failure>> ApplyAsync(
+        GrantCommand command, Side side, Func<AccessGrant, Result<AccessGrant, Failure>> transition,
+        CancellationToken cancel)
+    {
+        var grant = await grants.GetByIdAsync(command.GrantId, command.TenantId, cancel);
+        if (grant is null)
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.NotFound);
+
+        var provider = await teams.GetByIdAsync(grant.ProviderTeamId, command.TenantId, cancel);
+        var consumer = await teams.GetByIdAsync(grant.ConsumerTeamId, command.TenantId, cancel);
+        if (provider is null || consumer is null)
+            return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
+
+        var result = transition(grant);
+        if (result.IsFailure)
+            return result.Error;
+
+        await grants.SaveChangesAsync(cancel);
+
+        return AccessGrantView.From(grant, provider, consumer, command.Actor.Id);
+    }
+}

@@ -68,6 +68,14 @@ public class AccessGrantSteps(FunctionalTestContext ctx)
         }
     }
 
+    private Task PostToGrantAsync(string action, object? body = null)
+        => CaptureAsync(body is null
+            ? _ctx.Client.PostAsync($"{TenantUrl}/access-grants/{_ctx.CurrentGrantId}/{action}", null)
+            : _ctx.Client.PostAsJsonAsync($"{TenantUrl}/access-grants/{_ctx.CurrentGrantId}/{action}", body));
+
+    [When(@"操作者核准該授權")]
+    public Task WhenApproving() => PostToGrantAsync("approve");
+
     [Then(@"授權狀態為 (Requested|Active|Rejected|Revoked)，scope 為 ""([^""]*)""")]
     public async Task ThenGrantScopes(AccessGrantStatus status, string scopes)
     {

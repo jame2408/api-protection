@@ -14,5 +14,8 @@ public class AccessGrantRepository(AppDbContext db) : IAccessGrantRepository
                  && (g.Status == AccessGrantStatus.Requested || g.Status == AccessGrantStatus.Active),
             cancel);
 
+    public Task<AccessGrant?> GetByIdAsync(Guid grantId, string tenantId, CancellationToken cancel = default)
+        => db.AccessGrants.FirstOrDefaultAsync(g => g.Id == grantId && g.TenantId == tenantId, cancel);
+
     public Task SaveChangesAsync(CancellationToken cancel = default) => db.SaveChangesAsync(cancel);
 }

@@ -54,6 +54,18 @@ public class AccessGrant : AggregateRoot<Guid>
         return justification;
     }
 
+    public Result<AccessGrant, Failure> Approve(Actor actor, DateTimeOffset now)
+    {
+        if (Status != AccessGrantStatus.Requested)
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.InvalidStateTransition);
+
+        Status = AccessGrantStatus.Active;
+        UpdatedAt = now;
+        AddDomainEvent(new AccessApproved(Guid.NewGuid(), now, Id, TenantId, Scopes, actor));
+
+        return this;
+    }
+
     public static AccessGrant Request(
         Team provider, Team consumer, IReadOnlyList<string> scopes, string justification, DateTimeOffset now)
     {
