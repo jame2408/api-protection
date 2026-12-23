@@ -43,7 +43,6 @@ Feature: 驗證簽章請求
       | -300 |
       | +60  |
 
-  @ignore
   Scenario: 同一簽章重送 — 拒絕
     Given Gateway 轉送過 "key-S" 簽署的請求
     When  Gateway 原樣再送一次

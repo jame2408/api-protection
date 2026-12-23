@@ -27,6 +27,7 @@ public static class ValidateKeyFailureMapping
         [ValidateKeyFailureCodes.ScopeInsufficient] = 403,
         [ValidateKeyFailureCodes.SignatureRequired] = 401,
         [ValidateKeyFailureCodes.SignatureInvalid] = 401,
+        [ValidateKeyFailureCodes.SignatureReplayed] = 401,
         [ValidateKeyFailureCodes.ContentDigestMismatch] = 401,
     };
 

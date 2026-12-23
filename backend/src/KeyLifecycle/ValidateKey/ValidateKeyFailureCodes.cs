@@ -33,6 +33,8 @@ public static class ValidateKeyFailureCodes
     // 只在簽章通過後回報：此時呼叫端持有私鑰，區分原因不會幫助探測。
     public const string ContentDigestMismatch = "CONTENT_DIGEST_MISMATCH";
 
+    public const string SignatureReplayed = "SIGNATURE_REPLAYED";
+
     // errorCode → httpStatusHint 的映射見 ValidateKeyFailureMapping，不在此類——「宣告即映射」：
     // 本類新增一個碼時，該映射須在同一 commit 補上對應一列（理由見該檔註解），此類本身只負責
     // 常數宣告，避免裸字串散落（exceptions.rule.md）。

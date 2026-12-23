@@ -19,6 +19,7 @@ public class ValidateKeyHandler(
     IAccessPolicyReader accessPolicyReader,
     IScopeRegistry scopeRegistry,
     IValidationTelemetry telemetry,
+    ISignatureNonceStore nonces,
     TimeProvider clock
 ) : IValidateKeyHandler
 {
@@ -82,6 +83,18 @@ public class ValidateKeyHandler(
         }
 
         var result = await ValidateIdentifiedKeyAsync(apiKey, command, now, cancel);
+        // nonce 是最後一步：被其他檢查拒絕的請求不佔用它（ADR-037 §5）。
+        if (result.IsSuccess)
+        {
+            if (!await nonces.TryUseAsync(apiKey.Id, signature.Nonce, signature.NonceExpiresAt, cancel))
+                return FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureReplayed);
+        }
+        else if (await nonces.IsUsedAsync(apiKey.Id, signature.Nonce, cancel))
+        {
+            // 重送抄來的請求不需要私鑰，不能讓它累積這把金鑰的失敗指標。
+            return result;
+        }
+
         telemetry.Record(new ValidationAttempt(
             apiKey.Id, apiKey.TenantId, command.SourceIp, now, result.IsSuccess));
 

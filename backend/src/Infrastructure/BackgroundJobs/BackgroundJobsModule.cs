@@ -16,6 +16,7 @@ public sealed class BackgroundJobOptions
     public TimeSpan DetectionInterval { get; set; } = TimeSpan.FromSeconds(10);
     public TimeSpan BaselineCalculationInterval { get; set; } = TimeSpan.FromHours(1);
     public TimeSpan RetentionInterval { get; set; } = TimeSpan.FromDays(1);
+    public TimeSpan SignatureNonceCleanupInterval { get; set; } = TimeSpan.FromMinutes(1);
     public TimeSpan DeadLetterRetryInterval { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>How soon the dead letter retry looks again while the broker is unreachable.</summary>
@@ -45,6 +46,7 @@ public static class BackgroundJobsModule
         services.AddHostedService<DetectionBackgroundService>();
         services.AddHostedService<UsageBaselineBackgroundService>();
         services.AddHostedService<RetentionBackgroundService>();
+        services.AddHostedService<SignatureNonceCleanupBackgroundService>();
 
         return services;
     }

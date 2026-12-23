@@ -46,6 +46,8 @@ public static class InfrastructureModule
         services.AddScoped<IConsumerRepository, ConsumerRepository>();
         services.AddScoped<IConsumerReadRepository, ConsumerRepository>();
         services.AddScoped<IScopeRegistry, ScopeRegistryRepository>();
+        services.AddScoped<SignatureNonceStore>();
+        services.AddScoped<ISignatureNonceStore>(sp => sp.GetRequiredService<SignatureNonceStore>());
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<IAccessGrantRepository, AccessGrantRepository>();
         services.AddScoped<IAuditEntryRepository, AuditEntryRepository>();
