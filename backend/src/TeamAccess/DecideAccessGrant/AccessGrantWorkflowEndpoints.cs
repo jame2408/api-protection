@@ -34,6 +34,21 @@ public static class AccessGrantWorkflowEndpoints
             .RequireAuthorization(policy => policy.RequireRole(Members));
 
         app.MapPost(
+            Route + "approve-amendment",
+            async (
+                string tenantId,
+                Guid grantId,
+                IAccessGrantWorkflowHandler handler,
+                HttpContext httpContext,
+                CancellationToken cancel) =>
+            {
+                var command = new GrantCommand(tenantId, grantId, Actor.FromClaims(httpContext.User));
+
+                return Respond(await handler.ApproveAmendmentAsync(command, cancel), httpContext);
+            })
+            .RequireAuthorization(policy => policy.RequireRole(Members));
+
+        app.MapPost(
             Route + "reject",
             async (
                 string tenantId,

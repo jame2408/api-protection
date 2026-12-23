@@ -15,6 +15,9 @@ public interface IAccessGrantWorkflowHandler
     Task<Result<AccessGrantView, Failure>> RejectAsync(GrantCommand command, CancellationToken cancel = default);
 
     Task<Result<AccessGrantView, Failure>> AmendAsync(GrantCommand command, CancellationToken cancel = default);
+
+    Task<Result<AccessGrantView, Failure>> ApproveAmendmentAsync(
+        GrantCommand command, CancellationToken cancel = default);
 }
 
 public class AccessGrantWorkflowHandler(
@@ -64,6 +67,12 @@ public class AccessGrantWorkflowHandler(
                 : tracked.RequestAmendment(scopes.Value, clock.GetUtcNow()),
             cancel);
     }
+
+    public Task<Result<AccessGrantView, Failure>> ApproveAmendmentAsync(
+        GrantCommand command, CancellationToken cancel = default)
+        => ApplyAsync(
+            command, Side.Provider,
+            grant => grant.ApproveAmendment(command.Actor, clock.GetUtcNow()), cancel);
 
     private async Task<Result<AccessGrantView, Failure>> ApplyAsync(
         GrantCommand command, Side side, Func<AccessGrant, Result<AccessGrant, Failure>> transition,

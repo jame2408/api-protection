@@ -89,6 +89,11 @@ internal static class AuditEventRules
                 Before = payload => Pick(payload, ["scopes"]),
                 After = payload => Pick(payload, ["pendingScopes"]),
             },
+            ["AccessGrantAmended"] = new(AuditActions.AccessGrantAmended)
+            {
+                Before = payload => new JsonObject { ["scopes"] = Copy(payload.GetProperty("previousScopes")) },
+                After = payload => Pick(payload, ["scopes"]),
+            },
             ["AnomalyDetected"] = new(AuditActions.AnomalyDetected)
             {
                 After = payload => Copy(payload.GetProperty("details")),

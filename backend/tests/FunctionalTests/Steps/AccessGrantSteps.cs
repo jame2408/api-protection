@@ -91,6 +91,21 @@ public class AccessGrantSteps(FunctionalTestContext ctx)
     public async Task ThenPendingScopes(string scopes)
         => (await CurrentGrantAsync()).PendingScopes.Should().Equal(Split(scopes));
 
+    [Given(@"該授權有待審修改 ""([^""]*)""")]
+    public async Task GivenPendingAmendment(string scopes)
+    {
+        var grant = await Db.AccessGrants.SingleAsync(g => g.Id == _ctx.CurrentGrantId);
+        Db.Entry(grant).Property(g => g.PendingScopes).CurrentValue = Split(scopes);
+        await Db.SaveChangesAsync();
+    }
+
+    [When(@"操作者核准該授權的修改")]
+    public Task WhenApprovingAmendment() => PostToGrantAsync("approve-amendment");
+
+    [Then(@"授權沒有待審 scope")]
+    public async Task ThenNoPendingScopes()
+        => (await CurrentGrantAsync()).PendingScopes.Should().BeNull();
+
     [Then(@"授權狀態為 (Requested|Active|Rejected|Revoked)，裁決原因為「([^」]*)」")]
     public async Task ThenGrantDecision(AccessGrantStatus status, string reason)
     {

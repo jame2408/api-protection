@@ -21,6 +21,7 @@ public static class AuditActions
     public const string AccessApproved = "ACCESS_APPROVED";
     public const string AccessRejected = "ACCESS_REJECTED";
     public const string AccessGrantAmendmentRequested = "ACCESS_GRANT_AMENDMENT_REQUESTED";
+    public const string AccessGrantAmended = "ACCESS_GRANT_AMENDED";
     public const string AnomalyDetected = "ANOMALY_DETECTED";
     public const string ImpossibleTravelDetected = "IMPOSSIBLE_TRAVEL_DETECTED";
 
@@ -31,6 +32,6 @@ public static class AuditActions
         ImpossibleTravelDetected, TeamRegistered, TeamAdminsChanged,
         TeamScopeRegistered, AccessRequested,
         AccessApproved, AccessRejected,
-        AccessGrantAmendmentRequested,
+        AccessGrantAmendmentRequested, AccessGrantAmended,
     };
 }

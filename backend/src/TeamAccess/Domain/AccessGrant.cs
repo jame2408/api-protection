@@ -105,6 +105,20 @@ public class AccessGrant : AggregateRoot<Guid>
         return this;
     }
 
+    public Result<AccessGrant, Failure> ApproveAmendment(Actor actor, DateTimeOffset now)
+    {
+        if (Status != AccessGrantStatus.Active || PendingScopes is null)
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.InvalidStateTransition);
+
+        var previous = Scopes;
+        Scopes = PendingScopes;
+        PendingScopes = null;
+        UpdatedAt = now;
+        AddDomainEvent(new AccessGrantAmended(Guid.NewGuid(), now, Id, TenantId, previous, Scopes, actor));
+
+        return this;
+    }
+
     public static AccessGrant Request(
         Team provider, Team consumer, IReadOnlyList<string> scopes, string justification, DateTimeOffset now)
     {
