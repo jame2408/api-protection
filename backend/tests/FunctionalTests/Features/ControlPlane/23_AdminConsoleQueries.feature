@@ -114,7 +114,6 @@ Feature: 管理介面查詢端點
     When  操作者查詢 scope 清單
     Then  scope 清單依序為 "Reports:read,orders:read,orders:write,payments:read"
 
-  @ignore
   Scenario: System 查詢 scope 清單 — 拒絕
     Given 操作者為 System 服務
     When  操作者查詢 scope 清單
