@@ -262,7 +262,7 @@ docker compose --profile oidc down -v
 - `SignatureValidation:AllowedAuthorities`（字串陣列，選填）：有值時只接受清單內的 `authority`。對外主機名稱固定的部署應設定，避免 Gateway 把使用方任意指定的 Host 送進來。
 - 時鐘：`created` 容許落後 300 秒、超前 60 秒；API 與 Gateway 主機需 NTP 校時。
 - nonce 存在 `SignatureNonces`，背景工作每分鐘刪除已不可能再被接受的列。`BackgroundJobs:Enabled=false` 的實例不清理；整個部署至少要有一個實例啟用。
-- 開啟某 scope 的簽章要求後，Gateway 快取中的 `Bearer` 驗證結果仍有效到快取到期（ADR-029 §4）。
+- 開啟某 scope 的簽章要求後，驗證端立即生效；Gateway 快取中的 `Bearer` 驗證結果到失效事件或快取到期才消失（ADR-029 §4）。Gateway 應訂閱領域事件（RabbitMQ 上的 `DomainEventEnvelope`），與撤銷、鎖定等主動失效事件（docs/design/context-integration-spec.md §4.7）一起處理：`eventType` 為 `ScopeSignatureRequirementChanged` 且 `payload.required` 為 `true` 時，清除快取回應 `scopes` 含 `payload.scope` 的所有 `Bearer` 結果。不要依 `tenantId` 過濾：它只是稽核歸屬（無擁有者的 scope 記為 `platform`），受影響的金鑰可能屬於任何租戶。
 - 驗簽通過前的拒絕不歸屬任何金鑰、不觸發自動鎖定；改看指標 `apikeymgmt.signature.rejected`（meter `ApiKeyManagement.Signatures`，只帶 `reason`）。
 
 常見失敗原因：`SIGNATURE_INVALID` 多半是 `authority` 用了改寫後的主機名稱、`path`／`query` 被解碼或重新編碼、漏簽必簽元件、簽章用了 DER 格式、時鐘偏差；`SIGNATURE_REPLAYED` 是逾時後照原樣重送。

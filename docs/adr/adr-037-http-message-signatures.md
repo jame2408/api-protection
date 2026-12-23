@@ -8,7 +8,7 @@
 
 Accepted (2026-12-23)
 
-同步項目：`docs/design/api-spec.md` §3.2／§4.1、`docs/design/design-doc.md` §6.2 與 §10.2、`docs/design/prd.md` R-SEC-05 註記、`docs/detailed-design/key-lifecycle.md`、`docs/operations.md`、`README.md`。
+同步項目：`docs/design/api-spec.md` §3.2／§4.1、`docs/design/design-doc.md` §6.2 與 §10.2、`docs/design/prd.md` R-SEC-05 註記、`docs/detailed-design/key-lifecycle.md`、`docs/design/context-integration-spec.md` §4.7、`docs/operations.md`、`README.md`。
 
 裁決依據：使用者 2026-12-23 確認需求為「對外 API，或含個資而供公司其他團隊使用的 API」，指示採 RFC 標準格式、不是全做就是後台可選，並要求以業界資安最佳實務取代參考文章的缺陷。
 
@@ -49,7 +49,7 @@ Accepted (2026-12-23)
 
 ### 2. 是否強制由 scope 決定
 
-`ScopeRegistryEntry.RequiresSignature`。金鑰只要含一個這樣的 scope，就必須是 `Signature`；驗證時也再檢查一次，因此事後開啟會立即生效。
+`ScopeRegistryEntry.RequiresSignature`。金鑰只要含一個這樣的 scope，就必須是 `Signature`；驗證時也再檢查一次，因此事後開啟在驗證端立即生效；Gateway 快取依失效事件或到期（開啟時的 `ScopeSignatureRequirementChanged` 列入主動快取失效事件，失效範圍是該 scope 的所有 `Bearer` 結果，見 docs/design/context-integration-spec.md §4.7）。
 
 - 團隊註冊的 scope 預設需要簽章；平台管理員核可時可明確改為不需要。
 - 設定檔登錄的新 scope 依 `ScopeRegistry:RequireSignatureByDefault`，預設 `true`。
