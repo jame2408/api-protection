@@ -82,7 +82,6 @@ Feature: 查詢端點
     Then  回應為 "key-A" 的完整詳情，最後使用時間為 "2024-01-20T08:30:00Z"
     And   回應不含任何金鑰秘密
 
-  @ignore
   Scenario: 以其他租戶路徑查詢金鑰 — 404
     Given 金鑰 "key-A" 狀態為 Active
     And   操作者為租戶 "tenant-B" 的 TenantAdmin
