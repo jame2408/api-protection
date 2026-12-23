@@ -13,7 +13,12 @@ public static class ListScopesEndpoint
             "/api/v1/scopes",
             async (IListScopesHandler handler, HttpContext httpContext, CancellationToken cancel) =>
             {
-                var result = await handler.HandleAsync(cancel);
+                var user = httpContext.User;
+                // 混有租戶角色時從嚴（同 TenantScopeFilter）。
+                var query = new ListScopesQuery(
+                    user.FindFirst("tenantId")?.Value,
+                    SeesAll: !user.IsInRole("TenantAdmin") && !user.IsInRole("Consumer"));
+                var result = await handler.HandleAsync(query, cancel);
 
                 return result.IsFailure
                     ? ApiProblem.FromFailure(result.Error, httpContext)

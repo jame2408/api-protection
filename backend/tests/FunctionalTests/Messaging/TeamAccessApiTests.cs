@@ -121,6 +121,29 @@ public class TeamAccessApiTests(MessagingFixture fixture)
         body.RootElement.GetProperty("errorCode").GetString().Should().Be(errorCode);
     }
 
+    [Fact]
+    public async Task PlatformRoles_SeeEveryScope_AndANameTakenElsewhereDoesNotSayWhose()
+    {
+        var (tenantId, teamId) = await SeedTeamAsync();
+        var (otherTenantId, otherTeamId) = await SeedTeamAsync();
+        var scope = $"theirs:{otherTenantId}";
+        await SeedScopeAsync(scope, otherTeamId);
+        using var security = Client(TestTokenFactory.CreateSecurityAdminToken());
+        using var member = Client(TestTokenFactory.CreateConsumerToken(
+            sub: "admin-1", tenantId: tenantId, consumerId: "c-" + tenantId));
+
+        using var all = await GetAsync(security, "/api/v1/scopes");
+        using var visible = await GetAsync(member, "/api/v1/scopes");
+        var taken = await member.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/teams/{teamId}/scopes", new { name = scope });
+        var body = await taken.Content.ReadAsStringAsync();
+
+        all.RootElement.GetProperty("data").EnumerateArray().Select(s => s.GetString()).Should().Contain(scope);
+        visible.RootElement.GetProperty("data").EnumerateArray().Select(s => s.GetString()).Should().NotContain(scope);
+        taken.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        body.Should().NotContain(otherTenantId).And.NotContain(otherTeamId.ToString(), "the owner is not disclosed");
+    }
+
     private static async Task<JsonDocument> GetAsync(HttpClient client, string url)
     {
         var response = await client.GetAsync(url);

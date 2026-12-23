@@ -84,3 +84,14 @@ Feature: 管理團隊與 scope 歸屬
     When  操作者查詢團隊列表
     Then  列表中團隊 "payments" 只有 id 與名稱
     And   列表中團隊 "orders" 的管理者為 "bob"
+
+  Scenario: 查詢 scope 清單 — 看不到其他租戶團隊的 scope
+    Given 租戶 "tenant-A" 有下列團隊
+      | team     | consumer     | admin |
+      | payments | consumer-pay | alice |
+    And   團隊 "payments" 擁有 scope "payments:read"
+    And   租戶 "tenant-B" 的團隊擁有 scope "secret:read"
+    And   Scope Registry 有無擁有者的 scope "legacy:read"
+    And   操作者為租戶 "tenant-A" 的 TenantAdmin
+    When  操作者查詢 scope 清單
+    Then  scope 清單依序為 "legacy:read,payments:read"

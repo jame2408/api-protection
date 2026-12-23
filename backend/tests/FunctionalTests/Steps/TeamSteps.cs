@@ -157,6 +157,18 @@ public class TeamSteps(FunctionalTestContext ctx)
             .Clone();
     }
 
+    [Given(@"租戶 ""([^""]*)"" 的團隊擁有 scope ""([^""]*)""")]
+    public async Task GivenScopeOfAnotherTenant(string tenantId, string scope)
+    {
+        var own = _ctx.CurrentTenantId;
+        _ctx.CurrentTenantId = tenantId;
+        _ctx.AddSeedTenant(tenantId);
+        var team = _ctx.AddSeedTeam("outsiders", "consumer-out", "mallory");
+        _ctx.CurrentTenantId = own;
+        Db.ScopeRegistryEntries.Add(new ScopeRegistryEntry(scope) { OwnerTeamId = team.Id });
+        await Db.SaveChangesAsync();
+    }
+
     [Then(@"團隊 ""([^""]*)"" 建立成功，管理者為 ""([^""]*)""")]
     public async Task ThenTeamCreated(string name, string admin)
     {

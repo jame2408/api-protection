@@ -980,7 +980,7 @@ JWT Claims：
 |:-----|:---|
 | Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer |
 
-**Response `200 OK`：** Scope Registry 的全部項目，依名稱排序（ordinal），不分頁。
+**Response `200 OK`：** 依名稱排序（ordinal），不分頁。TenantAdmin、Consumer 只看得到無擁有者的 scope 與自己租戶團隊擁有的 scope；PlatformAdmin、SecurityAdmin 看全部。
 
 ```json
 { "data": ["orders:read", "orders:write"] }
