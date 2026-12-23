@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
 
@@ -7,6 +8,8 @@ public class LockKeyHandler(
     IApiKeyRepository keyRepository
 ) : ILockKeyHandler
 {
+    private const int MaxEvidenceBytes = 16 * 1024;
+
     public async Task<Result<LockKeyResponse, Failure>> HandleAsync(
         LockKeyCommand command, CancellationToken cancel = default)
     {
@@ -14,6 +17,15 @@ public class LockKeyHandler(
         var apiKey = await keyRepository.GetByIdAsync(command.KeyId, command.TenantId, cancel);
         if (apiKey is null)
             return FailureProvider.CreateFailure(LockKeyFailureCodes.KeyNotFound);
+
+        if (command.Reason?.Length > InputLimits.MaxTextLength)
+            return FailureProvider.CreateFailure(LockKeyFailureCodes.ValidationErrorReasonTooLong);
+        // 缺欄位時 JsonElement 是 Undefined，無法序列化。
+        if (command.Evidence.ValueKind != JsonValueKind.Undefined
+            && JsonSerializer.SerializeToUtf8Bytes(command.Evidence).Length > MaxEvidenceBytes)
+        {
+            return FailureProvider.CreateFailure(LockKeyFailureCodes.ValidationErrorEvidenceTooLarge);
+        }
 
         // 2. Guard: must be Active. A rotating key is reported on its own because it stays usable.
         if (apiKey.Status == ApiKeyStatus.Rotating)

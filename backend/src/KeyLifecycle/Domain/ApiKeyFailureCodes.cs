@@ -5,5 +5,6 @@ public static class ApiKeyFailureCodes
 {
     public const string ExpiresAtExceedsMax = "EXPIRES_AT_EXCEEDS_MAX";
     public const string ValidationErrorScopesEmpty = "VALIDATION_ERROR:scopes_empty";
+    public const string ValidationErrorScopesTooMany = "VALIDATION_ERROR:scopes_too_many";
     public const string ValidationErrorExpiresAtPast = "VALIDATION_ERROR:expires_at_past";
 }

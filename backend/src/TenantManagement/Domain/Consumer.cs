@@ -32,6 +32,8 @@ public class Consumer : AggregateRoot<string>
     {
         if (description is null)
             return FailureProvider.CreateFailure(TenantManagementFailureCodes.ValidationErrorDescriptionRequired);
+        if (description.Length > InputLimits.MaxTextLength)
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.ValidationErrorDescriptionTooLong);
 
         Name = name;
         Description = description;

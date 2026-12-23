@@ -18,6 +18,8 @@ public class RevokeKeyHandler(
         // 2. Guard: reason required (INV-7)
         if (string.IsNullOrWhiteSpace(command.Reason))
             return FailureProvider.CreateFailure(RevokeKeyFailureCodes.ValidationErrorReasonEmpty);
+        if (command.Reason.Length > InputLimits.MaxTextLength)
+            return FailureProvider.CreateFailure(RevokeKeyFailureCodes.ValidationErrorReasonTooLong);
 
         // 3. Guard: terminal state (Revoked / Expired can't be revoked again)
         if (apiKey.Status is ApiKeyStatus.Revoked or ApiKeyStatus.Expired)

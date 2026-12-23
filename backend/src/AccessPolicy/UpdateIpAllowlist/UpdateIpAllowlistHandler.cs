@@ -10,6 +10,8 @@ public class UpdateIpAllowlistHandler(
     TimeProvider clock
 ) : IUpdateIpAllowlistHandler
 {
+    private const int MaxAllowlistEntries = 500;
+
     public async Task<Result<UpdateIpAllowlistResponse, Failure>> HandleAsync(
         UpdateIpAllowlistCommand command, CancellationToken cancel = default)
     {
@@ -22,6 +24,9 @@ public class UpdateIpAllowlistHandler(
 
         if (command.IpAllowlist is null)
             return FailureProvider.CreateFailure(PolicyFailureCodes.ValidationErrorIpAllowlistRequired);
+
+        if (command.IpAllowlist.Count > MaxAllowlistEntries)
+            return FailureProvider.CreateFailure(PolicyFailureCodes.ValidationErrorIpAllowlistTooMany);
 
         var ranges = new List<CidrRange>(command.IpAllowlist.Count);
         foreach (var entry in command.IpAllowlist)

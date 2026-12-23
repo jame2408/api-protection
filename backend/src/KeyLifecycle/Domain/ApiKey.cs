@@ -9,6 +9,7 @@ public class ApiKey : AggregateRoot<Guid>
 {
     private const int MaxActiveKeysPerConsumerEnv = 10;
     private const int MaxKeyValidityDays = 365;
+    private const int MaxScopes = 100;
 
     public const string LeakedInPublicRepositoryReason = "Key leaked in public repository";
 
@@ -47,11 +48,13 @@ public class ApiKey : AggregateRoot<Guid>
     public static int GetMaxActiveKeys() => MaxActiveKeysPerConsumerEnv;
     public static int GetMaxValidityDays() => MaxKeyValidityDays;
 
-    /// <summary>A key grants at least one scope.</summary>
+    /// <summary>A key grants at least one scope, and no more than the cap.</summary>
     public static Result<string[], Failure> RequireScopes(IReadOnlyList<string>? scopes)
     {
         if (scopes is not { Count: > 0 })
             return FailureProvider.CreateFailure(ApiKeyFailureCodes.ValidationErrorScopesEmpty);
+        if (scopes.Count > MaxScopes)
+            return FailureProvider.CreateFailure(ApiKeyFailureCodes.ValidationErrorScopesTooMany);
 
         return scopes.ToArray();
     }

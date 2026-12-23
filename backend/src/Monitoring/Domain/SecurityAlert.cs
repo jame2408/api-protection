@@ -91,6 +91,8 @@ public class SecurityAlert : AggregateRoot<Guid>
 
         if (string.IsNullOrWhiteSpace(resolution))
             return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorResolutionRequired);
+        if (resolution.Length > InputLimits.MaxTextLength)
+            return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorResolutionTooLong);
 
         if (resolution.Trim().Length > MaxResolutionLength)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorResolutionTooLong);

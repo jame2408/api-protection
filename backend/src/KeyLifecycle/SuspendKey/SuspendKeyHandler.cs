@@ -23,6 +23,8 @@ public class SuspendKeyHandler(
         // 3. Guard: reason required
         if (string.IsNullOrWhiteSpace(command.Reason))
             return FailureProvider.CreateFailure(SuspendKeyFailureCodes.ValidationErrorReasonEmpty);
+        if (command.Reason.Length > InputLimits.MaxTextLength)
+            return FailureProvider.CreateFailure(SuspendKeyFailureCodes.ValidationErrorReasonTooLong);
 
         // 4. Guard: must be Active (INV-6)
         if (apiKey.Status != ApiKeyStatus.Active)

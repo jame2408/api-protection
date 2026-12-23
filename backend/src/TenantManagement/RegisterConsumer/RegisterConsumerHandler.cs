@@ -24,6 +24,9 @@ public class RegisterConsumerHandler(
         if (name.IsFailure)
             return name.Error;
 
+        if (command.Description?.Length > InputLimits.MaxTextLength)
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.ValidationErrorDescriptionTooLong);
+
         if (await consumerRepository.ExistsByNameAsync(name.Value, command.TenantId, cancel: cancel))
             return FailureProvider.CreateFailure(TenantManagementFailureCodes.ConsumerNameDuplicate);
 

@@ -174,6 +174,19 @@ JWT Claims：
 - 時間格式一律 **ISO 8601**（`2024-01-01T00:00:00Z`）
 - Duration 格式使用 **ISO 8601**（`PT24H`、`PT1H`）
 
+### 2.7 欄位上限
+
+超過上限回 `400`，不做截斷。字串長度以 UTF-16 code unit 計。
+
+| 欄位 | 上限 | errorCode |
+|:-----|:-----|:----------|
+| `ipAllowlist` | 500 筆 | `VALIDATION_ERROR:ip_allowlist_too_many` |
+| `scopes` | 100 筆 | `VALIDATION_ERROR:scopes_too_many` |
+| `reason`（撤銷、暫停金鑰、鎖定、暫停租戶） | 1000 字元 | `VALIDATION_ERROR:reason_too_long` |
+| `resolution` | 1000 字元 | `VALIDATION_ERROR:resolution_too_long` |
+| `description`（Consumer） | 1000 字元 | `VALIDATION_ERROR:description_too_long` |
+| `evidence`（鎖定） | 序列化後 16 KiB（UTF-8） | `VALIDATION_ERROR:evidence_too_large` |
+
 ---
 
 ## 3. Control Plane APIs

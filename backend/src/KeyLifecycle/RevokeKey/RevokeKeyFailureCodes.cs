@@ -7,5 +7,6 @@ public static class RevokeKeyFailureCodes
     public const string KeyNotFound = "NOT_FOUND";
     public const string KeyInTerminalState = "KEY_IN_TERMINAL_STATE";
     public const string ValidationErrorReasonEmpty = "VALIDATION_ERROR:reason_empty";
+    public const string ValidationErrorReasonTooLong = "VALIDATION_ERROR:reason_too_long";
     public const string ValidationErrorPrefix = "VALIDATION_ERROR";
 }
