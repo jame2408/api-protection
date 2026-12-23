@@ -14,7 +14,12 @@ public class ListScopesHandler(IScopeRegistry registry, ITeamDirectory teams) : 
             : await registry.ListNamesUnownedOrOwnedByAsync(await OwnTeamIdsAsync(query.TenantId, cancel), cancel);
 
         // 資料庫的排序依 collation 而異；對外固定為 ordinal。
-        return new ListScopesResponse(names.Order(StringComparer.Ordinal).ToList());
+        var requiring = await registry.ListNamesRequiringSignatureAsync(cancel);
+
+        return new ListScopesResponse(names
+            .Order(StringComparer.Ordinal)
+            .Select(name => new ScopeView(name, requiring.Contains(name, StringComparer.Ordinal)))
+            .ToList());
     }
 
     private async Task<IReadOnlyList<Guid>> OwnTeamIdsAsync(string? tenantId, CancellationToken cancel)

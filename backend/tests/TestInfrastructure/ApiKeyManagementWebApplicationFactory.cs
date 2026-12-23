@@ -39,6 +39,8 @@ public class ApiKeyManagementWebApplicationFactory : WebApplicationFactory<Progr
         builder.UseSetting("RabbitMq:Host", _rabbitMqConnectionString);
         if (_redisConnectionString is not null)
             builder.UseSetting("Redis:ConnectionString", _redisConnectionString);
+        // 既有場景的設定檔 scope 維持 bearer 即可用；需要簽章的情境自行開啟（ADR-037 §2）。
+        builder.UseSetting("ScopeRegistry:RequireSignatureByDefault", "false");
         // Documentation address ranges (RFC 5737) standing in for two cities.
         SetGeoNetwork(builder, 0, "203.0.113.0/24", "Taipei", "TW", "25.033", "121.565");
         SetGeoNetwork(builder, 1, "198.51.100.0/24", "New York", "US", "40.713", "-74.006");

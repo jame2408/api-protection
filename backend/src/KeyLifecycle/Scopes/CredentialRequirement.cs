@@ -19,9 +19,13 @@ public class CredentialRequirement(IScopeRegistry scopeRegistry, IApiKeyReposito
         var type = requested ?? (required ? CredentialType.Signature : CredentialType.Bearer);
         if (type == CredentialType.Bearer)
         {
-            return required
-                ? FailureProvider.CreateFailure(ApiKeyFailureCodes.SignatureRequiredByScope)
-                : new NewCredential(type);
+            if (required)
+                return FailureProvider.CreateFailure(ApiKeyFailureCodes.SignatureRequiredByScope);
+            // 默默忽略公鑰會讓使用方以為自己拿到的是簽章金鑰。
+            if (publicKey is not null)
+                return FailureProvider.CreateFailure(ApiKeyFailureCodes.ValidationErrorPublicKeyUnexpected);
+
+            return new NewCredential(type);
         }
 
         if (!SignaturePublicKey.TryParse(publicKey, out var spki, out var thumbprint))

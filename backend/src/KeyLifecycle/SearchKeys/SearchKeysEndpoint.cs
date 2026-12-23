@@ -20,6 +20,7 @@ public static class SearchKeysEndpoint
                 string? name,
                 DateTimeOffset? expiresBefore,
                 DateTimeOffset? unusedSince,
+                CredentialType? credentialType,
                 int? pageSize,
                 string? cursor,
                 ISearchKeysHandler handler,
@@ -27,7 +28,7 @@ public static class SearchKeysEndpoint
                 CancellationToken cancel) =>
             {
                 var filter = new KeyListFilter(
-                    tenantId, consumerId, environment, status, name, expiresBefore, unusedSince);
+                    tenantId, consumerId, environment, status, name, expiresBefore, unusedSince, credentialType);
                 var result = await handler.HandleAsync(new SearchKeysQuery(filter, pageSize, cursor), cancel);
 
                 return result.IsFailure

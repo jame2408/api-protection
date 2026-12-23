@@ -27,7 +27,11 @@ public sealed partial class ScopeRegistrySync(
         if (configured.Length > 0)
         {
             await db.Database.ExecuteSqlAsync(
-                $"""INSERT INTO "ScopeRegistry" ("ScopeName") SELECT unnest({configured}) ON CONFLICT DO NOTHING""",
+                $"""
+                INSERT INTO "ScopeRegistry" ("ScopeName", "RequiresSignature")
+                SELECT unnest({configured}), {options.Value.RequireSignatureByDefault}
+                ON CONFLICT DO NOTHING
+                """,
                 cancel);
             await ReportTakenAsync(configured, cancel);
             return;

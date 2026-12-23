@@ -10,7 +10,7 @@ public sealed record ApiKeyWithUsage(ApiKey Key, DateTimeOffset? LastUsedAt);
 public sealed record KeyListFilter(
     string TenantId, string? ConsumerId, string? Environment, ApiKeyStatus? Status,
     string? Name = null, DateTimeOffset? ExpiresBefore = null,
-    DateTimeOffset? UnusedSince = null);
+    DateTimeOffset? UnusedSince = null, CredentialType? CredentialType = null);
 
 /// <summary>Untracked reads for the query endpoints.</summary>
 public interface IApiKeyReadRepository

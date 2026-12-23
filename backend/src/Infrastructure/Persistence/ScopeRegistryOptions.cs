@@ -10,4 +10,7 @@ public sealed class ScopeRegistryOptions
     public const int MaxNameLength = 200;
 
     public string[] Scopes { get; set; } = [];
+
+    /// <summary>Whether a scope newly added from <see cref="Scopes"/> requires signed requests (ADR-037 §2).</summary>
+    public bool RequireSignatureByDefault { get; set; } = true;
 }

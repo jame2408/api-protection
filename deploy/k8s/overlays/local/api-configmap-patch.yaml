@@ -5,5 +5,7 @@ metadata:
 data:
   ScopeRegistry__Scopes__0: "orders:read"
   ScopeRegistry__Scopes__1: "orders:write"
+  # 驗證腳本用 bearer 金鑰；正式環境用預設值 true。
+  ScopeRegistry__RequireSignatureByDefault: "false"
   # 驗證腳本要在幾秒內看到到期掃描的結果。
   BackgroundJobs__KeyLifecycleInterval: "00:00:05"

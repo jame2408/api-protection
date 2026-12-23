@@ -15,10 +15,11 @@ public record ScopeOwnership(string Name, Guid? OwnerTeamId, ScopeStatus Status,
 /// <summary>How many non-terminal keys, and tenants holding them, a change of owner would affect.</summary>
 public record ScopeKeyImpact(int Keys, int Tenants);
 
-public record TeamScope(string Name, ScopeStatus Status);
+public record TeamScope(string Name, ScopeStatus Status, bool RequiresSignature);
 
 /// <param name="CreatedAt">Null for scopes registered through configuration.</param>
-public record ScopeRegistration(string Name, ScopeStatus Status, Guid? OwnerTeamId, DateTimeOffset? CreatedAt);
+public record ScopeRegistration(
+    string Name, ScopeStatus Status, Guid? OwnerTeamId, DateTimeOffset? CreatedAt, bool RequiresSignature);
 
 /// <summary>Null members do not restrict.</summary>
 /// <param name="Name">Matches part of the name, ignoring case.</param>

@@ -101,6 +101,26 @@ public class ScopeRegistryStartupTests(MessagingFixture fixture)
             .Should().Equal(ScopeStatus.Approved, ScopeStatus.Pending);
     }
 
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public async Task NewlyConfiguredScopes_RequireSignaturesUnlessTurnedOff(string setting, bool required)
+    {
+        await ResetAsync("legacy:read");
+
+        // 測試 factory 預設關閉，產品預設值另外固定。
+        new ScopeRegistryOptions().RequireSignatureByDefault.Should().BeTrue();
+        await using var host = StartHost("orders:read").WithWebHostBuilder(
+            builder => builder.UseSetting("ScopeRegistry:RequireSignatureByDefault", setting));
+        using var scope = host.Services.CreateScope();
+        var entries = await scope.ServiceProvider.GetRequiredService<AppDbContext>()
+            .ScopeRegistryEntries.AsNoTracking().ToDictionaryAsync(s => s.ScopeName, s => s.RequiresSignature);
+
+        entries["orders:read"].Should().Be(required);
+        // 既有列不因設定改變。
+        entries["legacy:read"].Should().BeFalse();
+    }
+
     private WebApplicationFactory<Program> StartHost(params string[] scopes) => StartHost(scopes, log: null);
 
     // Production：所有環境都適用，且測試 factory 只在 Development 清空設定。

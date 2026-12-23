@@ -154,7 +154,8 @@ public class AdminConsoleQuerySteps(FunctionalTestContext ctx)
         {
             item.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
                 "keyId", "consumerId", "name", "keyPrefix", "truncatedKey", "environment", "scopes",
-                "lifecycleStatus", "createdAt", "expiresAt", "lastUsedAt", "grantId");
+                "lifecycleStatus", "createdAt", "expiresAt", "lastUsedAt", "grantId",
+                "credentialType", "algorithm", "publicKeyThumbprint");
 
             var keyId = item.GetProperty("keyId").GetGuid();
             var key = await Db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == keyId);
@@ -171,7 +172,8 @@ public class AdminConsoleQuerySteps(FunctionalTestContext ctx)
     {
         _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK, _ctx.ResponseBody);
         Body.EnumerateObject().Select(p => p.Name).Should().Equal("data");
-        Body.GetProperty("data").EnumerateArray().Select(s => s.GetString()).Should().Equal(scopes.Split(','));
+        Body.GetProperty("data").EnumerateArray().Select(s => s.GetProperty("name").GetString())
+            .Should().Equal(scopes.Split(','));
     }
 
     private static string? TenantId(JsonElement item)

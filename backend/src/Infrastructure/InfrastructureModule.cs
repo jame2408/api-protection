@@ -8,6 +8,7 @@ using ApiKeyManagement.Infrastructure.Persistence.Repositories;
 using ApiKeyManagement.Infrastructure.Security;
 using ApiKeyManagement.Infrastructure.Telemetry;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.TeamAccess.Domain;
@@ -61,6 +62,8 @@ public static class InfrastructureModule
         services.AddOptions<DetectionOptions>().Bind(configuration.GetSection(DetectionOptions.SectionName));
         services.AddOptions<ScopeRegistryOptions>().Bind(configuration.GetSection(ScopeRegistryOptions.SectionName));
         services.AddScoped<ScopeRegistrySync>();
+        services.AddOptions<SignatureValidationOptions>()
+            .Bind(configuration.GetSection(SignatureValidationOptions.SectionName));
         services.AddNotifications(configuration);
         services.AddOptions<GeoIpOptions>().Bind(configuration.GetSection(GeoIpOptions.SectionName));
         services.AddSingleton<IGeoIpResolver, ConfiguredGeoIpResolver>();

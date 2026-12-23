@@ -17,13 +17,15 @@ public static class ListKeysEndpoint
                 string consumerId,
                 string? environment,
                 ApiKeyStatus? status,
+                CredentialType? credentialType,
                 int? pageSize,
                 string? cursor,
                 IListKeysHandler handler,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
-                var filter = new KeyListFilter(tenantId, consumerId, environment, status);
+                var filter = new KeyListFilter(
+                    tenantId, consumerId, environment, status, CredentialType: credentialType);
                 var result = await handler.HandleAsync(new ListKeysQuery(filter, pageSize, cursor), cancel);
 
                 return result.IsFailure

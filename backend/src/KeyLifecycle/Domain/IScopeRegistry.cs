@@ -31,4 +31,6 @@ public interface IScopeRegistry
     void Remove(ScopeRegistryEntry entry);
 
     Task<IReadOnlyList<string>> ListNamesAsync(CancellationToken cancel = default);
+
+    Task<IReadOnlyList<string>> ListNamesRequiringSignatureAsync(CancellationToken cancel = default);
 }

@@ -2,6 +2,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Signatures;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
+using Microsoft.Extensions.Options;
 
 namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
 
@@ -20,6 +21,8 @@ public class ValidateKeyHandler(
     IScopeRegistry scopeRegistry,
     IValidationTelemetry telemetry,
     ISignatureNonceStore nonces,
+    SignatureMetrics metrics,
+    IOptions<SignatureValidationOptions> signatureOptions,
     TimeProvider clock
 ) : IValidateKeyHandler
 {
@@ -63,17 +66,19 @@ public class ValidateKeyHandler(
         SignedRequestFacts facts, ValidateKeyCommand command, CancellationToken cancel)
     {
         if (!SignatureProfile.TryParse(facts, out var signature))
-            return SignatureRejected();
+            return SignatureRejected("malformed");
+        if (!IsAllowedAuthority(facts.Authority))
+            return SignatureRejected("authority_not_allowed");
 
         var apiKey = await keyRepository.FindForValidationAsync(signature!.KeyId, cancel);
         if (apiKey is not { CredentialType: CredentialType.Signature, PublicKeySpki: { } publicKey })
-            return SignatureRejected();
+            return SignatureRejected("unknown_key");
 
         var now = clock.GetUtcNow();
         if (!signature.IsCurrent(now.ToUnixTimeSeconds()))
-            return SignatureRejected();
+            return SignatureRejected("outside_window");
         if (!SignaturePublicKey.Verify(publicKey, signature.SignatureBase, signature.Signature))
-            return SignatureRejected();
+            return SignatureRejected("bad_signature");
 
         // 抄到簽章的人就能換掉內容重送，所以這個失敗同樣不歸屬金鑰。
         if (signature.CoversContentDigest
@@ -101,8 +106,21 @@ public class ValidateKeyHandler(
         return result;
     }
 
-    private static Failure SignatureRejected()
-        => FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureInvalid);
+    private Failure SignatureRejected(string reason)
+    {
+        metrics.Rejected(reason);
+        return FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureInvalid);
+    }
+
+    private bool IsAllowedAuthority(string authority)
+    {
+        var allowed = signatureOptions.Value.AllowedAuthorities;
+
+        // 設定值與請求用同一套正規化；寫錯的設定項目不會比中任何請求。
+        return allowed.Length == 0
+            || allowed.Select(SignatureProfile.NormalizeAuthority)
+                .Contains(SignatureProfile.NormalizeAuthority(authority), StringComparer.Ordinal);
+    }
 
     private async Task<Result<ValidateKeyResponse, Failure>> ValidateIdentifiedKeyAsync(
         ApiKey apiKey, ValidateKeyCommand command, DateTimeOffset now, CancellationToken cancel)

@@ -13,7 +13,8 @@ public record ScopeRegistrationView(
     Guid? OwnerTeamId,
     string? OwnerTeamName,
     string? OwnerTenantId,
-    DateTimeOffset? CreatedAt);
+    DateTimeOffset? CreatedAt,
+    bool RequiresSignature);
 
 public interface IScopeRegistrationQueryHandler
 {
@@ -44,7 +45,7 @@ public class ScopeRegistrationQueryHandler(ITeamRepository teams, IScopeCatalog 
                 var owner = s.OwnerTeamId is { } id ? owners.GetValueOrDefault(id) : null;
 
                 return new ScopeRegistrationView(
-                    s.Name, s.Status, s.OwnerTeamId, owner?.Name, owner?.TenantId, s.CreatedAt);
+                    s.Name, s.Status, s.OwnerTeamId, owner?.Name, owner?.TenantId, s.CreatedAt, s.RequiresSignature);
             });
     }
 }

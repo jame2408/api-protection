@@ -11,6 +11,8 @@ x-api-environment: &api-environment
   ScopeRegistry__Scopes__0: "orders:read"
   ScopeRegistry__Scopes__1: "orders:write"
   ScopeRegistry__Scopes__2: "payments:read"
+  # 本機示範用 bearer 金鑰即可；正式部署用預設值 true（docs/operations.md「請求簽章」）。
+  ScopeRegistry__RequireSignatureByDefault: "false"
 
 x-api: &api
   build:

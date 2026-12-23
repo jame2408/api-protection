@@ -91,6 +91,12 @@ public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
 
     public void Remove(ScopeRegistryEntry entry) => db.ScopeRegistryEntries.Remove(entry);
 
+    public async Task<IReadOnlyList<string>> ListNamesRequiringSignatureAsync(CancellationToken cancel = default)
+        => await db.ScopeRegistryEntries.AsNoTracking()
+            .Where(s => s.RequiresSignature)
+            .Select(s => s.ScopeName)
+            .ToListAsync(cancel);
+
     public async Task<IReadOnlyList<string>> ListNamesAsync(CancellationToken cancel = default)
         => await db.ScopeRegistryEntries.AsNoTracking()
             .Where(s => s.Status == ScopeStatus.Approved)

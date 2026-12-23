@@ -48,7 +48,7 @@ public class ScopeCatalog(IScopeRegistry registry, IApiKeyRepository keys) : ISc
         Guid teamId, CancellationToken cancel = default)
         => (await registry.ListByOwnerAsync(teamId, cancel))
             .OrderBy(s => s.ScopeName, StringComparer.Ordinal)
-            .Select(s => new TeamScope(s.ScopeName, s.Status))
+            .Select(s => new TeamScope(s.ScopeName, s.Status, s.RequiresSignature))
             .ToList();
 
     public async Task<PageSlice<ScopeRegistration>> ListAsync(
@@ -56,7 +56,8 @@ public class ScopeCatalog(IScopeRegistry registry, IApiKeyRepository keys) : ISc
     {
         var slice = await registry.ListAsync(filter, page, cancel);
         var items = slice.Items
-            .Select(e => new ScopeRegistration(e.ScopeName, e.Status, e.OwnerTeamId, e.CreatedAt))
+            .Select(e => new ScopeRegistration(
+                e.ScopeName, e.Status, e.OwnerTeamId, e.CreatedAt, e.RequiresSignature))
             .ToList();
 
         return new PageSlice<ScopeRegistration>(items, slice.TotalCount);

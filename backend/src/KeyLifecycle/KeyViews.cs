@@ -1,4 +1,5 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.KeyLifecycle.Signatures;
 
 namespace ApiKeyManagement.KeyLifecycle;
 
@@ -14,7 +15,10 @@ public record KeySummaryView(
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset? LastUsedAt,
-    Guid? GrantId)
+    Guid? GrantId,
+    CredentialType CredentialType,
+    string? Algorithm,
+    string? PublicKeyThumbprint)
 {
     public static KeySummaryView From(ApiKeyWithUsage row) => new(
         row.Key.Id,
@@ -27,7 +31,13 @@ public record KeySummaryView(
         row.Key.CreatedAt,
         row.Key.ExpiresAt,
         row.LastUsedAt,
-        row.Key.GrantId);
+        row.Key.GrantId,
+        row.Key.CredentialType,
+        AlgorithmOf(row.Key),
+        row.Key.PublicKeyThumbprint);
+
+    internal static string? AlgorithmOf(ApiKey key)
+        => key.CredentialType == CredentialType.Signature ? SignaturePublicKey.Algorithm : null;
 
     internal static string? Truncate(ApiKey key) => key.KeyLastFour is null ? null : "..." + key.KeyLastFour;
 }
@@ -62,7 +72,10 @@ public record KeyDetailView(
     Guid? SuccessorKeyId,
     Guid? PredecessorKeyId,
     DateTimeOffset? GraceDeadline,
-    Guid? GrantId)
+    Guid? GrantId,
+    CredentialType CredentialType,
+    string? Algorithm,
+    string? PublicKeyThumbprint)
 {
     public static KeyDetailView From(ApiKeyWithUsage row)
     {
@@ -74,6 +87,6 @@ public record KeyDetailView(
             key.SuccessorKeyId, key.PredecessorKeyId,
             // 寬限期結束後欄位仍留在資料上作紀錄，對外只在輪替中有值。
             key.Status == ApiKeyStatus.Rotating ? key.GraceDeadline : null,
-            key.GrantId);
+            key.GrantId, key.CredentialType, KeySummaryView.AlgorithmOf(key), key.PublicKeyThumbprint);
     }
 }

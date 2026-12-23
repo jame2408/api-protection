@@ -61,6 +61,7 @@ public static class KeyLifecycleModule
         services.AddScoped<IScopeCatalog, ScopeCatalog>();
         services.AddScoped<KeyGrantGuard>();
         services.AddScoped<CredentialRequirement>();
+        services.AddSingleton<SignatureMetrics>();
         services.AddScoped<IGrantedKeyRevoker, GrantedKeyRevoker>();
         services.AddScoped<ICreateApiKeyHandler, CreateApiKeyHandler>();
         services.AddScoped<IRevokeKeyHandler, RevokeKeyHandler>();

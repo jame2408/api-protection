@@ -43,6 +43,8 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
             query = query.Where(k => k.Environment == environment);
         if (filter.Status is { } status)
             query = query.Where(k => k.Status == status);
+        if (filter.CredentialType is { } credentialType)
+            query = query.Where(k => k.CredentialType == credentialType);
         if (!string.IsNullOrEmpty(filter.Name))
         {
             var pattern = LikePattern.Contains(filter.Name);

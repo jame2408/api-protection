@@ -201,8 +201,8 @@ public class TeamAccessApiTests(MessagingFixture fixture)
             $"/api/v1/tenants/{tenantId}/teams/{teamId}/scopes", new { name = scope });
         var body = await taken.Content.ReadAsStringAsync();
 
-        all.RootElement.GetProperty("data").EnumerateArray().Select(s => s.GetString()).Should().Contain(scope);
-        visible.RootElement.GetProperty("data").EnumerateArray().Select(s => s.GetString()).Should().NotContain(scope);
+        all.RootElement.GetProperty("data").EnumerateArray().Select(s => s.GetProperty("name").GetString()).Should().Contain(scope);
+        visible.RootElement.GetProperty("data").EnumerateArray().Select(s => s.GetProperty("name").GetString()).Should().NotContain(scope);
         taken.StatusCode.Should().Be(HttpStatusCode.Conflict);
         body.Should().NotContain(otherTenantId).And.NotContain(otherTeamId.ToString(), "the owner is not disclosed");
     }
