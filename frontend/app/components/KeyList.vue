@@ -6,9 +6,9 @@ const { user, allows } = useAuth()
 const { path } = useTenant()
 const api = useApi()
 
-// SecurityAdmin 可搜尋金鑰但不能列 Consumer；Consumer 只能看自己的清單。
+// Consumer 只能看自己的清單，也不能列 Consumer。
 const searchable = allows('searchTenantKeys')
-const withConsumers = allows('manageConsumers')
+const withConsumers = allows('viewConsumers')
 const ownConsumer = encodeURIComponent(user.value?.consumerId ?? '')
 
 const queryText = (name: string) => (typeof route.query[name] === 'string' ? (route.query[name] as string) : '')

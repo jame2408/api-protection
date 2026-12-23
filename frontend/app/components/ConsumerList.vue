@@ -4,6 +4,7 @@ import { checkDescription, checkName } from '~~/shared/utils/validation'
 
 const { path } = useTenant()
 const api = useApi()
+const { allows } = useAuth()
 const form = useSubmit()
 
 const consumers = usePaged(cursor => api<Paged<Consumer>>(path('/consumers'), { query: { cursor } }))
@@ -37,7 +38,10 @@ async function save() {
 </script>
 
 <template>
-  <div class="flex justify-end">
+  <div
+    v-if="allows('manageConsumers')"
+    class="flex justify-end"
+  >
     <UButton
       color="neutral"
       icon="i-lucide-plus"
@@ -80,6 +84,7 @@ async function save() {
             金鑰
           </UButton>
           <UButton
+            v-if="allows('manageConsumers')"
             color="neutral"
             variant="outline"
             size="sm"

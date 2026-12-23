@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ permission: 'manageConsumers' })
+definePageMeta({ permission: 'viewConsumers' })
 </script>
 
 <template>

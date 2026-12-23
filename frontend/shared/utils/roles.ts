@@ -16,9 +16,11 @@ export interface SessionUser {
 const PERMISSIONS = {
   manageTenants: ['PlatformAdmin'],
   switchTenant: ['PlatformAdmin', 'SecurityAdmin'],
+  viewConsumers: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],
   manageConsumers: ['PlatformAdmin', 'TenantAdmin'],
   searchTenantKeys: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],
-  viewKey: ['PlatformAdmin', 'TenantAdmin', 'Consumer'],
+  viewKey: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin', 'Consumer'],
+  editPolicy: ['PlatformAdmin', 'TenantAdmin', 'Consumer'],
   createKey: ['PlatformAdmin', 'TenantAdmin', 'Consumer'],
   rotateKey: ['PlatformAdmin', 'TenantAdmin', 'Consumer'],
   suspendKey: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],

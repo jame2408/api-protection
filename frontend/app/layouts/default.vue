@@ -9,7 +9,7 @@ onMounted(restore)
 const links: { to: string, label: string, permission?: Permission }[] = [
   { to: '/', label: '總覽' },
   { to: '/tenants', label: '租戶', permission: 'manageTenants' },
-  { to: '/consumers', label: 'Consumer', permission: 'manageConsumers' },
+  { to: '/consumers', label: 'Consumer', permission: 'viewConsumers' },
   { to: '/keys', label: '金鑰' },
   { to: '/alerts', label: '警報', permission: 'viewAlerts' },
   { to: '/rules', label: '偵測規則', permission: 'manageRules' },

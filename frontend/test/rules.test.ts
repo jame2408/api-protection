@@ -82,7 +82,13 @@ describe('角色可見性', () => {
     expect(keyActions('SecurityAdmin', 'Locked')).toEqual(['unlock', 'revoke'])
     expect(keyActions('TenantAdmin', 'Locked')).toEqual(['revoke'])
     expect(keyActions('PlatformAdmin', 'Revoked')).toEqual([])
-    expect(can('SecurityAdmin', 'viewKey')).toBe(false)
+    expect(can('SecurityAdmin', 'viewKey')).toBe(true)
+    expect(can('SecurityAdmin', 'viewConsumers')).toBe(true)
+    for (const manage of ['manageConsumers', 'createKey', 'rotateKey', 'editPolicy'] as const) {
+      expect(can('SecurityAdmin', manage), manage).toBe(false)
+    }
+    expect(can('Consumer', 'editPolicy')).toBe(true)
+    expect(can('Consumer', 'viewConsumers')).toBe(false)
     expect(can(undefined, 'viewAudit')).toBe(false)
   })
 })

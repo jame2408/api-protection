@@ -6,6 +6,7 @@ const props = defineProps<{ keyId: string }>()
 
 const { path } = useTenant()
 const api = useApi()
+const { allows } = useAuth()
 const base = () => path(`/keys/${encodeURIComponent(props.keyId)}`)
 
 const detail = useResource(() => api<KeyDetail>(base()))
@@ -25,6 +26,8 @@ const periods = [
   { label: '每天', value: 'P1D' },
   { label: '每月', value: 'P1M' },
 ]
+
+const periodLabel = (value: string) => periods.find(p => p.value === value)?.label ?? value
 
 watch(() => policy.data.value, (value) => {
   if (!value) return
@@ -103,9 +106,8 @@ async function saveLimits() {
         />
       </div>
 
-      <dl class="grid gap-3 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-2">
-        <div
-          v-for="row in [
+      <DetailGrid
+        :rows="[
             ['金鑰 ID', detail.data.value.keyId],
             ['識別', `${detail.data.value.keyPrefix} ${detail.data.value.truncatedKey ?? ''}`],
             ['環境', detail.data.value.environment],
@@ -117,18 +119,8 @@ async function saveLimits() {
             ['寬限期截止', formatTime(detail.data.value.graceDeadline)],
             ['後繼金鑰', detail.data.value.successorKeyId ?? '—'],
             ['前一把金鑰', detail.data.value.predecessorKeyId ?? '—'],
-          ]"
-          :key="row[0]"
-          class="min-w-0"
-        >
-          <dt class="text-sm text-neutral-600">
-            {{ row[0] }}
-          </dt>
-          <dd class="break-all">
-            {{ row[1] }}
-          </dd>
-        </div>
-      </dl>
+        ]"
+      />
     </div>
   </ListState>
 
@@ -152,7 +144,21 @@ async function saveLimits() {
       :empty="!policy.data.value"
       @retry="policy.reload()"
     >
-      <div class="grid gap-4 md:grid-cols-2">
+      <DetailGrid
+        v-if="!allows('editPolicy') && policy.data.value"
+        data-testid="policy-readonly"
+        :rows="[
+            ['IP 白名單', policy.data.value.ipAllowlist.join('、') || '不限制來源'],
+            ['配額（週期內總請求數）', policy.data.value.rateLimitConfig.quotaLimit],
+            ['配額週期', periodLabel(policy.data.value.rateLimitConfig.quotaPeriod)],
+            ['速率上限（每秒）', policy.data.value.rateLimitConfig.rateLimit],
+            ['突發容忍量', policy.data.value.rateLimitConfig.burstLimit],
+        ]"
+      />
+      <div
+        v-else
+        class="grid gap-4 md:grid-cols-2"
+      >
         <form
           class="space-y-3 rounded-lg border border-neutral-200 bg-white p-4"
           novalidate
