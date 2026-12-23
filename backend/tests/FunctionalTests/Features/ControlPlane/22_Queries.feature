@@ -28,7 +28,6 @@ Feature: 查詢端點
     When  操作者查詢 Consumer 列表
     Then  呼叫被拒絕，回應為 403 FORBIDDEN
 
-  @ignore
   Scenario: Consumer 查詢自身資料
     Given Consumer "consumer-1" 存在且屬於 "tenant-A"
     And   操作者為租戶 "tenant-A" 的 Consumer "consumer-1"
