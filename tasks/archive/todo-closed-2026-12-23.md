@@ -67,3 +67,11 @@
 原文：~~**No auth on `CreateApiKeyEndpoint`**~~ — **結案（ADR-024 Phase 2）**：JwtBearer 認證＋`RequireAuthorization()` 已同步套用至全部 control-plane endpoints（`CreateApiKeyEndpoint`、`RevokeKeyEndpoint`）；`RevokeLeakedKeysEndpoint`（內部端點）明文 `AllowAnonymous()`＋債務註解。IDOR（URL tenantId ↔ claims 交叉驗證）與角色授權（403）仍後置，見 ADR-024 易混淆概念表。
 
 處置：結案：IDOR 交叉驗證與角色授權已由 ADR-033 兌現（`TenantScopeFilter`、各端點角色 policy、`21_Authorization.feature`、`EndpointAuthorizationTests`）。
+
+## 協調者補結（2026-12-23）
+
+- **#7 Active 金鑰上限的並行競態** — 已完成（`8e17da0`）：建立流程以交易級 advisory lock 序列化，名稱由部分唯一索引保證；並行測試見 `backend/tests/FunctionalTests/Messaging/ConcurrencyTests.cs`。
+- **#8 恆定時間比較** — 已完成（`4126fd4`）：`ValidateKeyHandler` 使用 `CryptographicOperations.FixedTimeEquals`。
+- **#26 請求長度與字元檢查** — 已完成（Wave 13–14）：由 Handler／Domain guard 承擔，不引入 FluentValidation；上限數值見 `docs/design/api-spec.md`。
+- **#27 Audit／Monitoring 空殼** — 已完成（Wave 11、12）。
+- **#28 step definitions** — 已完成：`.feature` 無 `@ignore`。
