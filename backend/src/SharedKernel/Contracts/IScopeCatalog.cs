@@ -24,7 +24,7 @@ public interface IScopeCatalog
     /// <summary>Gives an existing, unowned scope its owner.</summary>
     Task AssignOwnerAsync(string name, Guid ownerTeamId, CancellationToken cancel = default);
 
-    /// <returns>Names in ordinal order.</returns>
+    /// <returns>Names of the team's approved scopes, in ordinal order.</returns>
     Task<IReadOnlyList<string>> ListOwnedByAsync(Guid teamId, CancellationToken cancel = default);
 
     /// <summary>A team's new scope, pending until a platform administrator approves it.</summary>

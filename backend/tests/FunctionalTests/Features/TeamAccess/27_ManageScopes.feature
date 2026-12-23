@@ -22,7 +22,6 @@ Feature: scope 核可與歸屬變更
     Then  scope 清單依序為 "payments:write"
     And   團隊 "payments" 的 scope 依序為 "payments:read=Pending,payments:write=Approved"
 
-  @ignore
   Scenario: 待核可的 scope 不能申請授權
     Given 團隊 "payments" 有待核可的 scope "payments:read"
     And   操作者為團隊管理者 "bob"

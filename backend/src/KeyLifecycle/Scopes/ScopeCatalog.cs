@@ -21,9 +21,9 @@ public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
 
     public async Task<IReadOnlyList<string>> ListOwnedByAsync(Guid teamId, CancellationToken cancel = default)
     {
-        var names = await registry.ListNamesByOwnerAsync(teamId, cancel);
+        var registered = await ListRegisteredByAsync(teamId, cancel);
 
-        return names.Order(StringComparer.Ordinal).ToList();
+        return registered.Where(s => s.Status == ScopeStatus.Approved).Select(s => s.Name).ToList();
     }
 
     public async Task<IReadOnlyList<TeamScope>> ListRegisteredByAsync(

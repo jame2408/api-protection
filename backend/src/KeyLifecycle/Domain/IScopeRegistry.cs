@@ -7,8 +7,6 @@ public interface IScopeRegistry
     /// <summary>Tracked.</summary>
     Task<ScopeRegistryEntry?> FindAsync(string name, CancellationToken cancel = default);
 
-    Task<IReadOnlyList<string>> ListNamesByOwnerAsync(Guid teamId, CancellationToken cancel = default);
-
     /// <summary>Untracked.</summary>
     Task<IReadOnlyList<ScopeRegistryEntry>> ListByOwnerAsync(Guid teamId, CancellationToken cancel = default);
 
