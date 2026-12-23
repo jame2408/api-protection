@@ -67,6 +67,7 @@ if (app.Environment.IsDevelopment())
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<UnhandledExceptionMiddleware>();
 
+app.UseSigningKeyGate();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<RequestBodyLimitMiddleware>();

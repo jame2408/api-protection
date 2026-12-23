@@ -30,6 +30,9 @@ public sealed class FakeIdentityProvider : IAsyncDisposable
 
     public RSA Key { get; }
 
+    /// <summary>False while the IdP is out of service: discovery and JWKS answer 503.</summary>
+    public bool Available { get; set; } = true;
+
     /// <summary>Published in the JWKS although it is symmetric; no token signed with it may pass.</summary>
     public byte[] PublishedSymmetricKey { get; } = RandomNumberGenerator.GetBytes(64);
 
@@ -43,17 +46,20 @@ public sealed class FakeIdentityProvider : IAsyncDisposable
         var app = builder.Build();
         var provider = new FakeIdentityProvider(app, RSA.Create(2048));
 
-        app.MapGet("/.well-known/openid-configuration", () => Results.Json(new Dictionary<string, object>
+        app.MapGet("/.well-known/openid-configuration", () => provider.Serve(new Dictionary<string, object>
         {
             ["issuer"] = provider.Issuer,
             ["jwks_uri"] = provider.Issuer + "/jwks",
         }));
-        app.MapGet("/jwks", () => Results.Json(new { keys = provider.PublishedKeys() }));
+        app.MapGet("/jwks", () => provider.Serve(new { keys = provider.PublishedKeys() }));
 
         await app.StartAsync();
         provider.Issuer = app.Urls.Single();
         return provider;
     }
+
+    private IResult Serve(object document)
+        => Available ? Results.Json(document) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
     /// <summary>The claims of a valid TenantAdmin token; tests change one thing at a time.</summary>
     public Dictionary<string, object> Claims() => new()

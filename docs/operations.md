@@ -8,8 +8,8 @@ API、管理介面、migration 各是一個 image；PostgreSQL、RabbitMQ、Redi
 - 機密只以 Secret 名稱引用，清單與 image 不含任何值。
 - `/api/internal/*` 與 `/internal/*` 只供叢集內部呼叫（Gateway、內部自動化），**不得經由 Ingress 對外**。
   對外開放 API 時，Ingress 只放行 `/api/v1/`。
-- `/health/live` 只代表行程存活；`/health/ready` 只檢查資料庫。RabbitMQ 或 Redis 故障時驗證仍能服務，
-  所以不影響 ready。兩者匿名，回應只有狀態字樣。
+- `/health/live` 只代表行程存活；`/health/ready` 檢查資料庫，OIDC 模式另要求已取得過一次 IdP 簽章金鑰。RabbitMQ 或
+  Redis 故障時驗證仍能服務，所以不影響 ready。兩者匿名，回應只有狀態字樣。
 
 ## Image
 
@@ -202,6 +202,12 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 - 使用者看到的網址必須等於 `NUXT_APP_ORIGIN`，換一個主機名稱開啟會在 callback 失敗。
 - 大的 token 會讓 session cookie 分成數段（合計約 11 KiB 以內）。反向代理的請求標頭緩衝要放得下，
   nginx 類的代理需調高 `large_client_header_buffers` 與 `proxy_buffer_size`。
+
+### IdP 無法連線時
+
+API 啟動時預抓簽章金鑰，失敗以退避重試（1 秒起倍增，最長 15 秒），每次記一筆 Warning。取得之前 `/health/ready` 回
+503（滾動更新會停在舊版），帶 Bearer token 的請求回 503 `SERVICE_UNAVAILABLE`。取得過一次之後 IdP 中斷不影響
+readiness，已快取的金鑰照常驗章。readiness 長時間不通時先查 `Jwt__Authority` 是否正確、API 能否以 https 連到它。
 
 ### 本機試跑
 

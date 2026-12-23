@@ -1,3 +1,4 @@
+using ApiKeyManagement.Api.Health;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
@@ -36,8 +37,21 @@ public static class ControlPlaneAuthentication
                     UseSigningKey(options, configuration["Jwt:SigningKey"]!);
             });
 
+        if (oidc)
+        {
+            services.AddSingleton<OidcSigningKeys>();
+            services.AddHostedService(provider => provider.GetRequiredService<OidcSigningKeys>());
+            services.AddHealthChecks()
+                .AddCheck<OidcSigningKeysHealthCheck>("signing-keys", tags: [HealthEndpoints.ReadinessTag]);
+        }
+
         return services;
     }
+
+    public static IApplicationBuilder UseSigningKeyGate(this IApplicationBuilder app)
+        => app.ApplicationServices.GetService<OidcSigningKeys>() is null
+            ? app
+            : app.UseMiddleware<OidcSigningKeysGate>();
 
     private static void UseSigningKey(JwtBearerOptions options, string signingKey)
         => options.TokenValidationParameters = new TokenValidationParameters
@@ -57,6 +71,8 @@ public static class ControlPlaneAuthentication
     {
         options.Authority = authority;
         options.Audience = configuration["Jwt:Audience"];
+        // 預設 60 秒；IdP 無回應時不能讓請求與重試卡這麼久。
+        options.BackchannelTimeout = TimeSpan.FromSeconds(10);
         options.RequireHttpsMetadata = !environment.IsDevelopment();
         options.TokenValidationParameters = new TokenValidationParameters
         {
