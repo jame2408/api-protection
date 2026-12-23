@@ -43,6 +43,9 @@ public class StartupConfigurationTests
     [InlineData("ApiKeyHashing:Pepper", null)]
     [InlineData("ApiKeyHashing:Pepper", "secret!!")]
     [InlineData("Jwt:SigningKey", "c2VjcmV0")]
+    [InlineData("Notifications:WebhookUrl", "secret-host/hook")]
+    [InlineData("Notifications:WebhookUrl", "/secret/hook")]
+    [InlineData("Notifications:WebhookUrl", "ftp://secret/hook")]
     public void MissingOrUnusableValue_NamesTheKeyOnly(string key, string? value)
     {
         var values = new Dictionary<string, string?>(Valid) { [key] = value };
@@ -52,6 +55,19 @@ public class StartupConfigurationTests
         var message = validate.Should().Throw<InvalidOperationException>().Which.Message;
         message.Should().Contain(key);
         message.Should().NotContain("secret").And.NotContain("c2VjcmV0");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("http://localhost/hook")]
+    [InlineData("https://hooks.example.test/x?token=1")]
+    public void OptionalWebhook_IsAcceptedWhenBlankOrHttp(string url)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["Notifications:WebhookUrl"] = url };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().NotThrow();
     }
 
     [Theory]

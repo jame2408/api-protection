@@ -30,6 +30,7 @@ public static class RequiredConfiguration
                            || string.IsNullOrWhiteSpace(value)
                            || !rule.IsValid(value))
             .Select(rule => $"\"{rule.Key}\" (expected {rule.Expected})")
+            .Concat(WebhookProblems(configuration))
             .Concat(ScopeProblems(configuration))
             .ToList();
 
@@ -37,6 +38,18 @@ public static class RequiredConfiguration
         {
             throw new InvalidOperationException(
                 "Missing or invalid configuration: " + string.Join(", ", problems) + ".");
+        }
+    }
+
+    // 選填：沒設走 log；設了卻不能用，要在啟動時就知道。
+    private static IEnumerable<string> WebhookProblems(IConfiguration configuration)
+    {
+        const string key = "Notifications:WebhookUrl";
+        var value = configuration[key];
+        if (!string.IsNullOrWhiteSpace(value)
+            && !(Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"))
+        {
+            yield return $"\"{key}\" (expected an absolute http or https URL)";
         }
     }
 
