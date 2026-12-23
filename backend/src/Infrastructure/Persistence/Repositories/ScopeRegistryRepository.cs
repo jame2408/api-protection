@@ -27,6 +27,12 @@ public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
             .Select(s => s.ScopeName)
             .ToListAsync(cancel);
 
+    public async Task<IReadOnlyList<ScopeRegistryEntry>> ListByOwnerAsync(
+        Guid teamId, CancellationToken cancel = default)
+        => await db.ScopeRegistryEntries.AsNoTracking()
+            .Where(s => s.OwnerTeamId == teamId)
+            .ToListAsync(cancel);
+
     public async Task<IReadOnlyList<Guid>> ListOwnerIdsAsync(
         IReadOnlyList<string> scopes, CancellationToken cancel = default)
     {
@@ -45,7 +51,8 @@ public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
         var ids = teamIds.ToList();
 
         return await db.ScopeRegistryEntries.AsNoTracking()
-            .Where(s => s.OwnerTeamId == null || ids.Contains(s.OwnerTeamId.Value))
+            .Where(s => s.Status == ScopeStatus.Approved
+                        && (s.OwnerTeamId == null || ids.Contains(s.OwnerTeamId.Value)))
             .Select(s => s.ScopeName)
             .ToListAsync(cancel);
     }
@@ -53,5 +60,8 @@ public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
     public void Add(ScopeRegistryEntry entry) => db.ScopeRegistryEntries.Add(entry);
 
     public async Task<IReadOnlyList<string>> ListNamesAsync(CancellationToken cancel = default)
-        => await db.ScopeRegistryEntries.AsNoTracking().Select(s => s.ScopeName).ToListAsync(cancel);
+        => await db.ScopeRegistryEntries.AsNoTracking()
+            .Where(s => s.Status == ScopeStatus.Approved)
+            .Select(s => s.ScopeName)
+            .ToListAsync(cancel);
 }

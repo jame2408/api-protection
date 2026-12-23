@@ -10,8 +10,10 @@ public enum ScopeStatus
 /// <param name="OwnerTeamId">Null when no team owns the scope.</param>
 public record ScopeOwnership(string Name, Guid? OwnerTeamId, ScopeStatus Status);
 
+public record TeamScope(string Name, ScopeStatus Status);
+
 /// <summary>
-/// The scope registry as seen by team ownership (ADR-035 §3). Changes are committed with the
+/// The scope registry as seen by team ownership (ADR-035 §3, §6). Changes are committed with the
 /// caller's unit of work.
 /// </summary>
 public interface IScopeCatalog
@@ -26,5 +28,8 @@ public interface IScopeCatalog
     Task<IReadOnlyList<string>> ListOwnedByAsync(Guid teamId, CancellationToken cancel = default);
 
     /// <summary>A team's new scope, pending until a platform administrator approves it.</summary>
+    /// <returns>Every scope of the team, pending ones included, in ordinal order.</returns>
+    Task<IReadOnlyList<TeamScope>> ListRegisteredByAsync(Guid teamId, CancellationToken cancel = default);
+
     void Register(string name, Guid ownerTeamId, DateTimeOffset now);
 }

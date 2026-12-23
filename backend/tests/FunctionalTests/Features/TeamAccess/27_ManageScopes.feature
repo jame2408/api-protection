@@ -14,7 +14,6 @@ Feature: scope 核可與歸屬變更
     When  "payments" 建立金鑰 "key-A"，scope 為 "payments:read"，不帶授權
     Then  回應為錯誤 422 SCOPE_NOT_FOUND
 
-  @ignore
   Scenario: 待核可的 scope 不出現在可指派清單
     Given 團隊 "payments" 有待核可的 scope "payments:read"
     And   團隊 "payments" 擁有 scope "payments:write"

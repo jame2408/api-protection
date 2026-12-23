@@ -26,6 +26,13 @@ public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
         return names.Order(StringComparer.Ordinal).ToList();
     }
 
+    public async Task<IReadOnlyList<TeamScope>> ListRegisteredByAsync(
+        Guid teamId, CancellationToken cancel = default)
+        => (await registry.ListByOwnerAsync(teamId, cancel))
+            .OrderBy(s => s.ScopeName, StringComparer.Ordinal)
+            .Select(s => new TeamScope(s.ScopeName, s.Status))
+            .ToList();
+
     public void Register(string name, Guid ownerTeamId, DateTimeOffset now)
         => registry.Add(new ScopeRegistryEntry(name)
         {

@@ -32,7 +32,9 @@ public class TeamAccessApiTests(MessagingFixture fixture)
 
         team.RootElement.GetProperty("isAdmin").GetBoolean().Should().BeTrue();
         team.RootElement.GetProperty("adminSubjects").EnumerateArray().Should().ContainSingle();
-        scopes.RootElement.GetProperty("data").EnumerateArray().Select(s => s.GetString()).Should().Equal(scope);
+        scopes.RootElement.GetProperty("data").EnumerateArray()
+            .Select(s => (s.GetProperty("name").GetString(), s.GetProperty("status").GetString()))
+            .Should().Equal((scope, "Pending"));
     }
 
     [Fact]

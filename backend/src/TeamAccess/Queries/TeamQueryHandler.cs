@@ -5,7 +5,7 @@ using ApiKeyManagement.TeamAccess.Domain;
 
 namespace ApiKeyManagement.TeamAccess.Queries;
 
-public record TeamScopesResponse(IReadOnlyList<string> Data);
+public record TeamScopesResponse(IReadOnlyList<TeamScope> Data);
 
 public interface ITeamQueryHandler
 {
@@ -51,6 +51,6 @@ public class TeamQueryHandler(ITeamRepository teams, IScopeCatalog scopes) : ITe
         if (team is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
 
-        return new TeamScopesResponse(await scopes.ListOwnedByAsync(team.Id, cancel));
+        return new TeamScopesResponse(await scopes.ListRegisteredByAsync(team.Id, cancel));
     }
 }
