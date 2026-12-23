@@ -61,6 +61,11 @@ public class TeamSteps(FunctionalTestContext ctx)
     public void ThenError(int status, string code)
         => ProblemAssertions.RequireProblem(_ctx.Response!, _ctx.ResponseBody!, (HttpStatusCode)status, code);
 
+    [When(@"操作者註冊團隊 ""([^""]*)""，Consumer 為 ""([^""]*)""，不指定管理者")]
+    public Task WhenRegisteringTeamWithoutAdmins(string name, string consumerId)
+        => CaptureAsync(_ctx.Client.PostAsJsonAsync(
+            TeamsUrl, new RegisterTeamEndpoint.Request(name, consumerId, [])));
+
     [Then(@"團隊 ""([^""]*)"" 建立成功，管理者為 ""([^""]*)""")]
     public async Task ThenTeamCreated(string name, string admin)
     {

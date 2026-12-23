@@ -2,5 +2,10 @@ namespace ApiKeyManagement.TeamAccess.Domain;
 
 public static class TeamFailureCodes
 {
+    public const string ValidationErrorAdminsEmpty = "VALIDATION_ERROR:admins_empty";
+    public const string ValidationErrorAdminsTooMany = "VALIDATION_ERROR:admins_too_many";
+    public const string ValidationErrorAdminInvalid = "VALIDATION_ERROR:admin_invalid";
+    public const string ValidationErrorNameInvalid = "VALIDATION_ERROR:name_invalid";
+    public const string NameDuplicate = "TEAM_NAME_DUPLICATE";
     public const string ConsumerAlreadyLinked = "TEAM_CONSUMER_ALREADY_LINKED";
 }

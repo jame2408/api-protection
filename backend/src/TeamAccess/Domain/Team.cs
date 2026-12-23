@@ -15,8 +15,33 @@ public class Team : AggregateRoot<Guid>
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    private const int MaxAdmins = 50;
+    private const int MaxTextLength = 200;
+
     // EF Core
     private Team() { }
+
+    /// <summary>INV-3: at least one administrator; duplicates collapse.</summary>
+    public static Result<string[], Failure> RequireAdmins(IReadOnlyList<string>? subjects)
+    {
+        if (subjects is not { Count: > 0 })
+            return FailureProvider.CreateFailure(TeamFailureCodes.ValidationErrorAdminsEmpty);
+        if (subjects.Count > MaxAdmins)
+            return FailureProvider.CreateFailure(TeamFailureCodes.ValidationErrorAdminsTooMany);
+        if (subjects.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > MaxTextLength))
+            return FailureProvider.CreateFailure(TeamFailureCodes.ValidationErrorAdminInvalid);
+
+        return subjects.Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    public static Result<string, Failure> RequireName(string? name)
+    {
+        var trimmed = name?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0 || trimmed.Length > MaxTextLength)
+            return FailureProvider.CreateFailure(TeamFailureCodes.ValidationErrorNameInvalid);
+
+        return trimmed;
+    }
 
     public bool IsAdmin(string subject) => AdminSubjects.Contains(subject, StringComparer.Ordinal);
 

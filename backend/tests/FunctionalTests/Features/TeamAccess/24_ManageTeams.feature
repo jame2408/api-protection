@@ -16,7 +16,6 @@ Feature: 管理團隊與 scope 歸屬
     When  操作者註冊團隊 "billing"，Consumer 為 "consumer-pay"，管理者為 "carol"
     Then  回應為錯誤 409 TEAM_CONSUMER_ALREADY_LINKED
 
-  @ignore
   Scenario: 管理者名單為空 — 拒絕註冊
     Given 租戶 "tenant-A" 有尚未屬於任何團隊的 Consumer "consumer-pay"
     And   操作者為租戶 "tenant-A" 的 TenantAdmin

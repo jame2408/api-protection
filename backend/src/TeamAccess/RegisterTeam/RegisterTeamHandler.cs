@@ -25,11 +25,22 @@ public class RegisterTeamHandler(
         if (!validation.IsValid)
             return FailureProvider.CreateFailure(validation.ErrorCode!);
 
+        var name = Team.RequireName(command.Name);
+        if (name.IsFailure)
+            return name.Error;
+
+        var admins = Team.RequireAdmins(command.AdminSubjects);
+        if (admins.IsFailure)
+            return admins.Error;
+
+        if (await teams.ExistsNameAsync(command.TenantId, name.Value, cancel))
+            return FailureProvider.CreateFailure(TeamFailureCodes.NameDuplicate);
+
         if (await teams.GetByConsumerAsync(command.TenantId, command.ConsumerId, cancel) is not null)
             return FailureProvider.CreateFailure(TeamFailureCodes.ConsumerAlreadyLinked);
 
         var team = Team.Register(
-            command.TenantId, command.Name, command.ConsumerId, command.AdminSubjects ?? [], clock.GetUtcNow());
+            command.TenantId, name.Value, command.ConsumerId, admins.Value, clock.GetUtcNow());
         teams.Add(team);
         await teams.SaveChangesAsync(cancel);
 

@@ -17,6 +17,7 @@ public static class TeamAccessModule
         [ConsumerValidationFailureCodes.TenantNotFound] = new(StatusCodes.Status404NotFound, "Tenant Not Found"),
         [ConsumerValidationFailureCodes.ConsumerNotFound] = new(StatusCodes.Status404NotFound, "Consumer Not Found"),
         [ConsumerValidationFailureCodes.TenantSuspended] = new(StatusCodes.Status403Forbidden, "Tenant Suspended"),
+        [TeamFailureCodes.NameDuplicate] = new(StatusCodes.Status409Conflict, "Team Name Duplicate"),
         [TeamFailureCodes.ConsumerAlreadyLinked] =
             new(StatusCodes.Status409Conflict, "Team Consumer Already Linked"),
     });
