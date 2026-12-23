@@ -33,6 +33,7 @@ public static class KeyLifecycleModule
         [CreateApiKeyFailureCodes.KeyNameDuplicate] = new(StatusCodes.Status409Conflict, "Key Name Duplicate"),
         [CreateApiKeyFailureCodes.ScopeNotFound] = new(StatusCodes.Status422UnprocessableEntity, "Scope Not Found"),
         [CreateApiKeyFailureCodes.ExpiresAtExceedsMax] = new(StatusCodes.Status422UnprocessableEntity, "Expiry Exceeds Maximum"),
+        [LockKeyFailureCodes.KeyRotating] = new(StatusCodes.Status409Conflict, "Key Rotating"),
         [SuspendKeyFailureCodes.HumanActorRequired] = new(StatusCodes.Status422UnprocessableEntity, "Human Actor Required"),
         [RotateKeyFailureCodes.RotationInProgress] = new(StatusCodes.Status409Conflict, "Rotation In Progress"),
         [RotateKeyFailureCodes.KeyAlreadyExpired] = new(StatusCodes.Status409Conflict, "Key Already Expired"),

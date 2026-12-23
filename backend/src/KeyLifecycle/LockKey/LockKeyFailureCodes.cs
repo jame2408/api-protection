@@ -9,4 +9,7 @@ public static class LockKeyFailureCodes
     // again in this BC's FailureStatusMap (ADR-031 §2).
     public const string KeyNotFound = "NOT_FOUND";
     public const string InvalidStateTransition = "INVALID_STATE_TRANSITION";
+
+    // Rotating 的舊金鑰在寬限期內仍可用，不能併入「已無事可做」的狀態衝突。
+    public const string KeyRotating = "KEY_ROTATING";
 }

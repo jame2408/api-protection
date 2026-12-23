@@ -891,6 +891,7 @@ JWT Claims：
 |:----------|:-----|:-----|
 | `NOT_FOUND` | 404 | 金鑰不存在（tenantId＋keyId 定位失敗） |
 | `INVALID_STATE_TRANSITION` | 409 | 金鑰狀態非 Active（I6 §4.6 細分碼 KEY_IN_TERMINAL_STATE／KEY_ALREADY_LOCKED／KEY_ALREADY_SUSPENDED 收斂為單一碼，對齊場景語料；細分需求出現時再分化） |
+| `KEY_ROTATING` | 409 | 金鑰為 Rotating：不鎖定、狀態不變，舊金鑰在寬限期內仍有效，需人工撤銷 |
 | `FORBIDDEN` | 403 | 非 System 角色呼叫（endpoint role policy System-only；§2.2 通用碼，403 body 由 ProblemAuthorizationResultHandler 產生） |
 
 ---

@@ -339,6 +339,7 @@ Errors:
   KEY_IN_TERMINAL_STATE  — 金鑰已在終態（Expired / Revoked），無需鎖定
   KEY_ALREADY_LOCKED     — 金鑰已被鎖定
   KEY_ALREADY_SUSPENDED  — 金鑰已被暫停（人為處置優先，不覆蓋）
+  KEY_ROTATING           — 金鑰輪替中，未鎖定；舊金鑰在寬限期內仍有效
   UNAUTHORIZED           — 呼叫端身份驗證失敗
 ```
 
@@ -353,6 +354,7 @@ LockKey 呼叫結果處理：
 KEY_IN_TERMINAL_STATE   → 忽略（金鑰已不可用）
 KEY_ALREADY_LOCKED      → 忽略（已達目的）
 KEY_ALREADY_SUSPENDED   → 忽略（人為處置優先）
+KEY_ROTATING            → 不重試；金鑰狀態不變，送 Critical 通知請人工撤銷
 KEY_NOT_FOUND           → 記錄警告（可能是資料不一致）
 網路超時 / KL 不可用    → 進入重試策略
 UNAUTHORIZED            → 緊急告警（系統間認證可能失效）

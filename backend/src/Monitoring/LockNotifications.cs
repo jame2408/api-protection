@@ -8,6 +8,11 @@ internal static class LockNotifications
     public static Notification TargetNotFound(KeyLockRequest request)
         => Problem(request, "Medium", "Lock target not found", "The key to lock does not exist.");
 
+    public static Notification KeyRotating(KeyLockRequest request)
+        => Problem(
+            request, "Critical", "Rotating key was not locked",
+            "The old key stays usable until its grace period ends; revoke it manually.");
+
     public static Notification RetriesExhausted(KeyLockRequest request)
         => Problem(
             request, "Critical", "Automatic key lock failed",

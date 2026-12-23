@@ -27,6 +27,7 @@ public sealed partial class KeyLockService(
             {
                 LockKeyFailureCodes.InvalidStateTransition => KeyLockOutcome.AlreadyInactive,
                 LockKeyFailureCodes.KeyNotFound => KeyLockOutcome.KeyNotFound,
+                LockKeyFailureCodes.KeyRotating => KeyLockOutcome.KeyRotating,
                 _ => result.Error,
             };
         }

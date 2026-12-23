@@ -15,7 +15,11 @@ public class LockKeyHandler(
         if (apiKey is null)
             return FailureProvider.CreateFailure(LockKeyFailureCodes.KeyNotFound);
 
-        // 2. Guard: must be Active. I6 §4.6 distinguishes ALREADY_LOCKED / ALREADY_SUSPENDED /
+        // 2. Guard: must be Active. A rotating key is reported on its own because it stays usable.
+        if (apiKey.Status == ApiKeyStatus.Rotating)
+            return FailureProvider.CreateFailure(LockKeyFailureCodes.KeyRotating);
+
+        // I6 §4.6 also distinguishes ALREADY_LOCKED / ALREADY_SUSPENDED /
         // TERMINAL sub-codes; collapsed here to a single code to match the scenario wording
         // ("金鑰狀態非 Active") — split into sub-codes if a future scenario needs it.
         if (apiKey.Status != ApiKeyStatus.Active)

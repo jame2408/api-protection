@@ -21,6 +21,9 @@ public enum KeyLockOutcome
     /// <summary>Already locked, suspended or in a terminal state.</summary>
     AlreadyInactive,
     KeyNotFound,
+
+    /// <summary>Not locked: a rotating key stays usable until revoked by hand.</summary>
+    KeyRotating,
 }
 
 public static class KeyLockFailureCodes

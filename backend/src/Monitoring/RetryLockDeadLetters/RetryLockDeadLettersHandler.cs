@@ -42,6 +42,12 @@ public class RetryLockDeadLettersHandler(
                 deadLetter.Escalate(clock.GetUtcNow());
 
             await deadLetterRepository.SaveAsync(deadLetter, cancel);
+            if (result.IsSuccess && result.Value == KeyLockOutcome.KeyRotating)
+            {
+                await notificationSender.SendAsync(
+                    LockNotifications.KeyRotating(deadLetter.ToRequest()), cancel);
+            }
+
             if (exhausted)
             {
                 await notificationSender.SendAsync(

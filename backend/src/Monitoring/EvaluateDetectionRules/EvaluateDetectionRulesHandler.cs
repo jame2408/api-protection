@@ -93,6 +93,8 @@ public class EvaluateDetectionRulesHandler(
             await deadLetterRepository.RemoveAsync(intent, cancel);
             if (result.Value == KeyLockOutcome.KeyNotFound)
                 await notificationSender.SendAsync(LockNotifications.TargetNotFound(request), cancel);
+            else if (result.Value == KeyLockOutcome.KeyRotating)
+                await notificationSender.SendAsync(LockNotifications.KeyRotating(request), cancel);
 
             return;
         }
