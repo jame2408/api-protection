@@ -1,0 +1,55 @@
+// 只用來決定介面顯示什麼；授權一律由 API 判定。
+export const HUMAN_ROLES = ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin', 'Consumer'] as const
+
+export type Role = (typeof HUMAN_ROLES)[number]
+
+export interface SessionUser {
+  sub: string
+  name: string
+  role: Role
+  tenantId: string | null
+  consumerId: string | null
+  /** 到期時間（Unix 秒）。 */
+  exp: number
+}
+
+const PERMISSIONS = {
+  manageTenants: ['PlatformAdmin'],
+  switchTenant: ['PlatformAdmin', 'SecurityAdmin'],
+  manageConsumers: ['PlatformAdmin', 'TenantAdmin'],
+  searchTenantKeys: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],
+  viewKey: ['PlatformAdmin', 'TenantAdmin', 'Consumer'],
+  createKey: ['PlatformAdmin', 'TenantAdmin', 'Consumer'],
+  rotateKey: ['PlatformAdmin', 'TenantAdmin', 'Consumer'],
+  suspendKey: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],
+  revokeKey: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],
+  unlockKey: ['PlatformAdmin', 'SecurityAdmin'],
+  viewAlerts: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],
+  handleAlerts: ['PlatformAdmin', 'SecurityAdmin'],
+  manageRules: ['PlatformAdmin', 'SecurityAdmin'],
+  viewAudit: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],
+} satisfies Record<string, Role[]>
+
+export type Permission = keyof typeof PERMISSIONS
+
+export function can(role: Role | undefined, permission: Permission): boolean {
+  return role !== undefined && (PERMISSIONS[permission] as Role[]).includes(role)
+}
+
+export type KeyStatus = 'Active' | 'Rotating' | 'Locked' | 'Suspended' | 'Expired' | 'Revoked'
+export type KeyAction = 'rotate' | 'suspend' | 'resume' | 'unlock' | 'revoke'
+
+const KEY_ACTIONS: Record<KeyAction, { permission: Permission, from: KeyStatus[] }> = {
+  rotate: { permission: 'rotateKey', from: ['Active'] },
+  suspend: { permission: 'suspendKey', from: ['Active'] },
+  resume: { permission: 'suspendKey', from: ['Suspended'] },
+  unlock: { permission: 'unlockKey', from: ['Locked'] },
+  revoke: { permission: 'revokeKey', from: ['Active', 'Rotating', 'Locked', 'Suspended'] },
+}
+
+export function keyActions(role: Role | undefined, status: KeyStatus): KeyAction[] {
+  return (Object.keys(KEY_ACTIONS) as KeyAction[]).filter((action) => {
+    const rule = KEY_ACTIONS[action]
+    return rule.from.includes(status) && can(role, rule.permission)
+  })
+}

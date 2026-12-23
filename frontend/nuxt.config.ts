@@ -1,0 +1,50 @@
+export default defineNuxtConfig({
+  modules: ['@nuxt/ui', '@nuxt/eslint'],
+
+  // 純客戶端渲染：HTML 不帶任何使用者資料，token 沒有機會進到頁面 payload。
+  ssr: false,
+
+  devtools: { enabled: false },
+
+  app: {
+    head: {
+      htmlAttrs: { lang: 'zh-Hant-TW' },
+      title: 'API 金鑰管理',
+      meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' }],
+    },
+  },
+
+  css: ['~/assets/css/main.css'],
+
+  // 伺服器端設定，由 NUXT_API_BASE_URL、NUXT_SESSION_PASSWORD、NUXT_COOKIE_SECURE 覆寫。
+  runtimeConfig: {
+    apiBaseUrl: '',
+    sessionPassword: '',
+    cookieSecure: !import.meta.dev,
+  },
+
+  routeRules: {
+    '/**': {
+      headers: {
+        'X-Frame-Options': 'DENY',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+        'Cross-Origin-Opener-Policy': 'same-origin',
+      },
+    },
+    '/api/**': { headers: { 'Cache-Control': 'no-store' } },
+  },
+
+  compatibilityDate: '2026-12-01',
+
+  typescript: { strict: true },
+
+  // 外部字型與圖示 CDN 一律不用（CSP 只允許同源）。
+  ui: { fonts: false, colorMode: false },
+  icon: {
+    provider: 'server',
+    fallbackToApi: false,
+    serverBundle: { collections: ['lucide'] },
+  },
+})

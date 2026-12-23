@@ -1,0 +1,19 @@
+import { readBody } from 'h3'
+import { problem, startSession } from '../../utils/session'
+import { readToken } from '../../utils/token'
+import { callUpstream } from '../../utils/upstream'
+
+export default defineEventHandler(async (event) => {
+  const body = await readBody<{ token?: unknown }>(event)
+  const token = typeof body?.token === 'string' ? body.token.trim().replace(/^Bearer\s+/i, '') : ''
+  const result = readToken(token, Date.now() / 1000)
+  if (!result.ok) throw problem(result.errorCode === 'UNSUPPORTED_ROLE' ? 403 : 401, result.errorCode)
+
+  // 讓 API 驗一次簽章；所有人為角色都能查 scopes，只有 401 代表 token 本身不被接受。
+  const probe = await callUpstream(event, '/api/v1/scopes', { method: 'GET', token })
+  await probe.body?.cancel()
+  if (probe.status === 401) throw problem(401, 'INVALID_TOKEN')
+
+  await startSession(event, token, result.user)
+  return { user: result.user }
+})

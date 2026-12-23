@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest'
+import { errorMessage, toApiError } from '../shared/utils/errors'
+import { can, keyActions } from '../shared/utils/roles'
+import { checkRuleDraft, durationMinutes, toRuleBody, type RuleDraft } from '../shared/utils/rule'
+import {
+  checkCidrList, checkExpiresAt, checkGraceHours, checkName, checkRateLimit, checkReason, checkScopes, parseCidrList,
+} from '../shared/utils/validation'
+import { isAllowedOrigin } from '../server/utils/origin'
+
+describe('錯誤對照', () => {
+  it('依 errorCode 給中文訊息，未知的子代碼退回通用訊息', () => {
+    expect(errorMessage('KEY_NAME_DUPLICATE', 409)).toContain('同名的金鑰')
+    expect(errorMessage('CONFLICT', 409)).toContain('重新整理')
+    expect(errorMessage('VALIDATION_ERROR:something_new', 400)).toBe(errorMessage('VALIDATION_ERROR'))
+    expect(errorMessage('SOMETHING_NEW', 418)).toContain('SOMETHING_NEW')
+  })
+
+  it('保留 traceId；沒有本文時由狀態碼推代碼', () => {
+    expect(toApiError({ status: 409, data: { errorCode: 'CONFLICT', traceId: 'abc' } }))
+      .toEqual({ status: 409, errorCode: 'CONFLICT', traceId: 'abc' })
+    expect(toApiError({ status: 401, data: { statusCode: 401, data: { errorCode: 'INVALID_TOKEN', traceId: null } } }))
+      .toEqual({ status: 401, errorCode: 'INVALID_TOKEN', traceId: null })
+    expect(toApiError({ statusCode: 401 })).toEqual({ status: 401, errorCode: 'UNAUTHORIZED', traceId: null })
+  })
+})
+
+describe('表單前置檢查', () => {
+  it('名稱與原因必填且有上限', () => {
+    expect(checkName('  ')).not.toBeNull()
+    expect(checkName('a'.repeat(201))).not.toBeNull()
+    expect(checkName('訂單服務')).toBeNull()
+    expect(checkReason('')).not.toBeNull()
+    expect(checkReason('a'.repeat(1001))).not.toBeNull()
+    expect(checkReason('外洩')).toBeNull()
+  })
+
+  it('scope、到期時間與寬限期', () => {
+    expect(checkScopes([])).not.toBeNull()
+    expect(checkScopes(['orders:read'])).toBeNull()
+    expect(checkExpiresAt('2020-01-01T00:00', new Date('2026-01-01'))).not.toBeNull()
+    expect(checkExpiresAt('2027-01-01T00:00', new Date('2026-01-01'))).toBeNull()
+    expect(checkGraceHours(0)).not.toBeNull()
+    expect(checkGraceHours(1.5)).not.toBeNull()
+    expect(checkGraceHours(24)).toBeNull()
+  })
+
+  it('CIDR 與限流', () => {
+    expect(checkCidrList(parseCidrList('10.0.0.0/8\n192.168.1.1, 2001:db8::/32'))).toBeNull()
+    for (const bad of ['0.0.0.0/0', '::/0', '300.1.1.1', '10.0.0.0/33', 'abc']) {
+      expect(checkCidrList([bad]), bad).not.toBeNull()
+    }
+    expect(checkRateLimit({ quotaLimit: 1, rateLimit: 10, burstLimit: 9 })).not.toBeNull()
+    expect(checkRateLimit({ quotaLimit: 0, rateLimit: 1, burstLimit: 1 })).not.toBeNull()
+    expect(checkRateLimit({ quotaLimit: 100, rateLimit: 10, burstLimit: 10 })).toBeNull()
+  })
+
+  it('偵測規則轉成 wire 格式', () => {
+    const draft: RuleDraft = {
+      name: 'r', metric: 'REQUEST_RATE', windowMinutes: 5, operator: 'GT', thresholdType: 'baseline',
+      value: 0, multiplier: 10, baseline: 'P95', action: 'Lock', cooldownMinutes: 10,
+    }
+    expect(checkRuleDraft(draft)).toBeNull()
+    expect(checkRuleDraft({ ...draft, thresholdType: 'static' })).not.toBeNull()
+    expect(toRuleBody(draft)).toEqual({
+      condition: {
+        metric: 'REQUEST_RATE', window: 'PT5M', operator: 'GT',
+        threshold: { type: 'baseline', multiplier: 10, baseline: 'P95' },
+      },
+      action: 'Lock',
+      cooldown: 'PT10M',
+    })
+    expect(durationMinutes('PT1H30M')).toBe(90)
+    expect(durationMinutes('P1D')).toBe(1440)
+    expect(durationMinutes('P1M')).toBeNull()
+  })
+})
+
+describe('角色可見性', () => {
+  it('依狀態與角色列出金鑰操作', () => {
+    expect(keyActions('TenantAdmin', 'Active')).toEqual(['rotate', 'suspend', 'revoke'])
+    expect(keyActions('Consumer', 'Active')).toEqual(['rotate'])
+    expect(keyActions('SecurityAdmin', 'Locked')).toEqual(['unlock', 'revoke'])
+    expect(keyActions('TenantAdmin', 'Locked')).toEqual(['revoke'])
+    expect(keyActions('PlatformAdmin', 'Revoked')).toEqual([])
+    expect(can('SecurityAdmin', 'viewKey')).toBe(false)
+    expect(can(undefined, 'viewAudit')).toBe(false)
+  })
+})
+
+describe('Origin 檢查', () => {
+  it('讀取放行，狀態變更要求同主機', () => {
+    expect(isAllowedOrigin('GET', undefined, 'admin.example.test')).toBe(true)
+    expect(isAllowedOrigin('POST', 'https://admin.example.test', 'admin.example.test', 'same-origin')).toBe(true)
+    expect(isAllowedOrigin('POST', 'https://evil.example.test', 'admin.example.test')).toBe(false)
+    expect(isAllowedOrigin('POST', undefined, 'admin.example.test')).toBe(false)
+    expect(isAllowedOrigin('PUT', 'null', 'admin.example.test')).toBe(false)
+    expect(isAllowedOrigin('POST', 'https://admin.example.test', 'admin.example.test', 'same-site')).toBe(false)
+  })
+})

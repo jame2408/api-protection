@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { ALLOWED_ROUTES, resolveUpstream } from '../server/utils/allowlist'
+
+const resolve = (method: string, path: string, query = '') =>
+  resolveUpstream(method, path, new URLSearchParams(query))?.path ?? null
+
+describe('BFF 允許清單', () => {
+  it('轉發清單內的方法與路徑', () => {
+    expect(resolve('POST', '/tenants/t1/keys/k1/revoke')).toBe('/api/v1/tenants/t1/keys/k1/revoke')
+    expect(resolve('GET', '/scopes')).toBe('/api/v1/scopes')
+    expect(resolve('PUT', '/tenants/t1/keys/k1/policy/ip-allowlist')).toBe('/api/v1/tenants/t1/keys/k1/policy/ip-allowlist')
+  })
+
+  it('只帶清單內且有值的查詢參數，並重新編碼', () => {
+    expect(resolve('GET', '/tenants/t1/keys', 'name=a%26b&status=&evil=1&pageSize=1'))
+      .toBe('/api/v1/tenants/t1/keys?name=a%26b&pageSize=1')
+    expect(resolve('POST', '/tenants/t1/keys/k1/revoke', 'reason=x')).toBe('/api/v1/tenants/t1/keys/k1/revoke')
+  })
+
+  it.each([
+    ['DELETE', '/tenants/t1/keys/k1'],
+    ['GET', '/tenants/t1/keys/k1/revoke'],
+    ['POST', '/internal/keys/k1/lock'],
+    ['POST', '/internal/security/leaked-keys'],
+    ['POST', '/validate-key'],
+    ['GET', '/admin/tenants/'],
+    ['GET', '/tenants/../admin/tenants/x'],
+    ['GET', '/tenants/%2e%2e/keys'],
+    ['GET', '/tenants/t1%2Fkeys%2Fk1/keys'],
+    ['GET', '/tenants/t1/keys/a.b'],
+    ['GET', '/tenants//keys'],
+    ['GET', 'scopes'],
+    ['GET', '/openapi/v1.json'],
+  ])('拒絕 %s %s', (method, path) => {
+    expect(resolve(method, path)).toBeNull()
+  })
+
+  it('清單不含任何內部端點', () => {
+    expect(ALLOWED_ROUTES.filter(r => r.pattern.includes('internal') || r.pattern.includes('validate'))).toEqual([])
+  })
+})
