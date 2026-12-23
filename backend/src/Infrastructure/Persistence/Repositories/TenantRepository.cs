@@ -14,8 +14,8 @@ public class TenantRepository(AppDbContext db) : ITenantRepository, ITenantReadR
             matching = matching.Where(t => t.Status == status);
         if (!string.IsNullOrEmpty(filter.Name))
         {
-            var pattern = $"%{filter.Name}%";
-            matching = matching.Where(t => EF.Functions.ILike(t.Name, pattern));
+            var pattern = LikePattern.Contains(filter.Name);
+            matching = matching.Where(t => EF.Functions.ILike(t.Name, pattern, LikePattern.EscapeCharacter));
         }
 
         var total = await matching.CountAsync(cancel);

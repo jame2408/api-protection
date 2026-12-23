@@ -23,7 +23,6 @@ Feature: 管理介面查詢端點
     When  操作者查詢租戶列表，條件為 "status=Active&name=aCME"
     Then  租戶列表依序為 "t-1"
 
-  @ignore
   Scenario: 租戶名稱篩選的萬用字元視為一般字元
     Given 系統有下列租戶
       | tenantId | name    | status |
