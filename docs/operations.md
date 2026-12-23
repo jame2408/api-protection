@@ -90,7 +90,7 @@ kubectl -n apikeymgmt create secret generic apikeymgmt-api --from-env-file=<不�
 PodDisruptionBudget 保留至少一個就緒副本；未就緒的 Pod（例如資料庫停機時）仍可驅逐，節點維護不會卡住。
 
 API 行程或節點異常終止（沒有收尾）時，RabbitMQ 要等心跳逾時才會把它手上未確認的事件交給其他副本，預設心跳
-60 秒時實測延遲約 3 到 4 分鐘（事件不遺失、不重複）。要縮短就在 `RabbitMq__Host` 加心跳秒數，例如
+60 秒時實測要 2 到 4 分鐘（事件不遺失、不重複）。要縮短就在 `RabbitMq__Host` 加心跳秒數，例如
 `amqp://<帳號>:<密碼>@<主機>:5672/?heartbeat=10`。
 
 1. 準備 PostgreSQL、RabbitMQ、Redis，建立資料庫帳號（見「資料庫帳號」）。
