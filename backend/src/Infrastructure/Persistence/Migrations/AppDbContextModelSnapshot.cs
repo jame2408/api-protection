@@ -302,6 +302,25 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("ProcessedEvents", (string)null);
                 });
 
+            modelBuilder.Entity("ApiKeyManagement.Infrastructure.Persistence.SignatureNonce", b =>
+                {
+                    b.Property<Guid>("KeyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Nonce")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("KeyId", "Nonce");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.ToTable("SignatureNonces", (string)null);
+                });
+
             modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.ApiKey", b =>
                 {
                     b.Property<Guid>("Id")
@@ -315,6 +334,11 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CredentialType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("Environment")
                         .IsRequired()
@@ -331,7 +355,6 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("KeyHash")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
@@ -340,7 +363,6 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(4)");
 
                     b.Property<string>("KeyPrefix")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -358,6 +380,13 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("PredecessorKeyId")
                         .HasColumnType("uuid");
+
+                    b.Property<byte[]>("PublicKeySpki")
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("PublicKeyThumbprint")
+                        .HasMaxLength(43)
+                        .HasColumnType("character varying(43)");
 
                     b.Property<Guid?>("RotationCorrelationId")
                         .HasColumnType("uuid");
@@ -391,6 +420,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.HasIndex("KeyHash")
                         .IsUnique();
 
+                    b.HasIndex("PublicKeyThumbprint")
+                        .IsUnique();
+
                     b.HasIndex("ConsumerId", "Environment", "TenantId", "Status");
 
                     b.HasIndex("Name", "ConsumerId", "Environment", "TenantId");
@@ -399,7 +431,10 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"Status\" = 'Active'");
 
-                    b.ToTable("ApiKeys", (string)null);
+                    b.ToTable("ApiKeys", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ApiKeys_Credential", "(\"CredentialType\" = 'Bearer' AND \"KeyHash\" IS NOT NULL AND \"KeyPrefix\" IS NOT NULL\n    AND \"PublicKeySpki\" IS NULL AND \"PublicKeyThumbprint\" IS NULL)\nOR (\"CredentialType\" = 'Signature' AND \"KeyHash\" IS NULL AND \"KeyPrefix\" IS NULL AND \"KeyLastFour\" IS NULL\n    AND \"PublicKeySpki\" IS NOT NULL AND \"PublicKeyThumbprint\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.ApiKeyUsage", b =>
@@ -427,6 +462,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("OwnerTeamId")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("RequiresSignature")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Status")
                         .IsRequired()

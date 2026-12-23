@@ -17,7 +17,7 @@ public record RotateKeyResponse(
     public record NewKeyInfo(
         Guid KeyId,
         string Name,
-        string KeyPrefix,
+        string? KeyPrefix,
         string TruncatedKey,
         string Environment,
         IReadOnlyList<string> Scopes,

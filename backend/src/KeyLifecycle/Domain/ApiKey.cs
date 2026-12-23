@@ -22,8 +22,18 @@ public class ApiKey : AggregateRoot<Guid>
     public string Environment { get; private set; } = string.Empty;
     public IReadOnlyList<string> Scopes { get; private set; } = [];
     public ApiKeyStatus Status { get; private set; }
-    public string KeyPrefix { get; private set; } = string.Empty;
-    public string KeyHash { get; private set; } = string.Empty;
+    public CredentialType CredentialType { get; private set; }
+
+    /// <summary>Null on signature keys, which have no bearer secret.</summary>
+    public string? KeyPrefix { get; private set; }
+
+    /// <summary>Null on signature keys.</summary>
+    public string? KeyHash { get; private set; }
+
+    /// <summary>DER SubjectPublicKeyInfo of a signature key; the private key never reaches the system.</summary>
+    public byte[]? PublicKeySpki { get; private set; }
+
+    public string? PublicKeyThumbprint { get; private set; }
 
     /// <summary>
     /// Last four characters of the raw key (part of its checksum), for display only. Null on keys
@@ -56,7 +66,7 @@ public class ApiKey : AggregateRoot<Guid>
 
     /// <summary>ADR-017 Rule 6(b): the stored hash is compared in constant time, never with ==.</summary>
     public bool MatchesHash(string computedHash) =>
-        CryptographicOperations.FixedTimeEquals(
+        KeyHash is not null && CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(KeyHash), Encoding.UTF8.GetBytes(computedHash));
 
     /// <summary>A key grants at least one scope, and no more than the cap.</summary>

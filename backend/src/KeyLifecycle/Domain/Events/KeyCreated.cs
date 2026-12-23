@@ -11,7 +11,7 @@ public record KeyCreated(
     string Name,
     string Environment,
     IReadOnlyList<string> Scopes,
-    string KeyPrefix,
+    string? KeyPrefix,
     DateTimeOffset ExpiresAt,
     Guid PolicyId,
     Guid? GrantId = null

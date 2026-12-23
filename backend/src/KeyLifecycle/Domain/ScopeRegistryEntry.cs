@@ -10,6 +10,9 @@ public record ScopeRegistryEntry(string ScopeName)
 
     public ScopeStatus Status { get; set; }
 
+    /// <summary>A key holding the scope must be a signature key (ADR-037 §2).</summary>
+    public bool RequiresSignature { get; set; }
+
     /// <summary>Null for scopes registered through configuration.</summary>
     public DateTimeOffset? CreatedAt { get; init; }
 }

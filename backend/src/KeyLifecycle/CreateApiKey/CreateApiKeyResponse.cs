@@ -7,7 +7,7 @@ public record CreateApiKeyResponse(
     string ConsumerId,
     string TenantId,
     string Name,
-    string KeyPrefix,
+    string? KeyPrefix,
     string TruncatedKey,
     string RawKey,
     string Environment,

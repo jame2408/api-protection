@@ -8,15 +8,27 @@ public class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
 {
     public void Configure(EntityTypeBuilder<ApiKey> builder)
     {
-        builder.ToTable("ApiKeys");
+        // 兩種憑證的欄位組合由資料庫保證（ADR-037 §1）：簽章金鑰不可能帶著可當 bearer 用的雜湊。
+        builder.ToTable("ApiKeys", table => table.HasCheckConstraint(
+            "CK_ApiKeys_Credential",
+            """
+            ("CredentialType" = 'Bearer' AND "KeyHash" IS NOT NULL AND "KeyPrefix" IS NOT NULL
+                AND "PublicKeySpki" IS NULL AND "PublicKeyThumbprint" IS NULL)
+            OR ("CredentialType" = 'Signature' AND "KeyHash" IS NULL AND "KeyPrefix" IS NULL AND "KeyLastFour" IS NULL
+                AND "PublicKeySpki" IS NOT NULL AND "PublicKeyThumbprint" IS NOT NULL)
+            """));
         builder.HasKey(k => k.Id);
         builder.Property(k => k.ConsumerId).IsRequired().HasMaxLength(200);
         builder.Property(k => k.TenantId).IsRequired().HasMaxLength(200);
         builder.Property(k => k.Name).IsRequired().HasMaxLength(200);
         builder.Property(k => k.Environment).IsRequired().HasMaxLength(50);
         builder.Property(k => k.Status).IsRequired().HasConversion<string>();
-        builder.Property(k => k.KeyPrefix).IsRequired().HasMaxLength(100);
-        builder.Property(k => k.KeyHash).IsRequired().HasMaxLength(200);
+        builder.Property(k => k.CredentialType).IsRequired().HasConversion<string>().HasMaxLength(20);
+        builder.Property(k => k.KeyPrefix).HasMaxLength(100);
+        builder.Property(k => k.KeyHash).HasMaxLength(200);
+        builder.Property(k => k.PublicKeyThumbprint).HasMaxLength(43);
+        // 含已撤銷的金鑰：同一把公鑰不能再次登記。
+        builder.HasIndex(k => k.PublicKeyThumbprint).IsUnique();
         builder.Property(k => k.KeyLastFour).HasMaxLength(4);
         builder.Property(k => k.PolicyId).IsRequired();
         builder.Property(k => k.CreatedAt).IsRequired();

@@ -6,7 +6,7 @@ namespace ApiKeyManagement.KeyLifecycle;
 public record KeySummaryView(
     Guid KeyId,
     string Name,
-    string KeyPrefix,
+    string? KeyPrefix,
     string? TruncatedKey,
     string Environment,
     IReadOnlyList<string> Scopes,
@@ -50,7 +50,7 @@ public record KeyDetailView(
     string ConsumerId,
     string TenantId,
     string Name,
-    string KeyPrefix,
+    string? KeyPrefix,
     string? TruncatedKey,
     string Environment,
     IReadOnlyList<string> Scopes,
