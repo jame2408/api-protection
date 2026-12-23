@@ -267,6 +267,7 @@ KL 的每一次狀態變更都產生 Domain Event，Audit 全部訂閱。
 | KeyExpired | 停止監控，歸檔 baseline |
 | KeyLocked | 更新 alert 狀態（可能由自己觸發） |
 | KeyUnlocked | 恢復正常監控 |
+| KeyLeakNotificationRequested | 通知 Security Admin 與該金鑰的 Consumer（以 eventId 去重） |
 
 > Monitoring 不需要訂閱所有 KL 事件——只訂閱與監控決策相關的子集。
 

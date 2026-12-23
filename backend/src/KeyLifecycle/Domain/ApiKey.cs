@@ -275,7 +275,8 @@ public class ApiKey : AggregateRoot<Guid>
             EventId: Guid.NewGuid(),
             OccurredAt: DateTimeOffset.UtcNow,
             KeyId: Id,
-            Audiences: ["SecurityAdmin", "Consumer"]));
+            Audiences: ["SecurityAdmin", "Consumer"],
+            ConsumerId: ConsumerId));
 
     /// <summary>
     /// System actor used when this aggregate raises events on its own initiative rather than in

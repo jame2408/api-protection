@@ -4,6 +4,7 @@ using ApiKeyManagement.Monitoring.CreateDetectionRule;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
 using ApiKeyManagement.Monitoring.ListAlerts;
 using ApiKeyManagement.Monitoring.ListRules;
+using ApiKeyManagement.Monitoring.NotifyKeyLeak;
 using ApiKeyManagement.Monitoring.TrackKeyLifecycle;
 using ApiKeyManagement.Monitoring.ResolveAlert;
 using ApiKeyManagement.Monitoring.RetryLockDeadLetters;
@@ -37,6 +38,7 @@ public static class MonitoringModule
         services.AddScoped<IEvaluateDetectionRulesHandler, EvaluateDetectionRulesHandler>();
         services.AddScoped<IRetryLockDeadLettersHandler, RetryLockDeadLettersHandler>();
         services.AddScoped<ITrackKeyLifecycleHandler, TrackKeyLifecycleHandler>();
+        services.AddScoped<INotifyKeyLeakHandler, NotifyKeyLeakHandler>();
         services.AddScoped<ICalculateUsageBaselinesHandler, CalculateUsageBaselinesHandler>();
         services.AddScoped<IListRulesHandler, ListRulesHandler>();
         services.AddScoped<IListAlertsHandler, ListAlertsHandler>();

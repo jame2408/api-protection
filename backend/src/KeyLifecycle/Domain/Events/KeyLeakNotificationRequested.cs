@@ -6,5 +6,6 @@ public record KeyLeakNotificationRequested(
     Guid EventId,
     DateTimeOffset OccurredAt,
     Guid KeyId,
-    IReadOnlyList<string> Audiences
+    IReadOnlyList<string> Audiences,
+    string ConsumerId
 ) : IDomainEvent;
