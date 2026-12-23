@@ -46,6 +46,8 @@ Handler 透過介面抽象直接注入呼叫，不透過 MediatR dispatch：
 ### 3. Solution 結構
 
 ```
+frontend/                         # 管理介面（Nuxt 4 BFF；依 ADR-034）
+deploy/                           # K8s 清單（Kustomize base＋overlays；依 ADR-034）
 backend/ApiKeyManagement.slnx
 
 src/

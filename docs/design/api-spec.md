@@ -258,6 +258,25 @@ JWT Claims：
 
 ---
 
+#### 3.1.2a GET /admin/tenants — 列出租戶
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | PlatformAdmin, SecurityAdmin |
+
+**Query Parameters：**
+
+| 參數 | 類型 | 說明 |
+|:-----|:-----|:-----|
+| `status` | String? | 篩選狀態（`Active` / `Suspended`） |
+| `name` | String? | 名稱包含比對，不分大小寫；`%`、`_` 視為一般字元 |
+| `pageSize` | Integer? | 分頁大小 |
+| `cursor` | String? | 分頁游標 |
+
+**Response `200 OK`：** 分頁外形（§2.3），`data` 元素同 §3.1.2 回應，依 `createdAt` 由新到舊。
+
+---
+
 #### 3.1.3 POST /admin/tenants/{tenantId}/suspend — 暫停租戶
 
 | 項目 | 值 |
@@ -574,6 +593,29 @@ JWT Claims：
 > 列表不回傳 `policyId`、`successorKeyId` 等詳細欄位，需查詢單一金鑰取得。
 >
 > `truncatedKey` 為 `...` 加金鑰末四碼（屬 checksum）；導入該欄位前建立的金鑰沒有末四碼，回 `null`（§3.2.3 同）。任何查詢回應都不含金鑰雜湊或明文。
+
+---
+
+#### 3.2.2a GET /tenants/{tenantId}/keys — 跨 Consumer 搜尋金鑰
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | TenantAdmin, SecurityAdmin, PlatformAdmin |
+
+**Query Parameters：**
+
+| 參數 | 類型 | 說明 |
+|:-----|:-----|:-----|
+| `status` | String? | 同 §3.2.2 |
+| `environment` | String? | 同 §3.2.2 |
+| `consumerId` | String? | 只列該 Consumer 的金鑰 |
+| `name` | String? | 名稱包含比對，不分大小寫；`%`、`_` 視為一般字元 |
+| `expiresBefore` | Timestamp? | `expiresAt` 早於該時間 |
+| `unusedSince` | Timestamp? | `lastUsedAt` 早於該時間，或從未使用且 `createdAt` 早於該時間 |
+| `pageSize` | Integer? | 分頁大小 |
+| `cursor` | String? | 分頁游標 |
+
+**Response `200 OK`：** 分頁外形（§2.3），`data` 元素同 §3.2.2 再加 `consumerId`，依 `createdAt` 由新到舊。
 
 ---
 
@@ -912,6 +954,20 @@ JWT Claims：
 | `INVALID_STATE_TRANSITION` | 409 | 金鑰狀態非 Active（I6 §4.6 細分碼 KEY_IN_TERMINAL_STATE／KEY_ALREADY_LOCKED／KEY_ALREADY_SUSPENDED 收斂為單一碼，對齊場景語料；細分需求出現時再分化） |
 | `KEY_ROTATING` | 409 | 金鑰為 Rotating：不鎖定、狀態不變，舊金鑰在寬限期內仍有效，需人工撤銷 |
 | `FORBIDDEN` | 403 | 非 System 角色呼叫（endpoint role policy System-only；§2.2 通用碼，403 body 由 ProblemAuthorizationResultHandler 產生） |
+
+---
+
+#### 3.2.11 GET /scopes — 列出可指派的 scope
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer |
+
+**Response `200 OK`：** Scope Registry 的全部項目，依名稱排序（ordinal），不分頁。
+
+```json
+{ "data": ["orders:read", "orders:write"] }
+```
 
 ---
 
@@ -1596,6 +1652,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | C4: RegisterConsumer | POST | /tenants/{tenantId}/consumers | ✅ |
 | C5: UpdateConsumer | PUT | /tenants/{tenantId}/consumers/{consumerId} | ✅ |
 | Q: GetTenant | GET | /admin/tenants/{tenantId} | ✅ |
+| Q: ListTenants | GET | /admin/tenants | ✅ |
 | Q: ListConsumers | GET | /tenants/{tenantId}/consumers | ✅ |
 | Q: GetConsumer | GET | /tenants/{tenantId}/consumers/{consumerId} | ✅ |
 | Q: ValidateConsumer | — | — | ❌ 內部介面（I1，KL 同步查詢） |
@@ -1615,6 +1672,8 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | C9: CompleteGracePeriod | — | — | ❌ System Agent Job |
 | Q: GetKey | GET | /tenants/{tenantId}/keys/{keyId} | ✅ |
 | Q: ListKeysByConsumer | GET | /tenants/{tenantId}/consumers/{consumerId}/keys | ✅ |
+| Q: SearchTenantKeys | GET | /tenants/{tenantId}/keys | ✅ |
+| Q: ListScopes | GET | /scopes | ✅ |
 | RevokeLeakedKeys | POST | /internal/security/leaked-keys | ❌ 內部端點（§3.2.9） |
 
 ### 5.3 Access Policy
@@ -1659,10 +1718,10 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 
 | 分類 | Endpoint 數 |
 |:-----|:-----------|
-| Tenant Management | 8 |
-| Key Lifecycle | 8 |
+| Tenant Management | 9 |
+| Key Lifecycle | 10 |
 | Access Policy | 3 |
 | Monitoring & Detection | 7 |
 | Audit & Compliance | 3 |
 | Data Plane (Internal) | 1 |
-| **總計** | **30** |
+| **總計** | **33** |

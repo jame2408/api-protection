@@ -1,5 +1,16 @@
 # 維運手冊
 
+## 部署形態（ADR-034）
+
+API、管理介面、migration 各是一個 image；PostgreSQL、RabbitMQ、Redis 視為外部服務。
+
+- migration 以獨立的 Job 用資料表擁有者帳號執行，API 啟動時不遷移，執行期帳號不需要 DDL 權限。
+- 機密只以 Secret 名稱引用，清單與 image 不含任何值。
+- `/api/internal/*` 與 `/internal/*` 只供叢集內部呼叫（Gateway、內部自動化），**不得經由 Ingress 對外**。
+  對外開放 API 時，Ingress 只放行 `/api/v1/`。
+- `/health/live` 只代表行程存活；`/health/ready` 只檢查資料庫。RabbitMQ 或 Redis 故障時驗證仍能服務，
+  所以不影響 ready。兩者匿名，回應只有狀態字樣。
+
 ## 啟動必要設定
 
 下列任一缺漏或格式錯誤，服務拒絕啟動，錯誤訊息只列鍵名、不含值。環境變數以 `__` 取代 `:`。
