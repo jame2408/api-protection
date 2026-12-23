@@ -62,7 +62,6 @@ Feature: 驗證簽章請求
     When  Gateway 轉送 "key-S" 簽署的請求
     Then  驗證失敗，errorCode 為 "KEY_REVOKED"，httpStatusHint 為 401
 
-  @ignore
   Scenario: 寬限期內的舊簽章金鑰 — 仍可驗證
     Given 簽章金鑰 "key-S" 輪替中
     When  Gateway 轉送 "key-S" 簽署的請求
