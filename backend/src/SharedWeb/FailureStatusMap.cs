@@ -21,6 +21,7 @@ public sealed class FailureStatusRegistry
     {
         [ApiProblem.ForbiddenCode] = new(StatusCodes.Status403Forbidden, "Forbidden"),
         [ApiProblem.UnauthorizedCode] = new(StatusCodes.Status401Unauthorized, "Unauthorized"),
+        [ApiProblem.PayloadTooLargeCode] = new(StatusCodes.Status413PayloadTooLarge, "Payload Too Large"),
         ["NOT_FOUND"] = new(StatusCodes.Status404NotFound, "Not Found"),
         ["CONFLICT"] = new(StatusCodes.Status409Conflict, "Conflict"),
         ["INVALID_STATE_TRANSITION"] = new(StatusCodes.Status409Conflict, "Invalid State Transition"),

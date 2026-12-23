@@ -76,6 +76,7 @@ if (app.Environment.IsDevelopment())
 }
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<UnhandledExceptionMiddleware>();
+app.UseMiddleware<RequestBodyLimitMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();

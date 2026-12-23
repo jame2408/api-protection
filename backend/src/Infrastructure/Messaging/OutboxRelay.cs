@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.SharedKernel.Contracts.Events;
@@ -19,6 +20,9 @@ public sealed class OutboxRelay(
 {
     public const int MaxAttempts = 5;
     public const long AdvisoryLockKey = 0x4F7574626F78; // "Outbox"
+
+    /// <summary>Larger payloads are dead-lettered without a publish attempt.</summary>
+    public const int MaxPayloadBytes = 8 * 1024 * 1024;
     private const int BatchSize = 100;
     private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(10);
     private const int MaxErrorLength = 2000;
@@ -46,6 +50,13 @@ public sealed class OutboxRelay(
         var published = 0;
         foreach (var message in pending)
         {
+            // 永遠送不出去的列不得讓隊首退避，直接移出佇列。
+            if (IsOversized(message))
+            {
+                RejectOversized(message);
+                continue;
+            }
+
             // 退避中的列擋住其後的列，才不會越序。
             if (message.NextAttemptAt > clock.GetUtcNow())
                 break;
@@ -103,6 +114,18 @@ public sealed class OutboxRelay(
                 context.CorrelationId = envelope.CorrelationId;
             },
             timeout.Token);
+    }
+
+    private static bool IsOversized(OutboxMessage message)
+        => Encoding.UTF8.GetByteCount(message.Payload) > MaxPayloadBytes;
+
+    private void RejectOversized(OutboxMessage message)
+    {
+        message.DeadLetteredAt = clock.GetUtcNow();
+        message.LastError = $"Payload exceeds the {MaxPayloadBytes}-byte limit";
+        logger.LogError(
+            "Dead-lettered {EventType} {EventId}: payload exceeds {Limit} bytes",
+            message.EventType, message.EventId, MaxPayloadBytes);
     }
 
     private void RecordFailure(OutboxMessage message, Exception exception)

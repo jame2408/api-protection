@@ -66,6 +66,34 @@ public class OutboxRelayTests(MessagingFixture fixture)
     }
 
     [Fact]
+    public async Task Publish_PayloadOverTheLimit_DeadLettersAtOnceAndLetsLaterEventsThrough()
+    {
+        var keyId = await SeedTwoEventsAsync();
+        await SetPayloadAsync((await RowsAsync(keyId))[0].EventId, 8 * 1024 * 1024 + 1);
+        var probe = new PublishProbe();
+        using var handle = Bus.ConnectPublishObserver(probe);
+
+        (await RelayAsync()).Should().Be(1);
+
+        var rows = await RowsAsync(keyId);
+        rows[0].DeadLetteredAt.Should().NotBeNull();
+        rows[0].NextAttemptAt.Should().BeNull("an oversized payload never becomes publishable");
+        rows[0].LastError.Should().Contain("exceeds");
+        rows[1].ProcessedAt.Should().NotBeNull();
+        probe.Published.Should().Equal("KeyLeakNotificationRequested");
+    }
+
+    private async Task SetPayloadAsync(Guid eventId, int bytes)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        // jsonb 讀回時會在冒號後補一個空白。
+        var payload = $$"""{"x":"{{new string('a', bytes - """{"x": ""}""".Length)}}"}""";
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxMessages
+            .Where(m => m.EventId == eventId)
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.Payload, payload));
+    }
+
+    [Fact]
     public async Task Publish_Fails_BacksOffExponentiallyAndHoldsTheQueue()
     {
         var keyId = await SeedTwoEventsAsync();

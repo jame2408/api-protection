@@ -113,6 +113,7 @@ JWT Claims：
 | FORBIDDEN | 403 | 無權限執行此操作 |
 | NOT_FOUND | 404 | 資源不存在 |
 | CONFLICT | 409 | 業務規則衝突（名稱重複、狀態不允許等） |
+| PAYLOAD_TOO_LARGE | 413 | request body 超過 1 MiB（所有端點一致） |
 | RATE_LIMITED | 429 | 超過 API 速率限制 |
 | INTERNAL_ERROR | 500 | 伺服器內部錯誤 |
 

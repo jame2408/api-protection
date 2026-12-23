@@ -733,6 +733,8 @@ ValidationAttempt {
 1. 觸發 Ops 告警
 2. 人工排查後重新投遞
 
+發佈端的 outbox 事件 payload 超過 8 MiB 者不嘗試發佈，直接進死信，不擋後續事件。
+
 ---
 
 ## 8. 整合品質檢查點
