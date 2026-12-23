@@ -1428,6 +1428,8 @@ JWT Claims：
 
 `timeFrom`、`timeTo`、`format` 缺漏或不合法，以及 `timeFrom` 晚於 `timeTo`，回 `400 VALIDATION_ERROR`。
 
+每租戶同時最多 3 個 `Processing` 工作，超過回 `409 EXPORT_LIMIT_EXCEEDED`。背景處理每輪各租戶先各處理一筆，再處理下一筆。
+
 ---
 
 #### 3.5.3 GET /tenants/{tenantId}/audit-logs/exports/{exportId} — 取得匯出結果
@@ -1461,6 +1463,8 @@ JWT Claims：
   "failureReason": "The export exceeds 100000 entries; narrow the time range."
 }
 ```
+
+**Response `200 OK`**（已過期）：匯出內容保留 7 天，之後由清理工作刪除，只回 `exportId` 與 `"status": "Expired"`。
 
 匯出不存在或屬於其他租戶時回 `404 NOT_FOUND`。
 

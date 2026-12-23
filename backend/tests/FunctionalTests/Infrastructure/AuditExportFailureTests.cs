@@ -51,6 +51,21 @@ public class AuditExportFailureTests
         job.Content.Should().BeNull();
     }
 
+    [Fact]
+    public async Task OneRound_TakesOneJobPerTenantBeforeAnyTenantsNext()
+    {
+        var order = new List<string>();
+        var handler = Handler([Job("a"), Job("a"), Job("a"), Job("b"), Job("c"), Job("b")], tenantId =>
+        {
+            order.Add(tenantId);
+            return [];
+        });
+
+        await handler.HandleAsync();
+
+        order.Should().Equal("a", "b", "c", "a", "b", "a");
+    }
+
     private ProcessAuditExportsHandler Handler(
         List<AuditExportJob> jobs, Func<string, IReadOnlyList<AuditEntry>> list)
         => new(new FakeJobs(jobs), new FakeEntries(list), _notifications, TimeProvider.System);
@@ -59,14 +74,17 @@ public class AuditExportFailureTests
 
     private sealed class FakeJobs(List<AuditExportJob> jobs) : IAuditExportJobRepository
     {
-        public void Add(AuditExportJob job) => jobs.Add(job);
+        public Task<bool> TryAddAsync(
+            AuditExportJob job, int maxProcessing, CancellationToken cancel = default)
+            => throw new NotSupportedException();
 
         public Task<AuditExportJob?> GetAsync(Guid id, string tenantId, CancellationToken cancel = default)
             => Task.FromResult(jobs.SingleOrDefault(j => j.Id == id));
 
-        public Task<IReadOnlyList<Guid>> GetPendingIdsAsync(CancellationToken cancel = default)
-            => Task.FromResult<IReadOnlyList<Guid>>(
-                [.. jobs.Where(j => j.Status == AuditExportStatus.Processing).Select(j => j.Id)]);
+        public Task<IReadOnlyList<PendingAuditExport>> GetPendingAsync(CancellationToken cancel = default)
+            => Task.FromResult<IReadOnlyList<PendingAuditExport>>([
+                .. jobs.Where(j => j.Status == AuditExportStatus.Processing)
+                    .Select(j => new PendingAuditExport(j.Id, j.TenantId))]);
 
         public Task<AuditExportJob?> ReloadAsync(Guid id, CancellationToken cancel = default)
             => Task.FromResult(jobs.SingleOrDefault(j => j.Id == id));

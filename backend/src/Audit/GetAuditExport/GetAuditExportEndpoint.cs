@@ -25,6 +25,9 @@ public static class GetAuditExportEndpoint
                     return ApiProblem.FromFailure(result.Error, httpContext);
 
                 var export = result.Value;
+                if (export.Status == AuditExportStatus.Expired)
+                    return Results.Ok(new { export.ExportId, Status = export.Status.ToString() });
+
                 if (export.Status == AuditExportStatus.Failed)
                 {
                     return Results.Ok(new

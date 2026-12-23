@@ -1,3 +1,4 @@
+using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -13,8 +14,8 @@ public sealed class RetentionOptions
 }
 
 /// <summary>
-/// Purges delivery bookkeeping. Undelivered and dead-lettered messages stay until someone acts on
-/// them; audit entries are never purged.
+/// Purges delivery bookkeeping and expired export files. Undelivered and dead-lettered messages stay
+/// until someone acts on them; audit entries are never purged.
 /// </summary>
 public sealed class DataRetention(AppDbContext db, TimeProvider clock, IOptions<RetentionOptions> options)
 {
@@ -28,5 +29,14 @@ public sealed class DataRetention(AppDbContext db, TimeProvider clock, IOptions<
         await db.ProcessedEvents
             .Where(e => e.ProcessedAt < cutoff)
             .ExecuteDeleteAsync(cancel);
+
+        var exportCutoff = clock.GetUtcNow().ToUniversalTime() - AuditExportJob.ContentRetention;
+        await db.AuditExportJobs
+            .Where(j => j.Status == AuditExportStatus.Completed && j.CompletedAt < exportCutoff)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(j => j.Status, AuditExportStatus.Expired)
+                    .SetProperty(j => j.Content, (string?)null),
+                cancel);
     }
 }

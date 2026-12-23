@@ -5,9 +5,11 @@ using System.Text.Json;
 using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Audit.ProcessAuditExports;
 using ApiKeyManagement.FunctionalTests.Messaging;
+using ApiKeyManagement.Infrastructure.BackgroundJobs;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
@@ -167,11 +169,70 @@ public class AuditApiTests(MessagingFixture fixture)
         body.RootElement.GetProperty("failureReason").GetString().Should().Be("too many entries");
     }
 
-    private static async Task<string> RequestExportAsync(HttpClient client, string tenantId, string format)
+    [Fact]
+    public async Task Export_BeyondThreeUnfinishedJobs_IsRefusedPerTenant()
     {
-        using var response = await client.PostAsJsonAsync(
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => PostExportAsync(client, tenantId)));
+
+        responses.Count(r => r.StatusCode == HttpStatusCode.Accepted).Should().Be(3);
+        foreach (var refused in responses.Where(r => r.StatusCode != HttpStatusCode.Accepted))
+        {
+            ProblemAssertions.RequireProblem(
+                refused, await refused.Content.ReadAsStringAsync(), HttpStatusCode.Conflict, "EXPORT_LIMIT_EXCEEDED");
+        }
+
+        using var otherTenant = await PostExportAsync(client, $"tenant-{Guid.NewGuid():N}");
+        otherTenant.StatusCode.Should().Be(HttpStatusCode.Accepted);
+    }
+
+    [Fact]
+    public async Task Export_ContentIsDroppedAfterSevenDays()
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        var now = fixture.Factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().ToUniversalTime();
+        var old = Completed(tenantId, now.AddDays(-8));
+        var recent = Completed(tenantId, now.AddDays(-6));
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.AuditExportJobs.AddRange(old, recent);
+            await db.SaveChangesAsync();
+
+            await scope.ServiceProvider.GetRequiredService<DataRetention>().PurgeAsync();
+
+            var stored = await db.AuditExportJobs.AsNoTracking().Where(j => j.TenantId == tenantId).ToListAsync();
+            stored.Single(j => j.Id == old.Id).Should().Match<AuditExportJob>(
+                j => j.Status == AuditExportStatus.Expired && j.Content == null);
+            stored.Single(j => j.Id == recent.Id).Content.Should().Be("[]");
+        }
+
+        using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
+        using var body = JsonDocument.Parse(await client.GetStringAsync(
+            $"/api/v1/tenants/{tenantId}/audit-logs/exports/exp-{old.Id}"));
+
+        body.RootElement.GetProperty("status").GetString().Should().Be("Expired");
+        body.RootElement.TryGetProperty("estimatedCompletionAt", out _).Should().BeFalse();
+    }
+
+    private static AuditExportJob Completed(string tenantId, DateTimeOffset at)
+    {
+        var job = new AuditExportJob { Id = Guid.NewGuid(), TenantId = tenantId, RequestedBy = "admin" };
+        job.Complete("[]", at);
+
+        return job;
+    }
+
+    private static Task<HttpResponseMessage> PostExportAsync(HttpClient client, string tenantId, string format = "JSON")
+        => client.PostAsJsonAsync(
             $"/api/v1/tenants/{tenantId}/audit-logs/export",
             new { timeFrom = "2000-01-01T00:00:00Z", timeTo = "2100-01-01T00:00:00Z", format });
+
+    private static async Task<string> RequestExportAsync(HttpClient client, string tenantId, string format)
+    {
+        using var response = await PostExportAsync(client, tenantId, format);
         response.StatusCode.Should().Be(HttpStatusCode.Accepted);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 

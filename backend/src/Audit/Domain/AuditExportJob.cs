@@ -4,7 +4,8 @@ public enum AuditExportStatus
 {
     Processing,
     Completed,
-    Failed
+    Failed,
+    Expired
 }
 
 public enum AuditExportFormat
@@ -16,6 +17,12 @@ public enum AuditExportFormat
 /// <summary>An asynchronous export request and, once processed, its file.</summary>
 public sealed class AuditExportJob
 {
+    /// <summary>Unfinished jobs one tenant may hold at a time.</summary>
+    public const int MaxProcessingPerTenant = 3;
+
+    /// <summary>How long a produced file stays downloadable before the job turns Expired.</summary>
+    public static readonly TimeSpan ContentRetention = TimeSpan.FromDays(7);
+
     public Guid Id { get; init; }
     public string TenantId { get; init; } = string.Empty;
     public DateTimeOffset TimeFrom { get; init; }

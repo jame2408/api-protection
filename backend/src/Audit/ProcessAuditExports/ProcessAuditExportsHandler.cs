@@ -21,7 +21,7 @@ public class ProcessAuditExportsHandler(
     {
         var completed = 0;
         var failed = 0;
-        foreach (var id in await jobs.GetPendingIdsAsync(cancel))
+        foreach (var id in Interleave(await jobs.GetPendingAsync(cancel)))
         {
             var job = await ProduceAsync(id, cancel);
             if (job?.Status == AuditExportStatus.Failed)
@@ -35,6 +35,13 @@ public class ProcessAuditExportsHandler(
 
         return new ProcessAuditExportsResponse(completed, failed);
     }
+
+    // 各租戶先各處理一筆再處理下一筆，單一租戶的大量工作不會餓死其他租戶。
+    private static IEnumerable<Guid> Interleave(IReadOnlyList<PendingAuditExport> pending) => pending
+        .GroupBy(job => job.TenantId)
+        .SelectMany(tenant => tenant.Select((job, round) => (job.Id, Round: round)))
+        .OrderBy(job => job.Round)
+        .Select(job => job.Id);
 
     /// <returns>Null when another instance already finished the job.</returns>
     private async Task<AuditExportJob?> ProduceAsync(Guid id, CancellationToken cancel)

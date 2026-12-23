@@ -33,8 +33,8 @@ public class RequestAuditExportHandler(IAuditExportJobRepository repository, Tim
             RequestedBy = command.RequestedBy,
             CreatedAt = clock.GetUtcNow(),
         };
-        repository.Add(job);
-        await repository.SaveChangesAsync(cancel);
+        if (!await repository.TryAddAsync(job, AuditExportJob.MaxProcessingPerTenant, cancel))
+            return FailureProvider.CreateFailure(RequestAuditExportFailureCodes.ExportLimitExceeded);
 
         return new RequestAuditExportResponse(
             AuditExportIds.Format(job.Id),

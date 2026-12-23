@@ -3,7 +3,9 @@ using ApiKeyManagement.Audit.ProcessAuditExports;
 using ApiKeyManagement.Audit.RecordAuditEntry;
 using ApiKeyManagement.Audit.RequestAuditExport;
 using ApiKeyManagement.Audit.SearchAuditLogs;
+using ApiKeyManagement.SharedWeb;
 using MassTransit;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,8 +13,16 @@ namespace ApiKeyManagement.Audit;
 
 public static class AuditModule
 {
+    // 只列本 BC 獨有的碼；共用碼由 SharedWeb 內建（ADR-031 §2）。
+    private static readonly FailureStatusMap FailureStatuses = new(new Dictionary<string, FailureStatus>
+    {
+        [RequestAuditExportFailureCodes.ExportLimitExceeded] =
+            new(StatusCodes.Status409Conflict, "Export Limit Exceeded"),
+    });
+
     public static IServiceCollection AddAuditModule(this IServiceCollection services)
     {
+        services.AddSingleton(FailureStatuses);
         services.AddScoped<IRecordAuditEntryHandler, RecordAuditEntryHandler>();
         services.AddScoped<ISearchAuditLogsHandler, SearchAuditLogsHandler>();
         services.AddScoped<IRequestAuditExportHandler, RequestAuditExportHandler>();
