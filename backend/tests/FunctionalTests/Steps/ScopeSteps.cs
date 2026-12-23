@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
+using ApiKeyManagement.FunctionalTests.Signatures;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.CreateApiKey;
 using ApiKeyManagement.TeamAccess.Domain;
@@ -109,10 +110,13 @@ public class ScopeSteps(FunctionalTestContext ctx)
         var team = (await Db.Teams.AsNoTracking().ToListAsync()).Single(t => t.IsAdmin(subject));
         AuthenticateAsAdminOf(team, subject);
 
+        // 核可的團隊 scope 預設需要簽章（ADR-037 §2），所以帶公鑰建立簽章金鑰。
+        using var signer = new TestSigner();
         await CaptureAsync(_ctx.Client.PostAsJsonAsync(
             $"/api/v1/tenants/{team.TenantId}/consumers/{team.ConsumerId}/keys",
             new CreateApiKeyEndpoint.Request(
-                "after-approval", "Production", [scope], DateTimeOffset.UtcNow.AddDays(30), null)));
+                "after-approval", "Production", [scope], DateTimeOffset.UtcNow.AddDays(30),
+                PublicKey: signer.PublicKeyPem)));
 
         _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.Created, _ctx.ResponseBody);
     }

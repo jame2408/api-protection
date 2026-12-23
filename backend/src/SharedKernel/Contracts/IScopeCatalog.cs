@@ -33,7 +33,7 @@ public interface IScopeCatalog
     /// <returns>Null when the registry has no such scope.</returns>
     Task<ScopeOwnership?> FindAsync(string name, CancellationToken cancel = default);
 
-    Task ApproveAsync(string name, CancellationToken cancel = default);
+    Task ApproveAsync(string name, bool requiresSignature, CancellationToken cancel = default);
 
     /// <summary>Deletes the entry, so the name can be registered again.</summary>
     Task RemoveAsync(string name, CancellationToken cancel = default);

@@ -5,7 +5,8 @@ using ApiKeyManagement.TeamAccess.RegisterScope;
 
 namespace ApiKeyManagement.TeamAccess.ReviewScope;
 
-public record ApproveScopeCommand(string Scope);
+/// <param name="RequiresSignature">Signing is required unless the reviewer says otherwise (ADR-037 §2).</param>
+public record ApproveScopeCommand(string Scope, bool RequiresSignature = true);
 
 public interface IApproveScopeHandler
 {
@@ -33,7 +34,7 @@ public class ApproveScopeHandler(
         if (team is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
 
-        await scopes.ApproveAsync(scope.Name, cancel);
+        await scopes.ApproveAsync(scope.Name, command.RequiresSignature, cancel);
         team.RecordScopeApproved(scope.Name, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);
 

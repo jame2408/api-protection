@@ -13,11 +13,14 @@ public class ScopeCatalog(IScopeRegistry registry, IApiKeyRepository keys) : ISc
         return entry is null ? null : new ScopeOwnership(entry.ScopeName, entry.OwnerTeamId, entry.Status);
     }
 
-    public async Task ApproveAsync(string name, CancellationToken cancel = default)
+    public async Task ApproveAsync(string name, bool requiresSignature, CancellationToken cancel = default)
     {
         var entry = await registry.FindAsync(name, cancel);
         if (entry is not null)
+        {
             entry.Status = ScopeStatus.Approved;
+            entry.RequiresSignature = requiresSignature;
+        }
     }
 
     public async Task RemoveAsync(string name, CancellationToken cancel = default)
@@ -72,6 +75,7 @@ public class ScopeCatalog(IScopeRegistry registry, IApiKeyRepository keys) : ISc
         {
             OwnerTeamId = ownerTeamId,
             Status = ScopeStatus.Pending,
+            RequiresSignature = true,
             CreatedAt = now,
         });
 }

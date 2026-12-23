@@ -61,7 +61,6 @@ Feature: 簽章金鑰
 
   # --- scope 強制 ---
 
-  @ignore
   Scenario Outline: 核可團隊 scope — 預設需要簽章
     Given scope "team:read" 待核可
     And   操作者為 Platform Admin
