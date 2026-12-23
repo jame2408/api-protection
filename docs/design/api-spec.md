@@ -1782,7 +1782,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 
 簽章 profile：必簽 `@method`、`@authority`、`@path`、`@query`，有內容時加 `content-digest`、`content-type`（沒有內容時不強制，但列入簽章者仍須存在且正確）；不接受其他元件、重複元件或元件參數。參數必填 `created`、`nonce`（22–128 個 base64url 字元）、`keyid`（金鑰的 `keyId`）、`tag="apikeymgmt-v1"`；`expires`、`alg`（只能是 `ecdsa-p256-sha256`）可選；不接受其他參數。`@signature-params` 行由解析後的結構依 RFC 9421 §2.3 重新序列化，參數順序照送來的。簽章為 64 bytes 的 r‖s。`created` 可早於現在至多 300 秒、晚於現在至多 60 秒。帶本 tag 的簽章必須恰有一個。結構化欄位的重複鍵一律拒絕。
 
-驗證順序：解析 → keyid 找公鑰 → 時間窗 → 驗簽 → 內容摘要 → 狀態與到期 → IP → scope → 寫入 nonce。成功回應的 `cacheable` 為 `false`，Gateway 不得快取；`Bearer` 為 `true`。
+驗證順序：解析 → keyid 找公鑰 → 時間窗 → 驗簽 → 內容摘要 → 寫入 nonce → 狀態與到期 → IP → scope。通過驗簽的請求不論結果只能送一次。成功回應的 `cacheable` 為 `false`，Gateway 不得快取；`Bearer` 為 `true`。
 
 #### Response — 驗證失敗
 
@@ -1810,7 +1810,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | SCOPE_INSUFFICIENT | 403 | Layer 5: 權限檢查 | 金鑰 Scope 不涵蓋請求的 Endpoint |
 | SIGNATURE_INVALID | 401 | 簽章 | 驗簽通過前的任何失敗：格式、缺必簽元件、時間窗、未知 keyid、簽章不符（不細分） |
 | CONTENT_DIGEST_MISMATCH | 401 | 簽章 | 簽章通過但內容雜湊與 `Content-Digest` 不符 |
-| SIGNATURE_REPLAYED | 401 | 簽章 | 同一把金鑰的 nonce 已用過；重試必須重新簽章 |
+| SIGNATURE_REPLAYED | 401 | 簽章 | 同一把金鑰的 nonce 已用過（包含先前被狀態、IP、scope 拒絕的請求）；重試必須重新簽章 |
 | SIGNATURE_REQUIRED | 401 | Layer 5: 權限檢查 | `Bearer` 金鑰持有需要簽章的 scope |
 
 > **安全設計**：401 代表「你是誰」辨識失敗（金鑰無效）；403 代表「你不能」（金鑰有效但權限不足）。

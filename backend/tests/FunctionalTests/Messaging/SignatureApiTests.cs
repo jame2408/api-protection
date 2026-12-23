@@ -4,11 +4,14 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using ApiKeyManagement.AccessPolicy.Domain;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.FunctionalTests.Signatures;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Infrastructure.Persistence.Repositories;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
@@ -89,7 +92,9 @@ public class SignatureApiTests(MessagingFixture fixture)
 
     private long Now => fixture.Factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().ToUnixTimeSeconds();
 
-    private object Signed(Guid keyId, TestSigner signer, long? created = null, string authority = "api.example.com")
+    private object Signed(
+        Guid keyId, TestSigner signer, long? created = null, string authority = "api.example.com",
+        string sourceIp = "203.0.113.42")
     {
         var signed = signer.Sign(
             [("@method", "GET"), ("@authority", authority), ("@path", "/orders"), ("@query", "?")],
@@ -105,7 +110,7 @@ public class SignatureApiTests(MessagingFixture fixture)
                 signatureInput = signed.SignatureInput,
                 signature = signed.Signature,
             },
-            sourceIp = "203.0.113.42",
+            sourceIp,
             requestedScope = Scope,
         };
     }
@@ -224,6 +229,64 @@ public class SignatureApiTests(MessagingFixture fixture)
         (await VerdictAsync(gateway, Signed(keyId, signer))).Should().Be("valid");
         (await VerdictAsync(gateway, Signed(keyId, signer, authority: "other.example.com")))
             .Should().Be("SIGNATURE_INVALID");
+    }
+
+    /// <summary>Flushes telemetry and runs one detection round with a lock-on-failure-rate rule.</summary>
+    private async Task AssertNotLockedAsync(Guid keyId)
+    {
+        await fixture.Factory.Services.FlushTelemetryAsync();
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var condition = RuleCondition.Create(new RuleConditionInput(
+            "AUTH_FAILURE_RATE", "PT5M", "GT", new ThresholdInput("static", 50, null, null)));
+        var rule = DetectionRule.Create(
+            Guid.NewGuid().ToString("N"), condition.Value, RuleAction.Lock, TimeSpan.FromMinutes(30),
+            fixture.Factory.Services.GetRequiredService<TimeProvider>().GetUtcNow());
+        db.DetectionRules.Add(rule);
+        await db.SaveChangesAsync();
+        try
+        {
+            var round = await scope.ServiceProvider.GetRequiredService<IEvaluateDetectionRulesHandler>().HandleAsync();
+
+            round.IsSuccess.Should().BeTrue();
+            (await db.SecurityAlerts.AsNoTracking().AnyAsync(a => a.KeyId == keyId)).Should().BeFalse();
+            (await db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == keyId)).Status.Should().Be(ApiKeyStatus.Active);
+        }
+        finally
+        {
+            // 規則對所有金鑰生效，不能留給同一資料庫的其他測試。
+            rule.SetActive(false);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private async Task AllowOnlyAsync(Guid keyId, string cidr)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var policy = await db.AccessPolicies.SingleAsync(p => p.KeyId == keyId);
+        db.Entry(policy).Property(p => p.IpAllowlist).CurrentValue = [CidrRange.Parse(cidr).Value.Value];
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>A rejected request is spent too: whoever copied it cannot drive the key into lockout.</summary>
+    [Fact]
+    public async Task ReplaysOfARejectedRequest_RevealNothingAndCountOnce()
+    {
+        var tenant = await SeedTenantAsync();
+        using var signer = new TestSigner();
+        var keyId = await SeedSignatureKeyAsync(tenant, signer);
+        await AllowOnlyAsync(keyId, "203.0.113.0/24");
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+        for (var i = 0; i < 5; i++)
+            (await VerdictAsync(gateway, Signed(keyId, signer))).Should().Be("valid");
+        var rejected = Signed(keyId, signer, sourceIp: "198.51.100.7");
+        (await VerdictAsync(gateway, rejected)).Should().Be("IP_NOT_ALLOWED");
+
+        for (var i = 0; i < 50; i++)
+            (await VerdictAsync(gateway, rejected)).Should().Be("SIGNATURE_REPLAYED");
+
+        await AssertNotLockedAsync(keyId);
     }
 
     [Fact]

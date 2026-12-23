@@ -19,9 +19,6 @@ public class SignatureNonceStore(AppDbContext db) : ISignatureNonceStore
             """,
             cancel) == 1;
 
-    public Task<bool> IsUsedAsync(Guid keyId, string nonce, CancellationToken cancel = default)
-        => db.SignatureNonces.AnyAsync(n => n.KeyId == keyId && n.Nonce == nonce, cancel);
-
     /// <summary>Removes nonces whose signatures can no longer be accepted by any instance.</summary>
     public Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken cancel = default)
     {

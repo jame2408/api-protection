@@ -87,19 +87,12 @@ public class ValidateKeyHandler(
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.ContentDigestMismatch);
         }
 
-        var result = await ValidateIdentifiedKeyAsync(apiKey, command, now, cancel);
-        // nonce 是最後一步：被其他檢查拒絕的請求不佔用它（ADR-037 §5）。
-        if (result.IsSuccess)
-        {
-            if (!await nonces.TryUseAsync(apiKey.Id, signature.Nonce, signature.NonceExpiresAt, cancel))
-                return FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureReplayed);
-        }
-        else if (await nonces.IsUsedAsync(apiKey.Id, signature.Nonce, cancel))
-        {
-            // 重送抄來的請求不需要私鑰，不能讓它累積這把金鑰的失敗指標。
-            return result;
-        }
+        // 驗過章的請求只能用一次，與後續檢查的結果無關：否則抄到一個被拒絕請求的人能在時間窗內
+        // 反覆重送，把這把金鑰推到自動鎖定。寫在驗簽之後，沒有私鑰就灌不進資料。
+        if (!await nonces.TryUseAsync(apiKey.Id, signature.Nonce, signature.NonceExpiresAt, cancel))
+            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureReplayed);
 
+        var result = await ValidateIdentifiedKeyAsync(apiKey, command, now, cancel);
         telemetry.Record(new ValidationAttempt(
             apiKey.Id, apiKey.TenantId, command.SourceIp, now, result.IsSuccess));
 
