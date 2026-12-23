@@ -50,7 +50,6 @@ Feature: scope 核可與歸屬變更
     And   團隊 "payments" 產生 scope 事件 ScopeRejected
     And   團隊管理者 "bob" 可以為團隊 "orders" 註冊 scope "payments:read"
 
-  @ignore
   Scenario: 拒絕 scope 未附原因 — 拒絕操作
     Given 團隊 "payments" 有待核可的 scope "payments:read"
     And   操作者為 Platform Admin

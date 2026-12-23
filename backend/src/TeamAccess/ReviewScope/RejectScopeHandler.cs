@@ -23,6 +23,10 @@ public class RejectScopeHandler(
     public async Task<Result<RejectScopeResponse, Failure>> HandleAsync(
         RejectScopeCommand command, CancellationToken cancel = default)
     {
+        var reason = AccessGrant.RequireReason(command.Reason);
+        if (reason.IsFailure)
+            return reason.Error;
+
         var scope = await scopes.FindAsync(command.Scope, cancel);
         if (scope is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.ScopeNotFound);
@@ -34,7 +38,7 @@ public class RejectScopeHandler(
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
 
         await scopes.RemoveAsync(scope.Name, cancel);
-        team.RecordScopeRejected(scope.Name, command.Reason ?? string.Empty, clock.GetUtcNow());
+        team.RecordScopeRejected(scope.Name, reason.Value, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);
 
         return new RejectScopeResponse(scope.Name);
