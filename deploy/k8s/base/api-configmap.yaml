@@ -1,0 +1,11 @@
+# 非機密設定。鍵名以 __ 取代 :。overlay 在這裡補 ScopeRegistry__Scopes__N 與
+# ForwardedHeaders__KnownNetworks__N（見 docs/operations.md）。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apikeymgmt-api
+  labels:
+    app.kubernetes.io/name: apikeymgmt
+    app.kubernetes.io/component: api
+data:
+  ASPNETCORE_HTTP_PORTS: "8080"

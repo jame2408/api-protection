@@ -11,6 +11,78 @@ API、管理介面、migration 各是一個 image；PostgreSQL、RabbitMQ、Redi
 - `/health/live` 只代表行程存活；`/health/ready` 只檢查資料庫。RabbitMQ 或 Redis 故障時驗證仍能服務，
   所以不影響 ready。兩者匿名，回應只有狀態字樣。
 
+## Image
+
+建置脈絡：後端是 repo 根目錄，管理介面是 `frontend/`。
+
+```bash
+docker build -f backend/Dockerfile --target api        -t <registry>/apikeymgmt/api:<版本> .
+docker build -f backend/Dockerfile --target migrations -t <registry>/apikeymgmt/migrations:<版本> .
+docker build -t <registry>/apikeymgmt/web:<版本> frontend
+```
+
+全部以非 root 執行、可用唯讀根檔案系統（需可寫的 `/tmp`）。API 聽 8080，管理介面聽 3000（健康檢查
+`/api/health`）。base image 版本寫死在各 Dockerfile，安全性更新要改版號重建。
+
+本機試跑整套（開發用密碼與金鑰）：`docker compose --profile app up -d --build`，管理介面在
+`http://localhost:3000`，API 在 `http://localhost:8080`。
+
+## 機密
+
+`deploy/k8s` 只引用 Secret 名稱與鍵名，部署前自行建立（建議用外部機密管理工具同步；下列指令僅示意，
+值不要寫進版本庫或 shell 歷史）。
+
+| Secret | 鍵 | 內容 |
+|:-------|:---|:-----|
+| `apikeymgmt-api` | `ConnectionStrings__Default` | 執行期帳號的連線字串 |
+| | `Redis__ConnectionString` | 含密碼 |
+| | `RabbitMq__Host` | 含密碼的 amqp URI |
+| | `ApiKeyHashing__Pepper` | `openssl rand -base64 32` |
+| | `Jwt__SigningKey` | 與 token 簽發端一致 |
+| | `Notifications__WebhookUrl` | 選填 |
+| `apikeymgmt-migration` | `ConnectionStrings__Default` | 資料表擁有者帳號的連線字串 |
+| `apikeymgmt-web` | `NUXT_SESSION_PASSWORD` | 至少 32 字元，加密 session cookie |
+
+```bash
+kubectl -n apikeymgmt create secret generic apikeymgmt-api --from-env-file=<不入版控的檔案>
+```
+
+- **`ApiKeyHashing__Pepper` 不可更換**：更換後所有已發出的金鑰都驗證不過。要另外備份。
+- 更換 `Jwt__SigningKey` 會讓既有 token 失效；更換 `NUXT_SESSION_PASSWORD` 會讓使用者重新登入。
+- Secret 改值後要 `kubectl rollout restart deployment/<名稱>` 才會生效。
+
+## 部署順序
+
+`deploy/k8s/overlays/example` 是起點：複製後改 registry、版本、scope。`NetworkPolicy` 讓 API 只收管理介面，
+以及帶 `apikeymgmt/api-client: "true"` 的 Pod；呼叫 validate-key 的 Gateway 要加這個 label。Ingress 與憑證
+不在清單內。
+
+1. 準備 PostgreSQL、RabbitMQ、Redis，建立資料庫帳號（見「資料庫帳號」）。
+2. 建立 namespace 與上表的三個 Secret。
+3. 先跑 migration，成功後才部署其餘資源：
+
+```bash
+kubectl -n apikeymgmt delete job apikeymgmt-migration --ignore-not-found
+kubectl apply -k <overlay> -l app.kubernetes.io/component=migration
+kubectl -n apikeymgmt wait --for=condition=complete --timeout=10m job/apikeymgmt-migration
+kubectl apply -k <overlay>
+kubectl -n apikeymgmt rollout status deployment/apikeymgmt-api
+kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
+```
+
+有設定 `ScopeRegistry:Scopes` 時，API 啟動需要資料庫已套用 migration，否則行程結束、由 K8s 重啟。
+
+## 升版與回滾
+
+升版：備份資料庫，改 overlay 的版本號，照「部署順序」第 3 步執行。migration 在新版 API 上線前套用，此時
+舊版 API 仍在服務；含刪欄、改名等不相容變更的版本要先停 API（`kubectl scale --replicas=0`）。
+
+回滾：
+
+- 只退程式：把版本號改回舊版再 `kubectl apply -k`（或 `kubectl rollout undo`）。前提是舊版能在新 schema 上運作。
+- schema 也要退：用**新版**的 migrations image 執行，參數給舊版最後一個 migration 名稱（舊版 image 不含較新的
+  migration，退不了）。down migration 可能丟資料，先備份；不確定時以備份還原。
+
 ## 可信代理與反向代理
 
 管理介面的請求由它的伺服器轉送，API 看到的連線端是代理，稽核紀錄的 `sourceIp` 會是代理位址。
@@ -110,3 +182,15 @@ ConnectionStrings__Default="<擁有者連線字串>" \
 
 - 不應是任何資料表的擁有者。migration 用另一個擁有者帳號執行。
 - 不應具有 `TRUNCATE`、`TRIGGER` 權限，也不應是 superuser（superuser 可用 `session_replication_role` 繞過 trigger）。
+
+以擁有者帳號授權（在第一次 migration 之前執行，之後新增的資料表會自動帶權限）：
+
+```sql
+GRANT USAGE ON SCHEMA public TO <執行期帳號>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO <執行期帳號>;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO <執行期帳號>;
+ALTER DEFAULT PRIVILEGES FOR ROLE <擁有者> IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO <執行期帳號>;
+ALTER DEFAULT PRIVILEGES FOR ROLE <擁有者> IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO <執行期帳號>;
+```

@@ -1,0 +1,18 @@
+# 範例：複製這個目錄後改成自己的 registry、版本與設定。機密不在這裡（docs/operations.md）。
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: apikeymgmt
+resources:
+  - ../../base
+images:
+  - name: apikeymgmt/api
+    newName: registry.example.com/apikeymgmt/api
+    newTag: 0.1.0
+  - name: apikeymgmt/web
+    newName: registry.example.com/apikeymgmt/web
+    newTag: 0.1.0
+  - name: apikeymgmt/migrations
+    newName: registry.example.com/apikeymgmt/migrations
+    newTag: 0.1.0
+patches:
+  - path: api-configmap-patch.yaml

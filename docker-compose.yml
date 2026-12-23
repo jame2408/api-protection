@@ -1,4 +1,5 @@
 # 僅供本機開發：密碼是公開的 dev 值，埠只綁 127.0.0.1。預設埠被占用時用環境變數換埠。
+# `--profile app` 另外起 migration、API 與管理介面；不帶 profile 只起相依服務。
 name: apikeymgmt-dev
 
 services:
@@ -32,3 +33,65 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       retries: 30
+
+  migrate:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: migrations
+    environment:
+      ConnectionStrings__Default: "Host=postgres;Database=apikeymgmt_dev;Username=postgres;Password=dev-only-password"
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: api
+    # 金鑰與 appsettings.Development.json 相同，scripts/dev-jwt.sh 簽的 token 可直接用。
+    environment:
+      ConnectionStrings__Default: "Host=postgres;Database=apikeymgmt_dev;Username=postgres;Password=dev-only-password"
+      Redis__ConnectionString: "redis:6379"
+      RabbitMq__Host: "amqp://guest:guest@rabbitmq:5672/"
+      ApiKeyHashing__Pepper: "ZGV2ZWxvcG1lbnQtb25seS1wZXBwZXItMzJieXRlcyE="
+      Jwt__SigningKey: "TzFKmqZI5kbLcO/Cb+m/dWAYo2Ep8PxebhpxBuwrnto="
+      ScopeRegistry__Scopes__0: "orders:read"
+      ScopeRegistry__Scopes__1: "orders:write"
+      ScopeRegistry__Scopes__2: "payments:read"
+    ports:
+      - "127.0.0.1:${DEV_API_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    profiles: ["app"]
+    build:
+      context: ./frontend
+    environment:
+      NUXT_API_BASE_URL: "http://api:8080"
+      NUXT_SESSION_PASSWORD: "dev-only-session-password-at-least-32-chars"
+      # 本機走 HTTP；部署環境不要設。
+      NUXT_COOKIE_SECURE: "false"
+    ports:
+      - "127.0.0.1:${DEV_WEB_PORT:-3000}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      api:
+        condition: service_started

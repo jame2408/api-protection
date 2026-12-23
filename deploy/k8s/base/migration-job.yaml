@@ -1,0 +1,54 @@
+# Job 的內容不可變：升版前先刪掉舊的（docs/operations.md「部署順序」）。
+# 用資料表擁有者帳號，與 API 的執行期帳號分開。
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: apikeymgmt-migration
+  labels:
+    app.kubernetes.io/name: apikeymgmt
+    app.kubernetes.io/component: migration
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: apikeymgmt
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migration
+          image: apikeymgmt/migrations:0.1.0
+          env:
+            - name: ConnectionStrings__Default
+              valueFrom:
+                secretKeyRef:
+                  name: apikeymgmt-migration
+                  key: ConnectionStrings__Default
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

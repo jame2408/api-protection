@@ -1,0 +1,13 @@
+# backend/Dockerfile 的建置脈絡（前端用 frontend/.dockerignore）。預設全部排除，只放行需要的。
+*
+!global.json
+!.config
+!backend
+backend/tests
+**/bin
+**/obj
+**/*.user
+**/.env*
+# 開發用金鑰不得進 image（ADR-034）。
+**/appsettings.Development.json
+**/appsettings.*.local.json

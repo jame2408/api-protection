@@ -1,0 +1,17 @@
+# /api/internal/* 與 /internal/* 只供叢集內部呼叫，不要經由 Ingress 對外（docs/operations.md）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: apikeymgmt-api
+  labels:
+    app.kubernetes.io/name: apikeymgmt
+    app.kubernetes.io/component: api
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: apikeymgmt
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

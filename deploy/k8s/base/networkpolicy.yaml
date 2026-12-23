@@ -1,0 +1,59 @@
+# API 只收管理介面與明確標記的呼叫端（例如呼叫 validate-key 的 Gateway：
+# 在它的 Pod 加上 label apikeymgmt/api-client: "true"）。需要支援 NetworkPolicy 的 CNI 才會生效。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: apikeymgmt-api-ingress
+  labels:
+    app.kubernetes.io/name: apikeymgmt
+    app.kubernetes.io/component: api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: apikeymgmt
+      app.kubernetes.io/component: api
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: apikeymgmt
+              app.kubernetes.io/component: web
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              apikeymgmt/api-client: "true"
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# 管理介面只能連到 API 與叢集 DNS。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: apikeymgmt-web-egress
+  labels:
+    app.kubernetes.io/name: apikeymgmt
+    app.kubernetes.io/component: web
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: apikeymgmt
+      app.kubernetes.io/component: web
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: apikeymgmt
+              app.kubernetes.io/component: api
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

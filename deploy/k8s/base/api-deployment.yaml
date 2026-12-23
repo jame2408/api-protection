@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apikeymgmt-api
+  labels:
+    app.kubernetes.io/name: apikeymgmt
+    app.kubernetes.io/component: api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: apikeymgmt
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: apikeymgmt
+        app.kubernetes.io/component: api
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: apikeymgmt/api:0.1.0
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: apikeymgmt-api
+          # 逐鍵列出：Secret 缺鍵時 Pod 直接起不來，而不是啟動後才失敗。
+          env:
+            - name: ConnectionStrings__Default
+              valueFrom:
+                secretKeyRef:
+                  name: apikeymgmt-api
+                  key: ConnectionStrings__Default
+            - name: Redis__ConnectionString
+              valueFrom:
+                secretKeyRef:
+                  name: apikeymgmt-api
+                  key: Redis__ConnectionString
+            - name: RabbitMq__Host
+              valueFrom:
+                secretKeyRef:
+                  name: apikeymgmt-api
+                  key: RabbitMq__Host
+            - name: ApiKeyHashing__Pepper
+              valueFrom:
+                secretKeyRef:
+                  name: apikeymgmt-api
+                  key: ApiKeyHashing__Pepper
+            - name: Jwt__SigningKey
+              valueFrom:
+                secretKeyRef:
+                  name: apikeymgmt-api
+                  key: Jwt__SigningKey
+            - name: Notifications__WebhookUrl
+              valueFrom:
+                secretKeyRef:
+                  name: apikeymgmt-api
+                  key: Notifications__WebhookUrl
+                  optional: true
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

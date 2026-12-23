@@ -1,0 +1,39 @@
+# 建置脈絡是 repo 根目錄：
+#   docker build -f backend/Dockerfile .                       # API（預設 target）
+#   docker build -f backend/Dockerfile --target migrations .   # migration
+# 版本固定；SDK 與 global.json 一起調整，runtime 跟著安全性更新調整。
+ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0.201
+ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra
+
+FROM ${SDK_IMAGE} AS restore
+WORKDIR /src
+COPY global.json ./
+COPY .config/ .config/
+COPY backend/ backend/
+RUN dotnet restore backend/src/Host/ApiKeyManagement.Api.csproj
+
+FROM restore AS publish
+RUN dotnet publish backend/src/Host/ApiKeyManagement.Api.csproj -c Release --no-restore -o /out /p:UseAppHost=false
+
+FROM restore AS bundle
+# 建置 bundle 只需要能建出 DbContext，不會連線。
+RUN dotnet tool restore \
+    && ConnectionStrings__Default="Host=build-only" dotnet ef migrations bundle \
+        --project backend/src/Infrastructure --startup-project backend/src/Host \
+        --configuration Release --output /out/efbundle
+
+FROM ${RUNTIME_IMAGE} AS migrations
+WORKDIR /app
+COPY --from=bundle /out/efbundle ./
+ENV DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/bundle DOTNET_EnableDiagnostics=0
+USER $APP_UID
+ENTRYPOINT ["./efbundle"]
+
+FROM ${RUNTIME_IMAGE} AS api
+WORKDIR /app
+COPY --from=publish /out ./
+# 唯讀根檔案系統：關掉診斷用的 socket 檔。
+ENV DOTNET_EnableDiagnostics=0
+USER $APP_UID
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "ApiKeyManagement.Api.dll"]
