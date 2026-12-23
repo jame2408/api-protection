@@ -93,7 +93,6 @@ Feature: 管理介面查詢端點
     When  操作者搜尋 "tenant-A" 的金鑰，條件為 "unusedSince=2024-03-01T00:00:00Z"
     Then  金鑰搜尋結果依序為 "never-used-old,stale-used"
 
-  @ignore
   Scenario: TenantAdmin 搜尋其他租戶的金鑰 — 拒絕
     Given 金鑰 "key-A" 狀態為 Active
     And   操作者為租戶 "tenant-B" 的 TenantAdmin
