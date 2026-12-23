@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ApiKeyManagement.Api.Auth;
 using ApiKeyManagement.Api.Health;
 using ApiKeyManagement.Api.Middleware;
 using ApiKeyManagement.AccessPolicy;
@@ -11,13 +12,11 @@ using ApiKeyManagement.KeyLifecycle;
 using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.SharedWeb;
 using ApiKeyManagement.TenantManagement;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
-RequiredConfiguration.Validate(builder.Configuration);
+RequiredConfiguration.Validate(builder.Configuration, builder.Environment.IsDevelopment());
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
@@ -33,29 +32,8 @@ builder.Services.AddAccessPolicyModule();
 builder.Services.AddAuditModule();
 builder.Services.AddMonitoringModule();
 
-// ADR-024 §1: control-plane JWT auth. Signing key has one source — configuration
-// "Jwt:SigningKey" (Base64, HMAC-SHA256, >= 32 bytes), checked by RequiredConfiguration above;
-// no hardcoded fallback. issuer/audience intentionally unvalidated (single symmetric signer;
-// see ADR-024 Rationale). NameClaimType/RoleClaimType align with api-spec.md §2.1 claims.
-var jwtSigningKey = builder.Configuration["Jwt:SigningKey"]!;
-
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        // MapInboundClaims defaults to true and would rename "sub"/"role" to XML-schema URIs,
-        // breaking Actor.FromClaims and the RoleClaimType below — keep raw JWT claim names.
-        options.MapInboundClaims = false;
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Convert.FromBase64String(jwtSigningKey)),
-            ValidateLifetime = true,
-            ValidateIssuer = false,
-            ValidateAudience = false,
-            NameClaimType = "sub",
-            RoleClaimType = "role"
-        };
-    });
+// ADR-024 §1 / ADR-036 §1: control-plane JWT auth; the mode was checked by RequiredConfiguration above.
+builder.Services.AddControlPlaneAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddAuthorization();
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
 

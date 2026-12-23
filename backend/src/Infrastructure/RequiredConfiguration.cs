@@ -22,17 +22,17 @@ public static class RequiredConfiguration
         ("Redis:ConnectionString", "a Redis configuration string", IsRedis),
         ("RabbitMq:Host", "an amqp URI", IsAmqpUri),
         ("ApiKeyHashing:Pepper", "Base64 of at least 32 bytes", IsKey),
-        ("Jwt:SigningKey", "Base64 of at least 32 bytes", IsKey),
     ];
 
     /// <summary>Reports every bad key at once. Values are secrets and never appear.</summary>
-    public static void Validate(IConfiguration configuration)
+    public static void Validate(IConfiguration configuration, bool isDevelopment = false)
     {
         var problems = Rules
             .Where(rule => configuration[rule.Key] is not { } value
                            || string.IsNullOrWhiteSpace(value)
                            || !rule.IsValid(value))
             .Select(rule => $"\"{rule.Key}\" (expected {rule.Expected})")
+            .Concat(JwtProblems(configuration, isDevelopment))
             .Concat(WebhookProblems(configuration))
             .Concat(ScopeProblems(configuration))
             .Concat(KnownNetworkProblems(configuration))
@@ -43,6 +43,38 @@ public static class RequiredConfiguration
             throw new InvalidOperationException(
                 "Missing or invalid configuration: " + string.Join(", ", problems) + ".");
         }
+    }
+
+    // ADR-036 §1：OIDC 與對稱金鑰二擇一；並存時對稱金鑰就是繞過 IdP 的後門。
+    private static IEnumerable<string> JwtProblems(IConfiguration configuration, bool isDevelopment)
+    {
+        var signingKey = configuration["Jwt:SigningKey"];
+        var authority = configuration["Jwt:Authority"];
+        var hasAudience = !string.IsNullOrWhiteSpace(configuration["Jwt:Audience"]);
+
+        if (string.IsNullOrWhiteSpace(authority))
+        {
+            if (string.IsNullOrWhiteSpace(signingKey))
+                yield return "\"Jwt:SigningKey\" or \"Jwt:Authority\" (expected exactly one)";
+            else if (!IsKey(signingKey))
+                yield return "\"Jwt:SigningKey\" (expected Base64 of at least 32 bytes)";
+
+            if (hasAudience)
+                yield return "\"Jwt:Audience\" (only used together with \"Jwt:Authority\")";
+            yield break;
+        }
+
+        if (!string.IsNullOrWhiteSpace(signingKey))
+            yield return "\"Jwt:SigningKey\" and \"Jwt:Authority\" (mutually exclusive)";
+
+        if (!(Uri.TryCreate(authority, UriKind.Absolute, out var uri)
+              && (uri.Scheme == "https" || (isDevelopment && uri.Scheme == "http"))))
+        {
+            yield return "\"Jwt:Authority\" (expected an https URL; http only in Development)";
+        }
+
+        if (!hasAudience)
+            yield return "\"Jwt:Audience\" (required with \"Jwt:Authority\")";
     }
 
     // 選填：沒設走 log；設了卻不能用，要在啟動時就知道。

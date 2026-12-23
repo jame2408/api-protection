@@ -102,6 +102,40 @@ public class StartupConfigurationTests
         reject.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("ScopeRegistry:Scopes:0");
     }
 
+    [Theory]
+    [InlineData(Key32, "https://idp.example.test/realms/x", "api", false, "mutually exclusive")]
+    [InlineData(null, null, null, false, "Jwt:SigningKey")]
+    [InlineData(null, "https://idp.example.test", null, false, "Jwt:Audience")]
+    [InlineData(null, "idp.example.test", "api", false, "Jwt:Authority")]
+    [InlineData(null, "ftp://idp.example.test", "api", true, "Jwt:Authority")]
+    [InlineData(null, "http://idp.example.test", "api", false, "Jwt:Authority")]
+    [InlineData(Key32, null, "api", false, "Jwt:Audience")]
+    public void UnusableJwtSettings_AreRejected(
+        string? signingKey, string? authority, string? audience, bool development, string expected)
+    {
+        var validate = () => RequiredConfiguration.Validate(Build(Jwt(signingKey, authority, audience)), development);
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain(expected);
+    }
+
+    [Theory]
+    [InlineData("https://idp.example.test/realms/x", false)]
+    [InlineData("http://localhost:8081/realms/x", true)]
+    public void OidcMode_IsAccepted(string authority, bool development)
+    {
+        var validate = () => RequiredConfiguration.Validate(Build(Jwt(null, authority, "api")), development);
+
+        validate.Should().NotThrow();
+    }
+
+    private static Dictionary<string, string?> Jwt(string? signingKey, string? authority, string? audience)
+        => new(Valid)
+        {
+            ["Jwt:SigningKey"] = signingKey,
+            ["Jwt:Authority"] = authority,
+            ["Jwt:Audience"] = audience,
+        };
+
     [Fact]
     public async Task WithoutAWebhook_StartupWarnsOnce_AndCriticalNotificationsAreErrors()
     {

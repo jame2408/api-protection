@@ -1,0 +1,232 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using ApiKeyManagement.TestInfrastructure;
+using FluentAssertions;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+
+namespace ApiKeyManagement.FunctionalTests.Messaging;
+
+/// <summary>ADR-036 §1–2: what the API accepts when an external IdP signs the tokens.</summary>
+[Collection(MessagingTestGroup.Name)]
+public sealed class OidcAuthenticationTests(MessagingFixture fixture) : IAsyncLifetime
+{
+    // 任何人為角色都能讀；租戶路由另外驗 tenantId 對應。
+    private const string Scopes = "/api/v1/scopes";
+    private const string OwnTenant = "/api/v1/tenants/tenant-1/consumers";
+    private const string OtherTenant = "/api/v1/tenants/tenant-2/consumers";
+
+    private FakeIdentityProvider _idp = null!;
+    private WebApplicationFactory<Program> _factory = null!;
+
+    public async Task InitializeAsync()
+    {
+        _idp = await FakeIdentityProvider.StartAsync();
+        _factory = OidcHost();
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _factory.DisposeAsync();
+        await _idp.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task AValidToken_IsAccepted()
+        => (await StatusAsync(_idp.Sign(_idp.Claims()))).Should().Be(HttpStatusCode.OK);
+
+    [Fact]
+    public async Task TheSymmetricTestKey_IsNoLongerAccepted()
+        => (await StatusAsync(TestTokenFactory.CreateSecurityAdminToken())).Should().Be(HttpStatusCode.Unauthorized);
+
+    [Theory]
+    [InlineData("iss", "http://other-issuer.example.test")]
+    [InlineData("aud", "another-audience")]
+    [InlineData("iss", null)]
+    [InlineData("aud", null)]
+    [InlineData("sub", null)]
+    [InlineData("exp", null)]
+    public async Task AWrongOrMissingClaim_IsRejected(string claim, string? value)
+    {
+        var claims = _idp.Claims();
+        if (value is null)
+            claims.Remove(claim);
+        else
+            claims[claim] = value;
+
+        (await StatusAsync(_idp.Sign(claims))).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task AnExpiredToken_IsRejected()
+    {
+        var claims = _idp.Claims();
+        claims["exp"] = DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeSeconds();
+
+        (await StatusAsync(_idp.Sign(claims))).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task AnUnknownKey_IsRejected()
+    {
+        using var other = RSA.Create(2048);
+        var token = FakeIdentityProvider.Sign(
+            _idp.Claims(), new RsaSecurityKey(other) { KeyId = "unknown-kid" }, SecurityAlgorithms.RsaSha256);
+
+        (await StatusAsync(token)).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task AnUnsignedToken_IsRejected()
+        => (await StatusAsync(FakeIdentityProvider.WithoutSignature(_idp.Claims()))).Should().Be(HttpStatusCode.Unauthorized);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HmacWithThePublicKeyAsSecret_IsRejected(bool pem)
+    {
+        var secret = pem
+            ? Encoding.ASCII.GetBytes(_idp.Key.ExportSubjectPublicKeyInfoPem())
+            : _idp.Key.ExportSubjectPublicKeyInfo();
+        var token = FakeIdentityProvider.Sign(
+            _idp.Claims(),
+            new SymmetricSecurityKey(secret) { KeyId = FakeIdentityProvider.KeyId },
+            SecurityAlgorithms.HmacSha256);
+
+        (await StatusAsync(token)).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task ASymmetricKeyPublishedByTheIdp_StillCannotSign()
+    {
+        var token = FakeIdentityProvider.Sign(
+            _idp.Claims(),
+            new SymmetricSecurityKey(_idp.PublishedSymmetricKey) { KeyId = FakeIdentityProvider.SymmetricKeyId },
+            SecurityAlgorithms.HmacSha256);
+
+        (await StatusAsync(token)).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    private static readonly string[] TwoRoles = ["TenantAdmin", "PlatformAdmin"];
+    private static readonly string[] NoKnownRole = ["offline_access", "Auditor"];
+
+    public static TheoryData<object?> UnusableRoles => new()
+    {
+        null,
+        "Auditor",
+        "tenantadmin",
+        "",
+        TwoRoles,
+        NoKnownRole,
+        Array.Empty<string>(),
+        7,
+    };
+
+    [Theory]
+    [MemberData(nameof(UnusableRoles))]
+    public async Task WithoutExactlyOneKnownRole_TheTokenIsRejected(object? role)
+        => (await StatusAsync(WithRole(role))).Should().Be(HttpStatusCode.Unauthorized);
+
+    [Theory]
+    [InlineData("offline_access", "TenantAdmin")]
+    [InlineData("TenantAdmin", "TenantAdmin")]
+    public async Task OneKnownRoleAmongOthers_IsUsed(string first, string second)
+        => (await StatusAsync(WithRole(new[] { first, second }), OwnTenant)).Should().Be(HttpStatusCode.OK);
+
+    [Fact]
+    public async Task SeveralTenantIds_AreRejected()
+    {
+        var claims = _idp.Claims();
+        claims["tenantId"] = new[] { "tenant-1", "tenant-2" };
+
+        (await StatusAsync(_idp.Sign(claims))).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task TenantScope_FollowsTheTenantClaim()
+    {
+        var token = _idp.Sign(_idp.Claims());
+
+        (await StatusAsync(token, OwnTenant)).Should().Be(HttpStatusCode.OK);
+        (await StatusAsync(token, OtherTenant)).Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task ASystemToken_ReachesValidateKey()
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", WithRole("System"));
+
+        var response = await client.PostAsJsonAsync(
+            "/api/internal/v1/validate-key",
+            new { apiKey = "NOTAREALKEY", sourceIp = "203.0.113.1", requestedScope = "orders:read" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task ConfiguredClaimNames_ReplaceTheDefaultOnes()
+    {
+        await using var factory = OidcHost(builder =>
+        {
+            builder.UseSetting("Jwt:Claims:Role", "https://example.test/role");
+            builder.UseSetting("Jwt:Claims:TenantId", "org_id");
+        });
+        var claims = _idp.Claims();
+        claims["https://example.test/role"] = "TenantAdmin";
+        claims["org_id"] = "tenant-2";
+        // 沒對應到的預設名稱一律丟掉，不能讓它蓋過對應結果。
+        claims["role"] = "PlatformAdmin";
+        claims["tenantId"] = "tenant-1";
+        var token = _idp.Sign(claims);
+
+        (await StatusAsync(token, OtherTenant, factory)).Should().Be(HttpStatusCode.OK);
+        (await StatusAsync(token, OwnTenant, factory)).Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    // 中介軟體目前本來就略過 JWKS 內的對稱金鑰；這條守住不靠它的那一層。
+    [Fact]
+    public void OnlyAsymmetricAlgorithms_AreAccepted()
+    {
+        var options = _factory.Services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+            .Get(JwtBearerDefaults.AuthenticationScheme);
+
+        options.TokenValidationParameters.ValidAlgorithms.Should().NotBeEmpty()
+            .And.OnlyContain(a => a[0] == 'R' || a[0] == 'P' || a[0] == 'E');
+    }
+
+    private string WithRole(object? role)
+    {
+        var claims = _idp.Claims();
+        if (role is null)
+            claims.Remove("role");
+        else
+            claims["role"] = role;
+        return _idp.Sign(claims);
+    }
+
+    private WebApplicationFactory<Program> OidcHost(Action<IWebHostBuilder>? configure = null)
+        => fixture.Factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Jwt:SigningKey", "");
+            builder.UseSetting("Jwt:Authority", _idp.Issuer);
+            builder.UseSetting("Jwt:Audience", FakeIdentityProvider.Audience);
+            configure?.Invoke(builder);
+        });
+
+    private async Task<HttpStatusCode> StatusAsync(
+        string token, string path = Scopes, WebApplicationFactory<Program>? factory = null)
+    {
+        using var client = (factory ?? _factory).CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await client.GetAsync(path);
+        return response.StatusCode;
+    }
+}

@@ -1,0 +1,90 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+
+namespace ApiKeyManagement.Api.Auth;
+
+/// <summary>
+/// Control-plane JWT authentication: an external IdP when <c>Jwt:Authority</c> is set (ADR-036),
+/// otherwise the symmetric <c>Jwt:SigningKey</c> (ADR-024). <c>RequiredConfiguration</c> has
+/// already rejected a host configured with both or neither.
+/// </summary>
+public static class ControlPlaneAuthentication
+{
+    private static readonly string[] AsymmetricAlgorithms =
+    [
+        SecurityAlgorithms.RsaSha256, SecurityAlgorithms.RsaSha384, SecurityAlgorithms.RsaSha512,
+        SecurityAlgorithms.RsaSsaPssSha256, SecurityAlgorithms.RsaSsaPssSha384, SecurityAlgorithms.RsaSsaPssSha512,
+        SecurityAlgorithms.EcdsaSha256, SecurityAlgorithms.EcdsaSha384, SecurityAlgorithms.EcdsaSha512,
+    ];
+
+    public static IServiceCollection AddControlPlaneAuthentication(
+        this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    {
+        var authority = configuration["Jwt:Authority"];
+        var oidc = !string.IsNullOrWhiteSpace(authority);
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(options =>
+            {
+                // MapInboundClaims defaults to true and would rename "sub"/"role" to XML-schema URIs,
+                // breaking Actor.FromClaims and the RoleClaimType below — keep raw JWT claim names.
+                options.MapInboundClaims = false;
+
+                if (oidc)
+                    UseIdentityProvider(options, configuration, environment, authority!);
+                else
+                    UseSigningKey(options, configuration["Jwt:SigningKey"]!);
+            });
+
+        return services;
+    }
+
+    private static void UseSigningKey(JwtBearerOptions options, string signingKey)
+        => options.TokenValidationParameters = new TokenValidationParameters
+        {
+            // issuer / audience intentionally unvalidated (single symmetric signer; ADR-024).
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Convert.FromBase64String(signingKey)),
+            ValidateLifetime = true,
+            ValidateIssuer = false,
+            ValidateAudience = false,
+            NameClaimType = "sub",
+            RoleClaimType = "role"
+        };
+
+    private static void UseIdentityProvider(
+        JwtBearerOptions options, IConfiguration configuration, IHostEnvironment environment, string authority)
+    {
+        options.Authority = authority;
+        options.Audience = configuration["Jwt:Audience"];
+        options.RequireHttpsMetadata = !environment.IsDevelopment();
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuerSigningKey = true,
+            RequireSignedTokens = true,
+            // 只收非對稱演算法：公鑰是公開的，不能讓它（或 IdP 誤發佈的對稱金鑰）當 HMAC 祕密。
+            ValidAlgorithms = AsymmetricAlgorithms,
+            // issuer 以 discovery 回報的值比對。
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            NameClaimType = "sub",
+            RoleClaimType = "role"
+        };
+
+        var names = OidcClaimNames.From(configuration);
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                if (OidcClaims.Normalize(context.Principal!, names) is { } principal)
+                    context.Principal = principal;
+                else
+                    context.Fail("The token does not carry a usable sub, role, tenantId or consumerId claim.");
+
+                return Task.CompletedTask;
+            }
+        };
+    }
+}

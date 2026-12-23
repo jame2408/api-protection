@@ -1,0 +1,108 @@
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+
+namespace ApiKeyManagement.TestInfrastructure;
+
+/// <summary>
+/// ADR-036: a loopback IdP serving discovery and JWKS, so the OIDC mode is tested over the same
+/// HTTP retrieval the host does in production. The signing keys exist only for one test run.
+/// </summary>
+public sealed class FakeIdentityProvider : IAsyncDisposable
+{
+    public const string Audience = "fake-api-audience";
+    public const string KeyId = "fake-key-1";
+    public const string SymmetricKeyId = "fake-oct-key";
+
+    private static readonly JsonWebTokenHandler Handler = new() { SetDefaultTimesOnTokenCreation = false };
+
+    private readonly WebApplication _app;
+
+    private FakeIdentityProvider(WebApplication app, RSA key)
+    {
+        _app = app;
+        Key = key;
+    }
+
+    public RSA Key { get; }
+
+    /// <summary>Published in the JWKS although it is symmetric; no token signed with it may pass.</summary>
+    public byte[] PublishedSymmetricKey { get; } = RandomNumberGenerator.GetBytes(64);
+
+    public string Issuer { get; private set; } = string.Empty;
+
+    public static async Task<FakeIdentityProvider> StartAsync()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        var app = builder.Build();
+        var provider = new FakeIdentityProvider(app, RSA.Create(2048));
+
+        app.MapGet("/.well-known/openid-configuration", () => Results.Json(new Dictionary<string, object>
+        {
+            ["issuer"] = provider.Issuer,
+            ["jwks_uri"] = provider.Issuer + "/jwks",
+        }));
+        app.MapGet("/jwks", () => Results.Json(new { keys = provider.PublishedKeys() }));
+
+        await app.StartAsync();
+        provider.Issuer = app.Urls.Single();
+        return provider;
+    }
+
+    /// <summary>The claims of a valid TenantAdmin token; tests change one thing at a time.</summary>
+    public Dictionary<string, object> Claims() => new()
+    {
+        ["iss"] = Issuer,
+        ["aud"] = Audience,
+        ["sub"] = "fake-user",
+        ["role"] = "TenantAdmin",
+        ["tenantId"] = "tenant-1",
+        ["nbf"] = DateTimeOffset.UtcNow.AddHours(-1).ToUnixTimeSeconds(),
+        ["exp"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(),
+    };
+
+    public string Sign(IDictionary<string, object> claims)
+        => Sign(claims, new RsaSecurityKey(Key) { KeyId = KeyId }, SecurityAlgorithms.RsaSha256);
+
+    public static string Sign(IDictionary<string, object> claims, SecurityKey key, string algorithm)
+        => Handler.CreateToken(new SecurityTokenDescriptor
+        {
+            Claims = claims,
+            SigningCredentials = new SigningCredentials(key, algorithm),
+        });
+
+    public static string WithoutSignature(IDictionary<string, object> claims)
+        => Handler.CreateToken(new SecurityTokenDescriptor { Claims = claims });
+
+    public async ValueTask DisposeAsync()
+    {
+        await _app.DisposeAsync();
+        Key.Dispose();
+    }
+
+    private Dictionary<string, string>[] PublishedKeys()
+    {
+        var rsa = Key.ExportParameters(includePrivateParameters: false);
+
+        return
+        [
+            new()
+            {
+                ["kty"] = "RSA", ["use"] = "sig", ["kid"] = KeyId,
+                ["n"] = Base64UrlEncoder.Encode(rsa.Modulus!),
+                ["e"] = Base64UrlEncoder.Encode(rsa.Exponent!),
+            },
+            new()
+            {
+                ["kty"] = "oct", ["use"] = "sig", ["kid"] = SymmetricKeyId,
+                ["k"] = Base64UrlEncoder.Encode(PublishedSymmetricKey),
+            },
+        ];
+    }
+}
