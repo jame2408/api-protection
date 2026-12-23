@@ -8,7 +8,9 @@ public class GetConsumerHandler(IConsumerRepository repository) : IGetConsumerHa
     public async Task<Result<ConsumerView, Failure>> HandleAsync(
         string tenantId, string consumerId, CancellationToken cancel = default)
     {
-        var consumer = (await repository.GetAsync(consumerId, tenantId, cancel))!;
+        var consumer = await repository.GetAsync(consumerId, tenantId, cancel);
+        if (consumer is null)
+            return FailureProvider.CreateFailure(TenantManagementFailureCodes.NotFound);
 
         return ConsumerView.From(consumer);
     }

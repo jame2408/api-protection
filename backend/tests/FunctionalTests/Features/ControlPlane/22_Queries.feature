@@ -34,7 +34,6 @@ Feature: 查詢端點
     When  操作者查詢 Consumer "consumer-1"
     Then  回應的 Consumer 資料與 "consumer-1" 相符
 
-  @ignore
   Scenario: 查詢其他租戶的 Consumer — 404
     Given 租戶 "tenant-A" 狀態為 Active
     And   Consumer "consumer-9" 不屬於 "tenant-A"
