@@ -13,7 +13,7 @@ public class ListKeysHandler(IApiKeyReadRepository repository) : IListKeysHandle
         if (request.IsFailure)
             return request.Error;
 
-        var slice = await repository.ListByConsumerAsync(query.Filter, request.Value, cancel);
+        var slice = await repository.ListAsync(query.Filter, request.Value, cancel);
 
         return request.Value.ToPage(
             slice, r => new PageCursor<Guid>(r.Key.CreatedAt, r.Key.Id), KeySummaryView.From);

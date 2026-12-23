@@ -46,7 +46,6 @@ Feature: 管理介面查詢端點
 
   # --- 跨 Consumer 金鑰搜尋（§3.2.2a） ---
 
-  @ignore
   Scenario: TenantAdmin 搜尋全租戶金鑰 — 跨 Consumer 分頁且不含其他租戶
     Given 系統有下列金鑰
       | name | tenantId | consumerId | environment | status | createdAt  | expiresAt  | lastUsedAt |

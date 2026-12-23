@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 178 / 186  
-**下一個：** `23_AdminConsoleQueries.feature`「TenantAdmin 搜尋全租戶金鑰 — 跨 Consumer 分頁且不含其他租戶」
+**已通過：** 179 / 186  
+**下一個：** `23_AdminConsoleQueries.feature`「金鑰搜尋 — 依 status、environment、consumerId 與 name 篩選」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。

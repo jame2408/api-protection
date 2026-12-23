@@ -12,7 +12,7 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
         => WithUsage(db.ApiKeys.AsNoTracking().Where(k => k.Id == keyId && k.TenantId == tenantId))
             .FirstOrDefaultAsync(cancel);
 
-    public async Task<PageSlice<ApiKeyWithUsage>> ListByConsumerAsync(
+    public async Task<PageSlice<ApiKeyWithUsage>> ListAsync(
         KeyListFilter filter, PageRequest<Guid> page, CancellationToken cancel = default)
     {
         var matching = Matching(filter);
@@ -36,8 +36,9 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
 
     private IQueryable<ApiKey> Matching(KeyListFilter filter)
     {
-        var query = db.ApiKeys.AsNoTracking()
-            .Where(k => k.TenantId == filter.TenantId && k.ConsumerId == filter.ConsumerId);
+        var query = db.ApiKeys.AsNoTracking().Where(k => k.TenantId == filter.TenantId);
+        if (filter.ConsumerId is { } consumerId)
+            query = query.Where(k => k.ConsumerId == consumerId);
         if (filter.Environment is { } environment)
             query = query.Where(k => k.Environment == environment);
         if (filter.Status is { } status)

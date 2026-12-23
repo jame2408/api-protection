@@ -30,6 +30,18 @@ public record KeySummaryView(
     internal static string? Truncate(ApiKey key) => key.KeyLastFour is null ? null : "..." + key.KeyLastFour;
 }
 
+/// <summary>One row of the tenant-wide key search (api-spec.md §3.2.2a).</summary>
+public sealed record TenantKeySummaryView : KeySummaryView
+{
+    private TenantKeySummaryView(KeySummaryView summary, string consumerId) : base(summary)
+        => ConsumerId = consumerId;
+
+    public string ConsumerId { get; }
+
+    public static new TenantKeySummaryView From(ApiKeyWithUsage row)
+        => new(KeySummaryView.From(row), row.Key.ConsumerId);
+}
+
 /// <summary>Key detail (api-spec.md §3.2.3).</summary>
 public record KeyDetailView(
     Guid KeyId,

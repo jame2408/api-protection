@@ -9,6 +9,7 @@ using ApiKeyManagement.KeyLifecycle.ResumeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeLeakedKeys;
 using ApiKeyManagement.KeyLifecycle.RotateKey;
+using ApiKeyManagement.KeyLifecycle.SearchKeys;
 using ApiKeyManagement.KeyLifecycle.SuspendKey;
 using ApiKeyManagement.KeyLifecycle.UnlockKey;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
@@ -60,6 +61,7 @@ public static class KeyLifecycleModule
         services.AddScoped<IValidateKeyHandler, ValidateKeyHandler>();
         services.AddScoped<IListKeysHandler, ListKeysHandler>();
         services.AddScoped<IGetKeyHandler, GetKeyHandler>();
+        services.AddScoped<ISearchKeysHandler, SearchKeysHandler>();
         return services;
     }
 
@@ -76,6 +78,7 @@ public static class KeyLifecycleModule
         ValidateKeyEndpoint.Map(app);
         ListKeysEndpoint.Map(app);
         GetKeyEndpoint.Map(app);
+        SearchKeysEndpoint.Map(app);
         return app;
     }
 }
