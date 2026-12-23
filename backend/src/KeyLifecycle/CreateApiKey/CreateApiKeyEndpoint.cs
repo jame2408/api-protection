@@ -11,7 +11,8 @@ public static class CreateApiKeyEndpoint
         string Name,
         string Environment,
         IReadOnlyList<string> Scopes,
-        DateTimeOffset ExpiresAt
+        DateTimeOffset ExpiresAt,
+        Guid? GrantId = null
     );
 
     public static void Map(IEndpointRouteBuilder app)
@@ -32,7 +33,8 @@ public static class CreateApiKeyEndpoint
                     Name: request.Name,
                     Environment: request.Environment,
                     Scopes: request.Scopes,
-                    ExpiresAt: request.ExpiresAt);
+                    ExpiresAt: request.ExpiresAt,
+                    GrantId: request.GrantId);
 
                 var result = await handler.HandleAsync(command, cancel);
 

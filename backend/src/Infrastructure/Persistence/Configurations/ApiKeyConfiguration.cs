@@ -21,6 +21,8 @@ public class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
         builder.Property(k => k.PolicyId).IsRequired();
         builder.Property(k => k.CreatedAt).IsRequired();
         builder.Property(k => k.ExpiresAt).IsRequired();
+        builder.Property(k => k.GrantId);
+        builder.HasIndex(k => k.GrantId);
         builder.Property(k => k.SuccessorKeyId);
         builder.Property(k => k.PredecessorKeyId);
         builder.Property(k => k.GraceDeadline);

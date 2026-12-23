@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 210 / 219  
-**下一個：** 26_GrantedKeys.feature「在生效授權下建立金鑰 — 成功」
+**已通過：** 211 / 219  
+**下一個：** 26_GrantedKeys.feature「使用其他團隊的 scope 卻未帶授權 — 拒絕建立」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。

@@ -284,7 +284,7 @@ public class QuerySteps(FunctionalTestContext ctx)
         var key = await Db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == _ctx.SeededKeys[keyAlias]);
         var item = SingleItem(
             "keyId", "name", "keyPrefix", "truncatedKey", "environment", "scopes", "lifecycleStatus",
-            "createdAt", "expiresAt", "lastUsedAt");
+            "createdAt", "expiresAt", "lastUsedAt", "grantId");
 
         item.GetProperty("keyId").GetGuid().Should().Be(key.Id);
         item.GetProperty("name").GetString().Should().Be(keyAlias);
@@ -301,7 +301,7 @@ public class QuerySteps(FunctionalTestContext ctx)
         var body = OkBody(
             "keyId", "consumerId", "tenantId", "name", "keyPrefix", "truncatedKey", "environment", "scopes",
             "lifecycleStatus", "policyId", "createdAt", "expiresAt", "lastUsedAt", "successorKeyId",
-            "predecessorKeyId", "graceDeadline");
+            "predecessorKeyId", "graceDeadline", "grantId");
 
         body.GetProperty("keyId").GetGuid().Should().Be(key.Id);
         body.GetProperty("consumerId").GetString().Should().Be(key.ConsumerId);

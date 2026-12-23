@@ -327,6 +327,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("GraceDeadline")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("GrantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("KeyHash")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -382,6 +385,8 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GrantId");
 
                     b.HasIndex("KeyHash")
                         .IsUnique();

@@ -33,6 +33,9 @@ public class ApiKey : AggregateRoot<Guid>
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset ExpiresAt { get; private set; }
     public Guid PolicyId { get; private set; }
+
+    /// <summary>The access grant the key was issued under; null when it needed none.</summary>
+    public Guid? GrantId { get; private set; }
     public Guid? SuccessorKeyId { get; private set; }
     public Guid? PredecessorKeyId { get; private set; }
     public DateTimeOffset? GraceDeadline { get; private set; }
@@ -90,7 +93,8 @@ public class ApiKey : AggregateRoot<Guid>
         DateTimeOffset expiresAt,
         Guid policyId,
         IApiKeyHasher hasher,
-        Guid? id = null)
+        Guid? id = null,
+        Guid? grantId = null)
     {
         // 呼叫端要先建 AccessPolicy 時，需預先決定 keyId 讓兩者互相指向。
         var keyId = id ?? Guid.NewGuid();
@@ -111,6 +115,7 @@ public class ApiKey : AggregateRoot<Guid>
             CreatedAt = DateTimeOffset.UtcNow,
             ExpiresAt = expiresAt,
             PolicyId = policyId,
+            GrantId = grantId,
         };
 
         key.AddDomainEvent(new KeyCreated(
@@ -124,7 +129,8 @@ public class ApiKey : AggregateRoot<Guid>
             Scopes: scopes,
             KeyPrefix: prefix,
             ExpiresAt: expiresAt,
-            PolicyId: policyId));
+            PolicyId: policyId,
+            GrantId: grantId));
 
         return (key, rawKey);
     }

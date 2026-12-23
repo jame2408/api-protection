@@ -13,5 +13,6 @@ public record KeyCreated(
     IReadOnlyList<string> Scopes,
     string KeyPrefix,
     DateTimeOffset ExpiresAt,
-    Guid PolicyId
+    Guid PolicyId,
+    Guid? GrantId = null
 ) : IDomainEvent;

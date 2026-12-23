@@ -6,5 +6,6 @@ public record CreateApiKeyCommand(
     string Name,
     string Environment,
     IReadOnlyList<string> Scopes,
-    DateTimeOffset ExpiresAt
+    DateTimeOffset ExpiresAt,
+    Guid? GrantId = null
 );

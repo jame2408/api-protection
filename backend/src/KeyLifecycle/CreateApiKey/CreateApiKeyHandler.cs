@@ -82,7 +82,8 @@ public class CreateApiKeyHandler(
             command.ExpiresAt,
             policy.PolicyId!.Value,
             keyHasher,
-            keyId);
+            keyId,
+            command.GrantId);
 
         // 8. Persist — key 與 policy 在同一次提交。
         await keyRepository.SaveAsync(apiKey, cancel);

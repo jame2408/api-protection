@@ -154,7 +154,7 @@ public class AdminConsoleQuerySteps(FunctionalTestContext ctx)
         {
             item.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
                 "keyId", "consumerId", "name", "keyPrefix", "truncatedKey", "environment", "scopes",
-                "lifecycleStatus", "createdAt", "expiresAt", "lastUsedAt");
+                "lifecycleStatus", "createdAt", "expiresAt", "lastUsedAt", "grantId");
 
             var keyId = item.GetProperty("keyId").GetGuid();
             var key = await Db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == keyId);

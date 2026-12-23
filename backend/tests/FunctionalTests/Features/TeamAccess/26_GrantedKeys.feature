@@ -11,7 +11,6 @@ Feature: 授權下的金鑰
     And   團隊 "orders" 擁有 scope "orders:read"
     And   操作者為團隊管理者 "bob"
 
-  @ignore
   Scenario: 在生效授權下建立金鑰 — 成功
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Active
     When  "orders" 以該授權建立金鑰 "key-A"，scope 為 "payments:read"

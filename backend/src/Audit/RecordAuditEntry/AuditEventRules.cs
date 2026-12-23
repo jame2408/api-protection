@@ -23,7 +23,8 @@ internal static class AuditEventRules
     // 白名單而非整包複製：事件日後多了欄位（例如 hash）也不會流進稽核紀錄。
     private static readonly string[] KeyAttributes =
     [
-        "keyId", "consumerId", "tenantId", "name", "environment", "scopes", "keyPrefix", "expiresAt", "policyId"
+        "keyId", "consumerId", "tenantId", "name", "environment", "scopes", "keyPrefix", "expiresAt", "policyId",
+        "grantId"
     ];
 
     private static readonly string[] TeamAttributes = ["teamId", "tenantId", "name", "consumerId", "adminSubjects"];

@@ -13,7 +13,8 @@ public record KeySummaryView(
     ApiKeyStatus LifecycleStatus,
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
-    DateTimeOffset? LastUsedAt)
+    DateTimeOffset? LastUsedAt,
+    Guid? GrantId)
 {
     public static KeySummaryView From(ApiKeyWithUsage row) => new(
         row.Key.Id,
@@ -25,7 +26,8 @@ public record KeySummaryView(
         row.Key.Status,
         row.Key.CreatedAt,
         row.Key.ExpiresAt,
-        row.LastUsedAt);
+        row.LastUsedAt,
+        row.Key.GrantId);
 
     internal static string? Truncate(ApiKey key) => key.KeyLastFour is null ? null : "..." + key.KeyLastFour;
 }
@@ -59,7 +61,8 @@ public record KeyDetailView(
     DateTimeOffset? LastUsedAt,
     Guid? SuccessorKeyId,
     Guid? PredecessorKeyId,
-    DateTimeOffset? GraceDeadline)
+    DateTimeOffset? GraceDeadline,
+    Guid? GrantId)
 {
     public static KeyDetailView From(ApiKeyWithUsage row)
     {
@@ -70,6 +73,7 @@ public record KeyDetailView(
             key.Environment, key.Scopes, key.Status, key.PolicyId, key.CreatedAt, key.ExpiresAt, row.LastUsedAt,
             key.SuccessorKeyId, key.PredecessorKeyId,
             // 寬限期結束後欄位仍留在資料上作紀錄，對外只在輪替中有值。
-            key.Status == ApiKeyStatus.Rotating ? key.GraceDeadline : null);
+            key.Status == ApiKeyStatus.Rotating ? key.GraceDeadline : null,
+            key.GrantId);
     }
 }
