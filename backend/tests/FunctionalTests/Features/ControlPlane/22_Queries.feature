@@ -140,7 +140,6 @@ Feature: 查詢端點
     When  操作者查詢警報列表，條件為 status "Open"、severity "High"、金鑰 "K1"
     Then  列表只含警報 "a1"，附規則名稱與量測細節
 
-  @ignore
   Scenario: 警報列表 — 不含其他租戶的警報
     Given 租戶 "tenant-A" 有下列警報
       | alias | severity | status | key |
