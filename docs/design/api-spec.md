@@ -1444,7 +1444,7 @@ JWT Claims：
 | `timeTo` | Timestamp? | 否 | 結束時間 |
 | `actor` | String? | 否 | 執行者 ID |
 | `action` | String? | 否 | 操作類型（`KEY_CREATED` / `KEY_REVOKED` / `POLICY_UPDATED` 等） |
-| `resourceType` | String? | 否 | `ApiKey` / `AccessPolicy` / `SecurityAlert` |
+| `resourceType` | String? | 否 | `ApiKey` / `AccessPolicy` / `SecurityAlert` / `Team` / `AccessGrant` |
 | `resourceId` | UUID? | 否 | 特定資源 ID |
 | `pageSize` | Integer? | 否 | 每頁筆數（上限 100） |
 | `cursor` | String? | 否 | 分頁游標 |

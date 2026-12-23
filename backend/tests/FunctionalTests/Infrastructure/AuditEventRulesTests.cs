@@ -7,6 +7,7 @@ using ApiKeyManagement.Audit.RecordAuditEntry;
 using ApiKeyManagement.KeyLifecycle.Domain.Events;
 using ApiKeyManagement.SharedKernel.Contracts.Events;
 using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TeamAccess.Domain.Events;
 using FluentAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
@@ -81,6 +82,54 @@ public class AuditEventRulesTests
         SameJson(entry.SnapshotBefore, before);
         SameJson(entry.SnapshotAfter, after);
         entry.Reason.Should().Be(reason);
+    }
+
+    // team-access.md 的事件：每一種都要有稽核對照，否則訊息會進 error queue。
+    [Fact]
+    public async Task EveryDomainEventType_IsMappedOrExplicitlyNotAudited()
+    {
+        var eventTypes = new[] { typeof(KeyExpired), typeof(PolicyCreated), typeof(TeamRegistered) }
+            .SelectMany(marker => marker.Assembly.GetTypes())
+            .Where(type => typeof(IDomainEvent).IsAssignableFrom(type) && !type.IsInterface)
+            .Select(type => type.Name);
+        var handler = new RecordAuditEntryHandler(new InMemoryRepository());
+
+        foreach (var eventType in eventTypes)
+        {
+            // 缺租戶的檢查在查到對照之後：回 UnknownEventType 就代表沒登記。
+            var envelope = new DomainEventEnvelope(
+                Guid.NewGuid(), eventType, Key.ToString(), "ApiKey", null, Now, 1, Guid.NewGuid(), null,
+                EventActor.System, EventContext.None, JsonSerializer.SerializeToElement(new { }));
+
+            var result = await handler.HandleAsync(envelope);
+
+            if (result.IsFailure)
+                result.Error.Code.Should().NotBe(RecordAuditEntryFailureCodes.UnknownEventType, eventType);
+        }
+    }
+
+    [Theory]
+    [InlineData("AccessRequested", "ACCESS_REQUESTED")]
+    [InlineData("AccessApproved", "ACCESS_APPROVED")]
+    [InlineData("AccessGrantRevoked", "ACCESS_GRANT_REVOKED")]
+    [InlineData("TeamAdminsChanged", "TEAM_ADMINS_CHANGED")]
+    public async Task TeamAccessEvents_AreRecordedFromTheirPayload(string eventType, string action)
+    {
+        var (_, entries) = await RecordAsync(
+            eventType,
+            new
+            {
+                grantId = Other,
+                providerTeamId = Key,
+                consumerTeamId = Other,
+                scopes = Allowlist,
+                justification = "why",
+                reason = "why",
+                previousAdminSubjects = Allowlist,
+                adminSubjects = Allowlist
+            });
+
+        entries.Should().ContainSingle().Which.Action.Should().Be(action);
     }
 
     [Fact]

@@ -119,6 +119,34 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
         key.GraceDeadline.Should().BeCloseTo(before.AddHours(24), TimeSpan.FromMinutes(1));
     }
 
+    [Fact]
+    public async Task UpgradingAPopulatedDatabase_LeavesExistingScopesAndKeysWithoutTeams()
+    {
+        await using var db = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_postgres.GetConnectionString()).Options);
+        var migrator = db.GetService<IMigrator>();
+        var beforeTeams = db.Database.GetMigrations()
+            .TakeWhile(id => !id.EndsWith("_AddTeams", StringComparison.Ordinal))
+            .Last();
+        await migrator.MigrateAsync(beforeTeams);
+        var keyId = Guid.NewGuid();
+        await db.Database.ExecuteSqlAsync($"""INSERT INTO "ScopeRegistry" ("ScopeName") VALUES ('seed:read')""");
+        await db.Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO "ApiKeys" ("Id", "ConsumerId", "TenantId", "Name", "Environment", "Scopes", "Status",
+                 "KeyPrefix", "KeyHash", "CreatedAt", "ExpiresAt", "PolicyId")
+             VALUES ({keyId}, 'consumer-old', 'tenant-old', 'old-key', 'Production', '["seed:read"]'::jsonb,
+                 'Active', 'apk_tena_prod', 'hash-old', now(), now() + interval '30 days', {Guid.NewGuid()});
+             """);
+
+        await migrator.MigrateAsync();
+
+        (await db.ScopeRegistryEntries.AsNoTracking().SingleAsync()).OwnerTeamId.Should().BeNull();
+        var key = await db.ApiKeys.AsNoTracking().SingleAsync();
+        key.GrantId.Should().BeNull();
+        key.Status.Should().Be(ApiKeyManagement.KeyLifecycle.Domain.ApiKeyStatus.Active);
+    }
+
     private static Task<int> SeedOldMessageAsync(AppDbContext db, string eventType, string aggregateId, string payload)
         => db.Database.ExecuteSqlAsync(
             $"""

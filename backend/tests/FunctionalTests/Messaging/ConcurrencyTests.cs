@@ -5,6 +5,7 @@ using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -94,6 +95,110 @@ public class ConcurrencyTests(MessagingFixture fixture)
             .Should().Be((HttpStatusCode.Conflict, "ROTATION_IN_PROGRESS"));
     }
 
+    [Fact]
+    public async Task ConcurrentGrantRevocationAndKeyCreation_LeaveNoLiveKeyUnderTheGrant()
+    {
+        var (tenantId, grantId) = await SeedGrantAsync(AccessGrantStatus.Active);
+        await SeedKeyUnderGrantAsync(tenantId, grantId);
+
+        var responses = await RaceAsync(
+            "LOCK TABLE \"ApiKeys\" IN EXCLUSIVE MODE",
+            [
+                client => client.PostAsJsonAsync(
+                    $"/api/v1/tenants/{tenantId}/consumers/{ConsumerOf(tenantId)}/keys",
+                    new
+                    {
+                        name = "raced",
+                        environment = "Production",
+                        scopes = new[] { GrantScope(tenantId) },
+                        expiresAt = DateTimeOffset.UtcNow.AddDays(30),
+                        grantId
+                    }),
+                client => client.PostAsJsonAsync(
+                    $"/api/v1/tenants/{tenantId}/access-grants/{grantId}/revoke", new { reason = "race" })
+            ]);
+
+        responses[1].Status.Should().Be(HttpStatusCode.OK);
+        if (responses[0].Status != HttpStatusCode.Created)
+            responses[0].Should().Be((HttpStatusCode.Conflict, "GRANT_NOT_ACTIVE"));
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.ApiKeys.AsNoTracking().Where(k => k.GrantId == grantId).Select(k => k.Status).ToListAsync())
+            .Should().NotBeEmpty().And.OnlyContain(status => status == ApiKeyStatus.Revoked);
+    }
+
+    [Fact]
+    public async Task ConcurrentApprovals_AdmitExactlyOne()
+    {
+        var (tenantId, grantId) = await SeedGrantAsync(AccessGrantStatus.Requested);
+        var url = $"/api/v1/tenants/{tenantId}/access-grants/{grantId}/approve";
+
+        var responses = await RaceAsync(
+            $"SELECT 1 FROM \"AccessGrants\" WHERE \"Id\" = '{grantId}' FOR UPDATE",
+            [client => client.PostAsync(url, null), client => client.PostAsync(url, null)],
+            ProviderAdmin(tenantId));
+
+        responses.Count(r => r.Status == HttpStatusCode.OK).Should().Be(1);
+        responses.Single(r => r.Status != HttpStatusCode.OK).Should().Be((HttpStatusCode.Conflict, "CONFLICT"));
+    }
+
+    [Fact]
+    public async Task ConcurrentAccessRequests_ForOnePair_LeaveOnlyOne()
+    {
+        var (tenantId, grantId) = await SeedGrantAsync(AccessGrantStatus.Rejected);
+        Guid providerId, consumerId;
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var seeded = await scope.ServiceProvider.GetRequiredService<AppDbContext>().AccessGrants
+                .AsNoTracking().SingleAsync(g => g.Id == grantId);
+            (providerId, consumerId) = (seeded.ProviderTeamId, seeded.ConsumerTeamId);
+        }
+
+        Func<HttpClient, Task<HttpResponseMessage>> request = client => client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/teams/{consumerId}/access-requests",
+            new { providerTeamId = providerId, scopes = new[] { GrantScope(tenantId) }, justification = "race" });
+        var responses = await RaceAsync(
+            "LOCK TABLE \"AccessGrants\" IN EXCLUSIVE MODE",
+            [request, request],
+            TestTokenFactory.CreateConsumerToken(
+                sub: "consumer-admin", tenantId: tenantId, consumerId: ConsumerOf(tenantId)));
+
+        responses.Count(r => r.Status == HttpStatusCode.Created).Should().Be(1);
+        responses.Single(r => r.Status != HttpStatusCode.Created).Status.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    private static string GrantScope(string tenantId) => "race:" + tenantId;
+
+    private static string ProviderAdmin(string tenantId)
+        => TestTokenFactory.CreateConsumerToken(
+            sub: "provider-admin", tenantId: tenantId, consumerId: "p-" + tenantId);
+
+    private async Task<(string TenantId, Guid GrantId)> SeedGrantAsync(AccessGrantStatus status)
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        using var scope = fixture.Factory.Services.CreateScope();
+        var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        ctx.AddSeedTenant(tenantId);
+        var provider = ctx.AddSeedTeam("provider", "p-" + tenantId, "provider-admin");
+        var consumer = ctx.AddSeedTeam("consumer", ConsumerOf(tenantId), "consumer-admin");
+        db.ScopeRegistryEntries.Add(new ScopeRegistryEntry(GrantScope(tenantId)) { OwnerTeamId = provider.Id });
+        var grant = ctx.AddSeedGrant(provider, consumer, GrantScope(tenantId), status);
+        await db.SaveChangesAsync();
+
+        return (tenantId, grant.Id);
+    }
+
+    private async Task SeedKeyUnderGrantAsync(string tenantId, Guid grantId)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
+        var key = ctx.AddSeedKey("existing", consumerId: ConsumerOf(tenantId));
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Entry(key).Property(k => k.GrantId).CurrentValue = grantId;
+        await db.SaveChangesAsync();
+    }
+
     private static Func<HttpClient, Task<HttpResponseMessage>> Create(string tenantId, string name)
         => client => client.PostAsJsonAsync(
             $"/api/v1/tenants/{tenantId}/consumers/{ConsumerOf(tenantId)}/keys",
@@ -107,11 +212,11 @@ public class ConcurrencyTests(MessagingFixture fixture)
 
     /// <summary>Holds <paramref name="blockingSql"/>'s lock until every request is waiting on the database.</summary>
     private async Task<(HttpStatusCode Status, string? ErrorCode)[]> RaceAsync(
-        string blockingSql, Func<HttpClient, Task<HttpResponseMessage>>[] requests)
+        string blockingSql, Func<HttpClient, Task<HttpResponseMessage>>[] requests, string? token = null)
     {
         using var client = fixture.Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-            "Bearer", TestTokenFactory.CreatePlatformAdminToken());
+            "Bearer", token ?? TestTokenFactory.CreatePlatformAdminToken());
 
         await using var blocker = new NpgsqlConnection(fixture.PostgresConnectionString);
         await blocker.OpenAsync();
