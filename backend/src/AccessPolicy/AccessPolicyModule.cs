@@ -1,4 +1,5 @@
 using ApiKeyManagement.AccessPolicy.Application;
+using ApiKeyManagement.AccessPolicy.GetPolicy;
 using ApiKeyManagement.AccessPolicy.UpdateIpAllowlist;
 using ApiKeyManagement.AccessPolicy.UpdateRateLimit;
 using ApiKeyManagement.SharedKernel.Contracts;
@@ -30,6 +31,7 @@ public static class AccessPolicyModule
         services.AddScoped<IAccessPolicyReader, AccessPolicyReader>();
         services.AddScoped<IUpdateIpAllowlistHandler, UpdateIpAllowlistHandler>();
         services.AddScoped<IUpdateRateLimitHandler, UpdateRateLimitHandler>();
+        services.AddScoped<IGetPolicyHandler, GetPolicyHandler>();
         return services;
     }
 
@@ -37,6 +39,7 @@ public static class AccessPolicyModule
     {
         UpdateIpAllowlistEndpoint.Map(app);
         UpdateRateLimitEndpoint.Map(app);
+        GetPolicyEndpoint.Map(app);
         return app;
     }
 }

@@ -96,7 +96,6 @@ Feature: 查詢端點
 
   # --- 存取策略（§3.3.1） ---
 
-  @ignore
   Scenario: 擁有者查詢金鑰的存取策略
     Given 金鑰 "key-A" 的 AccessPolicy 存在
     And   操作者為租戶 "tenant-A" 的 Consumer "any-consumer"
