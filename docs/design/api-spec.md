@@ -828,13 +828,17 @@ JWT Claims：
 
 ```json
 {
-  "prefix": "pk_live_abc"
+  "prefix": "apk_acme_prod",
+  "apiKey": "apk_acme_prod_0123456789abcdef0123456789abcdef_1a2b"
 }
 ```
 
 | 欄位 | 類型 | 必填 | 說明 |
 |:-----|:-----|:-----|:-----|
-| `prefix` | String | 是 | Secret Scanner 於公開儲存庫偵測到的金鑰 prefix；不帶 `tenantId`（全域掃描，Scanner 通報時不知租戶） |
+| `prefix` | String? | 二擇一 | Secret Scanner 於公開儲存庫偵測到的金鑰 prefix；不帶 `tenantId`（全域掃描，Scanner 通報時不知租戶） |
+| `apiKey` | String? | 二擇一 | 完整金鑰。有值時忽略 `prefix`，以雜湊精確撤銷那一把；不寫入日誌、事件與回應 |
+
+金鑰 prefix 為 `apk_{租戶段}_{環境}`。租戶段取 tenantId 去除非英數字、轉小寫後的前 12 碼（不足則全取）；舊金鑰的 4 碼租戶段照常可用。
 
 **Response `200 OK`：**
 
@@ -849,13 +853,14 @@ JWT Claims：
 }
 ```
 
-> 對所有符合該 prefix 的非終態金鑰（design-doc.md §6.4.2）逐鍵套用與 §3.2.8 相同的撤銷語意（reason 固定為 `"Key leaked in public repository"`），並追發 `KeyLeakNotificationRequested` 通知事件（受眾：Security Admin、Consumer）。無匹配金鑰時回傳空陣列，非錯誤。
+> 對所有符合該 prefix 的非終態金鑰（design-doc.md §6.4.2）逐鍵套用與 §3.2.8 相同的撤銷語意（reason 固定為 `"Key leaked in public repository"`），並追發 `KeyLeakNotificationRequested` 通知事件（受眾：Security Admin、Consumer）。無匹配金鑰時回傳空陣列，非錯誤。以 prefix 比對且非終態金鑰分屬超過一個租戶時，不撤銷任何金鑰，並以 Critical 等級通知 Security Admin；需以 `apiKey` 重送或人工處理。
 
 **Errors：**
 
 | errorCode | HTTP | 條件 |
 |:----------|:-----|:-----|
-| （無） | — | 無業務錯誤碼；prefix 無匹配時回空清單而非失敗 |
+| VALIDATION_ERROR | 400 | `prefix` 與 `apiKey` 皆缺，或 `apiKey` 格式不合法 |
+| LEAKED_PREFIX_AMBIGUOUS | 409 | `prefix` 命中多個租戶 |
 
 ---
 

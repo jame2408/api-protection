@@ -411,7 +411,9 @@ ApiKeyRepository {
 ### 6.5 Secret Scanner 自動撤銷
 
 ```
-1. keys = repo.findNonTerminalByPrefix(leakedPrefix)     — 跨 Tenant 查詢
+1. keys = 有完整金鑰 ? repo.findByKeyHash(hash(apiKey)) 的非終態那一把
+          : repo.findNonTerminalByPrefix(leakedPrefix)  — 跨 Tenant 查詢
+   以 prefix 查到超過一個 Tenant → 不撤銷，回 LEAKED_PREFIX_AMBIGUOUS 並送 Critical 通知
 2. for each key in keys:
      key.revoke("Key leaked in public repository", SystemActor)
      repo.save(key)

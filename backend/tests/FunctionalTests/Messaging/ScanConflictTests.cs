@@ -5,6 +5,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.ExpireKey;
 using ApiKeyManagement.KeyLifecycle.RevokeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeLeakedKeys;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -54,9 +55,9 @@ public class ScanConflictTests(MessagingFixture fixture)
         var seeded = await SeedAsync(key => key.AddSeedKey(Alias()));
         using var scope = fixture.Factory.Services.CreateScope();
         var repository = Contending(scope, seeded, conflicts: 1);
-        var handler = new RevokeLeakedKeysHandler(repository, new RevokeKeyHandler(repository));
+        var handler = LeakedKeysHandler(scope, repository);
 
-        var result = await handler.HandleAsync(new RevokeLeakedKeysCommand(seeded.Prefix, Scanner));
+        var result = await handler.HandleAsync(new RevokeLeakedKeysCommand(seeded.Prefix, ApiKey: null, Scanner));
 
         result.Value.RevokedKeys.Select(k => k.KeyId).Should().BeEquivalentTo(seeded.KeyIds);
         (await StatusesAsync(seeded)).Values.Should().OnlyContain(s => s == ApiKeyStatus.Revoked);
@@ -69,15 +70,22 @@ public class ScanConflictTests(MessagingFixture fixture)
         var seeded = await SeedAsync(key => key.AddSeedKey(Alias()));
         using var scope = fixture.Factory.Services.CreateScope();
         var repository = Contending(scope, seeded, conflicts: int.MaxValue);
-        var handler = new RevokeLeakedKeysHandler(repository, new RevokeKeyHandler(repository));
+        var handler = LeakedKeysHandler(scope, repository);
 
-        var revoke = () => handler.HandleAsync(new RevokeLeakedKeysCommand(seeded.Prefix, Scanner));
+        var revoke = () => handler.HandleAsync(new RevokeLeakedKeysCommand(seeded.Prefix, ApiKey: null, Scanner));
 
         await revoke.Should().ThrowAsync<Exception>("the scanner has to report the key again");
         var statuses = await StatusesAsync(seeded);
         statuses[repository.Victim!.Value].Should().Be(ApiKeyStatus.Active);
         statuses.Where(s => s.Key != repository.Victim).Should().OnlyContain(s => s.Value == ApiKeyStatus.Revoked);
     }
+
+    private static RevokeLeakedKeysHandler LeakedKeysHandler(IServiceScope scope, IApiKeyRepository repository)
+        => new(
+            repository,
+            new RevokeKeyHandler(repository),
+            scope.ServiceProvider.GetRequiredService<IApiKeyHasher>(),
+            scope.ServiceProvider.GetRequiredService<INotificationSender>());
 
     private static string Alias() => $"key-{Guid.NewGuid():N}";
 

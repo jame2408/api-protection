@@ -5,4 +5,6 @@ public static class InputLimits
 {
     /// <summary>reason / resolution / description.</summary>
     public const int MaxTextLength = 1000;
+
+    public static bool IsTooLong(string? text) => text?.Length > MaxTextLength;
 }

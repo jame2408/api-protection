@@ -10,7 +10,7 @@ public static class RevokeLeakedKeysEndpoint
 {
     public const string Route = "/internal/security/leaked-keys";
 
-    public record Request(string Prefix);
+    public record Request(string? Prefix, string? ApiKey = null);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -24,6 +24,7 @@ public static class RevokeLeakedKeysEndpoint
             {
                 var command = new RevokeLeakedKeysCommand(
                     KeyPrefix: request.Prefix,
+                    ApiKey: request.ApiKey,
                     RevokedBy: new Actor(ActorType.System, "secret-scanner", "Secret Scanner"));
 
                 var result = await handler.HandleAsync(command, cancel);

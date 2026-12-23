@@ -35,6 +35,8 @@ public static class KeyLifecycleModule
         [CreateApiKeyFailureCodes.ExpiresAtExceedsMax] = new(StatusCodes.Status422UnprocessableEntity, "Expiry Exceeds Maximum"),
         [LockKeyFailureCodes.KeyRotating] = new(StatusCodes.Status409Conflict, "Key Rotating"),
         [SuspendKeyFailureCodes.HumanActorRequired] = new(StatusCodes.Status422UnprocessableEntity, "Human Actor Required"),
+        [RevokeLeakedKeysFailureCodes.LeakedPrefixAmbiguous] =
+            new(StatusCodes.Status409Conflict, "Leaked Prefix Ambiguous"),
         [RotateKeyFailureCodes.RotationInProgress] = new(StatusCodes.Status409Conflict, "Rotation In Progress"),
         [RotateKeyFailureCodes.KeyAlreadyExpired] = new(StatusCodes.Status409Conflict, "Key Already Expired"),
     });

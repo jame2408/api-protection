@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
@@ -39,10 +37,7 @@ public class ValidateKeyHandler(
         var computedHash = hasher.ComputeHash(command.ApiKey);
         var apiKey = await keyRepository.GetByKeyHashAsync(computedHash, cancel);
 
-        if (apiKey is null ||
-            !CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(apiKey.KeyHash),
-                Encoding.UTF8.GetBytes(computedHash)))
+        if (apiKey is null || !apiKey.MatchesHash(computedHash))
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyNotFound);
         }

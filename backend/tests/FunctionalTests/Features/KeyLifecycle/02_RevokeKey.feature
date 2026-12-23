@@ -47,3 +47,20 @@ Feature: 撤銷金鑰
     And   系統產生 KeyRevoked 事件，reason 為 "Key leaked in public repository"
     And   系統通知 Security Admin 和 Consumer
     And   觸發主動快取失效
+
+  Scenario: Secret Scanner 提供完整金鑰 — 只撤銷那一把
+    Given 金鑰 "key-A" 狀態為 Active
+    And   金鑰 "key-B" 狀態為 Active
+    When  Secret Scanner 以 "key-A" 的完整金鑰發出撤銷命令
+    Then  "key-A" 狀態變為 Revoked
+    And   "key-B" 的狀態仍為 Active
+
+  Scenario: 洩漏的 prefix 命中多個租戶 — 不撤銷任何金鑰
+    Given 租戶 "tenant-A" 的金鑰 "key-A"（prefix "pk_live_abc"）狀態為 Active
+    And   租戶 "tenant-B" 的金鑰 "key-B"（prefix "pk_live_abc"）狀態為 Active
+    And   Secret Scanner 在公開儲存庫偵測到 prefix "pk_live_abc"
+    When  Secret Scanner 對所有符合該 prefix 的非終態金鑰發出撤銷命令
+    Then  撤銷失敗，錯誤原因為「洩漏的前綴命中多個租戶」
+    And   "key-A" 的狀態仍為 Active
+    And   "key-B" 的狀態仍為 Active
+    And   系統以 Critical 等級通知 Security Admin 前綴 "pk_live_abc" 命中多個租戶

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using ApiKeyManagement.KeyLifecycle.Domain.Events;
 using ApiKeyManagement.SharedKernel.Domain;
@@ -10,6 +11,8 @@ public class ApiKey : AggregateRoot<Guid>
     private const int MaxActiveKeysPerConsumerEnv = 10;
     private const int MaxKeyValidityDays = 365;
     private const int MaxScopes = 100;
+    // 洩漏通報只靠前綴時，租戶段要長到不會和別的租戶撞在一起。
+    private const int TenantSegmentLength = 12;
 
     public const string LeakedInPublicRepositoryReason = "Key leaked in public repository";
 
@@ -47,6 +50,11 @@ public class ApiKey : AggregateRoot<Guid>
 
     public static int GetMaxActiveKeys() => MaxActiveKeysPerConsumerEnv;
     public static int GetMaxValidityDays() => MaxKeyValidityDays;
+
+    /// <summary>ADR-017 Rule 6(b): the stored hash is compared in constant time, never with ==.</summary>
+    public bool MatchesHash(string computedHash) =>
+        CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(KeyHash), Encoding.UTF8.GetBytes(computedHash));
 
     /// <summary>A key grants at least one scope, and no more than the cap.</summary>
     public static Result<string[], Failure> RequireScopes(IReadOnlyList<string>? scopes)
@@ -329,8 +337,9 @@ public class ApiKey : AggregateRoot<Guid>
     private static (string prefix, string rawKey, string keyHash) GenerateKeyMaterial(
         string tenantId, string environment, IApiKeyHasher hasher)
     {
-        // prefix: apk_{first4ofTenant}_{envAbbr}
-        var tenantAbbr = (tenantId.Length >= 4 ? tenantId[..4] : tenantId).ToLowerInvariant();
+        // prefix: apk_{first 12 alphanumerics of tenantId}_{envAbbr}
+        var tenantAbbr = new string([.. tenantId.Where(char.IsAsciiLetterOrDigit).Take(TenantSegmentLength)])
+            .ToLowerInvariant();
         var envAbbr = environment.ToLowerInvariant() switch
         {
             "production" => "prod",

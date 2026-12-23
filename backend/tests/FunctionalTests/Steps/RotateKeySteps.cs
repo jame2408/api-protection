@@ -250,10 +250,10 @@ public class RotateKeySteps(FunctionalTestContext ctx)
         rawKey.Should().NotBeNullOrEmpty();
 
         // Key B inherits environment from Key A (tenant-A / Production seed), so KeyPrefix is a
-        // deterministic wire value: apk_{first 4 chars of tenantId, lowercased}_{env abbr} =
-        // apk_tena_prod (CreateApiKeySteps.cs ThenRawKeyIsReturned precedent).
+        // deterministic wire value: apk_{first 12 alphanumerics of tenantId, lowercased}_{env abbr} =
+        // apk_tenanta_prod (CreateApiKeySteps.cs ThenRawKeyIsReturned precedent).
         var keyPrefix = newKey.GetProperty("keyPrefix").GetString();
-        keyPrefix.Should().Be("apk_tena_prod");
+        keyPrefix.Should().Be("apk_tenanta_prod");
         rawKey.Should().StartWith(keyPrefix + "_");
 
         // truncatedKey: display-safe suffix "..." + last 4 of rawKey (api-spec.md §2.2).

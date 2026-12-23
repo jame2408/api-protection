@@ -2,6 +2,7 @@ using System.Runtime.ExceptionServices;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Domain.Exceptions;
 using ApiKeyManagement.KeyLifecycle.RevokeKey;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.KeyLifecycle.RevokeLeakedKeys;
@@ -11,7 +12,9 @@ namespace ApiKeyManagement.KeyLifecycle.RevokeLeakedKeys;
 // (orchestrator design decision, tasks/checkpoint.md 19/46).
 public class RevokeLeakedKeysHandler(
     IApiKeyRepository keyRepository,
-    IRevokeKeyHandler revokeKeyHandler
+    IRevokeKeyHandler revokeKeyHandler,
+    IApiKeyHasher hasher,
+    INotificationSender notifications
 ) : IRevokeLeakedKeysHandler
 {
     private const int MaxAttempts = 3;
@@ -19,11 +22,15 @@ public class RevokeLeakedKeysHandler(
     public async Task<Result<RevokeLeakedKeysResponse, Failure>> HandleAsync(
         RevokeLeakedKeysCommand command, CancellationToken cancel = default)
     {
-        // 1. Global scan by prefix (no tenantId — Secret Scanner doesn't know the tenant).
-        var matchingKeys = await keyRepository.GetNonTerminalByPrefixAsync(command.KeyPrefix, cancel);
+        // 1. Locate the leaked keys (no tenantId — Secret Scanner doesn't know the tenant).
+        var located = command.ApiKey is not null
+            ? await FindByRawKeyAsync(command.ApiKey, cancel)
+            : await FindByPrefixAsync(command.KeyPrefix, cancel);
+        if (located.IsFailure)
+            return located.Error;
 
         // 衝突時 repository 會清掉追蹤狀態，所以只留識別碼，逐把重讀。
-        var targets = matchingKeys.Select(k => (k.Id, k.TenantId)).ToList();
+        var targets = located.Value.Select(k => (k.Id, k.TenantId)).ToList();
         var revokedKeys = new List<RevokedKeySummary>(targets.Count);
         KeyWriteConflictException? unresolved = null;
 
@@ -60,6 +67,51 @@ public class RevokeLeakedKeysHandler(
 
         return new RevokeLeakedKeysResponse(revokedKeys);
     }
+
+    private async Task<Result<List<ApiKey>, Failure>> FindByRawKeyAsync(
+        string rawKey, CancellationToken cancel)
+    {
+        if (!ApiKeyFormat.IsWellFormed(rawKey))
+            return FailureProvider.CreateFailure(RevokeLeakedKeysFailureCodes.ValidationErrorApiKeyFormat);
+
+        var hash = hasher.ComputeHash(rawKey);
+        var key = await keyRepository.GetByKeyHashAsync(hash, cancel);
+        List<ApiKey> found =
+            key is { Status: not (ApiKeyStatus.Revoked or ApiKeyStatus.Expired) } && key.MatchesHash(hash)
+                ? [key]
+                : [];
+
+        return found;
+    }
+
+    /// <summary>A prefix shared by several tenants cannot tell whose key leaked, so nothing is revoked.</summary>
+    private async Task<Result<List<ApiKey>, Failure>> FindByPrefixAsync(
+        string? keyPrefix, CancellationToken cancel)
+    {
+        if (string.IsNullOrWhiteSpace(keyPrefix))
+            return FailureProvider.CreateFailure(RevokeLeakedKeysFailureCodes.ValidationErrorIdentifierRequired);
+
+        var matching = await keyRepository.GetNonTerminalByPrefixAsync(keyPrefix, cancel);
+        var tenants = matching.Select(k => k.TenantId).Distinct().ToList();
+        if (tenants.Count <= 1)
+            return matching.ToList();
+
+        await notifications.SendAsync(AmbiguousLeak(keyPrefix, tenants), cancel);
+
+        return FailureProvider.CreateFailure(RevokeLeakedKeysFailureCodes.LeakedPrefixAmbiguous);
+    }
+
+    private static Notification AmbiguousLeak(string keyPrefix, List<string> tenantIds) => new(
+        string.Empty,
+        "Leaked key needs manual handling",
+        $"Prefix {keyPrefix} matches keys of {tenantIds.Count} tenants; nothing was revoked.",
+        new Dictionary<string, string>
+        {
+            ["keyPrefix"] = keyPrefix,
+            ["tenantIds"] = string.Join(',', tenantIds),
+            ["severity"] = "Critical",
+            ["recipientRole"] = "SecurityAdmin",
+        });
 
     private async Task<Result<RevokedKeySummary, Failure>> RevokeAsync(
         Guid keyId, string tenantId, Actor revokedBy, CancellationToken cancel)

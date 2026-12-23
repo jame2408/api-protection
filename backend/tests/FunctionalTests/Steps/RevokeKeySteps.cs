@@ -6,6 +6,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.RevokeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeLeakedKeys;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -109,6 +110,17 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"租戶 ""(.*)"" 的金鑰 ""(.*)""（prefix ""(.*)""）狀態為 Active")]
+    public async Task GivenTenantKeyIsActiveWithPrefix(string tenantId, string keyAlias, string prefix)
+    {
+        _ctx.CurrentTenantId = tenantId;
+
+        var key = _ctx.AddSeedKey(keyAlias);
+        Db.Entry(key).Property(k => k.KeyPrefix).CurrentValue = prefix;
+
+        await Db.SaveChangesAsync();
+    }
+
     [Given(@"Secret Scanner 在公開儲存庫偵測到 prefix ""(.*)""")]
     public Task GivenSecretScannerDetectsPrefix(string prefix)
     {
@@ -129,6 +141,20 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
             new RevokeLeakedKeysEndpoint.Request(_leakedPrefix!));
 
         _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
+    }
+
+    [When(@"Secret Scanner 以 ""(.*)"" 的完整金鑰發出撤銷命令")]
+    public async Task WhenSecretScannerRevokesByFullKey(string keyAlias)
+    {
+        _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken("secret-scanner"));
+        _ctx.Response = await _ctx.Client.PostAsJsonAsync(
+            RevokeLeakedKeysEndpoint.Route,
+            new { apiKey = _ctx.SeededRawKeys[keyAlias] });
+
+        _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
+        _ctx.ResponseBody.Should().NotContain(_ctx.SeededRawKeys[keyAlias], "the raw key never leaves the request");
+        Db.OutboxMessages.AsNoTracking().Select(m => m.Payload).AsEnumerable()
+            .Should().OnlyContain(payload => !payload.Contains(_ctx.SeededRawKeys[keyAlias]));
     }
 
     [When(@"操作者撤銷 ""(.*)""，原因為「(.*)」")]
@@ -241,6 +267,18 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
         audiences.Should().Contain("Consumer");
     }
 
+    [Then(@"系統以 Critical 等級通知 Security Admin 前綴 ""(.*)"" 命中多個租戶")]
+    public static void ThenAmbiguousPrefixIsEscalated(string prefix)
+    {
+        var sender = (RecordingNotificationSender)TestHooks.Factory.Services
+            .GetRequiredService<INotificationSender>();
+
+        var notification = sender.Sent
+            .Should().ContainSingle(n => n.Data.GetValueOrDefault("keyPrefix") == prefix).Which;
+        notification.Data["severity"].Should().Be("Critical");
+        notification.Data["recipientRole"].Should().Be("SecurityAdmin");
+    }
+
     [Then(@"清除 ""(.*)"" 與 ""(.*)"" 之間的 successorKeyId / predecessorKeyId 關聯")]
     public void ThenRotationLinkIsCleared(string predecessorAlias, string successorAlias)
     {
@@ -339,6 +377,7 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
             // re-states the strings so a constant value drift would surface as a test failure.
             ["金鑰已在終態，無法撤銷"] = (HttpStatusCode.Conflict, "KEY_IN_TERMINAL_STATE"),
             ["必須提供撤銷原因"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:reason_empty"),
+            ["洩漏的前綴命中多個租戶"] = (HttpStatusCode.Conflict, "LEAKED_PREFIX_AMBIGUOUS"),
         };
 
         var entry = map.First(kv => reason.StartsWith(kv.Key, StringComparison.Ordinal));

@@ -18,7 +18,7 @@ public class LockKeyHandler(
         if (apiKey is null)
             return FailureProvider.CreateFailure(LockKeyFailureCodes.KeyNotFound);
 
-        if (command.Reason?.Length > InputLimits.MaxTextLength)
+        if (InputLimits.IsTooLong(command.Reason))
             return FailureProvider.CreateFailure(LockKeyFailureCodes.ValidationErrorReasonTooLong);
         // 缺欄位時 JsonElement 是 Undefined，無法序列化。
         if (command.Evidence.ValueKind != JsonValueKind.Undefined

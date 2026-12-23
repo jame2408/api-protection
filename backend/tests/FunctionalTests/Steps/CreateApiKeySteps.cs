@@ -326,8 +326,8 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
         body.RawKey.Should().StartWith("apk_");
 
         // Success-scenario seed is tenant-A / Production, so KeyPrefix is a deterministic
-        // wire value: apk_{first 4 chars of tenantId, lowercased}_{env abbr} = apk_tena_prod.
-        body.KeyPrefix.Should().Be("apk_tena_prod");
+        // wire value: apk_{first 12 alphanumerics of tenantId, lowercased}_{env abbr} = apk_tenanta_prod.
+        body.KeyPrefix.Should().Be("apk_tenanta_prod");
         body.RawKey.Should().StartWith(body.KeyPrefix + "_");
 
         // truncatedKey: display-safe suffix "..." + last 4 of rawKey (api-spec.md §2.2).
