@@ -64,7 +64,6 @@ Feature: 查詢端點
     When  操作者以每頁 2 筆逐頁查詢 "consumer-1" 的金鑰列表
     Then  共 2 頁取得 3 把不重複的金鑰，totalCount 為 3
 
-  @ignore
   Scenario: Consumer 查詢其他 Consumer 的金鑰列表 — 拒絕
     Given "consumer-1" 有下列金鑰
       | name | environment | status |
