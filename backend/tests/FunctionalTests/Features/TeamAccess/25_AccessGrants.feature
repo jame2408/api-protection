@@ -53,7 +53,6 @@ Feature: 跨團隊存取授權
     And   該授權產生 AccessRejected 事件
     And   團隊 "orders" 的管理者 "bob" 可以再次向 "payments" 申請 scope "payments:read"
 
-  @ignore
   Scenario: 拒絕未附原因 — 拒絕操作
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Requested
     And   操作者為團隊管理者 "alice"

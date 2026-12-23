@@ -44,6 +44,17 @@ public class AccessGrant : AggregateRoot<Guid>
         return scopes.Distinct(StringComparer.Ordinal).ToArray();
     }
 
+    /// <summary>INV-7: rejections and revocations carry a reason.</summary>
+    public static Result<string, Failure> RequireReason(string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.ValidationErrorReasonEmpty);
+        if (InputLimits.IsTooLong(reason))
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.ValidationErrorReasonTooLong);
+
+        return reason;
+    }
+
     public static Result<string, Failure> RequireJustification(string? justification)
     {
         if (string.IsNullOrWhiteSpace(justification))

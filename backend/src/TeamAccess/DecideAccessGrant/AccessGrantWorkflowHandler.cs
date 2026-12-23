@@ -29,7 +29,15 @@ public class AccessGrantWorkflowHandler(
         GrantCommand command, CancellationToken cancel = default)
         => ApplyAsync(
             command, Side.Provider,
-            grant => grant.Reject(command.Reason!, command.Actor, clock.GetUtcNow()), cancel);
+            grant =>
+            {
+                var reason = AccessGrant.RequireReason(command.Reason);
+
+                return reason.IsFailure
+                    ? reason.Error
+                    : grant.Reject(reason.Value, command.Actor, clock.GetUtcNow());
+            },
+            cancel);
 
     private async Task<Result<AccessGrantView, Failure>> ApplyAsync(
         GrantCommand command, Side side, Func<AccessGrant, Result<AccessGrant, Failure>> transition,
