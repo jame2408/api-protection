@@ -47,6 +47,26 @@ public class ApiKey : AggregateRoot<Guid>
     public static int GetMaxActiveKeys() => MaxActiveKeysPerConsumerEnv;
     public static int GetMaxValidityDays() => MaxKeyValidityDays;
 
+    /// <summary>A key grants at least one scope.</summary>
+    public static Result<string[], Failure> RequireScopes(IReadOnlyList<string>? scopes)
+    {
+        if (scopes is not { Count: > 0 })
+            return FailureProvider.CreateFailure(ApiKeyFailureCodes.ValidationErrorScopesEmpty);
+
+        return scopes.ToArray();
+    }
+
+    /// <summary>A new key expires in the future, within the maximum validity.</summary>
+    public static Result<DateTimeOffset, Failure> RequireValidExpiry(DateTimeOffset expiresAt, DateTimeOffset now)
+    {
+        if (expiresAt <= now)
+            return FailureProvider.CreateFailure(ApiKeyFailureCodes.ValidationErrorExpiresAtPast);
+        if (expiresAt > now.AddDays(MaxKeyValidityDays))
+            return FailureProvider.CreateFailure(ApiKeyFailureCodes.ExpiresAtExceedsMax);
+
+        return expiresAt;
+    }
+
     /// <summary>
     /// Creates a new ApiKey. Returns the aggregate and the raw key (display once).
     /// </summary>

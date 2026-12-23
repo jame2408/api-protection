@@ -53,19 +53,18 @@ public class CreateApiKeyHandler(
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.KeyNameDuplicate);
 
         // 4. Guard: scopes
-        if (command.Scopes is not { Count: > 0 })
-            return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorScopesEmpty);
+        var scopes = ApiKey.RequireScopes(command.Scopes);
+        if (scopes.IsFailure)
+            return scopes.Error;
 
         var allScopesExist = await scopeRegistry.AllExistAsync(command.Scopes, cancel);
         if (!allScopesExist)
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ScopeNotFound);
 
         // 5. Guard: expiry
-        var now = clock.GetUtcNow();
-        if (command.ExpiresAt <= now)
-            return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorExpiresAtPast);
-        if (command.ExpiresAt > now.AddDays(ApiKey.GetMaxValidityDays()))
-            return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ExpiresAtExceedsMax);
+        var expiry = ApiKey.RequireValidExpiry(command.ExpiresAt, clock.GetUtcNow());
+        if (expiry.IsFailure)
+            return expiry.Error;
 
         // 6. Create AccessPolicy (I2) — gets policyId before creating key
         var keyId = Guid.NewGuid();
