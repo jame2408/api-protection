@@ -1,8 +1,19 @@
+using ApiKeyManagement.SharedKernel.Application;
+
 namespace ApiKeyManagement.TeamAccess.Domain;
+
+/// <param name="VisibleToTeamIds">Null is unrestricted; otherwise only grants with one of these on either side.</param>
+public sealed record AccessGrantFilter(
+    string TenantId, Guid? ProviderTeamId, Guid? ConsumerTeamId, AccessGrantStatus? Status,
+    IReadOnlyList<Guid>? VisibleToTeamIds);
 
 public interface IAccessGrantRepository
 {
     void Add(AccessGrant grant);
+
+    /// <summary>Untracked, newest first.</summary>
+    Task<PageSlice<AccessGrant>> ListAsync(
+        AccessGrantFilter filter, PageRequest<Guid> page, CancellationToken cancel = default);
 
     /// <summary>Tracked; null when the tenant has no such grant.</summary>
     Task<AccessGrant?> GetByIdAsync(Guid grantId, string tenantId, CancellationToken cancel = default);

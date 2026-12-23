@@ -71,6 +71,36 @@ public class AccessGrantApiTests(MessagingFixture fixture)
             .Should().Be((HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION"));
     }
 
+    [Fact]
+    public async Task Grants_CanBeFilteredAndReadByWhoeverTheyConcern()
+    {
+        var seeded = await SeedGrantAsync(AccessGrantStatus.Active);
+        using var member = Member(seeded, "consumer-admin");
+        using var security = Client(TestTokenFactory.CreateSecurityAdminToken());
+        var url = $"/api/v1/tenants/{seeded.TenantId}/access-grants";
+
+        using var grant = await GetAsync(member, $"{url}/{seeded.GrantId}");
+        var provider = grant.RootElement.GetProperty("providerTeamId").GetGuid();
+        var consumer = grant.RootElement.GetProperty("consumerTeamId").GetGuid();
+        using var matching = await GetAsync(
+            security, $"{url}?providerTeamId={provider}&consumerTeamId={consumer}&status=Active");
+        using var other = await GetAsync(security, $"{url}?status=Revoked");
+
+        grant.RootElement.GetProperty("isConsumerAdmin").GetBoolean().Should().BeTrue();
+        matching.RootElement.GetProperty("data").GetArrayLength().Should().Be(1);
+        other.RootElement.GetProperty("data").GetArrayLength().Should().Be(0);
+        (await security.GetAsync($"{url}/{Guid.NewGuid()}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await security.GetAsync($"{url}?pageSize=0")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    private static async Task<JsonDocument> GetAsync(HttpClient client, string url)
+    {
+        using var response = await client.GetAsync(url);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    }
+
     private static async Task<(HttpStatusCode, string?)> PostAsync(
         HttpClient client, Seeded seeded, Guid grantId, string action, string value)
     {

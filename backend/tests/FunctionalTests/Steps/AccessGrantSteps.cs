@@ -114,6 +114,38 @@ public class AccessGrantSteps(FunctionalTestContext ctx)
     public Task WhenRevoking(string reason)
         => PostToGrantAsync("revoke", new AccessGrantWorkflowEndpoints.ReasonRequest(reason));
 
+    [Given(@"租戶 ""([^""]*)"" 另有團隊 ""([^""]*)""，Consumer 為 ""([^""]*)""，管理者為 ""([^""]*)""")]
+    public async Task GivenAnotherTeam(string tenantId, string name, string consumerId, string admin)
+    {
+        _ctx.CurrentTenantId = tenantId;
+        _ctx.AddSeedTeam(name, consumerId, admin);
+        await Db.SaveChangesAsync();
+    }
+
+    [When(@"操作者查詢授權列表")]
+    public Task WhenListingGrants() => CaptureAsync(_ctx.Client.GetAsync($"{TenantUrl}/access-grants"));
+
+    [Then(@"授權列表的使用方團隊依序為 ""([^""]*)""")]
+    public void ThenListedConsumers(string names)
+    {
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK, _ctx.ResponseBody);
+        using var body = JsonDocument.Parse(_ctx.ResponseBody!);
+        body.RootElement.GetProperty("data").EnumerateArray()
+            .Select(g => g.GetProperty("consumerTeamName").GetString())
+            .Should().Equal(Split(names));
+    }
+
+    [Then(@"操作者查詢 ""([^""]*)"" 的授權被拒絕，回應為 403 FORBIDDEN")]
+    public async Task ThenGrantIsHidden(string consumer)
+    {
+        var team = await TeamNamedAsync(consumer);
+        var grant = await Db.AccessGrants.AsNoTracking().SingleAsync(g => g.ConsumerTeamId == team.Id);
+        await CaptureAsync(_ctx.Client.GetAsync($"{TenantUrl}/access-grants/{grant.Id}"));
+
+        ProblemAssertions.RequireProblem(
+            _ctx.Response!, _ctx.ResponseBody!, HttpStatusCode.Forbidden, "FORBIDDEN");
+    }
+
     [Then(@"授權狀態為 (Requested|Active|Rejected|Revoked)，裁決原因為「([^」]*)」")]
     public async Task ThenGrantDecision(AccessGrantStatus status, string reason)
     {

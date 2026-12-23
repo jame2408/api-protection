@@ -6,6 +6,9 @@ public interface ITeamRepository
 {
     void Add(Team team);
 
+    /// <summary>Every team of the tenant, untracked.</summary>
+    Task<IReadOnlyList<Team>> ListAllAsync(string tenantId, CancellationToken cancel = default);
+
     /// <summary>Untracked, newest first.</summary>
     Task<PageSlice<Team>> ListAsync(string tenantId, PageRequest<Guid> page, CancellationToken cancel = default);
 

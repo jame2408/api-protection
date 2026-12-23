@@ -40,5 +40,8 @@ public class TeamRepository(AppDbContext db) : ITeamRepository
         return new PageSlice<Team>(items, total);
     }
 
+    public async Task<IReadOnlyList<Team>> ListAllAsync(string tenantId, CancellationToken cancel = default)
+        => await db.Teams.AsNoTracking().Where(t => t.TenantId == tenantId).ToListAsync(cancel);
+
     public Task SaveChangesAsync(CancellationToken cancel = default) => db.SaveChangesAsync(cancel);
 }

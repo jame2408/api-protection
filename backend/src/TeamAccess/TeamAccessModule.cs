@@ -45,6 +45,7 @@ public static class TeamAccessModule
         services.AddScoped<IRequestAccessHandler, RequestAccessHandler>();
         services.AddScoped<IAccessGrantWorkflowHandler, AccessGrantWorkflowHandler>();
         services.AddScoped<IRevokeAccessGrantHandler, RevokeAccessGrantHandler>();
+        services.AddScoped<IAccessGrantQueryHandler, AccessGrantQueryHandler>();
         return services;
     }
 
@@ -58,6 +59,7 @@ public static class TeamAccessModule
         RequestAccessEndpoint.Map(app);
         AccessGrantWorkflowEndpoints.Map(app);
         RevokeAccessGrantEndpoint.Map(app);
+        AccessGrantQueryEndpoints.Map(app);
         return app;
     }
 }

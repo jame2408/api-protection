@@ -92,7 +92,6 @@ Feature: 跨團隊存取授權
     Then  授權狀態為 Revoked，裁決原因為「金鑰外洩」
     And   該授權產生 AccessGrantRevoked 事件
 
-  @ignore
   Scenario: 查詢授權 — 只看得到與自己團隊相關者
     Given 租戶 "tenant-A" 另有團隊 "reports"，Consumer 為 "consumer-rep"，管理者為 "erin"
     And   "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Active
