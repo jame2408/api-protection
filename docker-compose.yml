@@ -1,6 +1,38 @@
 # 僅供本機開發：密碼是公開的 dev 值，埠只綁 127.0.0.1。預設埠被占用時用環境變數換埠。
 # `--profile app` 另外起 migration、API 與管理介面；不帶 profile 只起相依服務。
+# `--profile oidc` 改以 Keycloak 登入（與 app 擇一，兩者用同樣的埠）。
 name: apikeymgmt-dev
+
+x-api-environment: &api-environment
+  ConnectionStrings__Default: "Host=postgres;Database=apikeymgmt_dev;Username=postgres;Password=dev-only-password"
+  Redis__ConnectionString: "redis:6379"
+  RabbitMq__Host: "amqp://guest:guest@rabbitmq:5672/"
+  ApiKeyHashing__Pepper: "ZGV2ZWxvcG1lbnQtb25seS1wZXBwZXItMzJieXRlcyE="
+  ScopeRegistry__Scopes__0: "orders:read"
+  ScopeRegistry__Scopes__1: "orders:write"
+  ScopeRegistry__Scopes__2: "payments:read"
+
+x-api: &api
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+    target: api
+  read_only: true
+  tmpfs:
+    - /tmp
+  depends_on: &api-depends-on
+    migrate:
+      condition: service_completed_successfully
+    rabbitmq:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+x-web-environment: &web-environment
+  NUXT_API_BASE_URL: "http://api:8080"
+  NUXT_SESSION_PASSWORD: "dev-only-session-password-at-least-32-chars"
+  # 本機走 HTTP；部署環境不要設。
+  NUXT_COOKIE_SECURE: "false"
 
 services:
   postgres:
@@ -35,7 +67,7 @@ services:
       retries: 30
 
   migrate:
-    profiles: ["app"]
+    profiles: ["app", "oidc"]
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -50,43 +82,20 @@ services:
         condition: service_healthy
 
   api:
+    <<: *api
     profiles: ["app"]
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-      target: api
     # 金鑰與 appsettings.Development.json 相同，scripts/dev-jwt.sh 簽的 token 可直接用。
     environment:
-      ConnectionStrings__Default: "Host=postgres;Database=apikeymgmt_dev;Username=postgres;Password=dev-only-password"
-      Redis__ConnectionString: "redis:6379"
-      RabbitMq__Host: "amqp://guest:guest@rabbitmq:5672/"
-      ApiKeyHashing__Pepper: "ZGV2ZWxvcG1lbnQtb25seS1wZXBwZXItMzJieXRlcyE="
+      <<: *api-environment
       Jwt__SigningKey: "TzFKmqZI5kbLcO/Cb+m/dWAYo2Ep8PxebhpxBuwrnto="
-      ScopeRegistry__Scopes__0: "orders:read"
-      ScopeRegistry__Scopes__1: "orders:write"
-      ScopeRegistry__Scopes__2: "payments:read"
     ports:
       - "127.0.0.1:${DEV_API_PORT:-8080}:8080"
-    read_only: true
-    tmpfs:
-      - /tmp
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
 
   web:
     profiles: ["app"]
     build:
       context: ./frontend
-    environment:
-      NUXT_API_BASE_URL: "http://api:8080"
-      NUXT_SESSION_PASSWORD: "dev-only-session-password-at-least-32-chars"
-      # 本機走 HTTP；部署環境不要設。
-      NUXT_COOKIE_SECURE: "false"
+    environment: *web-environment
     ports:
       - "127.0.0.1:${DEV_WEB_PORT:-3000}:3000"
     read_only: true
@@ -95,3 +104,72 @@ services:
     depends_on:
       api:
         condition: service_started
+
+  # 瀏覽器與容器必須用同一個 issuer：瀏覽器把 *.localhost 解析到 127.0.0.1，
+  # 容器內由網路別名指到這裡，所以容器內外的埠要相同。
+  keycloak:
+    profiles: ["oidc"]
+    image: quay.io/keycloak/keycloak:26.7.3
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: dev-only-password
+      KC_HTTP_PORT: "${DEV_KEYCLOAK_PORT:-18081}"
+      KC_HOSTNAME: "http://idp.localhost:${DEV_KEYCLOAK_PORT:-18081}"
+      KC_HEALTH_ENABLED: "true"
+      # realm 匯入檔的 redirect URI。
+      WEB_ORIGIN: "http://localhost:${DEV_WEB_PORT:-3000}"
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - "127.0.0.1:${DEV_KEYCLOAK_PORT:-18081}:${DEV_KEYCLOAK_PORT:-18081}"
+    networks:
+      default:
+        aliases: ["idp.localhost"]
+    healthcheck:
+      # image 沒有 curl。
+      test:
+        - CMD
+        - bash
+        - -c
+        - "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: x\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"
+      interval: 3s
+      retries: 60
+
+  api-oidc:
+    <<: *api
+    profiles: ["oidc"]
+    environment:
+      <<: *api-environment
+      # 只有 Development 接受 http 的 Authority。
+      ASPNETCORE_ENVIRONMENT: Development
+      Jwt__Authority: "http://idp.localhost:${DEV_KEYCLOAK_PORT:-18081}/realms/apikeymgmt"
+      Jwt__Audience: "apikeymgmt-api"
+    ports:
+      - "127.0.0.1:${DEV_API_PORT:-8080}:8080"
+    depends_on:
+      <<: *api-depends-on
+      keycloak:
+        condition: service_healthy
+
+  web-oidc:
+    profiles: ["oidc"]
+    build:
+      context: ./frontend
+    environment:
+      <<: *web-environment
+      NUXT_API_BASE_URL: "http://api-oidc:8080"
+      NUXT_APP_ORIGIN: "http://localhost:${DEV_WEB_PORT:-3000}"
+      NUXT_OIDC_ISSUER: "http://idp.localhost:${DEV_KEYCLOAK_PORT:-18081}/realms/apikeymgmt"
+      NUXT_OIDC_CLIENT_ID: "apikeymgmt-web"
+      NUXT_OIDC_CLIENT_SECRET: "dev-only-web-client-secret"
+    ports:
+      - "127.0.0.1:${DEV_WEB_PORT:-3000}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    depends_on:
+      api-oidc:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
