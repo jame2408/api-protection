@@ -574,7 +574,7 @@ JWT Claims：
 | VALIDATION_ERROR:public_key_invalid | 400 | `Signature` 未附公鑰，或不是 P-256 SPKI PEM（回應與日誌不含輸入內容） |
 | VALIDATION_ERROR:public_key_unexpected | 400 | `Bearer` 金鑰帶了 `publicKey` |
 | SIGNATURE_REQUIRED_BY_SCOPE | 422 | 要求 `Bearer` 但 scope 需要簽章 |
-| PUBLIC_KEY_ALREADY_REGISTERED | 409 | 此公鑰已登記過（含已撤銷的金鑰）；不透露屬於誰 |
+| PUBLIC_KEY_ALREADY_REGISTERED | 409 | 同一租戶已登記過此公鑰（含已撤銷的金鑰）。其他租戶的登記不影響，也不透露 |
 
 ---
 

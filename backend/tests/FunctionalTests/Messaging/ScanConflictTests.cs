@@ -202,8 +202,9 @@ public class ScanConflictTests(MessagingFixture fixture)
         public Task<ApiKey?> FindForValidationAsync(Guid keyId, CancellationToken cancel = default)
             => inner.FindForValidationAsync(keyId, cancel);
 
-        public Task<bool> ExistsThumbprintAsync(string publicKeyThumbprint, CancellationToken cancel = default)
-            => inner.ExistsThumbprintAsync(publicKeyThumbprint, cancel);
+        public Task<bool> ExistsThumbprintAsync(
+            string tenantId, string publicKeyThumbprint, CancellationToken cancel = default)
+            => inner.ExistsThumbprintAsync(tenantId, publicKeyThumbprint, cancel);
 
         public Task<int> CountActiveAsync(
             string consumerId, string environment, string tenantId, CancellationToken cancel = default)

@@ -140,7 +140,7 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 回滾：
 
 - 只退程式：把版本號改回舊版再 `kubectl apply -k`（或 `kubectl rollout undo`）。前提是舊版能在新 schema 上運作。
-- 已建立簽章金鑰後不要退回不支援 ADR-037 的版本：舊版讀不了沒有 `KeyHash` 的列，也不會強制 scope 的簽章要求。`AddRequestSignatures` 的 down migration 在有簽章金鑰時會失敗。
+- 已建立簽章金鑰後不要退回不支援 ADR-037 的版本：舊版讀不了沒有 `KeyHash` 的列，也不會強制 scope 的簽章要求。`AddRequestSignatures` 的 down migration 在有簽章金鑰時會失敗。`ScopeThumbprintToTenant` 的 down migration 在兩個租戶登記過同一公鑰時會失敗。
 - schema 也要退：用**新版**的 migrations image 執行，參數給舊版最後一個 migration 名稱（舊版 image 不含較新的
   migration，退不了）。down migration 可能丟資料，先備份；不確定時以備份還原。
 

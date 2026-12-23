@@ -404,20 +404,43 @@ public class SignatureApiTests(MessagingFixture fixture)
     }
 
     [Fact]
-    public async Task ConcurrentRegistrationsOfOnePublicKey_AdmitExactlyOne()
+    public async Task ConcurrentRegistrationsOfOnePublicKey_AdmitExactlyOnePerTenant()
     {
-        var first = await SeedTenantAsync();
-        var second = await SeedTenantAsync();
+        var tenant = await SeedTenantAsync();
         using var admin = Admin();
         using var signer = new TestSigner();
 
         var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(
-            i => CreateAsync(admin, i % 2 == 0 ? first : second, Scope, null, signer.PublicKeyPem)));
+            _ => CreateAsync(admin, tenant, Scope, null, signer.PublicKeyPem)));
 
         results.Should().ContainSingle(r => r.Status == HttpStatusCode.Created);
         results.Where(r => r.Status != HttpStatusCode.Created).Should().OnlyContain(r =>
             r.Status == HttpStatusCode.Conflict
             && r.Body.GetProperty("errorCode").GetString() == "PUBLIC_KEY_ALREADY_REGISTERED");
+    }
+
+    /// <summary>A refusal across tenants would tell one tenant what another one registered.</summary>
+    [Fact]
+    public async Task TenantsMayRegisterTheSamePublicKey_AndASignatureStillNamesOneKey()
+    {
+        var first = await SeedTenantAsync();
+        var second = await SeedTenantAsync();
+        using var admin = Admin();
+        using var signer = new TestSigner();
+        var (firstStatus, firstKey) = await CreateAsync(admin, first, Scope, null, signer.PublicKeyPem);
+        var (secondStatus, secondKey) = await CreateAsync(admin, second, Scope, null, signer.PublicKeyPem);
+        firstStatus.Should().Be(HttpStatusCode.Created, firstKey.ToString());
+        secondStatus.Should().Be(HttpStatusCode.Created, secondKey.ToString());
+        var firstId = firstKey.GetProperty("keyId").GetGuid();
+        var secondId = secondKey.GetProperty("keyId").GetGuid();
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+
+        var request = JsonSerializer.Serialize(Signed(firstId, signer));
+        var redirected = request.Replace(firstId.ToString(), secondId.ToString(), StringComparison.Ordinal);
+        redirected.Should().NotBe(request);
+
+        (await VerdictAsync(gateway, JsonDocument.Parse(redirected).RootElement)).Should().Be("SIGNATURE_INVALID");
+        (await VerdictAsync(gateway, JsonDocument.Parse(request).RootElement)).Should().Be("valid");
     }
 
     [Fact]

@@ -29,7 +29,8 @@ public interface IApiKeyRepository
         string scope, string tenantId, string consumerId, CancellationToken cancel = default);
 
     /// <summary>Across tenants and every status.</summary>
-    Task<bool> ExistsThumbprintAsync(string publicKeyThumbprint, CancellationToken cancel = default);
+    Task<bool> ExistsThumbprintAsync(
+        string tenantId, string publicKeyThumbprint, CancellationToken cancel = default);
 
     /// <summary>The tenant of each non-terminal bearer key holding the scope, across tenants.</summary>
     Task<IReadOnlyList<string>> ListTenantsOfBearerHoldersAsync(string scope, CancellationToken cancel = default);

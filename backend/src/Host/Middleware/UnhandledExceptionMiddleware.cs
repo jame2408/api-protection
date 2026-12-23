@@ -71,7 +71,7 @@ public partial class UnhandledExceptionMiddleware(
         {
             InnerException: PostgresException
             {
-                SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_ApiKeys_PublicKeyThumbprint"
+                SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_ApiKeys_TenantId_PublicKeyThumbprint"
             }
         } => ApiKeyFailureCodes.PublicKeyAlreadyRegistered,
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }

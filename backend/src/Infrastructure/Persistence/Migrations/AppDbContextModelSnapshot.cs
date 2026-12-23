@@ -420,7 +420,7 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.HasIndex("KeyHash")
                         .IsUnique();
 
-                    b.HasIndex("PublicKeyThumbprint")
+                    b.HasIndex("TenantId", "PublicKeyThumbprint")
                         .IsUnique();
 
                     b.HasIndex("ConsumerId", "Environment", "TenantId", "Status");

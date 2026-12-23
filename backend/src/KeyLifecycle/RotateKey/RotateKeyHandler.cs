@@ -80,7 +80,7 @@ public class RotateKeyHandler(
 
         // 憑證類型沿用原金鑰；簽章金鑰要換一把沒登記過的公鑰（ADR-037 §1）。
         var credential = await credentialRequirement.ResolveAsync(
-            keyA.CredentialType, command.PublicKey, keyA.Scopes, cancel);
+            keyA.TenantId, keyA.CredentialType, command.PublicKey, keyA.Scopes, cancel);
         if (credential.IsFailure)
             return credential.Error;
 

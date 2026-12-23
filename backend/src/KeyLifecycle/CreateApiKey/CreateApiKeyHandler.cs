@@ -75,7 +75,7 @@ public class CreateApiKeyHandler(
             return expiry.Error;
 
         var credential = await credentialRequirement.ResolveAsync(
-            command.CredentialType, command.PublicKey, command.Scopes, cancel);
+            command.TenantId, command.CredentialType, command.PublicKey, command.Scopes, cancel);
         if (credential.IsFailure)
             return credential.Error;
 

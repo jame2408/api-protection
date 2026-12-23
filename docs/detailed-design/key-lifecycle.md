@@ -279,7 +279,7 @@ RawKeyMaterial {
 
 `RequiresSignature`（ADR-037 §2）：持有任一此類 scope 的金鑰必須是 `Signature`，建立、輪替與驗證時都檢查。團隊註冊者預設 `true`，設定檔登錄的新列依 `ScopeRegistry:RequireSignatureByDefault`。
 
-金鑰的 `CredentialType` 建立後不可變：`Bearer` 只有 `KeyPrefix`、`KeyHash`；`Signature` 只有公鑰（SPKI）與 RFC 7638 thumbprint（全域唯一），由資料庫 check constraint 保證。
+金鑰的 `CredentialType` 建立後不可變：`Bearer` 只有 `KeyPrefix`、`KeyHash`；`Signature` 只有公鑰（SPKI）與 RFC 7638 thumbprint（租戶內唯一，含已撤銷者；跨租戶可登記同一公鑰且互不透露），由資料庫 check constraint 保證。
 
 Scope Registry 是 Key Lifecycle Context 的參考資料（非 Aggregate），紀錄所有可用的 `resource:action` 組合。
 
