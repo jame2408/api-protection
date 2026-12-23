@@ -49,8 +49,9 @@ public static class ApiProblem
             return mapped;
         }
 
-        // VALIDATION_ERROR:* is handled by prefix.
-        if (code.StartsWith(ValidationErrorPrefix, StringComparison.Ordinal))
+        // VALIDATION_ERROR and VALIDATION_ERROR:{detail}; not every code that happens to share the letters.
+        if (code == ValidationErrorPrefix
+            || code.StartsWith(ValidationErrorPrefix + ":", StringComparison.Ordinal))
         {
             return new(StatusCodes.Status400BadRequest, "Validation Error");
         }
