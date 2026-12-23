@@ -9,7 +9,6 @@ Feature: 驗證簽章請求
     Then  驗證通過，valid 為 true
     And   回應的 cacheable 為 false
 
-  @ignore
   Scenario Outline: 簽章涵蓋的請求資訊被竄改 — 拒絕
     When  Gateway 轉送 "key-S" 簽署的請求，但<欄位>被改過
     Then  驗證失敗，errorCode 為 "SIGNATURE_INVALID"，httpStatusHint 為 401
