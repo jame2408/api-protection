@@ -980,7 +980,7 @@ JWT Claims：
 |:-----|:---|
 | Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer |
 
-**Response `200 OK`：** 依名稱排序（ordinal），不分頁。TenantAdmin、Consumer 只看得到無擁有者的 scope 與自己租戶團隊擁有的 scope；PlatformAdmin、SecurityAdmin 看全部。
+**Response `200 OK`：** 依名稱排序（ordinal），不分頁。只列已核可（`Approved`）者。TenantAdmin、Consumer 只看得到無擁有者的 scope 與自己租戶團隊擁有的 scope；PlatformAdmin、SecurityAdmin 看全部。
 
 ```json
 { "data": ["orders:read", "orders:write"] }
@@ -1581,7 +1581,13 @@ JWT Claims：
 | POST /access-grants/{grantId}/amend | TenantAdmin, Consumer, PlatformAdmin | 使用方團隊管理者 |
 | POST /access-grants/{grantId}/revoke | TenantAdmin, Consumer, PlatformAdmin, SecurityAdmin | 提供方團隊管理者、SecurityAdmin 或 PlatformAdmin |
 
-另有 `PUT /api/v1/admin/scopes/{scope}/owner`（PlatformAdmin）。
+平台端點（不在租戶前綴下）：
+
+| 端點 | 角色 policy |
+|:--|:--|
+| GET /api/v1/admin/scopes | PlatformAdmin, SecurityAdmin |
+| POST /api/v1/admin/scopes/{scope}/approve、reject | PlatformAdmin |
+| PUT /api/v1/admin/scopes/{scope}/owner | PlatformAdmin |
 
 #### Request Body
 
@@ -1590,7 +1596,9 @@ JWT Claims：
 | POST /teams | `{ "name", "consumerId", "adminSubjects": [] }` |
 | PUT /teams/{teamId}/admins | `{ "adminSubjects": [] }` |
 | POST /teams/{teamId}/scopes | `{ "name": "orders:read" }` |
-| PUT /admin/scopes/{scope}/owner | `{ "teamId" }` |
+| PUT /admin/scopes/{scope}/owner | `{ "teamId": "…" \| null, "force": false }`（`teamId` 必須出現；`null` 為收回成無主） |
+| POST /admin/scopes/{scope}/reject | `{ "reason" }` |
+| POST /admin/scopes/{scope}/approve | 無 |
 | POST /teams/{teamId}/access-requests | `{ "providerTeamId", "scopes": [], "justification" }` |
 | amend | `{ "scopes": [] }`（新的完整集合） |
 | reject、reject-amendment、revoke | `{ "reason" }` |
@@ -1617,8 +1625,24 @@ JWT Claims：
   "createdAt": "…", "updatedAt": "…" }
 ```
 
-`status` 為 `Requested`、`Active`、`Rejected`、`Revoked`。`scope` 登錄與指派回 `{ "name", "ownerTeamId" }`（201／200）；`GET /teams/{teamId}/scopes` 回 `{ "data": [] }`（ordinal 排序，不分頁）。
+`status` 為 `Requested`、`Active`、`Rejected`、`Revoked`。scope 登錄（201）、核可與指派（200）回 `{ "name", "ownerTeamId", "status" }`，拒絕回 204；`GET /teams/{teamId}/scopes` 回 `{ "data": [{ "name", "status" }] }`（ordinal 排序，不分頁）。
 `GET /teams` 與 `GET /access-grants` 依 §2.3 分頁（新到舊）；後者可篩 `providerTeamId`、`consumerTeamId`、`status`。
+
+#### scope 的核可與歸屬
+
+- `status` 為 `Approved` 或 `Pending`。團隊註冊者為 `Pending`，核可前不可用於金鑰（`SCOPE_NOT_FOUND`）與授權（`SCOPE_NOT_OWNED_BY_PROVIDER`），不出現在 `GET /api/v1/scopes`。
+- `GET /api/v1/admin/scopes` 查詢參數：`status`、`owned`（`true`／`false`）、`name`（部分符合，不分大小寫）、`pageSize`、`cursor`。依名稱遞增分頁（§2.3）。元素：
+
+```json
+{ "name": "orders:read", "status": "Pending", "ownerTeamId": "…", "ownerTeamName": "orders",
+  "ownerTenantId": "…", "createdAt": "…" }
+```
+
+無主者三個 `owner*` 欄位為 `null`；設定檔登錄與升級前的列 `createdAt` 為 `null`。
+
+- approve、reject 只適用 `Pending`，否則 `INVALID_STATE_TRANSITION`。reject 刪除該列，名稱可再註冊。
+- 變更擁有者：`Pending` scope 回 `INVALID_STATE_TRANSITION`；指定目前的擁有者為無操作。轉移或收回時仍有 Active 授權包含該 scope，回 `SCOPE_IN_ACTIVE_GRANT`（`force` 不能略過，須先修改或收回授權）。指派或轉移會使其他租戶、或同租戶其他 Consumer 的非終態金鑰無法照原樣輪替時，未帶 `force: true` 回 `SCOPE_IN_USE`，problem 另含 `affectedKeys`、`affectedTenants`（只有數量）。
+- 稽核動作 `SCOPE_APPROVED`、`SCOPE_REJECTED`、`SCOPE_OWNER_CHANGED`（resourceType `Scope`）。事件歸屬擁有團隊的租戶；收回為無主時歸原擁有者的租戶。
 
 #### 金鑰端點的變動
 
@@ -1638,10 +1662,11 @@ JWT Claims：
 | TEAM_NAME_DUPLICATE | 409 | 團隊名稱重複 |
 | TEAM_CONSUMER_ALREADY_LINKED | 409 | Consumer 已屬於某團隊 |
 | SCOPE_NAME_DUPLICATE | 409 | scope 名稱已存在 |
-| SCOPE_ALREADY_OWNED | 409 | 指派擁有者時 scope 已有擁有者 |
-| SCOPE_NOT_OWNED_BY_PROVIDER | 422 | 申請的 scope 不屬於提供方 |
+| SCOPE_IN_USE | 409 | 變更擁有者會使既有金鑰無法照原樣輪替且未帶 `force` |
+| SCOPE_IN_ACTIVE_GRANT | 409 | 轉移或收回時仍有 Active 授權包含該 scope |
+| SCOPE_NOT_OWNED_BY_PROVIDER | 422 | 申請或核准的 scope 不是提供方已核可的 scope |
 | ACCESS_GRANT_ALREADY_EXISTS | 409 | 該對團隊已有待審或生效授權 |
-| INVALID_STATE_TRANSITION | 409 | 授權狀態不允許此操作 |
+| INVALID_STATE_TRANSITION | 409 | 授權或 scope 狀態不允許此操作 |
 | GRANT_NOT_FOUND | 422 | 建立或輪替金鑰時的授權不存在或不屬於該 Consumer |
 | GRANT_NOT_ACTIVE | 409 | 授權未生效或已收回 |
 | SCOPE_NOT_GRANTED | 422 | 需要授權而未帶，或 scope 超出授權 |
@@ -1817,6 +1842,9 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | C2: ChangeAdmins | PUT | /tenants/{tenantId}/teams/{teamId}/admins | ✅ |
 | C3: RegisterScope | POST | /tenants/{tenantId}/teams/{teamId}/scopes | ✅ |
 | C4: AssignScopeOwner | PUT | /admin/scopes/{scope}/owner | ✅ |
+| C12: ApproveScope | POST | /admin/scopes/{scope}/approve | ✅ |
+| C13: RejectScope | POST | /admin/scopes/{scope}/reject | ✅ |
+| Q: ListScopeRegistrations | GET | /admin/scopes | ✅ |
 | C5: RequestAccess | POST | /tenants/{tenantId}/teams/{teamId}/access-requests | ✅ |
 | C6–C11 | POST | /tenants/{tenantId}/access-grants/{grantId}/{approve,reject,amend,approve-amendment,reject-amendment,revoke} | ✅ |
 | Q: ListTeams / GetTeam / ListTeamScopes | GET | /tenants/{tenantId}/teams… | ✅ |
@@ -1839,6 +1867,6 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Access Policy | 3 |
 | Monitoring & Detection | 7 |
 | Audit & Compliance | 3 |
-| Team Access | 16 |
+| Team Access | 19 |
 | Data Plane (Internal) | 1 |
-| **總計** | **49** |
+| **總計** | **52** |

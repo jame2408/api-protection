@@ -18,8 +18,12 @@ Team { teamId, tenantId, name, consumerId, adminSubjects[], createdAt }
 |:--|:--|:--|:--|:--|
 | C1 RegisterTeam | TenantAdmin、PlatformAdmin | Tenant／Consumer 有效（I1）；name 1–200 且租戶內唯一（INV-1）；Consumer 尚未屬於任何團隊（INV-2）；名單非空（INV-3） | 建立 | TeamRegistered |
 | C2 ChangeAdmins | TenantAdmin、PlatformAdmin | Team 存在；名單非空（INV-3） | 名單整批取代 | TeamAdminsChanged |
-| C3 RegisterScope | 該團隊管理者 | Team 存在；格式 `resource:action`（INV-4）；名稱全域唯一（INV-5） | 新增 scope，擁有者為本團隊 | TeamScopeRegistered |
-| C4 AssignScopeOwner | PlatformAdmin | scope 存在且無擁有者；Team 存在 | 設定擁有者 | TeamScopeRegistered |
+| C3 RegisterScope | 該團隊管理者 | Team 存在；格式 `resource:action`（INV-4）；名稱全域唯一（INV-5） | 新增 `Pending` scope，擁有者為本團隊 | TeamScopeRegistered |
+| C4 AssignScopeOwner | PlatformAdmin | scope 存在且為 `Approved`；新 Team 存在（或 null）；無 Active 授權包含它（INV-9）；受影響金鑰需 `force` | 指派、轉移或收回擁有者 | ScopeOwnerChanged |
+| C12 ApproveScope | PlatformAdmin | scope 存在且為 `Pending` | `Approved` | ScopeApproved |
+| C13 RejectScope | PlatformAdmin | scope 存在且為 `Pending`；reason 必填 | 刪除，名稱可再註冊 | ScopeRejected |
+
+scope 事件掛在擁有團隊上（收回為無主時掛原擁有者），租戶取自該團隊；稽核的 resourceType 為 `Scope`。
 
 名單每項 1–200 字，最多 50 人，重複值只留一筆。
 
@@ -31,7 +35,8 @@ Team { teamId, tenantId, name, consumerId, adminSubjects[], createdAt }
 | INV-2 | 團隊與 Consumer 1:1 |
 | INV-3 | 管理者名單至少一人 |
 | INV-4 | 新註冊的 scope 名稱為 `resource:action`，兩段各為小寫英數、`-`、`_`、`.`，全長最多 200（不回溯套用設定檔登錄者） |
-| INV-5 | scope 名稱全域唯一，擁有者一經指定不變 |
+| INV-5 | scope 名稱全域唯一；`Pending` scope 不可用於金鑰與授權 |
+| INV-9 | Active 授權包含的 scope 不可轉移或收回；核准授權與修改時 scope 仍須屬於提供方，兩者以同一把 advisory lock 序列化 |
 
 ---
 
@@ -92,7 +97,7 @@ grantId 無值且 foreign  → SCOPE_NOT_GRANTED
 |:--|:--|:--|
 | `IAccessGrantValidator` | Team Access | KeyLifecycle |
 | `ITeamDirectory`（Consumer → Team） | Team Access | KeyLifecycle |
-| `IScopeCatalog`（登錄、指派、列出團隊 scope、查擁有者） | KeyLifecycle | Team Access |
+| `IScopeCatalog`（登錄、核可、拒絕、指派、列出、查擁有者、計算受影響金鑰） | KeyLifecycle | Team Access |
 | `IGrantedKeyRevoker` | KeyLifecycle | Team Access |
 
 `IScopeCatalog` 與 `IGrantedKeyRevoker` 的變更由呼叫端的 unit of work 一起提交。
@@ -116,4 +121,5 @@ IAccessGrantRepository Add / GetById / ExistsOpen(provider, consumer) / List(fil
 | 團隊的 consumerId | 本團隊（管理者或所屬 Consumer）、TenantAdmin、PlatformAdmin、SecurityAdmin |
 | 管理者名單 | 本團隊管理者、TenantAdmin、PlatformAdmin、SecurityAdmin |
 | scope 清單 | 同租戶任何角色、SecurityAdmin |
+| 全平台 scope 登錄（含待核可與無主） | PlatformAdmin、SecurityAdmin |
 | 授權 | TenantAdmin、PlatformAdmin、SecurityAdmin 全部；其他只看自己管理或所屬 Consumer 的團隊相關者 |

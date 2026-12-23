@@ -9,6 +9,7 @@
 Accepted (2026-12-23)
 
 - 修訂 `docs/adr/adr-027-team-access-bc-and-sharedkernel-contract.md` §5 與 Implementation Rule 4 的適用範圍（見 §3）；其餘不變。
+- 2026-12-23 修訂：新增 §6（scope 需核可、擁有者可轉移與收回），取代 §3「只有 PlatformAdmin 能指派擁有者」的單向指派與 §5 中對應的範圍。
 - 依 `docs/adr/adr-030-discovery-freeze-scoped-lift.md` §4 解除 Team Access 場景凍結；場景須能指回 discovery 事實 R1–R13、裁決 H1–H6 或本 ADR。
 
 同步項目：`docs/design/api-spec.md`（新章節與對照表）、`docs/design/design-doc.md` §3 Context Map 與 Q6、`docs/detailed-design/team-access.md`（新）、`docs/design/discovery/role-management/{adr-topics,open-questions}.md` 銷案。
@@ -76,6 +77,16 @@ grant 轉 Revoked 與其下所有非終態金鑰的撤銷一次提交；`AccessG
 ### 5. 不在本 ADR 範圍
 
 通知機制（OQ3）、移除 scope、定期審查、租戶暫停的級聯（design-doc Q8 維持不級聯）。
+
+### 6. scope 需平台核可，擁有者可轉移與收回（2026-12-23 修訂）
+
+修訂原因：scope 名稱全域唯一，資源服務可能只比對名稱。團隊自行註冊立即生效，等於任何租戶都能搶先註冊別人服務在用的名稱，並成為該名稱的授權者（跨租戶搶註）；而擁有者一經指定不變，註冊錯誤也無法更正。
+
+- scope 有狀態 `Approved`、`Pending`。既有列與設定檔登錄者為 `Approved`；團隊新註冊者為 `Pending`。`Pending` 不可用於金鑰與授權，不出現在 `GET /api/v1/scopes`。
+- PlatformAdmin 核可或拒絕 `Pending` scope。拒絕會刪除該列，名稱可再註冊。
+- PlatformAdmin 可指派、轉移擁有者，或收回為無主。仍有 Active 授權包含該 scope 時不可轉移或收回；會使非終態金鑰無法照原樣輪替時，需以 `force` 明示確認。
+- 核准授權與核准修改時重新確認 scope 仍屬提供方，且與擁有者變更序列化。
+- 設定檔的名稱已被團隊擁有或待核可時，啟動記 Error 日誌、不改資料、不阻擋啟動。
 
 ---
 
