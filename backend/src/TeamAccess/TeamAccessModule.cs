@@ -1,5 +1,6 @@
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedWeb;
+using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TeamAccess.RegisterTeam;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -16,6 +17,8 @@ public static class TeamAccessModule
         [ConsumerValidationFailureCodes.TenantNotFound] = new(StatusCodes.Status404NotFound, "Tenant Not Found"),
         [ConsumerValidationFailureCodes.ConsumerNotFound] = new(StatusCodes.Status404NotFound, "Consumer Not Found"),
         [ConsumerValidationFailureCodes.TenantSuspended] = new(StatusCodes.Status403Forbidden, "Tenant Suspended"),
+        [TeamFailureCodes.ConsumerAlreadyLinked] =
+            new(StatusCodes.Status409Conflict, "Team Consumer Already Linked"),
     });
 
     public static IServiceCollection AddTeamAccessModule(this IServiceCollection services)

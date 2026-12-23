@@ -47,6 +47,20 @@ public class TeamSteps(FunctionalTestContext ctx)
         => CaptureAsync(_ctx.Client.PostAsJsonAsync(
             TeamsUrl, new RegisterTeamEndpoint.Request(name, consumerId, [admin])));
 
+    [Given(@"租戶 ""([^""]*)"" 有下列團隊")]
+    public async Task GivenTeams(string tenantId, DataTable table)
+    {
+        _ctx.CurrentTenantId = tenantId;
+        _ctx.AddSeedTenant(tenantId);
+        foreach (var row in table.Rows)
+            _ctx.AddSeedTeam(row["team"], row["consumer"], row["admin"]);
+        await Db.SaveChangesAsync();
+    }
+
+    [Then(@"回應為錯誤 (\d+) ([A-Z_]+(?::[a-z_]+)?)")]
+    public void ThenError(int status, string code)
+        => ProblemAssertions.RequireProblem(_ctx.Response!, _ctx.ResponseBody!, (HttpStatusCode)status, code);
+
     [Then(@"團隊 ""([^""]*)"" 建立成功，管理者為 ""([^""]*)""")]
     public async Task ThenTeamCreated(string name, string admin)
     {

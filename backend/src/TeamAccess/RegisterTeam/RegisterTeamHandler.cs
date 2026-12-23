@@ -25,6 +25,9 @@ public class RegisterTeamHandler(
         if (!validation.IsValid)
             return FailureProvider.CreateFailure(validation.ErrorCode!);
 
+        if (await teams.GetByConsumerAsync(command.TenantId, command.ConsumerId, cancel) is not null)
+            return FailureProvider.CreateFailure(TeamFailureCodes.ConsumerAlreadyLinked);
+
         var team = Team.Register(
             command.TenantId, command.Name, command.ConsumerId, command.AdminSubjects ?? [], clock.GetUtcNow());
         teams.Add(team);

@@ -8,7 +8,6 @@ Feature: 管理團隊與 scope 歸屬
     Then  團隊 "payments" 建立成功，管理者為 "alice"
     And   團隊 "payments" 產生 TeamRegistered 事件
 
-  @ignore
   Scenario: Consumer 已屬於其他團隊 — 拒絕註冊
     Given 租戶 "tenant-A" 有下列團隊
       | team     | consumer     | admin |
