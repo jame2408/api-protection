@@ -78,6 +78,7 @@ public sealed partial class ValidationTelemetryWriter(
     {
         var buckets = batch
             .GroupBy(a => (a.KeyId, Minute: UsageMinuteBucket.MinuteOf(a.Timestamp)))
+            .OrderBy(bucket => bucket.Key) // 固定寫入順序，避免多實例互鎖。
             .ToList();
         var keyIds = buckets.Select(b => b.Key.KeyId).ToArray();
         var minutes = buckets.Select(b => b.Key.Minute).ToArray();
