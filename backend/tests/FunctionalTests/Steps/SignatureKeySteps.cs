@@ -123,7 +123,7 @@ public class SignatureKeySteps(FunctionalTestContext ctx, SignatureState state)
     [When(@"""consumer-1"" 指定 Bearer 建立金鑰，scope 為 ""([^""]*)""")]
     public Task WhenCreatingBearerKey(string scope) => CreateAsync("bearer", scope, "Bearer", publicKey: null);
 
-    [When(@"""consumer-1"" 以(空值|私鑰|P-384 公鑰|壓縮點公鑰|非 PEM 字串)建立簽章金鑰")]
+    [When(@"""consumer-1"" 以(.*)建立簽章金鑰")]
     public Task WhenCreatingWithBadPublicKey(string kind)
     {
         using var signer = new TestSigner();

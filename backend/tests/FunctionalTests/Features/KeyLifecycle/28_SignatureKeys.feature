@@ -18,7 +18,6 @@ Feature: 簽章金鑰
     When  "consumer-1" 指定 Bearer 建立金鑰，scope 為 "pii:read"
     Then  回應為錯誤 422 SIGNATURE_REQUIRED_BY_SCOPE
 
-  @ignore
   Scenario Outline: 公鑰不合格 — 拒絕建立且不回傳輸入內容
     When  "consumer-1" 以<公鑰>建立簽章金鑰
     Then  回應為錯誤 400 VALIDATION_ERROR:public_key_invalid
