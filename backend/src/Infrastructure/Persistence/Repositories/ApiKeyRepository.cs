@@ -56,6 +56,14 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
             query = query.Where(k => k.ExpiresAt < limit);
         }
 
+        if (filter.UnusedSince is { } unusedSince)
+        {
+            var since = unusedSince.ToUniversalTime();
+            query = query.Where(k =>
+                db.ApiKeyUsage.Any(u => u.KeyId == k.Id && u.LastUsedAt < since)
+                || (k.CreatedAt < since && !db.ApiKeyUsage.Any(u => u.KeyId == k.Id)));
+        }
+
         return query;
     }
 

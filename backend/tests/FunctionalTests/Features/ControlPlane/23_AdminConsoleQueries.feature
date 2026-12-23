@@ -81,7 +81,6 @@ Feature: 管理介面查詢端點
     When  操作者搜尋 "tenant-A" 的金鑰，條件為 "expiresBefore=2030-01-10T00:00:00Z"
     Then  金鑰搜尋結果依序為 "soon"
 
-  @ignore
   Scenario: 金鑰搜尋 — 依未使用時間篩選
     Given 系統有下列金鑰
       | name           | tenantId | consumerId | environment | status | createdAt  | expiresAt  | lastUsedAt |
