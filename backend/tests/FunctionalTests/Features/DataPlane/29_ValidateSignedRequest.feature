@@ -76,7 +76,6 @@ Feature: 驗證簽章請求
     When  Gateway 轉送 "key-S" 簽署的請求，requestedScope "payments:read"
     Then  驗證失敗，errorCode 為 "SCOPE_INSUFFICIENT"，httpStatusHint 為 403
 
-  @ignore
   Scenario: 大量無效簽章 — 不觸發自動鎖定
     Given 偵測規則 "high-failure-rate" 為啟用狀態：metric AUTH_FAILURE_RATE, window 5min, operator GT, threshold 50%, action Lock
     When  Gateway 轉送 50 個冒用 "key-S" 的無效簽章
