@@ -100,6 +100,16 @@ public class SignatureKeySteps(FunctionalTestContext ctx, SignatureState state)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"簽章金鑰 ""([^""]*)"" 的 scope 為 ""([^""]*)""")]
+    public async Task GivenSignatureKey(string alias, string scope)
+    {
+        // 驗證場景沒有先建租戶：金鑰本身就是全部前提。
+        if (string.IsNullOrEmpty(_ctx.CurrentTenantId))
+            _ctx.CurrentTenantId = "tenant-A";
+        _ctx.AddSeedSignatureKey(alias, _state.SignerFor(alias), scope, Consumer);
+        await Db.SaveChangesAsync();
+    }
+
     [Given(@"scope ""([^""]*)"" 待核可")]
     public async Task GivenPendingScope(string scope)
     {

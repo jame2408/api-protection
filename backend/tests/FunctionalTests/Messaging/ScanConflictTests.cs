@@ -195,6 +195,9 @@ public class ScanConflictTests(MessagingFixture fixture)
             string scope, string tenantId, string consumerId, CancellationToken cancel = default)
             => inner.ListTenantsOfOtherHoldersAsync(scope, tenantId, consumerId, cancel);
 
+        public Task<bool> ExistsThumbprintAsync(string publicKeyThumbprint, CancellationToken cancel = default)
+            => inner.ExistsThumbprintAsync(publicKeyThumbprint, cancel);
+
         public Task<int> CountActiveAsync(
             string consumerId, string environment, string tenantId, CancellationToken cancel = default)
             => inner.CountActiveAsync(consumerId, environment, tenantId, cancel);

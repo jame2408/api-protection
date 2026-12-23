@@ -117,6 +117,9 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
             .Select(k => k.TenantId)
             .ToListAsync(cancel);
 
+    public Task<bool> ExistsThumbprintAsync(string publicKeyThumbprint, CancellationToken cancel = default)
+        => db.ApiKeys.AnyAsync(k => k.PublicKeyThumbprint == publicKeyThumbprint, cancel);
+
     public async Task<int> CountActiveAsync(
         string consumerId, string environment, string tenantId, CancellationToken cancel = default)
     {

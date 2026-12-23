@@ -43,6 +43,8 @@ public static class KeyLifecycleModule
             new(StatusCodes.Status409Conflict, "Leaked Prefix Ambiguous"),
         [ApiKeyFailureCodes.SignatureRequiredByScope] =
             new(StatusCodes.Status422UnprocessableEntity, "Signature Required By Scope"),
+        [ApiKeyFailureCodes.PublicKeyAlreadyRegistered] =
+            new(StatusCodes.Status409Conflict, "Public Key Already Registered"),
         [AccessGrantValidationFailureCodes.GrantNotFound] =
             new(StatusCodes.Status422UnprocessableEntity, "Grant Not Found"),
         [AccessGrantValidationFailureCodes.GrantNotActive] = new(StatusCodes.Status409Conflict, "Grant Not Active"),

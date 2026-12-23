@@ -1,3 +1,4 @@
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Domain.Exceptions;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
@@ -65,6 +66,14 @@ public partial class UnhandledExceptionMiddleware(
     {
         BadHttpRequestException => HostMiddlewareFailureCodes.ValidationError,
         DbUpdateConcurrencyException or KeyWriteConflictException => HostMiddlewareFailureCodes.Conflict,
+        // 兩個請求同時登記同一把公鑰時，輸的一方要拿到和事先檢查相同的碼。
+        DbUpdateException
+        {
+            InnerException: PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_ApiKeys_PublicKeyThumbprint"
+            }
+        } => ApiKeyFailureCodes.PublicKeyAlreadyRegistered,
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
             => HostMiddlewareFailureCodes.Conflict,
         _ => HostMiddlewareFailureCodes.InternalError,

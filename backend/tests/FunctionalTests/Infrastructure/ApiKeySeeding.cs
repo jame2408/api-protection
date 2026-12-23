@@ -1,3 +1,4 @@
+using ApiKeyManagement.FunctionalTests.Signatures;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,25 @@ namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 /// </summary>
 public static class ApiKeySeeding
 {
+    public static ApiKey AddSeedSignatureKey(
+        this FunctionalTestContext ctx, string keyAlias, TestSigner signer, string scope, string consumerId)
+    {
+        var db = ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+        var keyId = Guid.NewGuid();
+        var policy = AccessPolicyEntity.CreateDefault(keyId, ctx.CurrentTenantId, DateTimeOffset.UtcNow);
+        var key = ApiKey.CreateSigned(
+            consumerId, ctx.CurrentTenantId, keyAlias, "Production", [scope], DateTimeOffset.UtcNow.AddDays(30),
+            policy.Id, signer.PublicKeySpki, signer.Thumbprint, keyId);
+
+        policy.ClearDomainEvents();
+        key.ClearDomainEvents();
+        db.ApiKeys.Add(key);
+        db.AccessPolicies.Add(policy);
+        ctx.SeededKeys[keyAlias] = key.Id;
+
+        return key;
+    }
+
     /// <summary>
     /// Creates and adds an ApiKey (environment "Production", scopes ["seed:read"] unless
     /// <paramref name="scopes"/> overrides it) to the scenario's DbContext and, unless

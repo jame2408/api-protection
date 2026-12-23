@@ -31,7 +31,6 @@ Feature: 簽章金鑰
       | 壓縮點公鑰   |
       | 非 PEM 字串  |
 
-  @ignore
   Scenario: 公鑰已登記 — 拒絕建立
     Given 簽章金鑰 "key-S" 的 scope 為 "pii:read"
     When  "consumer-1" 以 "key-S" 的公鑰建立另一把金鑰

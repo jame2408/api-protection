@@ -8,7 +8,7 @@ namespace ApiKeyManagement.KeyLifecycle.Scopes;
 public record NewCredential(CredentialType Type, byte[]? Spki = null, string? Thumbprint = null);
 
 /// <summary>Decides and validates the credential of a key about to be issued (ADR-037 §1, §2).</summary>
-public class CredentialRequirement(IScopeRegistry scopeRegistry)
+public class CredentialRequirement(IScopeRegistry scopeRegistry, IApiKeyRepository keys)
 {
     /// <param name="requested">Null lets the scopes decide.</param>
     public async Task<Result<NewCredential, Failure>> ResolveAsync(
@@ -26,6 +26,10 @@ public class CredentialRequirement(IScopeRegistry scopeRegistry)
 
         if (!SignaturePublicKey.TryParse(publicKey, out var spki, out var thumbprint))
             return FailureProvider.CreateFailure(ApiKeyFailureCodes.ValidationErrorPublicKeyInvalid);
+
+        // 全域唯一、含已撤銷者，也擋下輪替沿用舊公鑰。並行登記由唯一索引把關。
+        if (await keys.ExistsThumbprintAsync(thumbprint, cancel))
+            return FailureProvider.CreateFailure(ApiKeyFailureCodes.PublicKeyAlreadyRegistered);
 
         return new NewCredential(type, spki, thumbprint);
     }
