@@ -11,6 +11,9 @@ public interface IAccessGrantRepository
 {
     void Add(AccessGrant grant);
 
+    /// <summary>Untracked, read from the database as it is now.</summary>
+    Task<AccessGrant?> FindAsync(Guid grantId, string tenantId, CancellationToken cancel = default);
+
     /// <summary>Untracked, newest first.</summary>
     Task<PageSlice<AccessGrant>> ListAsync(
         AccessGrantFilter filter, PageRequest<Guid> page, CancellationToken cancel = default);

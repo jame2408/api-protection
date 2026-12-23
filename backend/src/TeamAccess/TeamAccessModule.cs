@@ -48,6 +48,7 @@ public static class TeamAccessModule
         services.AddScoped<IRevokeAccessGrantHandler, RevokeAccessGrantHandler>();
         services.AddScoped<IAccessGrantQueryHandler, AccessGrantQueryHandler>();
         services.AddScoped<ITeamDirectory, TeamDirectory>();
+        services.AddScoped<IAccessGrantValidator, AccessGrantValidator>();
         return services;
     }
 

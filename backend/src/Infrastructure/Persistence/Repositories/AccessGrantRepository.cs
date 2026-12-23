@@ -47,5 +47,9 @@ public class AccessGrantRepository(AppDbContext db) : IAccessGrantRepository
         return new PageSlice<AccessGrant>(items, total);
     }
 
+    public Task<AccessGrant?> FindAsync(Guid grantId, string tenantId, CancellationToken cancel = default)
+        => db.AccessGrants.AsNoTracking()
+            .FirstOrDefaultAsync(g => g.Id == grantId && g.TenantId == tenantId, cancel);
+
     public Task SaveChangesAsync(CancellationToken cancel = default) => db.SaveChangesAsync(cancel);
 }
