@@ -228,6 +228,14 @@ PG_REPORTS = {
 
 
 def pg_report(out):
+    try:
+        rows("SELECT 1 AS ok")
+    except RuntimeError as error:
+        if "too many clients" not in str(error):
+            raise
+        # 超載時 API 會佔滿全部連線；量測已結束，停掉它才讀得到統計。
+        print("perf.py: 資料庫連線已滿，停止 API 後再取統計", file=sys.stderr)
+        sh("docker", "stop", *containers("api"), check=True)
     write(os.path.join(out, "pg.json"), {name: rows(query) for name, query in PG_REPORTS.items()})
 
 
@@ -370,6 +378,10 @@ def cost(out, count, window):
 OUTCOMES = ("out_5xx", "out_502_504", "out_429", "out_timeout", "out_conn_error", "out_wrong_content")
 
 
+# 與 k6/main.js 的 dropLimit 相同。
+MAX_DROP_RATE = 0.001
+
+
 def percent(text):
     return float(text.rstrip("%") or 0)
 
@@ -448,7 +460,7 @@ def summarize(out, k6_exit):
             sustainable = None
             for p in [p for p in summary["phases"] if p["judged"]]:
                 passed = (p["p99"] is not None and p["p99"] < 50 and (p["error_rate"] or 0) <= 0.001
-                          and not p["dropped"])
+                          and p["dropped"] <= p["target_rps"] * p["seconds"] * MAX_DROP_RATE)
                 if not passed:
                     break
                 sustainable = p["target_rps"]

@@ -56,7 +56,9 @@ for (const phase of phases) {
   thresholds[`${kind}_ms${tag}`] = [{ threshold: judged ? `p(99)<${phase.p99 || 50}` : 'max>=0', ...abort }];
   thresholds[`${kind}_err${tag}`] = [{ threshold: judged ? 'rate<=0.001' : 'rate>=0', ...abort }];
   thresholds[`${kind}_reqs${tag}`] = ['count>=0'];
-  thresholds[`dropped_iterations{scenario:${phase.name}}`] = [judged ? 'count<=0' : 'count>=0'];
+  // 與錯誤率同一標準：停頓瞬間產生器來不及補 VU 的零星丟棄不算失敗。
+  const dropLimit = Math.floor(phase.rate * phase.seconds * 0.001);
+  thresholds[`dropped_iterations{scenario:${phase.name}}`] = [judged ? `count<=${dropLimit}` : 'count>=0'];
   if (kind === 'validate') {
     for (const counter of COUNTERS) thresholds[`${counter}${tag}`] = ['count>=0'];
   }

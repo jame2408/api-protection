@@ -117,6 +117,10 @@ services:
       - /tmp
     restart: on-failure
     logging: *logging
+    # A/B 實驗用的額外設定；environment 內已有的鍵以 environment 為準。
+    env_file:
+      - path: ${PERF_API_ENV_FILE:-./none.env}
+        required: false
     environment:
       ConnectionStrings__Default: *db
       Redis__ConnectionString: "redis:6379"
