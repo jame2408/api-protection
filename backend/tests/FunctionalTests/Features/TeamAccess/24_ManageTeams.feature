@@ -66,7 +66,6 @@ Feature: 管理團隊與 scope 歸屬
     When  操作者為團隊 "payments" 註冊 scope "payments:read"
     Then  回應為錯誤 409 SCOPE_NAME_DUPLICATE
 
-  @ignore
   Scenario: PlatformAdmin 指派無主 scope 的擁有團隊 — 成功
     Given 租戶 "tenant-A" 有下列團隊
       | team     | consumer     | admin |

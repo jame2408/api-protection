@@ -417,6 +417,7 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.Property<Guid?>("OwnerTeamId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uuid");
 
                     b.HasKey("ScopeName");

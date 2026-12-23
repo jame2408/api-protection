@@ -12,6 +12,7 @@ public class ScopeRegistryEntryConfiguration : IEntityTypeConfiguration<ScopeReg
         builder.ToTable("ScopeRegistry");
         builder.HasKey(s => s.ScopeName);
         builder.Property(s => s.ScopeName).HasMaxLength(ScopeRegistryOptions.MaxNameLength);
+        builder.Property(s => s.OwnerTeamId).IsConcurrencyToken();
         builder.HasIndex(s => s.OwnerTeamId);
     }
 }

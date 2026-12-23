@@ -1,5 +1,6 @@
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedWeb;
+using ApiKeyManagement.TeamAccess.AssignScopeOwner;
 using ApiKeyManagement.TeamAccess.ChangeAdmins;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TeamAccess.RegisterScope;
@@ -19,6 +20,7 @@ public static class TeamAccessModule
         [ConsumerValidationFailureCodes.TenantNotFound] = new(StatusCodes.Status404NotFound, "Tenant Not Found"),
         [ConsumerValidationFailureCodes.ConsumerNotFound] = new(StatusCodes.Status404NotFound, "Consumer Not Found"),
         [ConsumerValidationFailureCodes.TenantSuspended] = new(StatusCodes.Status403Forbidden, "Tenant Suspended"),
+        [TeamFailureCodes.ScopeAlreadyOwned] = new(StatusCodes.Status409Conflict, "Scope Already Owned"),
         [TeamFailureCodes.ScopeNameDuplicate] = new(StatusCodes.Status409Conflict, "Scope Name Duplicate"),
         [TeamFailureCodes.NameDuplicate] = new(StatusCodes.Status409Conflict, "Team Name Duplicate"),
         [TeamFailureCodes.ConsumerAlreadyLinked] =
@@ -31,6 +33,7 @@ public static class TeamAccessModule
         services.AddScoped<IRegisterTeamHandler, RegisterTeamHandler>();
         services.AddScoped<IChangeAdminsHandler, ChangeAdminsHandler>();
         services.AddScoped<IRegisterScopeHandler, RegisterScopeHandler>();
+        services.AddScoped<IAssignScopeOwnerHandler, AssignScopeOwnerHandler>();
         return services;
     }
 
@@ -39,6 +42,7 @@ public static class TeamAccessModule
         RegisterTeamEndpoint.Map(app);
         ChangeAdminsEndpoint.Map(app);
         RegisterScopeEndpoint.Map(app);
+        AssignScopeOwnerEndpoint.Map(app);
         return app;
     }
 }

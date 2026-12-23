@@ -4,6 +4,7 @@ using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.TeamAccess.AssignScopeOwner;
 using ApiKeyManagement.TeamAccess.ChangeAdmins;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TeamAccess.RegisterScope;
@@ -114,6 +115,14 @@ public class TeamSteps(FunctionalTestContext ctx)
     {
         Db.ScopeRegistryEntries.Add(new ScopeRegistryEntry(scope));
         await Db.SaveChangesAsync();
+    }
+
+    [When(@"操作者將 scope ""([^""]*)"" 的擁有者指派為團隊 ""([^""]*)""")]
+    public async Task WhenAssigningOwner(string scope, string name)
+    {
+        var team = await TeamNamedAsync(name);
+        await CaptureAsync(_ctx.Client.PutAsJsonAsync(
+            $"/api/v1/admin/scopes/{scope}/owner", new AssignScopeOwnerEndpoint.Request(team.Id)));
     }
 
     [Then(@"團隊 ""([^""]*)"" 建立成功，管理者為 ""([^""]*)""")]

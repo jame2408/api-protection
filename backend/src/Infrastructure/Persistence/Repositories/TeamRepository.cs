@@ -16,5 +16,8 @@ public class TeamRepository(AppDbContext db) : ITeamRepository
     public Task<Team?> GetByIdAsync(Guid teamId, string tenantId, CancellationToken cancel = default)
         => db.Teams.FirstOrDefaultAsync(t => t.Id == teamId && t.TenantId == tenantId, cancel);
 
+    public Task<Team?> FindAsync(Guid teamId, CancellationToken cancel = default)
+        => db.Teams.FirstOrDefaultAsync(t => t.Id == teamId, cancel);
+
     public Task SaveChangesAsync(CancellationToken cancel = default) => db.SaveChangesAsync(cancel);
 }
