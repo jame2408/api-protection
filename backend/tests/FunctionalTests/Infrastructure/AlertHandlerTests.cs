@@ -20,6 +20,22 @@ public class AlertHandlerTests
         result.Error.Code.Should().Be(MonitoringFailureCodes.NotFound);
     }
 
+    [Theory]
+    [InlineData(1000, true)]
+    [InlineData(1001, false)]
+    public void Resolve_BoundsTheResolutionLength(int length, bool accepted)
+    {
+        var alert = SecurityAlert.Raise(
+            "tenant", Guid.NewGuid(), Guid.NewGuid(), Severity.High,
+            new AlertDetails("AUTH_FAILURE_RATE", 1, 2, TimeSpan.FromMinutes(5)), DateTimeOffset.UnixEpoch);
+
+        var result = alert.Resolve("admin", new string('a', length), DateTimeOffset.UnixEpoch);
+
+        result.IsSuccess.Should().Be(accepted);
+        if (!accepted)
+            result.Error.Code.Should().Be("VALIDATION_ERROR:resolution_too_long");
+    }
+
     private sealed class NoAlerts : ISecurityAlertRepository
     {
         public Task<SecurityAlert?> GetAsync(Guid alertId, string tenantId, CancellationToken cancel = default)

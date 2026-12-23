@@ -1306,7 +1306,7 @@ JWT Claims：
 
 | 欄位 | 類型 | 必填 | 說明 |
 |:-----|:-----|:-----|:-----|
-| `resolution` | String | 是 | 解決說明 |
+| `resolution` | String | 是 | 解決說明，最長 1000 字元 |
 
 **Response `200 OK`：**
 
@@ -1325,7 +1325,7 @@ JWT Claims：
 | errorCode | HTTP | 條件 |
 |:----------|:-----|:-----|
 | NOT_FOUND | 404 | Alert 不存在 |
-| VALIDATION_ERROR | 400 | `resolution` 為空 |
+| VALIDATION_ERROR | 400 | `resolution` 為空或超過 1000 字元 |
 | INVALID_STATE_TRANSITION | 409 | status 已為 Resolved（INV-2） |
 
 ### 3.5 Audit & Compliance
