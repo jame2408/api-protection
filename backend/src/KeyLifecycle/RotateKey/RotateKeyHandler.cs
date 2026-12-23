@@ -51,6 +51,16 @@ public class RotateKeyHandler(
         if (keyA.ExpiresAt <= now)
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.KeyAlreadyExpired);
 
+        // 5 之後的「先查後寫」和建立金鑰共用同一把鎖（ADR-033 §3），否則兩把金鑰能同時通過 INV-4。
+        return await keyRepository.InConsumerScopeAsync(
+            command.TenantId, keyA.ConsumerId, keyA.Environment,
+            () => RotateSerializedAsync(keyA, command, now, cancel),
+            cancel);
+    }
+
+    private async Task<Result<RotateKeyResponse, Failure>> RotateSerializedAsync(
+        ApiKey keyA, RotateKeyCommand command, DateTimeOffset now, CancellationToken cancel)
+    {
         // 5. Guard: INV-4 — no other Rotating key in the same Consumer + Environment scope
         //    (api-spec.md §3.2.4 Errors row ROTATION_IN_PROGRESS; detailed-design §6.2 guard
         //    order). Zero-I/O guards (exists/ownership/status/expired) run first; this is the

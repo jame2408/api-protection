@@ -77,6 +77,23 @@ public class ConcurrencyTests(MessagingFixture fixture)
         stored.Status.Should().Be(revokeWon ? ApiKeyStatus.Revoked : ApiKeyStatus.Active);
     }
 
+    [Fact]
+    public async Task ConcurrentRotations_InOneScope_LeaveOnlyOneRotating()
+    {
+        var tenantId = await SeedConsumerAsync(activeKeys: 0);
+        var first = await SeedKeyAsync(tenantId, ApiKeyStatus.Active, "first");
+        var second = await SeedKeyAsync(tenantId, ApiKeyStatus.Active, "second");
+
+        var responses = await RaceAsync(
+            "LOCK TABLE \"ApiKeys\" IN EXCLUSIVE MODE",
+            new[] { first, second }.Select(keyId => (Func<HttpClient, Task<HttpResponseMessage>>)(client =>
+                client.PostAsJsonAsync($"/api/v1/tenants/{tenantId}/keys/{keyId}/rotate", new { }))).ToArray());
+
+        responses.Count(r => r.Status == HttpStatusCode.OK).Should().Be(1);
+        responses.Single(r => r.Status != HttpStatusCode.OK)
+            .Should().Be((HttpStatusCode.Conflict, "ROTATION_IN_PROGRESS"));
+    }
+
     private static Func<HttpClient, Task<HttpResponseMessage>> Create(string tenantId, string name)
         => client => client.PostAsJsonAsync(
             $"/api/v1/tenants/{tenantId}/consumers/{ConsumerOf(tenantId)}/keys",
@@ -161,11 +178,11 @@ public class ConcurrencyTests(MessagingFixture fixture)
         return tenantId;
     }
 
-    private async Task<Guid> SeedKeyAsync(string tenantId, ApiKeyStatus status)
+    private async Task<Guid> SeedKeyAsync(string tenantId, ApiKeyStatus status, string name = "contested")
     {
         using var scope = fixture.Factory.Services.CreateScope();
         var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
-        var key = ctx.AddSeedKey("contested", status: status);
+        var key = ctx.AddSeedKey(name, status: status);
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
 
         return key.Id;
