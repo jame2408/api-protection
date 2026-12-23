@@ -13,7 +13,7 @@ public class ListTenantsHandler(ITenantReadRepository repository) : IListTenants
         if (request.IsFailure)
             return request.Error;
 
-        var slice = await repository.ListAsync(request.Value, cancel);
+        var slice = await repository.ListAsync(query.Filter, request.Value, cancel);
 
         return request.Value.ToPage(slice, t => new PageCursor<string>(t.CreatedAt, t.Id), TenantView.From);
     }

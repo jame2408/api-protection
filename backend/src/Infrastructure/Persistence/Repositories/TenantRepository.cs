@@ -6,9 +6,18 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
 
 public class TenantRepository(AppDbContext db) : ITenantRepository, ITenantReadRepository
 {
-    public async Task<PageSlice<Tenant>> ListAsync(PageRequest<string> page, CancellationToken cancel = default)
+    public async Task<PageSlice<Tenant>> ListAsync(
+        TenantListFilter filter, PageRequest<string> page, CancellationToken cancel = default)
     {
         var matching = db.Tenants.AsNoTracking();
+        if (filter.Status is { } status)
+            matching = matching.Where(t => t.Status == status);
+        if (!string.IsNullOrEmpty(filter.Name))
+        {
+            var pattern = $"%{filter.Name}%";
+            matching = matching.Where(t => EF.Functions.ILike(t.Name, pattern));
+        }
+
         var total = await matching.CountAsync(cancel);
         if (page.After is { } after)
         {

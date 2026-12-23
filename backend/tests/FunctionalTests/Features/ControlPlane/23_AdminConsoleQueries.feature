@@ -13,7 +13,6 @@ Feature: 管理介面查詢端點
     When  操作者以每頁 2 筆逐頁查詢租戶列表
     Then  共 2 頁，租戶依序為 "t-3,t-2,t-1"
 
-  @ignore
   Scenario: Security Admin 依 status 與 name 篩選租戶
     Given 系統有下列租戶
       | tenantId | name        | status    |

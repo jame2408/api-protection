@@ -1,3 +1,5 @@
+using ApiKeyManagement.TenantManagement.Domain;
+
 namespace ApiKeyManagement.TenantManagement.ListTenants;
 
-public record ListTenantsQuery(int? PageSize, string? Cursor);
+public record ListTenantsQuery(TenantListFilter Filter, int? PageSize, string? Cursor);
