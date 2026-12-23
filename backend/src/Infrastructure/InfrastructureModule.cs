@@ -14,8 +14,10 @@ using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace ApiKeyManagement.Infrastructure;
@@ -23,9 +25,12 @@ namespace ApiKeyManagement.Infrastructure;
 public static class InfrastructureModule
 {
     public const string MaxPoolSizeKey = "Database:MaxPoolSize";
+    public const string MaxAutoPrepareKey = "Database:MaxAutoPrepare";
 
     // 驅動程式預設 100，恰為 PostgreSQL max_connections 的預設值：一個忙碌的實例就能擋掉其他所有連線。
     private const int DefaultMaxPoolSize = 30;
+
+    private const int DefaultMaxAutoPrepare = 20;
 
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
@@ -35,7 +40,12 @@ public static class InfrastructureModule
             ?? throw new InvalidOperationException("ConnectionStrings:Default is required.");
 
         services.AddDbContextPool<AppDbContext>(options =>
-            options.UseNpgsql(WithPoolLimit(connectionString, configuration)));
+            options.UseNpgsql(WithConnectionDefaults(connectionString, configuration))
+                // 例外會往上拋並在邊界記錄一次；EF 自己再各記一份完整堆疊，資料庫停機時日誌會多出數倍。
+                .ConfigureWarnings(warnings => warnings.Log(
+                    (CoreEventId.QueryIterationFailed, LogLevel.Debug),
+                    (CoreEventId.SaveChangesFailed, LogLevel.Debug),
+                    (RelationalEventId.ConnectionError, LogLevel.Debug))));
 
         // ADR-032 §1: singleton so the pooled DbContext can resolve it while harvesting.
         services.AddHttpContextAccessor();
@@ -86,12 +96,19 @@ public static class InfrastructureModule
         return services;
     }
 
-    /// <summary>A lower limit in the connection string itself still wins.</summary>
-    public static string WithPoolLimit(string connectionString, IConfiguration configuration)
+    /// <summary>
+    /// Bounds the pool (a lower limit in the connection string itself still wins) and lets the server plan
+    /// recurring statements once per connection instead of once per call.
+    /// </summary>
+    public static string WithConnectionDefaults(string connectionString, IConfiguration configuration)
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
         builder.MaxPoolSize = Math.Min(
             builder.MaxPoolSize, configuration.GetValue<int?>(MaxPoolSizeKey) ?? DefaultMaxPoolSize);
+        builder.MaxAutoPrepare = configuration.GetValue<int?>(MaxAutoPrepareKey) ?? DefaultMaxAutoPrepare;
+        // 沒有任何程式改動 session 層級的狀態（鎖都是交易級），歸還連線時不必重置；重置也會丟掉已備妥的敘述。
+        if (builder.MaxAutoPrepare > 0)
+            builder.NoResetOnClose = true;
 
         return builder.ConnectionString;
     }

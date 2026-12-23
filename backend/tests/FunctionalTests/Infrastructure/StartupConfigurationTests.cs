@@ -93,7 +93,7 @@ public class StartupConfigurationTests
     {
         var configuration = Build(new Dictionary<string, string?> { [InfrastructureModule.MaxPoolSizeKey] = configured });
 
-        var effective = InfrastructureModule.WithPoolLimit(connectionString, configuration);
+        var effective = InfrastructureModule.WithConnectionDefaults(connectionString, configuration);
 
         new NpgsqlConnectionStringBuilder(effective).MaxPoolSize.Should().Be(expected);
     }

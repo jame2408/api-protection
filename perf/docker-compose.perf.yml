@@ -170,7 +170,7 @@ services:
     image: grafana/k6:1.3.0
     user: ${PERF_UID:-1654}
     cpus: 4
-    mem_limit: 2g
+    mem_limit: 3g
     cpuset: ${PERF_CPUSET_LOAD:-12-15}
     volumes:
       - ./k6:/scripts:ro

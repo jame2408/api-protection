@@ -141,6 +141,7 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 
 - 只退程式：把版本號改回舊版再 `kubectl apply -k`（或 `kubectl rollout undo`）。前提是舊版能在新 schema 上運作。
 - 已建立簽章金鑰後不要退回不支援 ADR-037 的版本：舊版讀不了沒有 `KeyHash` 的列，也不會強制 scope 的簽章要求。`AddRequestSignatures` 的 down migration 在有簽章金鑰時會失敗。`ScopeThumbprintToTenant` 的 down migration 在兩個租戶登記過同一公鑰時會失敗。
+- `StoreAuditExportsInChunks` 移除 `AuditExportJobs.Content`：滾動更新期間，舊版副本的稽核匯出（申請、查詢、下載）會失敗，其餘不受影響。
 - schema 也要退：用**新版**的 migrations image 執行，參數給舊版最後一個 migration 名稱（舊版 image 不含較新的
   migration，退不了）。down migration 可能丟資料，先備份；不確定時以備份還原。
 
@@ -191,16 +192,20 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 
 ## 容量與超載（ADR-038）
 
-量測方法與結果見 `docs/performance.md`。下列皆選填，非正整數時啟動失敗（`Telemetry:Retention` 除外）。
+量測方法與結果見 `docs/performance.md`。下列皆選填；`Database:MaxPoolSize` 與 `ValidationLoad:MaxConcurrentRequests` 不是正整數時啟動失敗。
 
 | 鍵 | 預設 | 說明 |
 |:---|:-----|:-----|
 | `Database:MaxPoolSize` | 30 | 每個 API 副本的連線上限；連線字串另設 `Maximum Pool Size` 時取較小者 |
+| `Database:MaxAutoPrepare` | 20 | 每條連線自動備妥的常用敘述數，省去資料庫每次重新規劃。`0` 停用 |
 | `ValidationLoad:MaxConcurrentRequests` | 512 | 每個副本同時處理的 validate-key；超出立即回 503。調高 CPU limit 時按比例調高 |
 | `Telemetry:Retention` | 24 小時 | 驗證明細保留時間的上限；實際保留到啟用中規則的最長窗口，至少 15 分鐘 |
 
 - **連線數**：`Database:MaxPoolSize` ×（副本數＋滾動更新多出的 1 個）要小於 PostgreSQL 的 `max_connections`，並留給
   migration 與維運連線。預設值配 `max_connections=100` 最多 2 個副本；要加副本就調低本值，或調高資料庫上限、改用連線池代理。
+- **連線池代理**：PgBouncer 的交易模式須 1.21 以上並設定 `max_prepared_statements`，否則把 `Database:MaxAutoPrepare` 設為
+  `0`。應用程式不使用 session 層級的狀態，歸還連線時不重置；新增這類用法前要先改掉這項假設。
+- **資料庫停機**：請求回 503。每個副本每 10 秒最多記一筆 Error，內含這段期間另外失敗的請求數。
 - **503**：Gateway 收到 503、逾時或連不上時一律不放行請求。503 可依 `Retry-After` 重送。指標
   `apikeymgmt.validation.shed`（meter `ApiKeyManagement.Validation`）持續增加代表需要加副本。
 - **Redis 記憶體**：每次驗證約 210 bytes，乘上每秒驗證數與保留秒數。1,000 RPS、最長窗口 10 分鐘約 0.2 GB；窗口 24 小時約

@@ -1,6 +1,6 @@
 # 驗證熱路徑的容量與超載行為
 
-> Lead-in：上線前的壓力測試發現，單一 API 副本在約 600 RPS 就可能超過 P99 50ms，超載時會用光 PostgreSQL 連線並讓所有呼叫端一起等待。本 ADR 固化修正後的作法：一次往返讀齊、不快取、連線與併發都有上限、偵測引擎只取次數。
+> Lead-in：上線前的壓力測試發現，單一 API 副本在約 600 RPS 就可能超過 P99 50ms，超載時會用光 PostgreSQL 連線並讓所有呼叫端一起等待。本 ADR 固化修正後的作法：一次往返讀齊、不快取、連線與併發都有上限、背景工作不得獨占行程資源。
 
 ---
 
@@ -22,6 +22,9 @@ Accepted (2026-12-24)
 - `ValidateKeyHandler` 每次成功驗證依序查金鑰、policy、scope 簽章要求，三次往返。
 - `EvaluateDetectionRulesHandler` 每 10 秒把每把活躍金鑰在窗口內的全部嘗試讀回行程解析。這段工作集中用完 CPU 配額，同一行程的驗證請求跟著停頓。
 - `RedisUsageMetricsStore` 固定保留 24 小時明細，約 210 bytes／筆：1,000 RPS 需要約 18 GB。
+- 每次查詢都由 PostgreSQL 重新解析與規劃，歸還連線時再送一次 `DISCARD ALL`：4 個副本在 5,200 RPS 就用滿 4 核的資料庫。
+- `ProcessAuditExportsHandler` 把一次匯出（上限 10 萬筆）整份組在記憶體，3 萬筆就多用約 240 MB。
+- `ValidationTelemetryWriter` 累加每分鐘用量時沒有固定順序，多副本互相死結，被選為犧牲者的整批遙測遺失。
 - 連線池沿用驅動程式預設 100，等於 PostgreSQL `max_connections` 的預設值。
 - 沒有併發上限：到達率超過處理能力後，每個請求都排隊到呼叫端逾時。
 
@@ -49,9 +52,9 @@ var view = await reader.FindByHashAsync(computedHash, command.SourceIp, cancel);
 
 跨 BC 的 join 只存在於 Infrastructure；IP 白名單的判定仍由 AccessPolicy 的 `AccessPolicyDecisions` 執行。
 
-### 2. 每個副本的資料庫連線有上限
+### 2. 每個副本的資料庫連線有上限，常用敘述只規劃一次
 
-`Database:MaxPoolSize`（預設 30）與連線字串的 `Maximum Pool Size` 取較小者。
+`Database:MaxPoolSize`（預設 30）與連線字串的 `Maximum Pool Size` 取較小者。`Database:MaxAutoPrepare`（預設 20）讓驅動程式自動備妥常用敘述，並停用歸還連線時的重置；重置會丟掉已備妥的敘述，而程式不使用 session 層級的狀態。
 
 ### 3. 超過併發上限立即回 503
 
@@ -61,9 +64,13 @@ var view = await reader.FindByHashAsync(computedHash, command.SourceIp, cancel);
 
 失敗的嘗試另存一個 Sorted Set，次數類指標以 `ZCOUNT` 批次取得，不讀回明細。明細保留到啟用中規則的最長窗口再加 1 分鐘，介於 15 分鐘與 `Telemetry:Retention` 之間。`GEO_DISTANCE` 取決於先後與來源 IP，仍讀明細。
 
-### 5. 正式環境不逐筆記錄 SQL
+### 5. 日誌量不隨流量成長
 
-`Microsoft.EntityFrameworkCore.Database.Command` 設為 `Warning`；失敗的敘述仍會記錄。
+`Microsoft.EntityFrameworkCore.Database.Command` 設為 `Warning`，失敗的敘述仍會記錄。資料庫無法連線時回 503，每個副本每 10 秒最多記一筆，附上未記錄的筆數。
+
+### 6. 背景工作分批，多副本以固定順序寫入
+
+稽核匯出每次讀 500 筆、寫成一段（`AuditExportChunks`），段間暫停，下載時逐段串流。多列 upsert 一律依主鍵排序。
 
 ---
 
@@ -97,6 +104,8 @@ CPU 配額造成的停頓可達約 100ms，正常負載下會瞬間累積數百�
   - Mitigation: 維護者可先把 `Telemetry:Retention` 視為上限規劃記憶體；明細會在一個窗口的時間內補滿。
 - 啟用 `GEO_DISTANCE` 規則後，偵測成本仍與流量成正比。
   - Mitigation: `docs/operations.md` 註明，窗口應設短。
+- 資料庫前面的連線池代理必須支援 prepared statement。
+  - Mitigation: `Database:MaxAutoPrepare=0` 可停用，並恢復連線重置。
 - 呼叫端必須處理 503。
   - Mitigation: api-spec 註明可在 `Retry-After` 後以原請求重送；Gateway 無法取得結果時一律拒絕放行。
 
@@ -129,11 +138,13 @@ Rejected. 工作量本身是不必要的，移走只是換地方花費；多一�
 3. 每個副本的連線上限乘以最大副本數（含滾動更新多出的副本），須小於 PostgreSQL 的 `max_connections`。
 4. 超過併發上限的請求在認證之前拒絕，不寫日誌、不消耗 nonce。
 5. 偵測引擎的次數類指標不得讀回明細。
-6. 變更熱路徑時以 `perf/run.sh` 與 `perf/compare.sh` 前後各量三次，差異不大於離散程度即不採用。
-7. **驗收**：
+6. 程式不得改動資料庫 session 層級的狀態（`SET`、session 級 advisory lock、`LISTEN`、暫存表）；需要時用交易級。
+7. 背景工作不得把筆數隨資料量成長的結果整份放在記憶體；多列 upsert 依主鍵排序後寫入。
+8. 變更熱路徑時以 `perf/run.sh` 與 `perf/compare.sh` 前後各量三次，差異不大於離散程度即不採用。
+9. **驗收**：
 
    ```bash
    perf/run.sh cost    # bearer 1 次往返、signature 2 次往返
    ```
 
-8. 任何提案修改 1–7，必須先開新 ADR。
+10. 任何提案修改 1–9，必須先開新 ADR。

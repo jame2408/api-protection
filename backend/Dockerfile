@@ -13,7 +13,10 @@ COPY backend/ backend/
 RUN dotnet restore backend/src/Host/ApiKeyManagement.Api.csproj
 
 FROM restore AS publish
-RUN dotnet publish backend/src/Host/ApiKeyManagement.Api.csproj -c Release --no-restore -o /out /p:UseAppHost=false
+# 預先編譯縮短剛啟動時的 JIT 停頓：新副本一就緒就會分到流量。它需要指定架構，所以不沿用上一階段的 restore。
+ARG TARGETARCH
+RUN dotnet publish backend/src/Host/ApiKeyManagement.Api.csproj -c Release -a ${TARGETARCH} --self-contained false \
+    /p:PublishReadyToRun=true /p:UseAppHost=false -o /out
 
 FROM restore AS bundle
 # 建置 bundle 只需要能建出 DbContext，不會連線。
