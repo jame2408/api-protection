@@ -558,6 +558,8 @@ JWT Claims：
 ```
 
 > 列表不回傳 `policyId`、`successorKeyId` 等詳細欄位，需查詢單一金鑰取得。
+>
+> `truncatedKey` 為 `...` 加金鑰末四碼（屬 checksum）；導入該欄位前建立的金鑰沒有末四碼，回 `null`（§3.2.3 同）。任何查詢回應都不含金鑰雜湊或明文。
 
 ---
 

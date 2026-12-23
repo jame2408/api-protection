@@ -4,8 +4,30 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
 
-public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository
+public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadRepository
 {
+    public async Task<IReadOnlyList<ApiKeyWithUsage>> ListByConsumerAsync(
+        KeyListFilter filter, CancellationToken cancel = default)
+        => await WithUsage(Matching(filter)).ToListAsync(cancel);
+
+    private IQueryable<ApiKey> Matching(KeyListFilter filter)
+    {
+        var query = db.ApiKeys.AsNoTracking()
+            .Where(k => k.TenantId == filter.TenantId && k.ConsumerId == filter.ConsumerId);
+        if (filter.Environment is { } environment)
+            query = query.Where(k => k.Environment == environment);
+        if (filter.Status is { } status)
+            query = query.Where(k => k.Status == status);
+
+        return query;
+    }
+
+    private IQueryable<ApiKeyWithUsage> WithUsage(IQueryable<ApiKey> keys)
+        => from key in keys
+           join usage in db.ApiKeyUsage on key.Id equals usage.KeyId into usages
+           from usage in usages.DefaultIfEmpty()
+           select new ApiKeyWithUsage(key, (DateTimeOffset?)usage.LastUsedAt);
+
     public async Task SaveAsync(ApiKey apiKey, CancellationToken cancel = default)
     {
         db.ApiKeys.Add(apiKey);

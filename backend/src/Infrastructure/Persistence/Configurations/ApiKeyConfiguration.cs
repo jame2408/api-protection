@@ -17,6 +17,7 @@ public class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
         builder.Property(k => k.Status).IsRequired().HasConversion<string>();
         builder.Property(k => k.KeyPrefix).IsRequired().HasMaxLength(100);
         builder.Property(k => k.KeyHash).IsRequired().HasMaxLength(200);
+        builder.Property(k => k.KeyLastFour).HasMaxLength(4);
         builder.Property(k => k.PolicyId).IsRequired();
         builder.Property(k => k.CreatedAt).IsRequired();
         builder.Property(k => k.ExpiresAt).IsRequired();

@@ -1,6 +1,7 @@
 using ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
 using ApiKeyManagement.KeyLifecycle.CreateApiKey;
 using ApiKeyManagement.KeyLifecycle.ExpireKey;
+using ApiKeyManagement.KeyLifecycle.ListKeys;
 using ApiKeyManagement.KeyLifecycle.LockKey;
 using ApiKeyManagement.KeyLifecycle.Queries;
 using ApiKeyManagement.KeyLifecycle.ResumeKey;
@@ -53,6 +54,7 @@ public static class KeyLifecycleModule
         services.AddScoped<ICompleteGracePeriodScanHandler, CompleteGracePeriodScanHandler>();
         services.AddScoped<IExpireKeyScanHandler, ExpireKeyScanHandler>();
         services.AddScoped<IValidateKeyHandler, ValidateKeyHandler>();
+        services.AddScoped<IListKeysHandler, ListKeysHandler>();
         return services;
     }
 
@@ -67,6 +69,7 @@ public static class KeyLifecycleModule
         LockKeyEndpoint.Map(app);
         UnlockKeyEndpoint.Map(app);
         ValidateKeyEndpoint.Map(app);
+        ListKeysEndpoint.Map(app);
         return app;
     }
 }

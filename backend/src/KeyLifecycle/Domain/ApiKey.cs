@@ -20,6 +20,12 @@ public class ApiKey : AggregateRoot<Guid>
     public ApiKeyStatus Status { get; private set; }
     public string KeyPrefix { get; private set; } = string.Empty;
     public string KeyHash { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Last four characters of the raw key (part of its checksum), for display only. Null on keys
+    /// created before it was stored.
+    /// </summary>
+    public string? KeyLastFour { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset ExpiresAt { get; private set; }
     public Guid PolicyId { get; private set; }
@@ -70,6 +76,7 @@ public class ApiKey : AggregateRoot<Guid>
             Status = ApiKeyStatus.Active,
             KeyPrefix = prefix,
             KeyHash = keyHash,
+            KeyLastFour = rawKey[^4..],
             CreatedAt = DateTimeOffset.UtcNow,
             ExpiresAt = expiresAt,
             PolicyId = policyId,

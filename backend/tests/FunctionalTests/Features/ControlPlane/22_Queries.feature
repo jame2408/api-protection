@@ -43,7 +43,6 @@ Feature: 查詢端點
 
   # --- 金鑰列表（§3.2.2） ---
 
-  @ignore
   Scenario: 金鑰列表 — 依 environment 與 status 篩選
     Given "consumer-1" 有下列金鑰
       | name | environment | status    |
