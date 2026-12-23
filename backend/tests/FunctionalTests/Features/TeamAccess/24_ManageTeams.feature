@@ -49,7 +49,6 @@ Feature: 管理團隊與 scope 歸屬
     When  操作者為團隊 "payments" 註冊 scope "payments:read"
     Then  回應為錯誤 403 FORBIDDEN
 
-  @ignore
   Scenario: scope 名稱格式不符 — 拒絕註冊
     Given 租戶 "tenant-A" 有下列團隊
       | team     | consumer     | admin |

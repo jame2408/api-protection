@@ -30,10 +30,14 @@ public class RegisterScopeHandler(
         if (!team.IsAdmin(command.Actor.Id))
             return FailureProvider.CreateFailure(TeamFailureCodes.Forbidden);
 
-        scopes.Register(command.Name, team.Id);
-        team.RecordScopeRegistered(command.Name, clock.GetUtcNow());
+        var name = ScopeName.Require(command.Name);
+        if (name.IsFailure)
+            return name.Error;
+
+        scopes.Register(name.Value, team.Id);
+        team.RecordScopeRegistered(name.Value, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);
 
-        return new ScopeOwnerResponse(command.Name, team.Id);
+        return new ScopeOwnerResponse(name.Value, team.Id);
     }
 }
