@@ -42,7 +42,6 @@ Feature: scope 核可與歸屬變更
     When  操作者核可 scope "payments:read"
     Then  回應為錯誤 409 INVALID_STATE_TRANSITION
 
-  @ignore
   Scenario: PlatformAdmin 拒絕待核可的 scope — 名稱可再註冊
     Given 團隊 "payments" 有待核可的 scope "payments:read"
     And   操作者為 Platform Admin

@@ -85,6 +85,12 @@ internal static class AuditEventRules
             {
                 PayloadResource = Scope,
             },
+            ["ScopeRejected"] = new(AuditActions.ScopeRejected)
+            {
+                Before = _ => Status("Pending"),
+                HasReason = true,
+                PayloadResource = Scope,
+            },
             ["AccessRequested"] = new(AuditActions.AccessRequested) { After = payload => Pick(payload, GrantAttributes) },
             ["AccessApproved"] = new(AuditActions.AccessApproved)
             {

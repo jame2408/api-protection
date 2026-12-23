@@ -18,5 +18,7 @@ public interface IScopeRegistry
 
     void Add(ScopeRegistryEntry entry);
 
+    void Remove(ScopeRegistryEntry entry);
+
     Task<IReadOnlyList<string>> ListNamesAsync(CancellationToken cancel = default);
 }

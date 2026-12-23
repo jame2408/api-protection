@@ -44,6 +44,7 @@ public static class TeamAccessModule
         services.AddScoped<IRegisterScopeHandler, RegisterScopeHandler>();
         services.AddScoped<IAssignScopeOwnerHandler, AssignScopeOwnerHandler>();
         services.AddScoped<IApproveScopeHandler, ApproveScopeHandler>();
+        services.AddScoped<IRejectScopeHandler, RejectScopeHandler>();
         services.AddScoped<ITeamQueryHandler, TeamQueryHandler>();
         services.AddScoped<IRequestAccessHandler, RequestAccessHandler>();
         services.AddScoped<IAccessGrantWorkflowHandler, AccessGrantWorkflowHandler>();

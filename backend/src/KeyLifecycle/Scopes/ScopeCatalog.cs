@@ -19,6 +19,13 @@ public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
             entry.Status = ScopeStatus.Approved;
     }
 
+    public async Task RemoveAsync(string name, CancellationToken cancel = default)
+    {
+        var entry = await registry.FindAsync(name, cancel);
+        if (entry is not null)
+            registry.Remove(entry);
+    }
+
     public async Task AssignOwnerAsync(string name, Guid ownerTeamId, CancellationToken cancel = default)
     {
         var entry = await registry.FindAsync(name, cancel);
