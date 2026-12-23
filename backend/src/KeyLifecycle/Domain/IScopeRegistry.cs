@@ -1,3 +1,6 @@
+using ApiKeyManagement.SharedKernel.Application;
+using ApiKeyManagement.SharedKernel.Contracts;
+
 namespace ApiKeyManagement.KeyLifecycle.Domain;
 
 public interface IScopeRegistry
@@ -15,6 +18,10 @@ public interface IScopeRegistry
 
     Task<IReadOnlyList<string>> ListNamesUnownedOrOwnedByAsync(
         IReadOnlyList<Guid> teamIds, CancellationToken cancel = default);
+
+    /// <summary>Untracked, by name.</summary>
+    Task<PageSlice<ScopeRegistryEntry>> ListAsync(
+        ScopeRegistrationFilter filter, PageRequest<string> page, CancellationToken cancel = default);
 
     void Add(ScopeRegistryEntry entry);
 

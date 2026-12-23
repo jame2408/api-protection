@@ -45,6 +45,7 @@ public static class TeamAccessModule
         services.AddScoped<IAssignScopeOwnerHandler, AssignScopeOwnerHandler>();
         services.AddScoped<IApproveScopeHandler, ApproveScopeHandler>();
         services.AddScoped<IRejectScopeHandler, RejectScopeHandler>();
+        services.AddScoped<IScopeRegistrationQueryHandler, ScopeRegistrationQueryHandler>();
         services.AddScoped<ITeamQueryHandler, TeamQueryHandler>();
         services.AddScoped<IRequestAccessHandler, RequestAccessHandler>();
         services.AddScoped<IAccessGrantWorkflowHandler, AccessGrantWorkflowHandler>();
@@ -63,6 +64,7 @@ public static class TeamAccessModule
         AssignScopeOwnerEndpoint.Map(app);
         ReviewScopeEndpoints.Map(app);
         TeamQueryEndpoints.Map(app);
+        ScopeRegistrationQueryEndpoints.Map(app);
         RequestAccessEndpoint.Map(app);
         AccessGrantWorkflowEndpoints.Map(app);
         RevokeAccessGrantEndpoint.Map(app);

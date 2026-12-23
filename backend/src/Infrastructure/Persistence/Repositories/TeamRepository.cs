@@ -11,6 +11,10 @@ public class TeamRepository(AppDbContext db) : ITeamRepository
     public Task<Team?> GetByConsumerAsync(string tenantId, string consumerId, CancellationToken cancel = default)
         => db.Teams.FirstOrDefaultAsync(t => t.TenantId == tenantId && t.ConsumerId == consumerId, cancel);
 
+    public async Task<IReadOnlyList<Team>> ListByIdsAsync(
+        IReadOnlyList<Guid> teamIds, CancellationToken cancel = default)
+        => await db.Teams.AsNoTracking().Where(t => teamIds.Contains(t.Id)).ToListAsync(cancel);
+
     public Task<bool> ExistsNameAsync(string tenantId, string name, CancellationToken cancel = default)
         => db.Teams.AnyAsync(t => t.TenantId == tenantId && t.Name == name, cancel);
 

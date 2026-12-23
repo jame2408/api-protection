@@ -1,4 +1,5 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.SharedKernel.Application;
 using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -49,6 +50,31 @@ public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
                         && (s.OwnerTeamId == null || ids.Contains(s.OwnerTeamId.Value)))
             .Select(s => s.ScopeName)
             .ToListAsync(cancel);
+    }
+
+    public async Task<PageSlice<ScopeRegistryEntry>> ListAsync(
+        ScopeRegistrationFilter filter, PageRequest<string> page, CancellationToken cancel = default)
+    {
+        var matching = db.ScopeRegistryEntries.AsNoTracking();
+        if (filter.Status is { } status)
+            matching = matching.Where(s => s.Status == status);
+        if (!string.IsNullOrEmpty(filter.Name))
+        {
+            var pattern = LikePattern.Contains(filter.Name);
+            matching = matching.Where(s => EF.Functions.ILike(s.ScopeName, pattern, LikePattern.EscapeCharacter));
+        }
+
+        var total = await matching.CountAsync(cancel);
+        if (page.After is { } after)
+        {
+            var name = after.Id;
+            matching = matching.Where(s => EF.Functions.GreaterThan(
+                ValueTuple.Create(s.ScopeName), ValueTuple.Create(name)));
+        }
+
+        var items = await matching.OrderBy(s => s.ScopeName).Take(page.Take).ToListAsync(cancel);
+
+        return new PageSlice<ScopeRegistryEntry>(items, total);
     }
 
     public void Add(ScopeRegistryEntry entry) => db.ScopeRegistryEntries.Add(entry);

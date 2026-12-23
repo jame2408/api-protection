@@ -1,3 +1,5 @@
+using ApiKeyManagement.SharedKernel.Application;
+
 namespace ApiKeyManagement.SharedKernel.Contracts;
 
 /// <summary>Only an approved scope can be used by keys and grants (ADR-035 §6).</summary>
@@ -11,6 +13,13 @@ public enum ScopeStatus
 public record ScopeOwnership(string Name, Guid? OwnerTeamId, ScopeStatus Status);
 
 public record TeamScope(string Name, ScopeStatus Status);
+
+/// <param name="CreatedAt">Null for scopes registered through configuration.</param>
+public record ScopeRegistration(string Name, ScopeStatus Status, Guid? OwnerTeamId, DateTimeOffset? CreatedAt);
+
+/// <summary>Null members do not restrict.</summary>
+/// <param name="Name">Matches part of the name, ignoring case.</param>
+public record ScopeRegistrationFilter(ScopeStatus? Status, string? Name);
 
 /// <summary>
 /// The scope registry as seen by team ownership (ADR-035 §3, §6). Changes are committed with the
@@ -35,6 +44,10 @@ public interface IScopeCatalog
     /// <summary>A team's new scope, pending until a platform administrator approves it.</summary>
     /// <returns>Every scope of the team, pending ones included, in ordinal order.</returns>
     Task<IReadOnlyList<TeamScope>> ListRegisteredByAsync(Guid teamId, CancellationToken cancel = default);
+
+    /// <summary>Every scope of the platform, by name.</summary>
+    Task<PageSlice<ScopeRegistration>> ListAsync(
+        ScopeRegistrationFilter filter, PageRequest<string> page, CancellationToken cancel = default);
 
     void Register(string name, Guid ownerTeamId, DateTimeOffset now);
 }

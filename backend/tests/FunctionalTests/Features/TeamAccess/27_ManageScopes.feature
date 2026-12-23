@@ -57,7 +57,6 @@ Feature: scope 核可與歸屬變更
     Then  回應為錯誤 400 VALIDATION_ERROR:reason_empty
     And   scope "payments:read" 的狀態為 Pending
 
-  @ignore
   Scenario: PlatformAdmin 查詢待核可清單
     Given 團隊 "payments" 有待核可的 scope "payments:read"
     And   團隊 "orders" 擁有 scope "orders:read"

@@ -18,6 +18,9 @@ public interface ITeamRepository
     /// <summary>Tracked; null when the tenant has no such team.</summary>
     Task<Team?> GetByIdAsync(Guid teamId, string tenantId, CancellationToken cancel = default);
 
+    /// <summary>Across tenants, for platform queries only. Untracked.</summary>
+    Task<IReadOnlyList<Team>> ListByIdsAsync(IReadOnlyList<Guid> teamIds, CancellationToken cancel = default);
+
     Task<bool> ExistsNameAsync(string tenantId, string name, CancellationToken cancel = default);
 
     Task<Team?> GetByConsumerAsync(string tenantId, string consumerId, CancellationToken cancel = default);

@@ -1,4 +1,5 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.SharedKernel.Application;
 using ApiKeyManagement.SharedKernel.Contracts;
 
 namespace ApiKeyManagement.KeyLifecycle.Scopes;
@@ -46,6 +47,17 @@ public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
             .OrderBy(s => s.ScopeName, StringComparer.Ordinal)
             .Select(s => new TeamScope(s.ScopeName, s.Status))
             .ToList();
+
+    public async Task<PageSlice<ScopeRegistration>> ListAsync(
+        ScopeRegistrationFilter filter, PageRequest<string> page, CancellationToken cancel = default)
+    {
+        var slice = await registry.ListAsync(filter, page, cancel);
+        var items = slice.Items
+            .Select(e => new ScopeRegistration(e.ScopeName, e.Status, e.OwnerTeamId, e.CreatedAt))
+            .ToList();
+
+        return new PageSlice<ScopeRegistration>(items, slice.TotalCount);
+    }
 
     public void Register(string name, Guid ownerTeamId, DateTimeOffset now)
         => registry.Add(new ScopeRegistryEntry(name)
