@@ -1,6 +1,7 @@
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.SharedKernel.Contracts;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -11,7 +12,7 @@ using Npgsql;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
 
-/// <summary>There is no scope admin endpoint: the registry is filled from configuration at startup.</summary>
+/// <summary>The platform's own scopes are filled from configuration at startup.</summary>
 [Collection(MessagingTestGroup.Name)]
 public class ScopeRegistryStartupTests(MessagingFixture fixture)
 {
@@ -72,6 +73,32 @@ public class ScopeRegistryStartupTests(MessagingFixture fixture)
         _ = host.Services;
 
         log.Entries.Should().NotContain(e => e.Message.Contains("ScopeRegistry:Scopes"));
+    }
+
+    [Fact]
+    public async Task AConfiguredNameATeamHoldsOrAwaitsReview_IsReportedAndLeftAsItIs()
+    {
+        await ResetAsync("orders:read");
+        var owner = Guid.NewGuid();
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ScopeRegistryEntries.AddRange(
+                new ScopeRegistryEntry("owned:read") { OwnerTeamId = owner },
+                new ScopeRegistryEntry("waiting:read") { OwnerTeamId = owner, Status = ScopeStatus.Pending });
+            await db.SaveChangesAsync();
+        }
+        var log = new CapturingLoggerProvider();
+
+        using var host = StartHost(["orders:read", "owned:read", "waiting:read"], log);
+        _ = host.Services;
+
+        log.Entries.Where(e => e.Level == LogLevel.Error).Should().ContainSingle()
+            .Which.Message.Should().Contain("owned:read").And.Contain("waiting:read").And.NotContain("orders:read");
+        using var check = host.Services.CreateScope();
+        (await check.ServiceProvider.GetRequiredService<AppDbContext>().ScopeRegistryEntries.AsNoTracking()
+                .Where(s => s.OwnerTeamId == owner).OrderBy(s => s.ScopeName).Select(s => s.Status).ToListAsync())
+            .Should().Equal(ScopeStatus.Approved, ScopeStatus.Pending);
     }
 
     private WebApplicationFactory<Program> StartHost(params string[] scopes) => StartHost(scopes, log: null);

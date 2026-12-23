@@ -1,4 +1,5 @@
 using System.Data.Common;
+using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -28,6 +29,7 @@ public sealed partial class ScopeRegistrySync(
             await db.Database.ExecuteSqlAsync(
                 $"""INSERT INTO "ScopeRegistry" ("ScopeName") SELECT unnest({configured}) ON CONFLICT DO NOTHING""",
                 cancel);
+            await ReportTakenAsync(configured, cancel);
             return;
         }
 
@@ -43,6 +45,25 @@ public sealed partial class ScopeRegistrySync(
             LogRegistryUnreadable(logger, ex);
         }
     }
+
+    // 設定檔代表平台核可的無主 scope；被團隊占用是衝突，但不因單一租戶的資料讓全站起不來。
+    private async Task ReportTakenAsync(string[] configured, CancellationToken cancel)
+    {
+        var taken = await db.ScopeRegistryEntries.AsNoTracking()
+            .Where(s => configured.Contains(s.ScopeName)
+                        && (s.OwnerTeamId != null || s.Status == ScopeStatus.Pending))
+            .Select(s => s.ScopeName)
+            .OrderBy(name => name)
+            .ToListAsync(cancel);
+        if (taken.Count > 0)
+            LogConfiguredScopesTaken(logger, string.Join(", ", taken));
+    }
+
+    [LoggerMessage(
+        LogLevel.Error,
+        "Scopes configured in ScopeRegistry:Scopes are owned by a team or awaiting review and were left unchanged: {Scopes}. "
+        + "Approve or reject them, or change their owner, through /api/v1/admin/scopes")]
+    private static partial void LogConfiguredScopesTaken(ILogger logger, string scopes);
 
     [LoggerMessage(
         LogLevel.Warning,

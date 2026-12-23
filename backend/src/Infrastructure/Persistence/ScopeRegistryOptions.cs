@@ -1,8 +1,8 @@
 namespace ApiKeyManagement.Infrastructure.Persistence;
 
 /// <summary>
-/// The scopes keys may be created with (PRD R-GOV-03). There is no admin endpoint yet: who owns a
-/// scope is still open (ADR-027), so deployments declare them in configuration.
+/// The platform's own scopes, approved and owned by nobody (PRD R-GOV-03). Teams register theirs
+/// through the API, pending approval (ADR-035 §6).
 /// </summary>
 public sealed class ScopeRegistryOptions
 {
