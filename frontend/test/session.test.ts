@@ -4,6 +4,7 @@ import { endSession, readSession, SESSION_COOKIE, startSession } from '../server
 import { MAX_SESSION_SECONDS, readToken, sessionLifetime } from '../server/utils/token'
 import { fakeToken } from './fake-token'
 
+const NAME = `__Host-${SESSION_COOKIE}`
 const config = { sessionPassword: 'fake-session-password-for-tests-only-0000', cookieSecure: true }
 
 let handle: (request: Request) => Promise<Response>
@@ -30,7 +31,7 @@ afterEach(() => vi.useRealTimers())
 
 async function login(token: string, cookie = '') {
   const response = await handle(new Request('http://test/login', { headers: { 'x-test-token': token, cookie } }))
-  return response.headers.getSetCookie().find(c => c.startsWith(`${SESSION_COOKIE}=`))!
+  return response.headers.getSetCookie().find(c => c.startsWith(`${NAME}=`))!
 }
 
 async function read(cookie: string) {
@@ -46,6 +47,7 @@ describe('工作階段 cookie', () => {
     expect(cookie).toContain('HttpOnly')
     expect(cookie).toContain('Secure')
     expect(cookie).toContain('SameSite=Strict')
+    expect(cookie).toContain('Path=/;')
     for (const part of token.split('.')) expect(cookie).not.toContain(part)
     expect((await read(cookie)).body.session?.token).toBe(token)
   })
@@ -82,6 +84,22 @@ describe('工作階段 cookie', () => {
 
     const anonymous = await handle(new Request('http://test/read'))
     expect(anonymous.headers.getSetCookie()).toEqual([])
+  })
+
+  it('secure 模式不讀沒有前綴的 cookie；非 secure 模式維持原名', async () => {
+    const unprefixed = (await login(fakeToken())).replace('__Host-', '')
+    expect((await read(unprefixed)).body.session).toBeNull()
+
+    config.cookieSecure = false
+    try {
+      const response = await handle(new Request('http://test/login', { headers: { 'x-test-token': fakeToken() } }))
+      const [plain] = response.headers.getSetCookie()
+      expect(plain!.startsWith(`${SESSION_COOKIE}=`)).toBe(true)
+      expect(plain).not.toContain('Secure')
+    }
+    finally {
+      config.cookieSecure = true
+    }
   })
 
   it('不接受以 header 帶入的工作階段', async () => {

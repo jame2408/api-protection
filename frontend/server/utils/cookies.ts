@@ -13,10 +13,12 @@ export interface SealedCookie {
 
 const partName = (name: string, index: number) => (index === 0 ? name : `${name}.${index}`)
 
-function sessionConfig(event: H3Event, cookie: SealedCookie): SessionConfig {
+function sessionConfig(event: H3Event, cookie: SealedCookie): SessionConfig & { name: string } {
   const config = useRuntimeConfig(event)
+  const secure = String(config.cookieSecure) !== 'false'
   return {
-    name: cookie.name,
+    // __Host- 讓瀏覽器拒收子網域或純 HTTP 寫入的同名 cookie；它要求 Secure 且 Path=/。
+    name: secure ? `__Host-${cookie.name}` : cookie.name,
     password: config.sessionPassword,
     maxAge: cookie.maxAge,
     // 不接受以 header 帶入。
@@ -24,8 +26,8 @@ function sessionConfig(event: H3Event, cookie: SealedCookie): SessionConfig {
     cookie: {
       httpOnly: true,
       sameSite: cookie.sameSite,
-      secure: String(config.cookieSecure) !== 'false',
-      path: cookie.path,
+      secure,
+      path: secure ? '/' : cookie.path,
     },
   }
 }
@@ -35,14 +37,14 @@ export async function writeSealed(event: H3Event, cookie: SealedCookie, data: ob
   // 一律建立新的內容：useSession 會沿用舊 cookie 的建立時間與效期。
   event.context.sessions = {
     ...event.context.sessions,
-    [cookie.name]: { id: crypto.randomUUID(), createdAt: Date.now(), data: { ...data } },
+    [config.name]: { id: crypto.randomUUID(), createdAt: Date.now(), data: { ...data } },
   }
   const sealed = await sealSession(event, config)
   const parts = sealed.match(new RegExp(`.{1,${CHUNK_SIZE}}`, 'g'))!
   if (parts.length > MAX_CHUNKS) throw new Error('sealed cookie too large')
 
   for (let index = 0; index < MAX_CHUNKS; index++) {
-    const name = partName(cookie.name, index)
+    const name = partName(config.name, index)
     const part = parts[index]
     if (part) setCookie(event, name, part, { ...config.cookie, maxAge: cookie.maxAge })
     // 上一份比較長時留下的分段。
@@ -51,21 +53,22 @@ export async function writeSealed(event: H3Event, cookie: SealedCookie, data: ob
 }
 
 export function hasCookie(event: H3Event, cookie: SealedCookie): boolean {
-  return Boolean(getCookie(event, cookie.name))
+  return Boolean(getCookie(event, sessionConfig(event, cookie).name))
 }
 
 /** 沒有、過期、缺段或被竄改一律回 null。 */
 export async function readSealed(event: H3Event, cookie: SealedCookie): Promise<Record<string, unknown> | null> {
+  const config = sessionConfig(event, cookie)
   let sealed = ''
   for (let index = 0; index < MAX_CHUNKS; index++) {
-    const part = getCookie(event, partName(cookie.name, index))
+    const part = getCookie(event, partName(config.name, index))
     if (!part) break
     sealed += part
   }
   if (!sealed) return null
 
   try {
-    const { data } = await unsealSession(event, sessionConfig(event, cookie), sealed)
+    const { data } = await unsealSession(event, config, sealed)
     return data ?? null
   }
   catch {
@@ -74,9 +77,10 @@ export async function readSealed(event: H3Event, cookie: SealedCookie): Promise<
 }
 
 export function clearSealed(event: H3Event, cookie: SealedCookie): void {
-  const options = sessionConfig(event, cookie).cookie || undefined
+  const config = sessionConfig(event, cookie)
+  const options = config.cookie || undefined
   for (let index = 0; index < MAX_CHUNKS; index++) {
-    const name = partName(cookie.name, index)
+    const name = partName(config.name, index)
     if (index === 0 || getCookie(event, name) !== undefined) deleteCookie(event, name, options)
   }
 }

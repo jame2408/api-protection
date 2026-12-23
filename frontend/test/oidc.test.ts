@@ -116,6 +116,22 @@ describe('授權碼＋PKCE', () => {
     expect(cookie).not.toContain(url.searchParams.get('nonce'))
   })
 
+  it('secure 模式的交易與登出 cookie 用 __Host- 前綴且 Path=/', async () => {
+    config.cookieSecure = true
+    try {
+      const client = browser()
+      const [transaction] = (await start(client)).response.headers.getSetCookie()
+      expect(transaction).toMatch(/^__Host-apikm_oidc=.*Path=\/;/)
+
+      await login({}, client)
+      await client.request('/api/auth/logout', { method: 'POST' })
+      expect([...client.jar.keys()]).toEqual(['__Host-apikm_logout'])
+    }
+    finally {
+      config.cookieSecure = false
+    }
+  })
+
   it('完成後建立工作階段、回到原頁，回應不帶 token', async () => {
     const client = browser()
     const { url } = await start(client, '/keys?status=Active')

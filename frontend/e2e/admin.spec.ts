@@ -28,7 +28,7 @@ test('登入後 token 不在瀏覽器可讀處，登出即失效', async ({ page
   await expectTokenHidden(page, token)
 
   const [cookie] = await context.cookies()
-  expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict', secure: true })
+  expect(cookie).toMatchObject({ name: '__Host-apikm_session', path: '/', httpOnly: true, sameSite: 'Strict', secure: true })
   expect(cookie!.value).not.toContain(token.split('.')[1])
 
   await page.getByRole('button', { name: '登出' }).click()
