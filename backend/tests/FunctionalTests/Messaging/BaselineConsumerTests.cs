@@ -14,7 +14,6 @@ namespace ApiKeyManagement.FunctionalTests.Messaging;
 public class BaselineConsumerTests(MessagingFixture fixture)
 {
     private const string TenantId = "tenant-baseline";
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     [Fact]
     public async Task RelayedKeyCreated_StartsABaselineOnce()
@@ -50,38 +49,35 @@ public class BaselineConsumerTests(MessagingFixture fixture)
 
     private async Task RelayAsync()
     {
-        var deadline = DateTime.UtcNow + Timeout;
         var bus = fixture.Factory.Services.GetRequiredService<IBusControl>();
-        while (bus.CheckHealth().Status != BusHealthStatus.Healthy)
-        {
-            // 佇列宣告前發佈的訊息會直接被丟棄。
-            DateTime.UtcNow.Should().BeBefore(deadline, "the bus should have started by now");
-            await Task.Delay(100);
-        }
+        // 佇列宣告前發佈的訊息會直接被丟棄。
+        await Eventually.UntilAsync(
+            () => Task.FromResult(bus.CheckHealth().Status == BusHealthStatus.Healthy),
+            "the bus should have started by now");
 
-        while (true)
-        {
-            using var scope = fixture.Factory.Services.CreateScope();
-            if (await scope.ServiceProvider.GetRequiredService<OutboxRelay>().RelayPendingAsync() > 0)
-                return;
+        // 發佈失敗後的退避要靠時鐘前進才會再試；host 的時鐘是凍結的。
+        var clock = new ManualTimeProvider();
+        await Eventually.UntilAsync(
+            async () =>
+            {
+                using var scope = fixture.Factory.Services.CreateScope();
+                var relay = ActivatorUtilities.CreateInstance<OutboxRelay>(scope.ServiceProvider, clock);
+                var published = await relay.RelayPendingAsync();
+                clock.Advance(TimeSpan.FromMinutes(5));
 
-            DateTime.UtcNow.Should().BeBefore(deadline, "the event should have been published by now");
-            await Task.Delay(100);
-        }
+                return published > 0;
+            },
+            "the event should have been published by now");
     }
 
-    private async Task WaitForBaselineAsync(Guid keyId)
-    {
-        var deadline = DateTime.UtcNow + Timeout;
-        while (true)
-        {
-            using var scope = fixture.Factory.Services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            if (await db.UsageBaselines.AnyAsync(b => b.Id == keyId))
-                return;
+    private Task WaitForBaselineAsync(Guid keyId)
+        => Eventually.UntilAsync(
+            async () =>
+            {
+                using var scope = fixture.Factory.Services.CreateScope();
 
-            DateTime.UtcNow.Should().BeBefore(deadline, "the consumer should have handled the event by now");
-            await Task.Delay(100);
-        }
-    }
+                return await scope.ServiceProvider.GetRequiredService<AppDbContext>().UsageBaselines
+                    .AnyAsync(b => b.Id == keyId);
+            },
+            "the consumer should have handled the event by now");
 }

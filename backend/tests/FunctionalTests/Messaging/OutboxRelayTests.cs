@@ -18,7 +18,7 @@ namespace ApiKeyManagement.FunctionalTests.Messaging;
 public class OutboxRelayTests(MessagingFixture fixture)
 {
     private const string TenantId = "tenant-relay";
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
     [Fact]
     public async Task Publish_Succeeds_MarksRowsProcessedInSequenceOrder()
@@ -258,14 +258,10 @@ public class OutboxRelayTests(MessagingFixture fixture)
         await WaitForHealthyBusAsync();
         var keyId = await SeedTwoEventsAsync(onlyRevoke: true);
         var eventId = (await RowsAsync(keyId))[0].EventId;
-        await RelayAsync();
+        await RelayUntilPublishedAsync(keyId);
 
-        var deadline = DateTime.UtcNow + Timeout;
-        while (!await IsRecordedAsync(eventId))
-        {
-            DateTime.UtcNow.Should().BeBefore(deadline, "the audit consumer should have recorded the event");
-            await Task.Delay(100);
-        }
+        await Eventually.UntilAsync(
+            () => IsRecordedAsync(eventId), "the audit consumer should have recorded the event");
     }
 
     [Fact]
@@ -282,15 +278,12 @@ public class OutboxRelayTests(MessagingFixture fixture)
                 .ExecuteUpdateAsync(set => set.SetProperty(m => m.TenantId, (string?)null));
         }
 
-        await RelayAsync();
+        await RelayUntilPublishedAsync(keyId);
 
         await using var connection = await new ConnectionFactory { Uri = fixture.RabbitMqUri }.CreateConnectionAsync();
-        var deadline = DateTime.UtcNow + Timeout;
-        while (await MessageCountAsync(connection, errorQueue) == 0)
-        {
-            DateTime.UtcNow.Should().BeBefore(deadline, "the rejected event should be dead-lettered");
-            await Task.Delay(100);
-        }
+        await Eventually.UntilAsync(
+            async () => await MessageCountAsync(connection, errorQueue) > 0,
+            "the rejected event should be dead-lettered");
 
         (await IsRecordedAsync(eventId)).Should().BeFalse();
     }
@@ -303,15 +296,28 @@ public class OutboxRelayTests(MessagingFixture fixture)
             .AnyAsync(e => e.EventId == eventId);
     }
 
-    private async Task WaitForHealthyBusAsync()
+    private Task WaitForHealthyBusAsync()
     {
         var bus = fixture.Factory.Services.GetRequiredService<IBusControl>();
-        var deadline = DateTime.UtcNow + Timeout;
-        while (bus.CheckHealth().Status != BusHealthStatus.Healthy)
-        {
-            DateTime.UtcNow.Should().BeBefore(deadline, "the bus should be ready");
-            await Task.Delay(100);
-        }
+
+        return Eventually.UntilAsync(
+            () => Task.FromResult(bus.CheckHealth().Status == BusHealthStatus.Healthy), "the bus should be ready");
+    }
+
+    // 只呼叫一次不夠：高負載下發佈可能逾時，relay 記下退避時間後，凍結的測試時鐘永遠走不到。
+    private Task RelayUntilPublishedAsync(Guid keyId)
+    {
+        var clock = new ManualTimeProvider();
+
+        return Eventually.UntilAsync(
+            async () =>
+            {
+                await RelayAsync(clock);
+                clock.Advance(TimeSpan.FromMinutes(5));
+
+                return (await RowsAsync(keyId)).TrueForAll(m => m.ProcessedAt != null);
+            },
+            "the relay should have published the event");
     }
 
     [Fact]
@@ -329,13 +335,10 @@ public class OutboxRelayTests(MessagingFixture fixture)
         await RelayAsync();
 
         await using var connection = await new ConnectionFactory { Uri = fixture.RabbitMqUri }.CreateConnectionAsync();
-        var deadline = DateTime.UtcNow + Timeout;
         uint errorCount = 0;
-        while (errorCount == 0 && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(100);
-            errorCount = await MessageCountAsync(connection, $"{queue}_error");
-        }
+        await Eventually.UntilAsync(
+            async () => (errorCount = await MessageCountAsync(connection, $"{queue}_error")) > 0,
+            "the poison message should reach the error queue");
 
         errorCount.Should().Be(1);
         attempts.Should().Be(5);
@@ -383,16 +386,6 @@ public class OutboxRelayTests(MessagingFixture fixture)
             : ActivatorUtilities.CreateInstance<OutboxRelay>(scope.ServiceProvider, clock);
 
         return await relay.RelayPendingAsync();
-    }
-
-    private sealed class ManualTimeProvider : TimeProvider
-    {
-        // 整秒起點：timestamptz 只存到微秒，避免讀回比對誤差。
-        private DateTimeOffset _now = new(2030, 1, 1, 0, 0, 0, TimeSpan.Zero);
-
-        public override DateTimeOffset GetUtcNow() => _now;
-
-        public void Advance(TimeSpan by) => _now += by;
     }
 
     private async Task<List<OutboxMessage>> RowsAsync(Guid keyId)
