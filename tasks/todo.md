@@ -49,11 +49,10 @@
 
 ## Multi-agent review (2026-04-30) — 開放項（原編號保留）
 
-A 4-agent parallel review (security / architecture / tests / `.claude` consistency) was run against `backend/`, `.claude/`, `docs/`. Findings cross-referenced against `docs/design/prd.md`, `docs/design/api-spec.md`, `docs/design/design-doc.md`, and current BDD scenarios. 標記：🐞 real drift、🏗️ scaffolding（spec/BDD 已規劃）、☁️ out-of-scope。已結案項（#1–3、5、6、9–13、19、20、35–37、39）與歷史行動序列見 `tasks/archive/todo-closed-2026-07-10.md`。
+A 4-agent parallel review (security / architecture / tests / `.claude` consistency) was run against `backend/`, `.claude/`, `docs/`. Findings cross-referenced against `docs/design/prd.md`, `docs/design/api-spec.md`, `docs/design/design-doc.md`, and current BDD scenarios. 標記：🐞 real drift、🏗️ scaffolding（spec/BDD 已規劃）、☁️ out-of-scope。已結案項（#1–3、5、6、9–13、19、20、35–37、39；2026-12-23 另結 #4、14–18、21–25，見 `tasks/archive/todo-closed-2026-12-23.md`）與歷史行動序列見 `tasks/archive/todo-closed-2026-07-10.md`。
 
 ### A. Wire-format / contract drift vs `api-spec.md` 🐞
 
-4. **`VALIDATION_ERROR` prefix matches too loosely** (`CreateApiKeyEndpoint.cs:49`, `CreateApiKeyFailureCodes.cs:11`). Tighten to `"VALIDATION_ERROR:"` so unrelated codes starting with the same letters can't accidentally fall into 400.
 
 ### B. Security: PRD-mandated invariants not yet honoured 🐞
 
@@ -62,22 +61,9 @@ A 4-agent parallel review (security / architecture / tests / `.claude` consisten
 
 ### C. Architecture / code drift 🐞
 
-14. **`ITenantQueryContext` registration location.** Currently `InfrastructureModule.cs:25`. Per BC-isolation principle the abstraction belongs to TenantManagement; register in `TenantManagementModule` (Infrastructure can expose a small `AddAppDbContext` helper for the BC module to call). Or document the placement.
-15. **`ScopeRegistryEntry` record declared inside `AppDbContext.cs:28`.** Should live in `KeyLifecycle/Domain/` (where `IScopeRegistry` lives) so Infrastructure isn't owning a domain record.
-16. **`ScopeRegistryService` named as `*Service` but is a Repository** (`Infrastructure/Persistence/Repositories/ScopeRegistryService.cs`). Rename to `ScopeRegistryRepository` for naming consistency with `ApiKeyRepository`, `AccessPolicyRepository`.
-17. **Anaemic `ApiKey` aggregate.** All invariants (limit, name uniqueness, scope existence, expiry) live in the Handler; `ApiKey.Create` only constructs the entity. At least the intrinsic invariants (`expiresAt > now`, `scopes.Any()`) should move into the aggregate constructor. Cross-aggregate guards (count, name uniqueness) stay in the Handler — they need DB access.
-18. **`Result<TValue, TError>` double implicit conversion is a latent footgun.** No call site uses `Result<X, X>` today, but if anyone ever returns `Result<string, string>` the conversion is ambiguous. Consider explicit `Result.Ok(value)` / `Result.Fail(err)` factories or constraining `TError` to `Failure` everywhere.
-
-### D. Test infrastructure 🐞
-
-21. **`ApiKeyManagementWebApplicationFactory.cs:28-29` uses `Environment.SetEnvironmentVariable(...)`** — process-wide leakage; parallel test classes will see last-write-wins. Switch to `builder.UseSetting(...)` or `ConfigureAppConfiguration`.
-22. **`TestHooks.cs:103-105` opens a fresh `NpgsqlConnection` per `ResetAsync`** instead of reusing the long-lived checkpoint connection at line 69. Pure overhead.
-23. **Testcontainers don't use `.WithReuse(true)`** — each local dev iteration pays the full container startup. Add reuse for dev productivity (CI behaviour unchanged).
-24. **No test data builders in `TestInfrastructure/`.** As more BCs come online each step file will repeat seed code. Add a `TenantBuilder` / `ApiKeyBuilder` etc. before the next BDD wave.
 
 ### E. Scaffolding — already in spec / BDD plan, no separate action 🏗️
 
-25. ~~**No auth on `CreateApiKeyEndpoint`**~~ — **結案（ADR-024 Phase 2）**：JwtBearer 認證＋`RequireAuthorization()` 已同步套用至全部 control-plane endpoints（`CreateApiKeyEndpoint`、`RevokeKeyEndpoint`）；`RevokeLeakedKeysEndpoint`（內部端點）明文 `AllowAnonymous()`＋債務註解。IDOR（URL tenantId ↔ claims 交叉驗證）與角色授權（403）仍後置，見 ADR-024 易混淆概念表。
 26. **No FluentValidation / `Request` charset & length checks.** `api-spec.md` §3.2.1 lists all validation rules; partial Handler guards exist (`scopes_empty`, `expires_at_past`, `expires_at_exceeds_max`). Will be replaced by FluentValidation when input-validation slice lands.
 27. **`Audit` and `Monitoring` BC projects are empty shells.** `design-doc.md` §3.2 defines both as Supporting Domain. BDD scenarios in `02_RevokeKey.feature` ... `06_ExpireKey.feature` are mostly `@ignore`d. They land per BDD wave.
 28. **`Features/02–06/*.feature` step definitions don't exist yet.** Will be added one scenario at a time per the `@ignore`-driven BDD cycle.
