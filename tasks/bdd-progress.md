@@ -23,7 +23,7 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 247 / 258  
+**已通過：** 248 / 258  
 **下一個：** `29_ValidateSignedRequest.feature` 的下一條
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。

@@ -27,6 +27,7 @@ public static class ValidateKeyFailureMapping
         [ValidateKeyFailureCodes.ScopeInsufficient] = 403,
         [ValidateKeyFailureCodes.SignatureRequired] = 401,
         [ValidateKeyFailureCodes.SignatureInvalid] = 401,
+        [ValidateKeyFailureCodes.ContentDigestMismatch] = 401,
     };
 
     public static int Resolve(string code) => HttpStatusHints[code];

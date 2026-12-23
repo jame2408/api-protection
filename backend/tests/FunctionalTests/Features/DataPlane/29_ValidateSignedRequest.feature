@@ -21,7 +21,6 @@ Feature: 驗證簽章請求
       | query    |
       | 內容類型 |
 
-  @ignore
   Scenario: 內容被竄改 — 拒絕
     When  Gateway 轉送 "key-S" 簽署的請求，但內容被改過
     Then  驗證失敗，errorCode 為 "CONTENT_DIGEST_MISMATCH"，httpStatusHint 為 401

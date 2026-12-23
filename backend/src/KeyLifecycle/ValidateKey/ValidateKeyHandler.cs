@@ -72,6 +72,13 @@ public class ValidateKeyHandler(
         if (!SignaturePublicKey.Verify(publicKey, signature.SignatureBase, signature.Signature))
             return SignatureRejected();
 
+        // 抄到簽章的人就能換掉內容重送，所以這個失敗同樣不歸屬金鑰。
+        if (signature.CoversContentDigest
+            && !SignatureProfile.MatchesContentDigest(facts.ContentDigest, facts.BodySha256))
+        {
+            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.ContentDigestMismatch);
+        }
+
         var result = await ValidateIdentifiedKeyAsync(apiKey, command, now, cancel);
         telemetry.Record(new ValidationAttempt(
             apiKey.Id, apiKey.TenantId, command.SourceIp, now, result.IsSuccess));
