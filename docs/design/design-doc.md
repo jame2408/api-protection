@@ -790,7 +790,7 @@ sequenceDiagram
 
 每一層的成本遞增，先用便宜的檢查過濾明顯無效的請求：
 
-下圖是 `Bearer` 金鑰的路徑。`Signature` 金鑰（ADR-037）以簽章取代前段：解析 → keyid 找公鑰 → 時間窗 → 驗簽 → 內容摘要 → 寫入 nonce 判定重送，之後的狀態、IP、scope 檢查相同。持有需簽章 scope 的 `Bearer` 金鑰在 scope 檢查後被拒。
+下圖是 `Bearer` 金鑰的路徑。`Signature` 金鑰（ADR-037）以簽章取代前段：解析 → keyid 找公鑰 → 驗簽 → 時間窗 → 內容摘要 → 寫入 nonce 判定重送，之後的狀態、IP、scope 檢查相同。持有需簽章 scope 的 `Bearer` 金鑰在 scope 檢查後被拒。
 
 ```mermaid
 flowchart TD

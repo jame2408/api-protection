@@ -16,6 +16,13 @@ public static class SignaturePublicKey
     private static readonly byte[] SpkiHeader =
         Convert.FromHexString("3059301306072A8648CE3D020106082A8648CE3D03010703420004");
 
+    /// <summary>
+    /// Verified against when a keyid names no signature key, so that the answer costs what it costs for one
+    /// that does. It is the public test key of RFC 9421 §B.1.3; its result is never used.
+    /// </summary>
+    public static readonly byte[] Decoy = Convert.FromBase64String(
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqIVYZVLCrPZHGHjP17CTW0/+D9Lfw0EkjqF7xB4FivAxzic30tMM4GF+hR6Dxh71Z50VGGdldkkDXZCnTNnoXQ==");
+
     public static bool TryParse(string? pem, out byte[] spki, out string thumbprint)
     {
         spki = [];

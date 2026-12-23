@@ -330,6 +330,20 @@ public class SignatureProfileTests
         => new ParsedSignature(KeyId, Nonce, created, expires, [], [], false).IsCurrent(now)
             .Should().Be(expected);
 
+    /// <summary>
+    /// An unusable decoy would fail at import, long before any curve arithmetic, and an unknown keyid would
+    /// answer measurably faster than a known one. RFC 9421's own vector proves it does the full work.
+    /// </summary>
+    [Fact]
+    public void DecoyKey_IsAWorkingP256Key()
+    {
+        var signature = Convert.FromBase64String(Rfc9421Vectors.B24Signature.Split(':')[1]);
+
+        SignaturePublicKey.Verify(
+            SignaturePublicKey.Decoy, Encoding.ASCII.GetBytes(Rfc9421Vectors.B24SignatureBase), signature)
+            .Should().BeTrue();
+    }
+
     [Fact]
     public void Thumbprint_FollowsRfc7638()
     {

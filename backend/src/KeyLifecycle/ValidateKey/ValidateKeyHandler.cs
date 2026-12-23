@@ -75,13 +75,17 @@ public class ValidateKeyHandler(
             return SignatureRejected("authority_not_allowed");
 
         var apiKey = await keyRepository.FindForValidationAsync(signature!.KeyId, cancel);
-        if (apiKey is not { CredentialType: CredentialType.Signature, PublicKeySpki: { } publicKey })
+        var publicKey = apiKey is { CredentialType: CredentialType.Signature } ? apiKey.PublicKeySpki : null;
+        // 不論 keyid 是否存在、時間是否有效都驗一次章：否則回應時間會透露哪些 keyid 是簽章金鑰。
+        var verified = SignaturePublicKey.Verify(
+            publicKey ?? SignaturePublicKey.Decoy, signature.SignatureBase, signature.Signature);
+        if (apiKey is null || publicKey is null)
             return SignatureRejected("unknown_key");
 
         var now = clock.GetUtcNow();
         if (!signature.IsCurrent(now.ToUnixTimeSeconds()))
             return SignatureRejected("outside_window");
-        if (!SignaturePublicKey.Verify(publicKey, signature.SignatureBase, signature.Signature))
+        if (!verified)
             return SignatureRejected("bad_signature");
 
         // 抄到簽章的人就能換掉內容重送，所以這個失敗同樣不歸屬金鑰。
