@@ -1,14 +1,23 @@
-import { readBody } from 'h3'
+import { readLimitedBody } from '../../utils/body'
 import { oidcEnabled } from '../../utils/oidc-config'
 import { problem, startSession } from '../../utils/session'
 import { readToken } from '../../utils/token'
 import { callUpstream } from '../../utils/upstream'
 
+function parse(raw: string): { token?: unknown } | null {
+  try {
+    return JSON.parse(raw)
+  }
+  catch {
+    throw problem(400, 'VALIDATION_ERROR')
+  }
+}
+
 export default defineEventHandler(async (event) => {
   // 接了 IdP 就不能再繞過它（ADR-036 §3）。
   if (oidcEnabled(useRuntimeConfig(event))) throw problem(404, 'NOT_FOUND')
 
-  const body = await readBody<{ token?: unknown }>(event)
+  const body = parse(await readLimitedBody(event))
   const token = typeof body?.token === 'string' ? body.token.trim().replace(/^Bearer\s+/i, '') : ''
   const result = readToken(token, Date.now() / 1000)
   if (!result.ok) throw problem(result.errorCode === 'UNSUPPORTED_ROLE' ? 403 : 401, result.errorCode)

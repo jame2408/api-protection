@@ -1,9 +1,9 @@
-import { getRequestHeader, getRequestURL, readRawBody, setResponseHeader, setResponseStatus } from 'h3'
+import { getRequestHeader, getRequestURL, setResponseHeader, setResponseStatus } from 'h3'
 import { resolveUpstream } from '../../utils/allowlist'
+import { readLimitedBody } from '../../utils/body'
 import { endSession, problem, readSession } from '../../utils/session'
 import { callUpstream } from '../../utils/upstream'
 
-const MAX_BODY_BYTES = 64 * 1024
 const PASSED_HEADERS = ['content-type', 'content-disposition']
 
 export default defineEventHandler(async (event) => {
@@ -16,12 +16,9 @@ export default defineEventHandler(async (event) => {
 
   let body: string | undefined
   if (event.method !== 'GET') {
-    body = (await readRawBody(event)) || undefined
-    if (body !== undefined) {
-      if (Buffer.byteLength(body) > MAX_BODY_BYTES) throw problem(413, 'PAYLOAD_TOO_LARGE')
-      if (!getRequestHeader(event, 'content-type')?.startsWith('application/json')) {
-        throw problem(400, 'VALIDATION_ERROR')
-      }
+    body = (await readLimitedBody(event)) || undefined
+    if (body !== undefined && !getRequestHeader(event, 'content-type')?.startsWith('application/json')) {
+      throw problem(400, 'VALIDATION_ERROR')
     }
   }
 
