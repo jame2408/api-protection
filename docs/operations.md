@@ -145,8 +145,11 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 
 - `ForwardedHeaders:KnownNetworks`（CIDR 陣列，環境變數 `ForwardedHeaders__KnownNetworks__0`、`__1`…）未設定時不讀任何
   轉送標頭。
-- 設定後只處理 `X-Forwarded-For`，且只在直接連線來自這些網段時採用，最多回推兩跳（Ingress → 管理介面 → API），每一跳
-  都須在網段內。兩跳的位址（管理介面 Pod 網段與 Ingress 網段）都要列入。
+- 設定後只處理 `X-Forwarded-For`，且只在直接連線來自這些網段時採用；回推跳數由 `ForwardedHeaders:ForwardLimit`
+  （1 至 5，預設 1）決定，每一跳都須在網段內，不合法時啟動失敗。
+  - 只有管理介面一跳（管理介面直接對外，或其前方的代理不改寫 `X-Forwarded-For`）用預設的 1，網段列管理介面 Pod。
+  - 管理介面前面另有 Ingress 才設 `2`，管理介面 Pod 網段與 Ingress 網段都要列入。設得比實際跳數多，呼叫端就能在
+    標頭裡自填來源位址。
 - 網段只列代理實際所在的範圍。範圍內的任何呼叫端都能自行指定來源位址；特別是直接呼叫 API 的內部服務若落在網段內，
   它送的 `X-Forwarded-For` 會被採信。
 - 寫法須是網路位址加前綴長度（`10.1.0.0/16`，單一位址寫 `/32`），不合法時啟動失敗。

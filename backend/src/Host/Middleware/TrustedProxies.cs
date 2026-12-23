@@ -10,11 +10,11 @@ namespace ApiKeyManagement.Api.Middleware;
 /// </summary>
 public static class TrustedProxies
 {
-    // 最多回推兩跳：Ingress → 管理介面 → API。
-    private const int MaxHops = 2;
-
     /// <summary>Must be the first middleware, so that everything after it sees the original address.</summary>
-    public static void UseTrustedProxies(this WebApplication app, IReadOnlyList<IPNetwork> networks)
+    /// <param name="forwardLimit">How many proxies are in the path; walking further back would take an
+    /// address the caller wrote.</param>
+    public static void UseTrustedProxies(
+        this WebApplication app, IReadOnlyList<IPNetwork> networks, int forwardLimit)
     {
         if (networks.Count == 0)
             return;
@@ -22,7 +22,7 @@ public static class TrustedProxies
         var options = new ForwardedHeadersOptions
         {
             ForwardedHeaders = ForwardedHeaders.XForwardedFor,
-            ForwardLimit = MaxHops,
+            ForwardLimit = forwardLimit,
         };
         // 框架預設信任 loopback。
         options.KnownProxies.Clear();

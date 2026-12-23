@@ -128,6 +128,37 @@ public class StartupConfigurationTests
         validate.Should().NotThrow();
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("6")]
+    [InlineData("-1")]
+    [InlineData("two")]
+    [InlineData("1.5")]
+    public void UnusableForwardLimit_IsRejected(string value)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["ForwardedHeaders:ForwardLimit"] = value };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should()
+            .Contain("\"ForwardedHeaders:ForwardLimit\"");
+    }
+
+    [Theory]
+    [InlineData(null, 1)]
+    [InlineData("", 1)]
+    [InlineData("1", 1)]
+    [InlineData("5", 5)]
+    public void ForwardLimit_DefaultsToOne(string? value, int expected)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["ForwardedHeaders:ForwardLimit"] = value };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().NotThrow();
+        RequiredConfiguration.ForwardLimit(Build(values)).Should().Be(expected);
+    }
+
     private static Dictionary<string, string?> Jwt(string? signingKey, string? authority, string? audience)
         => new(Valid)
         {

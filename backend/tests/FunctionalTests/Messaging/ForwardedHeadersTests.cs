@@ -35,6 +35,10 @@ public class ForwardedHeadersTests(MessagingFixture fixture)
     public async Task WithoutKnownNetworks_LoopbackIsNotTrustedEither()
         => (await SourceIpAsync([], peer: "127.0.0.1", forwardedFor: Client)).Should().Be("127.0.0.1");
 
+    [Fact]
+    public async Task ByDefault_OnlyOneHopIsWalkedBack()
+        => (await SourceIpAsync(Trusted, Bff, Client + ", " + Ingress, forwardLimit: null)).Should().Be(Ingress);
+
     [Theory]
     [InlineData(Bff, Client, Client)]
     [InlineData(Bff, Client + ", " + Ingress, Client)]
@@ -53,17 +57,20 @@ public class ForwardedHeadersTests(MessagingFixture fixture)
     // 用戶端自己先塞一筆假的：走到第一個不受信任的位址就停。
     [InlineData("198.51.100.99, " + Client + ", " + Ingress, Client)]
     [InlineData("198.51.100.99, " + Client, Client)]
-    // 偽造成信任網段也一樣，最多只回推兩跳。
+    // 偽造成信任網段也一樣，最多只回推設定的跳數。
     [InlineData("198.51.100.99, 10.2.0.1, " + Ingress, "10.2.0.1")]
     public async Task AForgedLeftmostEntry_IsNotUsed(string forwardedFor, string expected)
         => (await SourceIpAsync(Trusted, Bff, forwardedFor)).Should().Be(expected);
 
-    private async Task<string?> SourceIpAsync(string[] knownNetworks, string peer, string forwardedFor)
+    private async Task<string?> SourceIpAsync(
+        string[] knownNetworks, string peer, string forwardedFor, string? forwardLimit = "2")
     {
         using var factory = fixture.Factory.WithWebHostBuilder(builder =>
         {
             for (var i = 0; i < knownNetworks.Length; i++)
                 builder.UseSetting($"ForwardedHeaders:KnownNetworks:{i}", knownNetworks[i]);
+            if (forwardLimit is not null)
+                builder.UseSetting("ForwardedHeaders:ForwardLimit", forwardLimit);
             builder.ConfigureServices(services =>
                 services.AddSingleton<IStartupFilter>(new PeerAddress(IPAddress.Parse(peer))));
         });

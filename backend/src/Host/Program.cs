@@ -52,7 +52,9 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 var app = builder.Build();
 app.Services.ValidateFailureStatusMaps();
-app.UseTrustedProxies(RequiredConfiguration.KnownProxyNetworks(builder.Configuration));
+app.UseTrustedProxies(
+    RequiredConfiguration.KnownProxyNetworks(builder.Configuration),
+    RequiredConfiguration.ForwardLimit(builder.Configuration));
 
 // 接請求前把設定的 scope 寫進 registry；dotnet ef 停在 Build()，不會執行到這裡。
 using (var scope = app.Services.CreateScope())

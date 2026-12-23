@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using ApiKeyManagement.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
@@ -15,6 +16,9 @@ public static class RequiredConfiguration
     private const int MinKeyBytes = 32;
 
     private const string KnownNetworksKey = "ForwardedHeaders:KnownNetworks";
+
+    private const string ForwardLimitKey = "ForwardedHeaders:ForwardLimit";
+    private const int MaxForwardLimit = 5;
 
     private static readonly (string Key, string Expected, Func<string, bool> IsValid)[] Rules =
     [
@@ -36,6 +40,7 @@ public static class RequiredConfiguration
             .Concat(WebhookProblems(configuration))
             .Concat(ScopeProblems(configuration))
             .Concat(KnownNetworkProblems(configuration))
+            .Concat(ForwardLimitProblems(configuration))
             .ToList();
 
         if (problems.Count > 0)
@@ -101,6 +106,22 @@ public static class RequiredConfiguration
         {
             if (entry.Value?.Trim() is not { Length: > 0 and <= ScopeRegistryOptions.MaxNameLength })
                 yield return $"\"{entry.Path}\" (expected 1 to {ScopeRegistryOptions.MaxNameLength} characters)";
+        }
+    }
+
+    /// <summary>How many trusted proxies stand in front of the API.</summary>
+    public static int ForwardLimit(IConfiguration configuration)
+        => configuration[ForwardLimitKey] is { Length: > 0 } value
+            ? int.Parse(value, CultureInfo.InvariantCulture)
+            : 1;
+
+    private static IEnumerable<string> ForwardLimitProblems(IConfiguration configuration)
+    {
+        if (configuration[ForwardLimitKey] is { Length: > 0 } value
+            && !(int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var limit)
+                 && limit is >= 1 and <= MaxForwardLimit))
+        {
+            yield return $"\"{ForwardLimitKey}\" (expected 1 to {MaxForwardLimit})";
         }
     }
 

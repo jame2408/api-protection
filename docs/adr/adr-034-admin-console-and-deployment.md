@@ -56,7 +56,7 @@ SecurityAdmin 另可讀取金鑰詳情、存取策略與 Consumer（列表與單
 - 資料庫 migration 以獨立 image／Job 執行，使用自己的帳號；API 啟動時不自動遷移。
 - `deploy/k8s/` 以 Kustomize 提供 base 與 `overlays/example`。相依的 PostgreSQL、RabbitMQ、Redis 視為外部服務，不在清單內。機密只以 Secret 名稱引用，repo 不放值。
 - API 提供 `/health/live`（行程存活）與 `/health/ready`（資料庫可用）。RabbitMQ 與 Redis 不可用時驗證仍能服務，因此不影響 ready。
-- 稽核的來源位址：經管理介面與 Ingress 時，連線端是代理。`ForwardedHeaders:KnownNetworks`（CIDR 陣列）有值時，才對來自這些網段的連線採用 `X-Forwarded-For`，最多回推兩跳；預設不信任任何代理（含 loopback），設定值不合法時啟動失敗。validate-key 的 IP 白名單用請求 body 的 `sourceIp`，不受影響。
+- 稽核的來源位址：經管理介面與 Ingress 時，連線端是代理。`ForwardedHeaders:KnownNetworks`（CIDR 陣列）有值時，才對來自這些網段的連線採用 `X-Forwarded-For`，回推跳數由 `ForwardedHeaders:ForwardLimit` 決定（1–5，預設 1；2026-12-23 由固定兩跳改為可設定）；預設不信任任何代理（含 loopback），設定值不合法時啟動失敗。validate-key 的 IP 白名單用請求 body 的 `sourceIp`，不受影響。
 
 ### 4. 不在本 ADR 範圍
 
