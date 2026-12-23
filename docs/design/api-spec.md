@@ -524,6 +524,7 @@ JWT Claims：
 |:-----|:-----|:-----|:-----|
 | `name` | String | 是 | 金鑰名稱，同一 Consumer + Environment 內不可重複 |
 | `environment` | String | 是 | `Sandbox` 或 `Production` |
+| `grantId` | UUID | 否 | 使用別團隊 scope 時必填（§3.6） |
 | `scopes` | String[] | 是 | 至少一個，須在 Scope Registry 中存在 |
 | `expiresAt` | Timestamp | 是 | 必須在未來且不超過最大允許有效期 |
 
@@ -691,6 +692,7 @@ JWT Claims：
 | 欄位 | 類型 | 必填 | 說明 |
 |:-----|:-----|:-----|:-----|
 | `gracePeriod` | Duration | 否 | 新舊金鑰並行的寬限期，未提供則使用系統預設值（24 小時） |
+| `grantId` | UUID | 否 | 未提供時沿用原金鑰的授權（§3.6） |
 
 **Response `200 OK`：**
 
@@ -1560,6 +1562,92 @@ JWT Claims：
 
 ---
 
+### 3.6 Team Access
+
+> **BC 對照**：[Team Access Detailed Design](../detailed-design/team-access.md)；裁決依據 ADR-027、ADR-035。
+>
+> 路徑皆以 `/api/v1/tenants/{tenantId}` 為前綴。「團隊管理者」＝操作者的 `sub` 在該團隊名單內，由 Handler 判定；不符回 403 `FORBIDDEN`。
+
+| 端點 | 角色 policy | 追加條件 |
+|:--|:--|:--|
+| POST /teams | TenantAdmin, PlatformAdmin | — |
+| GET /teams、GET /teams/{teamId} | TenantAdmin, Consumer, PlatformAdmin, SecurityAdmin | 欄位依可見性 |
+| PUT /teams/{teamId}/admins | TenantAdmin, PlatformAdmin | — |
+| POST /teams/{teamId}/scopes | TenantAdmin, Consumer, PlatformAdmin | 該團隊管理者 |
+| GET /teams/{teamId}/scopes | TenantAdmin, Consumer, PlatformAdmin, SecurityAdmin | — |
+| POST /teams/{teamId}/access-requests | TenantAdmin, Consumer, PlatformAdmin | `teamId` 是使用方，限其管理者 |
+| GET /access-grants、GET /access-grants/{grantId} | TenantAdmin, Consumer, PlatformAdmin, SecurityAdmin | Consumer 只看得到相關團隊者 |
+| POST /access-grants/{grantId}/approve、reject、approve-amendment、reject-amendment | TenantAdmin, Consumer, PlatformAdmin | 提供方團隊管理者 |
+| POST /access-grants/{grantId}/amend | TenantAdmin, Consumer, PlatformAdmin | 使用方團隊管理者 |
+| POST /access-grants/{grantId}/revoke | TenantAdmin, Consumer, PlatformAdmin, SecurityAdmin | 提供方團隊管理者、SecurityAdmin 或 PlatformAdmin |
+
+另有 `PUT /api/v1/admin/scopes/{scope}/owner`（PlatformAdmin）。
+
+#### Request Body
+
+| 端點 | Body |
+|:--|:--|
+| POST /teams | `{ "name", "consumerId", "adminSubjects": [] }` |
+| PUT /teams/{teamId}/admins | `{ "adminSubjects": [] }` |
+| POST /teams/{teamId}/scopes | `{ "name": "orders:read" }` |
+| PUT /admin/scopes/{scope}/owner | `{ "teamId" }` |
+| POST /teams/{teamId}/access-requests | `{ "providerTeamId", "scopes": [], "justification" }` |
+| amend | `{ "scopes": [] }`（新的完整集合） |
+| reject、reject-amendment、revoke | `{ "reason" }` |
+| approve、approve-amendment | 無 |
+
+#### Response
+
+團隊（POST 201、GET 200、PUT 200）。看不到的欄位為 `null`：
+
+```json
+{ "teamId": "…", "tenantId": "…", "name": "payments", "consumerId": "…",
+  "adminSubjects": ["alice"], "isAdmin": true, "createdAt": "…" }
+```
+
+授權（申請 201，其餘 200）：
+
+```json
+{ "grantId": "…", "tenantId": "…",
+  "providerTeamId": "…", "providerTeamName": "payments",
+  "consumerTeamId": "…", "consumerTeamName": "orders", "consumerId": "…",
+  "scopes": ["payments:read"], "pendingScopes": null,
+  "status": "Requested", "justification": "…", "decisionReason": null,
+  "isProviderAdmin": false, "isConsumerAdmin": true,
+  "createdAt": "…", "updatedAt": "…" }
+```
+
+`status` 為 `Requested`、`Active`、`Rejected`、`Revoked`。`scope` 登錄與指派回 `{ "name", "ownerTeamId" }`（201／200）；`GET /teams/{teamId}/scopes` 回 `{ "data": [] }`（ordinal 排序，不分頁）。
+`GET /teams` 與 `GET /access-grants` 依 §2.3 分頁（新到舊）；後者可篩 `providerTeamId`、`consumerTeamId`、`status`。
+
+#### 金鑰端點的變動
+
+- 建立金鑰與輪替的 body 增加可選 `grantId`；輪替未給時沿用原金鑰的。
+- 金鑰要求的 scope 只要有一個屬於別的團隊，就必須帶 `grantId`，且所有 scope 都在該授權內。
+- 金鑰列表、搜尋與詳情回應增加 `grantId`（無授權為 `null`）。
+- `GET /api/v1/scopes` 維持字串陣列。
+
+#### Errors
+
+| errorCode | HTTP | 條件 |
+|:--|:--|:--|
+| VALIDATION_ERROR:{detail} | 400 | 欄位缺漏或超過上限、名單為空、scope 名稱格式不符、向自己申請、原因未填 |
+| FORBIDDEN | 403 | 不是該團隊管理者，或無權查看 |
+| NOT_FOUND | 404 | 團隊、授權或 scope 不存在 |
+| TENANT_NOT_FOUND／CONSUMER_NOT_FOUND | 404 | 註冊團隊時（I1） |
+| TEAM_NAME_DUPLICATE | 409 | 團隊名稱重複 |
+| TEAM_CONSUMER_ALREADY_LINKED | 409 | Consumer 已屬於某團隊 |
+| SCOPE_NAME_DUPLICATE | 409 | scope 名稱已存在 |
+| SCOPE_ALREADY_OWNED | 409 | 指派擁有者時 scope 已有擁有者 |
+| SCOPE_NOT_OWNED_BY_PROVIDER | 422 | 申請的 scope 不屬於提供方 |
+| ACCESS_GRANT_ALREADY_EXISTS | 409 | 該對團隊已有待審或生效授權 |
+| INVALID_STATE_TRANSITION | 409 | 授權狀態不允許此操作 |
+| GRANT_NOT_FOUND | 422 | 建立或輪替金鑰時的授權不存在或不屬於該 Consumer |
+| GRANT_NOT_ACTIVE | 409 | 授權未生效或已收回 |
+| SCOPE_NOT_GRANTED | 422 | 需要授權而未帶，或 scope 超出授權 |
+
+---
+
 ## 4. Data Plane API（Internal）
 
 > **用途**：Gateway / Sidecar / SDK 在每次 API 請求時呼叫，執行金鑰驗證與存取控制。
@@ -1721,6 +1809,19 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Q: ExportAuditLogs | POST | /tenants/{tenantId}/audit-logs/export | ✅ |
 | Q: ExportAuditLogs（下載） | GET | /tenants/{tenantId}/audit-logs/exports/{exportId} | ✅ |
 
+### 5.7 Team Access
+
+| Command / Query | HTTP | Endpoint | 外部暴露 |
+|:----------------|:-----|:---------|:---------|
+| C1: RegisterTeam | POST | /tenants/{tenantId}/teams | ✅ |
+| C2: ChangeAdmins | PUT | /tenants/{tenantId}/teams/{teamId}/admins | ✅ |
+| C3: RegisterScope | POST | /tenants/{tenantId}/teams/{teamId}/scopes | ✅ |
+| C4: AssignScopeOwner | PUT | /admin/scopes/{scope}/owner | ✅ |
+| C5: RequestAccess | POST | /tenants/{tenantId}/teams/{teamId}/access-requests | ✅ |
+| C6–C11 | POST | /tenants/{tenantId}/access-grants/{grantId}/{approve,reject,amend,approve-amendment,reject-amendment,revoke} | ✅ |
+| Q: ListTeams / GetTeam / ListTeamScopes | GET | /tenants/{tenantId}/teams… | ✅ |
+| Q: ListAccessGrants / GetAccessGrant | GET | /tenants/{tenantId}/access-grants… | ✅ |
+
 ### 5.6 Data Plane
 
 | 操作 | HTTP | Endpoint | 用途 |
@@ -1738,5 +1839,6 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Access Policy | 3 |
 | Monitoring & Detection | 7 |
 | Audit & Compliance | 3 |
+| Team Access | 16 |
 | Data Plane (Internal) | 1 |
-| **總計** | **33** |
+| **總計** | **49** |

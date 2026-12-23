@@ -1,0 +1,119 @@
+# Team Access — Per-BC Detailed Design
+
+> Supporting Subdomain。管理團隊、scope 歸屬與跨團隊授權。裁決依據 `docs/adr/adr-027-team-access-bc-and-sharedkernel-contract.md` 與 `docs/adr/adr-035-team-access-authorization-and-cascade.md`；事實來源 `docs/design/discovery/role-management/`。
+
+---
+
+## 1. Aggregate Root: Team
+
+```
+Team { teamId, tenantId, name, consumerId, adminSubjects[], createdAt }
+```
+
+`adminSubjects` 是 JWT `sub`。「團隊管理者」＝操作者的 `sub` 在名單內，只在 Handler 判定。
+
+### 1.1 Command
+
+| Command | Actor | Guard | State | Event |
+|:--|:--|:--|:--|:--|
+| C1 RegisterTeam | TenantAdmin、PlatformAdmin | Tenant／Consumer 有效（I1）；name 1–200 且租戶內唯一（INV-1）；Consumer 尚未屬於任何團隊（INV-2）；名單非空（INV-3） | 建立 | TeamRegistered |
+| C2 ChangeAdmins | TenantAdmin、PlatformAdmin | Team 存在；名單非空（INV-3） | 名單整批取代 | TeamAdminsChanged |
+| C3 RegisterScope | 該團隊管理者 | Team 存在；格式 `resource:action`（INV-4）；名稱全域唯一（INV-5） | 新增 scope，擁有者為本團隊 | TeamScopeRegistered |
+| C4 AssignScopeOwner | PlatformAdmin | scope 存在且無擁有者；Team 存在 | 設定擁有者 | TeamScopeRegistered |
+
+名單每項 1–200 字，最多 50 人，重複值只留一筆。
+
+### 1.2 不變條件
+
+| # | 不變條件 |
+|:--|:--|
+| INV-1 | 團隊名稱在租戶內唯一 |
+| INV-2 | 團隊與 Consumer 1:1 |
+| INV-3 | 管理者名單至少一人 |
+| INV-4 | 新註冊的 scope 名稱為 `resource:action`，兩段各為小寫英數、`-`、`_`、`.`，全長最多 200（不回溯套用設定檔登錄者） |
+| INV-5 | scope 名稱全域唯一，擁有者一經指定不變 |
+
+---
+
+## 2. Aggregate Root: AccessGrant
+
+```
+AccessGrant { grantId, tenantId, providerTeamId, consumerTeamId, consumerId,
+              scopes[], pendingScopes[]?, status, justification, decisionReason?, createdAt, updatedAt }
+```
+
+```text
+Requested ─approve→ Active ─revoke→ Revoked
+    └─reject→ Rejected
+Active 期間可掛一筆待審修改（pendingScopes），核准後取代 scopes，拒絕後清除
+```
+
+### 2.1 Command
+
+| Command | Actor | Guard | State | Event |
+|:--|:--|:--|:--|:--|
+| C5 RequestAccess | 使用方團隊管理者 | 兩團隊存在且不同；justification 1–1000；scopes 1–100 且全屬提供方；該對團隊沒有 Requested／Active（INV-6） | Requested | AccessRequested |
+| C6 Approve | 提供方團隊管理者 | status = Requested | Active | AccessApproved |
+| C7 Reject | 提供方團隊管理者 | status = Requested；reason 必填 | Rejected | AccessRejected |
+| C8 RequestAmendment | 使用方團隊管理者 | status = Active；沒有待審修改；新集合全屬提供方且與現況不同 | pendingScopes | AccessGrantAmendmentRequested |
+| C9 ApproveAmendment | 提供方團隊管理者 | 有待審修改 | scopes ← pendingScopes | AccessGrantAmended |
+| C10 RejectAmendment | 提供方團隊管理者 | 有待審修改；reason 必填 | 清除 pendingScopes | AccessGrantAmendmentRejected |
+| C11 Revoke | 提供方團隊管理者、SecurityAdmin、PlatformAdmin | status = Active；reason 必填 | Revoked，並撤銷其下所有非終態金鑰 | AccessGrantRevoked（另有各把 KeyRevoked） |
+
+`scopes` 是整批集合（不是增量）。修改不回寫既有金鑰（快照語意）；金鑰下次輪替時依當下的 grant 檢查。
+
+### 2.2 不變條件
+
+| # | 不變條件 |
+|:--|:--|
+| INV-6 | 同一對（提供方、使用方）同時最多一筆 Requested 或 Active（資料庫部分唯一索引） |
+| INV-7 | 拒絕與收回必附原因 |
+| INV-8 | 收回與級聯撤銷同一交易；建立、輪替、收回以同一把 grant advisory lock 序列化 |
+
+---
+
+## 3. 金鑰建立與輪替（KeyLifecycle 側）
+
+```
+foreign := 要求的 scope 中，擁有者非空且不是本 Consumer 所屬團隊者
+grantId 有值            → IAccessGrantValidator：所有 scope 都須在 grant 內
+grantId 無值且 foreign  → SCOPE_NOT_GRANTED
+其他                    → 不需要 grant
+```
+
+- 輪替未給 `grantId` 時沿用原金鑰的。
+- 驗證失敗碼只有 `GRANT_NOT_FOUND`（不存在、他租戶或他 Consumer 的 grant）、`GRANT_NOT_ACTIVE`、`SCOPE_NOT_GRANTED`。
+
+---
+
+## 4. 跨 BC 契約（SharedKernel/Contracts）
+
+| 契約 | 實作方 | 使用方 |
+|:--|:--|:--|
+| `IAccessGrantValidator` | Team Access | KeyLifecycle |
+| `ITeamDirectory`（Consumer → Team） | Team Access | KeyLifecycle |
+| `IScopeCatalog`（登錄、指派、列出團隊 scope、查擁有者） | KeyLifecycle | Team Access |
+| `IGrantedKeyRevoker` | KeyLifecycle | Team Access |
+
+`IScopeCatalog` 與 `IGrantedKeyRevoker` 的變更由呼叫端的 unit of work 一起提交。
+
+---
+
+## 5. Repository
+
+```
+ITeamRepository        Add / GetById(teamId, tenantId?) / GetByConsumer / ExistsName / ListAll(tenantId) / List(page) / Save
+IAccessGrantRepository Add / GetById / ExistsOpen(provider, consumer) / List(filter, page) / InGrantScope(grantId, action) / Save
+```
+
+---
+
+## 6. 可見性
+
+| 資料 | 可見範圍 |
+|:--|:--|
+| 團隊 id、名稱 | 同租戶任何角色、SecurityAdmin |
+| 團隊的 consumerId | 本團隊（管理者或所屬 Consumer）、TenantAdmin、PlatformAdmin、SecurityAdmin |
+| 管理者名單 | 本團隊管理者、TenantAdmin、PlatformAdmin、SecurityAdmin |
+| scope 清單 | 同租戶任何角色、SecurityAdmin |
+| 授權 | TenantAdmin、PlatformAdmin、SecurityAdmin 全部；其他只看自己管理或所屬 Consumer 的團隊相關者 |

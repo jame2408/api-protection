@@ -180,7 +180,7 @@ graph LR
 
 **Validation Model**（金鑰驗證模型）不是獨立的 Bounded Context，而是 Key Lifecycle + Access Policy 的專用 Read Model。它不擁有業務邏輯，只組合兩個 Context 的資料，為高頻驗證路徑提供低延遲的查詢能力。
 
-**Team Access** 為 2026-07-11 role-management discovery 新增（定案脈絡見 `docs/design/discovery/role-management/` 與 `docs/adr/adr-027-team-access-bc-and-sharedkernel-contract.md`）；§3.2 Context Map 圖於該 BC 首個 slice 落地時同步。
+**Team Access** 為 2026-07-11 role-management discovery 新增（定案脈絡見 `docs/design/discovery/role-management/` 與 `docs/adr/adr-027-team-access-bc-and-sharedkernel-contract.md`）；Team Access → Key Lifecycle 經 SharedKernel 同步契約（收回授權時同一交易撤銷金鑰），Key Lifecycle → Team Access 於建鍵時驗證授權（ADR-035）。
 
 ### 3.2 Context Map
 
@@ -213,6 +213,9 @@ graph TB
     MD -->|"Lock 命令<br/>(Customer-Supplier)"| KL
     KL -.->|"狀態投影"| VM
     AP -.->|"策略投影"| VM
+    TA["Team Access<br/>團隊、scope 歸屬與授權<br/>(Supporting)"]
+    KL -->|"驗證授權／查團隊"| TA
+    TA -->|"scope 歸屬／級聯撤銷"| KL
 ```
 
 **Context 間關係說明：**
@@ -1309,7 +1312,7 @@ Context 間的 Domain Event 發布必須保證「至少一次」語意，消費�
 | Q3 | 每個 Tenant 的金鑰數量上限及 Active 金鑰數量上限的具體數值 | Tenant 管理 | 與產品團隊討論 |
 | Q4 | 審計日誌的具體保留期限應依據哪些合規標準？ | Audit | 與法務 / 合規團隊確認 |
 || Q5 | Impossible Travel 偵測的地理距離與時間門檻應如何設定？ | Monitoring | 與安全團隊討論 |
-|| Q6 | 三種外部角色（Consumer / Service Owner / Security Admin）與系統內部實體的對應關係為何？Consumer 是應用程式還是人？權限模型採用 RBAC 還是 Claim-based？ | 全系統 | 架構設計階段 |
+|| Q6 | 三種外部角色（Consumer / Service Owner / Security Admin）與系統內部實體的對應關係為何？Consumer 是應用程式還是人？權限模型採用 RBAC 還是 Claim-based？ | 全系統 | 架構設計階段（已解：認證 ADR-024，團隊層授權 ADR-035） |
 || Q7 | 驗證路徑的目標 QPS 數量級？每個 Tenant 的金鑰數量級？撤銷事件從觸發到全部 Gateway 生效的 SLO？ | 效能、快取、技術選型 | 與產品 / SRE 團隊討論 |
 || Q8 | Consumer 被停權時是否應級聯撤銷其名下所有金鑰？目前狀態機以單一金鑰為粒度，缺少批次操作語意 | 狀態機、流程 | 與業務團隊討論 |
 || Q9 | 輪替期間若 Validation Model 的投影延遲，Key B 已建立但尚未被投影，是否會導致 Key B 驗證失敗？需要定義投影延遲的容忍上限嗎？ | 輪替流程、Validation Model | 架構設計階段 |
