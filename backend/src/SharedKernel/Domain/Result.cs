@@ -1,6 +1,7 @@
 namespace ApiKeyManagement.SharedKernel.Domain;
 
-public readonly struct Result<TValue, TError>
+// TError 限定為 Failure：成功值與錯誤型別相同（如 Result<string, string>）時，兩個隱含轉換會模稜兩可。
+public readonly struct Result<TValue, TError> where TError : Failure
 {
     private readonly TValue? _value;
     private readonly TError? _error;
