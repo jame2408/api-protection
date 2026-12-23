@@ -7,7 +7,6 @@ Feature: scope 核可與歸屬變更
       | payments | consumer-pay | alice |
       | orders   | consumer-ord | bob   |
 
-  @ignore
   Scenario: 團隊註冊的 scope 待核可 — 不能用來建立金鑰
     Given 操作者為團隊管理者 "alice"
     When  操作者為團隊 "payments" 註冊 scope "payments:read"
@@ -23,6 +22,13 @@ Feature: scope 核可與歸屬變更
     When  操作者查詢 scope 清單
     Then  scope 清單依序為 "payments:write"
     And   團隊 "payments" 的 scope 依序為 "payments:read=Pending,payments:write=Approved"
+
+  @ignore
+  Scenario: 待核可的 scope 不能申請授權
+    Given 團隊 "payments" 有待核可的 scope "payments:read"
+    And   操作者為團隊管理者 "bob"
+    When  操作者代表團隊 "orders" 向 "payments" 申請 scope "payments:read"
+    Then  回應為錯誤 422 SCOPE_NOT_OWNED_BY_PROVIDER
 
   @ignore
   Scenario: PlatformAdmin 核可待核可的 scope — 之後可用於金鑰

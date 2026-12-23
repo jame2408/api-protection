@@ -36,6 +36,6 @@ public class AssignScopeOwnerHandler(
         team.RecordScopeRegistered(command.Scope, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);
 
-        return new ScopeOwnerResponse(command.Scope, team.Id);
+        return new ScopeOwnerResponse(command.Scope, team.Id, scope.Status);
     }
 }

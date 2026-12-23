@@ -9,7 +9,7 @@ public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
     {
         var entry = await registry.FindAsync(name, cancel);
 
-        return entry is null ? null : new ScopeOwnership(entry.ScopeName, entry.OwnerTeamId);
+        return entry is null ? null : new ScopeOwnership(entry.ScopeName, entry.OwnerTeamId, entry.Status);
     }
 
     public async Task AssignOwnerAsync(string name, Guid ownerTeamId, CancellationToken cancel = default)
@@ -26,6 +26,11 @@ public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
         return names.Order(StringComparer.Ordinal).ToList();
     }
 
-    public void Register(string name, Guid ownerTeamId)
-        => registry.Add(new ScopeRegistryEntry(name) { OwnerTeamId = ownerTeamId });
+    public void Register(string name, Guid ownerTeamId, DateTimeOffset now)
+        => registry.Add(new ScopeRegistryEntry(name)
+        {
+            OwnerTeamId = ownerTeamId,
+            Status = ScopeStatus.Pending,
+            CreatedAt = now,
+        });
 }

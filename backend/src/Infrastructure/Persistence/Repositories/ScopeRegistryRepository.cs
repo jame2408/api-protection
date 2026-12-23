@@ -1,4 +1,5 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
@@ -12,7 +13,7 @@ public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
         if (scopeList.Count == 0) return false;
 
         var existingCount = await db.ScopeRegistryEntries
-            .CountAsync(s => scopeList.Contains(s.ScopeName), cancel);
+            .CountAsync(s => scopeList.Contains(s.ScopeName) && s.Status == ScopeStatus.Approved, cancel);
 
         return existingCount == scopeList.Count;
     }

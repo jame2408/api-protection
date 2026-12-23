@@ -1,7 +1,14 @@
 namespace ApiKeyManagement.SharedKernel.Contracts;
 
-/// <param name="OwnerTeamId">Null for scopes registered through configuration.</param>
-public record ScopeOwnership(string Name, Guid? OwnerTeamId);
+/// <summary>Only an approved scope can be used by keys and grants (ADR-035 §6).</summary>
+public enum ScopeStatus
+{
+    Approved,
+    Pending
+}
+
+/// <param name="OwnerTeamId">Null when no team owns the scope.</param>
+public record ScopeOwnership(string Name, Guid? OwnerTeamId, ScopeStatus Status);
 
 /// <summary>
 /// The scope registry as seen by team ownership (ADR-035 §3). Changes are committed with the
@@ -18,5 +25,6 @@ public interface IScopeCatalog
     /// <returns>Names in ordinal order.</returns>
     Task<IReadOnlyList<string>> ListOwnedByAsync(Guid teamId, CancellationToken cancel = default);
 
-    void Register(string name, Guid ownerTeamId);
+    /// <summary>A team's new scope, pending until a platform administrator approves it.</summary>
+    void Register(string name, Guid ownerTeamId, DateTimeOffset now);
 }

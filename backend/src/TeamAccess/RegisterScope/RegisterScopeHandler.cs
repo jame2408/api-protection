@@ -6,7 +6,7 @@ namespace ApiKeyManagement.TeamAccess.RegisterScope;
 
 public record RegisterScopeCommand(string TenantId, Guid TeamId, string Name, Actor Actor);
 
-public record ScopeOwnerResponse(string Name, Guid OwnerTeamId);
+public record ScopeOwnerResponse(string Name, Guid? OwnerTeamId, ScopeStatus Status);
 
 public interface IRegisterScopeHandler
 {
@@ -37,10 +37,11 @@ public class RegisterScopeHandler(
         if (await scopes.FindAsync(name.Value, cancel) is not null)
             return FailureProvider.CreateFailure(TeamFailureCodes.ScopeNameDuplicate);
 
-        scopes.Register(name.Value, team.Id);
-        team.RecordScopeRegistered(name.Value, clock.GetUtcNow());
+        var now = clock.GetUtcNow();
+        scopes.Register(name.Value, team.Id, now);
+        team.RecordScopeRegistered(name.Value, now);
         await teams.SaveChangesAsync(cancel);
 
-        return new ScopeOwnerResponse(name.Value, team.Id);
+        return new ScopeOwnerResponse(name.Value, team.Id, ScopeStatus.Pending);
     }
 }
