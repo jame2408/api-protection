@@ -36,7 +36,6 @@ Feature: scope 核可與歸屬變更
     And   團隊 "payments" 產生 scope 事件 ScopeApproved
     And   團隊管理者 "alice" 可以用 scope "payments:read" 建立金鑰
 
-  @ignore
   Scenario: 核可非待核可的 scope — 拒絕
     Given 團隊 "payments" 擁有 scope "payments:read"
     And   操作者為 Platform Admin

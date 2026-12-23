@@ -11,6 +11,7 @@ public static class TeamFailureCodes
     public const string ValidationErrorScopeNameInvalid = "VALIDATION_ERROR:scope_name_invalid";
     public const string ScopeNameDuplicate = "SCOPE_NAME_DUPLICATE";
     public const string ScopeNotFound = "NOT_FOUND";
+    public const string ScopeNotPending = "INVALID_STATE_TRANSITION";
     public const string ScopeAlreadyOwned = "SCOPE_ALREADY_OWNED";
     public const string NameDuplicate = "TEAM_NAME_DUPLICATE";
     public const string ConsumerAlreadyLinked = "TEAM_CONSUMER_ALREADY_LINKED";

@@ -26,6 +26,9 @@ public class ApproveScopeHandler(
         if (scope is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.ScopeNotFound);
 
+        if (scope.Status != ScopeStatus.Pending)
+            return FailureProvider.CreateFailure(TeamFailureCodes.ScopeNotPending);
+
         var team = scope.OwnerTeamId is { } ownerId ? await teams.FindAsync(ownerId, cancel) : null;
         if (team is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
