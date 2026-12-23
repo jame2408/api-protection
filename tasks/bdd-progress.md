@@ -44,7 +44,7 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 | `04_LockUnlockKey.feature` | 4 | 鎖定與解鎖金鑰 | 6 | KeyLifecycle.LockKey、UnlockKey | System 角色 |
 | `05_RotateKey.feature` | 5+6 | 輪替金鑰 + 完成寬限期 | 9 | KeyLifecycle.RotateKey、CompleteGracePeriodJob | FakeClock（Wave 5 後段） |
 | `06_ExpireKey.feature` | 7 | 金鑰到期處理 | 8 | KeyLifecycle.ExpireKeyJob | FakeClock |
-| `07_ValidateKey.feature` | 8＋9 | 金鑰驗證（Data Plane） | 13（Wave 8 共 12 條；IP 白名單 1 條留 Wave 9） | Data Plane（validate-key）、KeyLifecycle 查詢 | ADR-029 系統側漏斗；`KeyHash` 唯一索引；AP 側 ipAllowlist 留 Wave 9 |
+| `07_ValidateKey.feature` | 8＋9 | 金鑰驗證（Data Plane） | 13（Wave 8 共 12 條；IP 白名單 1 條屬 Wave 9） | Data Plane（validate-key）、KeyLifecycle 查詢、AccessPolicy | ADR-029 系統側漏斗；`KeyHash` 唯一索引 |
 | `08_CreateAccessPolicy.feature` | 9 | 建立 Access Policy | 2 | AccessPolicy、KeyLifecycle | 金鑰與 Policy 同一交易 |
 | `09_UpdateIpAllowlist.feature` | 9 | 更新 IP 白名單 | 6 | AccessPolicy、KeyLifecycle 查詢 | `ipAllowlist` migration |
 | `10_UpdateRateLimit.feature` | 9 | 更新速率限制 | 7 | AccessPolicy、KeyLifecycle 查詢 | `rateLimitConfig` migration |

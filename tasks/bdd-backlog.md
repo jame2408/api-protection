@@ -36,13 +36,7 @@ Discovery → bdd-backlog.md → (用戶決定順序) → bdd-progress.md → �
 > 2026-12-23 依使用者委派晉升：Audit & Compliance 三個 Feature（13 條）已移入 `tasks/bdd-progress.md` Wave 11。
 > 2026-12-23 依使用者委派晉升：Monitoring & Detection 四個 Feature（30 條）已移入 `tasks/bdd-progress.md` Wave 12。
 
-> **2026-07-26 登記**：`docs/bdd/` 的五份 Discovery Step 5 規格中，**只有 key-lifecycle 被展開進 `.feature`**；其餘四個 BC 合計 **77 條 Gherkin 場景從未展開**，這條管線至今未被啟用。
->
-> **這些不受 Discovery 凍結限制** —— 凍結管的是「產出新場景」（`requirements-analysis-design` Step 5），而這 77 條早在 2026-05-02 就已產出。待辦是**展開**：`docs/bdd/` → 本檔 → 使用者決定順序 → `tasks/bdd-progress.md` → `.feature`（帶 `@ignore`）。
->
-> **以 Feature 為登記粒度而非逐條列 77 個標題**：場景全文的單一事實來源是 `docs/bdd/`，把標題複製到本檔會製造兩份需同步的清單（drift 面）。晉升時再逐條展開該 Feature 的場景即可。
->
-> **前置條件是各 BC 的實作深度，不是場景本身**——目前 TenantManagement 只有被 KL 呼叫的最小面（`ConsumerValidatorService`）、AccessPolicy 是佔位聚合（無 `ipAllowlist`／`rateLimitConfig`）、Monitoring 與 Audit 只有空 csproj、outbox 有寫入端無消費端。各 Feature 的具體前置見下列。
+> 2026-07-26 登記的 77 條已全數展開並完成，本段銷案。
 
 ---
 
