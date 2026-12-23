@@ -16,6 +16,7 @@ public sealed class BackgroundJobOptions
     public TimeSpan DetectionInterval { get; set; } = TimeSpan.FromSeconds(10);
     public TimeSpan BaselineCalculationInterval { get; set; } = TimeSpan.FromHours(1);
     public TimeSpan RetentionInterval { get; set; } = TimeSpan.FromDays(1);
+    public TimeSpan DeadLetterRetryInterval { get; set; } = TimeSpan.FromHours(1);
 }
 
 public static class BackgroundJobsModule
@@ -34,6 +35,7 @@ public static class BackgroundJobsModule
             return services;
 
         services.AddHostedService<OutboxRelayBackgroundService>();
+        services.AddHostedService<DeadLetterRetryBackgroundService>();
         services.AddHostedService<KeyLifecycleJobsBackgroundService>();
         services.AddHostedService<AuditExportBackgroundService>();
         services.AddHostedService<ValidationTelemetryBackgroundService>();

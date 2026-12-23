@@ -83,6 +83,90 @@ public class OutboxRelayTests(MessagingFixture fixture)
         probe.Published.Should().Equal("KeyLeakNotificationRequested");
     }
 
+    [Fact]
+    public async Task DeadLetterRetry_PublishesEachRowOnItsOwn()
+    {
+        var keyId = await SeedTwoEventsAsync();
+        var clock = new ManualTimeProvider();
+        await DeadLetterAsync(keyId, clock.GetUtcNow());
+        var probe = new PublishProbe { FailOn = "KeyRevoked" };
+        using var handle = Bus.ConnectPublishObserver(probe);
+
+        (await RetryDeadLettersAsync(clock)).Should().Be(1);
+
+        var rows = await RowsAsync(keyId);
+        rows[0].ProcessedAt.Should().BeNull();
+        rows[0].Attempts.Should().Be(OutboxRelay.MaxAttempts + 1);
+        rows[0].LastError.Should().Contain(PublishProbe.FailureMessage);
+        rows[1].ProcessedAt.Should().NotBeNull("one failing row must not hold the others back");
+    }
+
+    [Fact]
+    public async Task DeadLetterRetry_AfterSevenDays_GivesUpOnce()
+    {
+        var keyId = await SeedTwoEventsAsync();
+        var clock = new ManualTimeProvider();
+        await DeadLetterAsync(keyId, clock.GetUtcNow());
+        clock.Advance(TimeSpan.FromDays(7));
+        var probe = new PublishProbe();
+        using var handle = Bus.ConnectPublishObserver(probe);
+
+        (await RetryDeadLettersAsync(clock)).Should().Be(0);
+        (await RetryDeadLettersAsync(clock)).Should().Be(0);
+
+        probe.Published.Should().BeEmpty();
+        (await RowsAsync(keyId)).Should().OnlyContain(m =>
+            m.ProcessedAt == null && m.LastError == OutboxRelay.AbandonedPrefix + "broker refused");
+    }
+
+    [Fact]
+    public async Task DeadLetterRetry_LeavesOversizedPayloadsAlone()
+    {
+        var keyId = await SeedTwoEventsAsync(onlyRevoke: true);
+        await SetPayloadAsync((await RowsAsync(keyId))[0].EventId, OutboxRelay.MaxPayloadBytes + 1);
+        await RelayAsync();
+        var probe = new PublishProbe();
+        using var handle = Bus.ConnectPublishObserver(probe);
+
+        (await RetryDeadLettersAsync()).Should().Be(0);
+
+        probe.Published.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(null, new[] { 2000, 10000, 30000, 60000 })]
+    [InlineData("00:00:00.050", new[] { 50, 50, 50, 50 })]
+    public void ConsumerRetry_BacksOffUnlessAFixedIntervalIsConfigured(string? configured, int[] milliseconds)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["RabbitMq:ConsumerRetryInterval"] = configured })
+            .Build();
+
+        MessagingModule.ConsumerRetryIntervals(configuration)
+            .Should().Equal(milliseconds.Select(ms => TimeSpan.FromMilliseconds(ms)));
+    }
+
+    private async Task DeadLetterAsync(Guid keyId, DateTimeOffset at)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxMessages
+            .Where(m => m.AggregateId == keyId.ToString())
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(m => m.DeadLetteredAt, at)
+                .SetProperty(m => m.Attempts, OutboxRelay.MaxAttempts)
+                .SetProperty(m => m.LastError, "broker refused"));
+    }
+
+    private async Task<int> RetryDeadLettersAsync(TimeProvider? clock = null)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var relay = clock is null
+            ? scope.ServiceProvider.GetRequiredService<OutboxRelay>()
+            : ActivatorUtilities.CreateInstance<OutboxRelay>(scope.ServiceProvider, clock);
+
+        return await relay.RetryDeadLettersAsync();
+    }
+
     private async Task SetPayloadAsync(Guid eventId, int bytes)
     {
         using var scope = fixture.Factory.Services.CreateScope();

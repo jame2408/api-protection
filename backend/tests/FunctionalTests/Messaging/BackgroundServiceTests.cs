@@ -31,7 +31,8 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         KeyLifecycleInterval = TimeSpan.FromMilliseconds(20),
         AuditExportInterval = TimeSpan.FromMilliseconds(20),
         DetectionInterval = TimeSpan.FromMilliseconds(20),
-        BaselineCalculationInterval = TimeSpan.FromMilliseconds(20)
+        BaselineCalculationInterval = TimeSpan.FromMilliseconds(20),
+        DeadLetterRetryInterval = TimeSpan.FromMilliseconds(20)
     });
 
     [Fact]
@@ -58,6 +59,27 @@ public class BackgroundServiceTests(MessagingFixture fixture)
     {
         var keyId = await SeedPendingEventAsync();
         using var job = CreateRelayJob(fixture.Factory.Services.GetRequiredService<IBusControl>());
+
+        await job.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(async () => (await RowAsync(keyId)).ProcessedAt is not null);
+        await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
+    }
+
+    [Fact]
+    public async Task DeadLetterRetryJob_RecoversDeadLetteredRows()
+    {
+        var keyId = await SeedPendingEventAsync();
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxMessages
+                .Where(m => m.AggregateId == keyId.ToString())
+                .ExecuteUpdateAsync(set => set.SetProperty(m => m.DeadLetteredAt, DateTimeOffset.UtcNow));
+        }
+
+        using var job = new DeadLetterRetryBackgroundService(
+            fixture.Factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            fixture.Factory.Services.GetRequiredService<IBusControl>(), FastJobs,
+            NullLogger<DeadLetterRetryBackgroundService>.Instance);
 
         await job.StartAsync(CancellationToken.None);
         await WaitUntilAsync(async () => (await RowAsync(keyId)).ProcessedAt is not null);
@@ -130,7 +152,7 @@ public class BackgroundServiceTests(MessagingFixture fixture)
     }
 
     [Theory]
-    [InlineData(null, 7)]
+    [InlineData(null, 8)]
     [InlineData("false", 0)]
     public void AddBackgroundJobs_IsEnabledUnlessConfiguredOff(string? enabled, int hostedServices)
     {

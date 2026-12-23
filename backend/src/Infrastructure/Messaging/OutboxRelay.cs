@@ -23,6 +23,11 @@ public sealed class OutboxRelay(
 
     /// <summary>Larger payloads are dead-lettered without a publish attempt.</summary>
     public const int MaxPayloadBytes = 8 * 1024 * 1024;
+
+    /// <summary>A <see cref="OutboxMessage.LastError"/> starting with this is never retried again.</summary>
+    public const string AbandonedPrefix = "[abandoned] ";
+
+    private static readonly TimeSpan DeadLetterRetryPeriod = TimeSpan.FromDays(7);
     private const int BatchSize = 100;
     private static readonly TimeSpan FirstRetryDelay = TimeSpan.FromSeconds(10);
     private const int MaxErrorLength = 2000;
@@ -82,6 +87,74 @@ public sealed class OutboxRelay(
         return published;
     }
 
+    /// <summary>
+    /// One publish attempt for every dead-lettered row, each saved on its own so that a failing row
+    /// holds nothing back. Rows older than seven days are given up.
+    /// </summary>
+    /// <returns>Number of events published in this pass.</returns>
+    public async Task<int> RetryDeadLettersAsync(CancellationToken cancel = default)
+    {
+        var cutoff = clock.GetUtcNow() - DeadLetterRetryPeriod;
+        var published = 0;
+        var after = 0L;
+        while (true)
+        {
+            var batch = await db.OutboxMessages
+                .Where(m => m.ProcessedAt == null && m.DeadLetteredAt != null && m.Sequence > after
+                            && (m.LastError == null || !m.LastError.StartsWith(AbandonedPrefix)))
+                .OrderBy(m => m.Sequence)
+                .Take(BatchSize)
+                .ToListAsync(cancel);
+            if (batch.Count == 0)
+                return published;
+
+            foreach (var message in batch)
+            {
+                if (message.DeadLetteredAt <= cutoff)
+                    Abandon(message);
+                else if (await TryRepublishAsync(message, cancel))
+                    published++;
+
+                await db.SaveChangesAsync(cancel);
+            }
+
+            after = batch[^1].Sequence;
+        }
+    }
+
+    private async Task<bool> TryRepublishAsync(OutboxMessage message, CancellationToken cancel)
+    {
+        try
+        {
+            await PublishAsync(message, cancel);
+        }
+        catch (Exception ex) when (!cancel.IsCancellationRequested)
+        {
+            message.Attempts++;
+            message.LastError = Truncate(ex.Message);
+            logger.LogWarning(
+                ex,
+                "Retrying dead-lettered {EventType} {EventId} failed (attempt {Attempts})",
+                message.EventType, message.EventId, message.Attempts);
+            return false;
+        }
+
+        message.ProcessedAt = clock.GetUtcNow();
+
+        return true;
+    }
+
+    private void Abandon(OutboxMessage message)
+    {
+        message.LastError = Truncate(AbandonedPrefix + message.LastError);
+        logger.LogError(
+            "Gave up on dead-lettered {EventType} {EventId} after {Days} days",
+            message.EventType, message.EventId, DeadLetterRetryPeriod.Days);
+    }
+
+    private static string Truncate(string error) => error[..Math.Min(error.Length, MaxErrorLength)];
+
+
     public static DomainEventEnvelope ToEnvelope(OutboxMessage message) => new(
         message.EventId,
         message.EventType,
@@ -122,7 +195,7 @@ public sealed class OutboxRelay(
     private void RejectOversized(OutboxMessage message)
     {
         message.DeadLetteredAt = clock.GetUtcNow();
-        message.LastError = $"Payload exceeds the {MaxPayloadBytes}-byte limit";
+        message.LastError = $"{AbandonedPrefix}Payload exceeds the {MaxPayloadBytes}-byte limit";
         logger.LogError(
             "Dead-lettered {EventType} {EventId}: payload exceeds {Limit} bytes",
             message.EventType, message.EventId, MaxPayloadBytes);
@@ -131,7 +204,7 @@ public sealed class OutboxRelay(
     private void RecordFailure(OutboxMessage message, Exception exception)
     {
         message.Attempts++;
-        message.LastError = exception.Message[..Math.Min(exception.Message.Length, MaxErrorLength)];
+        message.LastError = Truncate(exception.Message);
         if (message.Attempts < MaxAttempts)
         {
             // 10、20、40、80 秒：短暫的 broker 故障不會在幾秒內耗盡次數。

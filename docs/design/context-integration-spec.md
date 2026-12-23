@@ -733,7 +733,12 @@ ValidationAttempt {
 1. 觸發 Ops 告警
 2. 人工排查後重新投遞
 
-發佈端的 outbox 事件 payload 超過 8 MiB 者不嘗試發佈，直接進死信，不擋後續事件。
+消費端連同首次投遞共 5 次，重試間隔遞增（約 2s／10s／30s／60s）。
+
+發佈端的 outbox 死信由背景工作每小時逐筆重試，不擋正常佇列；進死信滿 7 天後停止並記 Error。
+payload 超過 8 MiB 者不嘗試發佈，直接進死信且不重試，也不擋後續事件。
+
+人工處理步驟見 [operations.md](../operations.md)。
 
 ---
 
