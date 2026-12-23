@@ -61,3 +61,11 @@ UPDATE "OutboxMessages"
 SET "DeadLetteredAt" = now(), "LastError" = NULL
 WHERE "EventId" = '<event id>' AND "ProcessedAt" IS NULL;
 ```
+
+## 資料庫帳號
+
+審計記錄的不可竄改靠 `AuditEntries` 上的 trigger（擋 `UPDATE`、`DELETE`、`TRUNCATE`）。資料表擁有者可以停用或
+移除 trigger，所以執行期帳號：
+
+- 不應是任何資料表的擁有者。migration 用另一個擁有者帳號執行。
+- 不應具有 `TRUNCATE`、`TRIGGER` 權限，也不應是 superuser（superuser 可用 `session_replication_role` 繞過 trigger）。

@@ -296,17 +296,6 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("ProcessedEvents", (string)null);
                 });
 
-            modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.ScopeRegistryEntry", b =>
-                {
-                    b.Property<string>("ScopeName")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.HasKey("ScopeName");
-
-                    b.ToTable("ScopeRegistry", (string)null);
-                });
-
             modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.ApiKey", b =>
                 {
                     b.Property<Guid>("Id")
@@ -413,6 +402,17 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.HasKey("KeyId");
 
                     b.ToTable("ApiKeyUsage", (string)null);
+                });
+
+            modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.ScopeRegistryEntry", b =>
+                {
+                    b.Property<string>("ScopeName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("ScopeName");
+
+                    b.ToTable("ScopeRegistry", (string)null);
                 });
 
             modelBuilder.Entity("ApiKeyManagement.Monitoring.Domain.DetectionRule", b =>

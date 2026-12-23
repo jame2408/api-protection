@@ -78,7 +78,9 @@ public class TestHooks
         await _resetConnection.OpenAsync();
         _respawner = await Respawner.CreateAsync(_resetConnection, new RespawnerOptions
         {
-            DbAdapter = DbAdapter.Postgres
+            DbAdapter = DbAdapter.Postgres,
+            // TRUNCATE 被 WORM trigger 擋下，另外清（見 ClearAuditEntriesAsync）。
+            TablesToIgnore = [new Respawn.Graph.Table("AuditEntries")]
         });
     }
 
@@ -91,6 +93,19 @@ public class TestHooks
             _postgres.DisposeAsync().AsTask(),
             _rabbitmq.DisposeAsync().AsTask(),
             _redis.DisposeAsync().AsTask());
+    }
+
+    // replica 角色下使用者 trigger 不觸發；需要 superuser，只有測試容器這樣連線。
+    private static async Task ClearAuditEntriesAsync()
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SET session_replication_role = replica;
+            DELETE FROM "AuditEntries";
+            SET session_replication_role = DEFAULT;
+            """,
+            _resetConnection);
+        await command.ExecuteNonQueryAsync();
     }
 
     // -------------------------------------------------------------------------
@@ -123,6 +138,7 @@ public class TestHooks
 
         // Reset DB to clean state between scenarios
         await _respawner.ResetAsync(_resetConnection);
+        await ClearAuditEntriesAsync();
 
         _context.Client.Dispose();
         if (_context.Response is not null)
