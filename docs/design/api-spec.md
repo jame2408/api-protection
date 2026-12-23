@@ -529,7 +529,7 @@ JWT Claims：
 | `scopes` | String[] | 是 | 至少一個，須在 Scope Registry 中存在 |
 | `expiresAt` | Timestamp | 是 | 必須在未來且不超過最大允許有效期 |
 | `credentialType` | String | 否 | `Bearer` 或 `Signature`（ADR-037）。未給時：任一 scope 需要簽章則為 `Signature`，否則 `Bearer`。建立後不可變 |
-| `publicKey` | String | `Signature` 時必填 | P-256 的 SPKI PEM（`-----BEGIN PUBLIC KEY-----`，最長 1,024 字元）。私鑰、憑證、其他曲線一律拒絕；`Bearer` 帶此欄位也拒絕 |
+| `publicKey` | String | `Signature` 時必填 | P-256 的 SPKI PEM（`-----BEGIN PUBLIC KEY-----`，最長 1,024 字元）。只收未壓縮點的編碼（壓縮點、顯式參數一律拒絕）；私鑰、憑證、其他曲線一律拒絕；`Bearer` 帶此欄位也拒絕。thumbprint 由解析後的座標計算，與輸入文字無關 |
 
 **Response `201 Created`：**
 
@@ -555,7 +555,9 @@ JWT Claims：
 
 回應另含 `credentialType`。`Signature` 金鑰沒有 `rawKey`，`keyPrefix`、`truncatedKey` 為 `null`，改含 `publicKeyThumbprint`（RFC 7638，base64url）與 `algorithm`（`ecdsa-p256-sha256`）。列表、搜尋與詳情同樣回 `credentialType`、`algorithm`、`publicKeyThumbprint`（`Bearer` 後兩者為 `null`）；列表與搜尋可用 `credentialType` 篩選。
 
-輪替（§3.2.4）：`Signature` 金鑰的 body 必附新的 `publicKey`，不得沿用舊公鑰；`Bearer` 金鑰帶 `publicKey` 會被拒絕。持有需簽章 scope 的 `Bearer` 金鑰不能輪替（`SIGNATURE_REQUIRED_BY_SCOPE`），須另建 `Signature` 金鑰。
+輪替（§3.2.4）：`Signature` 金鑰的 body 必附新的 `publicKey`，不得沿用舊公鑰；`Bearer` 金鑰帶 `publicKey` 會被拒絕。持有需簽章 scope 的 `Bearer` 金鑰不能輪替（`SIGNATURE_REQUIRED_BY_SCOPE`），須另建 `Signature` 金鑰。送與舊金鑰相同的公鑰回 409 `PUBLIC_KEY_ALREADY_REGISTERED`。
+
+輪替回應的 `newKey` 與建立回應同外形：一律含 `credentialType`；`Signature` 金鑰省略 `rawKey` 欄位（不是 `null`），含 `publicKeyThumbprint`、`algorithm`，`keyPrefix`、`truncatedKey` 為 `null`。`Bearer` 金鑰的列表、搜尋與詳情回 `credentialType: "Bearer"`。
 
 **Errors：**
 

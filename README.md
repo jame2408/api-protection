@@ -38,6 +38,8 @@ docker compose up -d --wait
 | `ApiKeyHashing:Pepper` | Base64，解碼後至少 32 bytes | 同上（僅供開發） |
 | `Jwt:SigningKey` | Base64，解碼後至少 32 bytes | 同上（僅供開發） |
 | `ScopeRegistry:Scopes` | 字串陣列，每項去空白後 1 至 200 字元；選填 | 同上（範例值） |
+| `ScopeRegistry:RequireSignatureByDefault` | 布林；新寫入的設定檔 scope 是否需要請求簽章，預設 `true` | 同上（`false`） |
+| `SignatureValidation:AllowedAuthorities` | 字串陣列；有值時簽章請求只接受這些主機名稱；選填 | 未設定 |
 
 `Notifications:WebhookUrl` 為選填，見 `docs/operations.md`。
 
@@ -148,7 +150,7 @@ bash scripts/ci-checks.sh full                # 完整 gate（與 CI 相同）
 
 ### 效能 smoke
 
-量 validate-key 的 P50／P95／P99／RPS（成功與兩種失敗路徑），斷言 P99 < 50ms 且 ≥ 100 RPS。預設略過、不在 CI 執行，因為數字取決於機器；請在閒置的機器上跑。
+量 validate-key 的 P50／P95／P99／RPS（成功、兩種失敗路徑與簽章路徑，後者同時跑 nonce 清理），斷言 P99 < 50ms 且 ≥ 100 RPS。預設略過、不在 CI 執行，因為數字取決於機器；請在閒置的機器上跑。
 
 ```bash
 PERF_SMOKE=1 dotnet test backend/tests/FunctionalTests/ -c Release \

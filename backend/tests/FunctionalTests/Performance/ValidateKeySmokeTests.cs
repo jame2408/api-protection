@@ -4,14 +4,17 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.FunctionalTests.Messaging;
+using ApiKeyManagement.FunctionalTests.Signatures;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
 
@@ -27,13 +30,18 @@ public sealed class PerfSmokeFactAttribute : FactAttribute
     }
 }
 
-/// <summary>ADR-017 Implementation Rule 6(c): validate-key P99 &lt; 50ms at >= 100 RPS.</summary>
+/// <summary>
+/// ADR-017 Implementation Rule 6(c): validate-key P99 &lt; 50ms at >= 100 RPS. The signature path (ADR-037)
+/// meets the same bar while the nonce cleanup deletes underneath it.
+/// </summary>
 public class ValidateKeySmokeTests(ITestOutputHelper output)
 {
     private const int SeededKeys = 1000;
     private const int WarmupRequests = 500;
     private const int MeasuredRequests = 3000;
     private const int Concurrency = 10;
+    private const int SignatureKeys = 100;
+    private const int ExpiredNonces = 100_000;
 
     private sealed record Measurement(string Path, double P50, double P95, double P99, double Rps, int Unexpected);
 
@@ -48,20 +56,27 @@ public class ValidateKeySmokeTests(ITestOutputHelper output)
         {
             // 走 loopback 上的 Kestrel，背景工作（遙測落盤、relay）照常跑，比 TestServer 接近實況。
             await using var host = fixture.Factory.WithWebHostBuilder(
-                builder => builder.UseSetting("BackgroundJobs:Enabled", "true"));
+                builder => builder
+                    .UseSetting("BackgroundJobs:Enabled", "true")
+                    .UseSetting("BackgroundJobs:SignatureNonceCleanupInterval", "00:00:00.100"));
             host.UseKestrel(0);
             host.StartServer();
 
             var rawKeys = await SeedKeysAsync(host.Services);
+            using var signer = new TestSigner();
+            var signatureKeys = await SeedSignatureKeysAsync(host.Services, signer);
+            var now = host.Services.GetRequiredService<TimeProvider>().GetUtcNow().ToUnixTimeSeconds();
             using var client = host.CreateClient();
             client.DefaultRequestHeaders.Authorization =
                 new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateSystemToken());
 
-            var paths = new (string Name, Func<int, (string Key, string Scope)> Request, string? ErrorCode)[]
+            ValidateKeyEndpoint.Request Bearer(string key, string scope) => new(key, "203.0.113.10", scope, null);
+            var paths = new (string Name, Func<int, ValidateKeyEndpoint.Request> Request, string? ErrorCode)[]
             {
-                ("success", i => (rawKeys[i % rawKeys.Count], "seed:read"), null),
-                ("failure: unknown key", _ => (UnknownKey(host.Services), "seed:read"), "KEY_NOT_FOUND"),
-                ("failure: scope insufficient", i => (rawKeys[i % rawKeys.Count], "seed:write"), "SCOPE_INSUFFICIENT"),
+                ("success", i => Bearer(rawKeys[i % rawKeys.Count], "seed:read"), null),
+                ("failure: unknown key", _ => Bearer(UnknownKey(host.Services), "seed:read"), "KEY_NOT_FOUND"),
+                ("failure: scope insufficient", i => Bearer(rawKeys[i % rawKeys.Count], "seed:write"), "SCOPE_INSUFFICIENT"),
+                ("signature: success", i => Signed(signer, signatureKeys[i % signatureKeys.Count], now), null),
             };
 
             output.WriteLine(
@@ -76,6 +91,8 @@ public class ValidateKeySmokeTests(ITestOutputHelper output)
             foreach (var path in paths)
             {
                 await RunAsync(client, path.Name, path.Request, path.ErrorCode, WarmupRequests);
+                // 量測期間清理工作一直有東西可刪。
+                await SeedExpiredNoncesAsync(host.Services);
                 var measured = await RunAsync(client, path.Name, path.Request, path.ErrorCode, MeasuredRequests);
                 measurements.Add(measured);
                 output.WriteLine(
@@ -89,6 +106,10 @@ public class ValidateKeySmokeTests(ITestOutputHelper output)
                 m.P99.Should().BeLessThan(50, m.Path);
                 m.Rps.Should().BeGreaterThanOrEqualTo(100, m.Path);
             });
+            using var scope = host.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.SignatureNonces.CountAsync(n => n.Nonce.StartsWith("expired-")))
+                .Should().Be(0, "the cleanup ran during the measurement");
         }
         finally
         {
@@ -104,6 +125,48 @@ public class ValidateKeySmokeTests(ITestOutputHelper output)
             context.AddSeedKey($"perf-{i}", consumerId: $"perf-consumer-{i % 100}");
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
         return [.. context.SeededRawKeys.Values];
+    }
+
+    private static async Task<IReadOnlyList<Guid>> SeedSignatureKeysAsync(IServiceProvider services, TestSigner signer)
+    {
+        using var scope = services.CreateScope();
+        var context = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = "perf-tenant" };
+        var ids = new List<Guid>();
+        for (var i = 0; i < SignatureKeys; i++)
+        {
+            // thumbprint 唯一：每把金鑰要自己的金鑰對；簽署端共用同一組不影響驗章成本。
+            using var own = i == 0 ? null : new TestSigner();
+            var key = context.AddSeedSignatureKey($"perf-signed-{i}", own ?? signer, "seed:read", $"perf-signed-{i}");
+            db(scope).Entry(key).Property(k => k.PublicKeySpki).CurrentValue = signer.PublicKeySpki;
+            ids.Add(key.Id);
+        }
+
+        await db(scope).SaveChangesAsync();
+        return ids;
+
+        static AppDbContext db(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    }
+
+    private static async Task SeedExpiredNoncesAsync(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO "SignatureNonces" ("KeyId", "Nonce", "ExpiresAt")
+            SELECT gen_random_uuid(), 'expired-' || i, now() - interval '1 day' FROM generate_series(1, {ExpiredNonces}) i
+            """);
+    }
+
+    private static ValidateKeyEndpoint.Request Signed(TestSigner signer, Guid keyId, long now)
+    {
+        var signed = signer.Sign(
+            [("@method", "GET"), ("@authority", "api.example.com"), ("@path", "/orders"), ("@query", "?")],
+            TestSigner.Parameters(keyId, now, TestSigner.NewNonce()));
+        return new(
+            null, "203.0.113.10", "seed:read", null,
+            new ValidateKeyEndpoint.SignatureRequest(
+                "GET", "api.example.com", "/orders", null, null, null,
+                Convert.ToBase64String(SHA256.HashData([])), signed.SignatureInput, signed.Signature));
     }
 
     // 格式合法但沒落庫：走完雜湊與 DB 查找才失敗。
@@ -122,13 +185,10 @@ public class ValidateKeySmokeTests(ITestOutputHelper output)
     }
 
     private static async Task<Measurement> RunAsync(
-        HttpClient client, string path, Func<int, (string Key, string Scope)> request, string? errorCode, int count)
+        HttpClient client, string path, Func<int, ValidateKeyEndpoint.Request> request, string? errorCode, int count)
     {
-        // 請求本體先備好，產生金鑰的成本不算進量測。
-        var requests = Enumerable.Range(0, count)
-            .Select(i => request(i))
-            .Select(r => new ValidateKeyEndpoint.Request(r.Key, "203.0.113.10", r.Scope, null))
-            .ToList();
+        // 請求本體先備好，產生金鑰與簽章的成本不算進量測。
+        var requests = Enumerable.Range(0, count).Select(request).ToList();
         var latencies = new ConcurrentBag<double>();
         var unexpected = 0;
 
