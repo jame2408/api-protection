@@ -52,6 +52,9 @@ public class Team : AggregateRoot<Guid>
         AddDomainEvent(new TeamAdminsChanged(Guid.NewGuid(), now, Id, TenantId, previous, adminSubjects));
     }
 
+    public void RecordScopeRegistered(string scope, DateTimeOffset now)
+        => AddDomainEvent(new TeamScopeRegistered(Guid.NewGuid(), now, Id, TenantId, scope));
+
     public static Team Register(
         string tenantId, string name, string consumerId, IReadOnlyList<string> adminSubjects, DateTimeOffset now)
     {

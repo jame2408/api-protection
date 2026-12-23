@@ -5,6 +5,7 @@ using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.TeamAccess.ChangeAdmins;
 using ApiKeyManagement.TeamAccess.Domain;
+using ApiKeyManagement.TeamAccess.RegisterScope;
 using ApiKeyManagement.TeamAccess.RegisterTeam;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
@@ -80,6 +81,31 @@ public class TeamSteps(FunctionalTestContext ctx)
     {
         _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK, _ctx.ResponseBody);
         (await TeamNamedAsync(name)).AdminSubjects.Should().Equal(admin);
+    }
+
+    [Given(@"操作者為團隊管理者 ""([^""]*)""")]
+    public async Task GivenTeamAdmin(string subject)
+    {
+        var teams = await Db.Teams.AsNoTracking().Where(t => t.TenantId == _ctx.CurrentTenantId).ToListAsync();
+        var team = teams.Single(t => t.IsAdmin(subject));
+        _ctx.AuthenticateAs(TestTokenFactory.CreateConsumerToken(
+            sub: subject, tenantId: _ctx.CurrentTenantId, consumerId: team.ConsumerId));
+    }
+
+    [When(@"操作者為團隊 ""([^""]*)"" 註冊 scope ""([^""]*)""")]
+    public async Task WhenRegisteringScope(string name, string scope)
+    {
+        var team = await TeamNamedAsync(name);
+        await CaptureAsync(_ctx.Client.PostAsJsonAsync(
+            $"{TeamsUrl}/{team.Id}/scopes", new RegisterScopeEndpoint.Request(scope)));
+    }
+
+    [Then(@"scope ""([^""]*)"" 屬於團隊 ""([^""]*)""")]
+    public async Task ThenScopeOwnedBy(string scope, string name)
+    {
+        ((int)_ctx.Response!.StatusCode).Should().BeInRange(200, 201, _ctx.ResponseBody);
+        var entry = await Db.ScopeRegistryEntries.AsNoTracking().SingleAsync(s => s.ScopeName == scope);
+        entry.OwnerTeamId.Should().Be((await TeamNamedAsync(name)).Id);
     }
 
     [Then(@"團隊 ""([^""]*)"" 建立成功，管理者為 ""([^""]*)""")]

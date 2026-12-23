@@ -70,6 +70,10 @@ internal static class AuditEventRules
                 Before = payload => Admins(payload.GetProperty("previousAdminSubjects")),
                 After = payload => Admins(payload.GetProperty("adminSubjects")),
             },
+            ["TeamScopeRegistered"] = new(AuditActions.TeamScopeRegistered)
+            {
+                After = payload => Pick(payload, ["scope"]),
+            },
             ["AnomalyDetected"] = new(AuditActions.AnomalyDetected)
             {
                 After = payload => Copy(payload.GetProperty("details")),

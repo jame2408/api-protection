@@ -1,0 +1,36 @@
+using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TeamAccess.Domain;
+
+namespace ApiKeyManagement.TeamAccess.RegisterScope;
+
+public record RegisterScopeCommand(string TenantId, Guid TeamId, string Name, Actor Actor);
+
+public record ScopeOwnerResponse(string Name, Guid OwnerTeamId);
+
+public interface IRegisterScopeHandler
+{
+    Task<Result<ScopeOwnerResponse, Failure>> HandleAsync(
+        RegisterScopeCommand command, CancellationToken cancel = default);
+}
+
+public class RegisterScopeHandler(
+    ITeamRepository teams,
+    IScopeCatalog scopes,
+    TimeProvider clock
+) : IRegisterScopeHandler
+{
+    public async Task<Result<ScopeOwnerResponse, Failure>> HandleAsync(
+        RegisterScopeCommand command, CancellationToken cancel = default)
+    {
+        var team = await teams.GetByIdAsync(command.TeamId, command.TenantId, cancel);
+        if (team is null)
+            return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
+
+        scopes.Register(command.Name, team.Id);
+        team.RecordScopeRegistered(command.Name, clock.GetUtcNow());
+        await teams.SaveChangesAsync(cancel);
+
+        return new ScopeOwnerResponse(command.Name, team.Id);
+    }
+}

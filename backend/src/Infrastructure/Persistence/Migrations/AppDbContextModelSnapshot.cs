@@ -416,7 +416,12 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("OwnerTeamId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("ScopeName");
+
+                    b.HasIndex("OwnerTeamId");
 
                     b.ToTable("ScopeRegistry", (string)null);
                 });

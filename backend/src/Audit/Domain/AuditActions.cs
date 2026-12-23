@@ -16,6 +16,7 @@ public static class AuditActions
     public const string PolicyUpdated = "POLICY_UPDATED";
     public const string TeamRegistered = "TEAM_REGISTERED";
     public const string TeamAdminsChanged = "TEAM_ADMINS_CHANGED";
+    public const string TeamScopeRegistered = "TEAM_SCOPE_REGISTERED";
     public const string AnomalyDetected = "ANOMALY_DETECTED";
     public const string ImpossibleTravelDetected = "IMPOSSIBLE_TRAVEL_DETECTED";
 
@@ -24,5 +25,6 @@ public static class AuditActions
         KeyCreated, KeyRotationInitiated, KeyGracePeriodExpired, KeyRevoked, KeyExpired, KeyLocked,
         KeyUnlocked, KeySuspended, KeyResumed, PolicyCreated, PolicyUpdated, AnomalyDetected,
         ImpossibleTravelDetected, TeamRegistered, TeamAdminsChanged,
+        TeamScopeRegistered,
     };
 }

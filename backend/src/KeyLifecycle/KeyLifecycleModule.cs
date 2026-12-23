@@ -10,6 +10,7 @@ using ApiKeyManagement.KeyLifecycle.ResumeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeLeakedKeys;
 using ApiKeyManagement.KeyLifecycle.RotateKey;
+using ApiKeyManagement.KeyLifecycle.Scopes;
 using ApiKeyManagement.KeyLifecycle.SearchKeys;
 using ApiKeyManagement.KeyLifecycle.SuspendKey;
 using ApiKeyManagement.KeyLifecycle.UnlockKey;
@@ -47,6 +48,7 @@ public static class KeyLifecycleModule
     {
         services.AddSingleton(FailureStatuses);
         services.AddScoped<IKeyStatusQuery, KeyStatusQuery>();
+        services.AddScoped<IScopeCatalog, ScopeCatalog>();
         services.AddScoped<ICreateApiKeyHandler, CreateApiKeyHandler>();
         services.AddScoped<IRevokeKeyHandler, RevokeKeyHandler>();
         services.AddScoped<IRotateKeyHandler, RotateKeyHandler>();

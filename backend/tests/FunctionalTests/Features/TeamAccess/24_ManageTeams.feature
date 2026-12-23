@@ -31,7 +31,6 @@ Feature: 管理團隊與 scope 歸屬
     Then  團隊 "payments" 的管理者為 "dave"
     And   團隊 "payments" 產生 TeamAdminsChanged 事件
 
-  @ignore
   Scenario: 團隊管理者註冊自己團隊的 scope — 成功
     Given 租戶 "tenant-A" 有下列團隊
       | team     | consumer     | admin |
