@@ -1,5 +1,6 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Scopes;
+using ApiKeyManagement.KeyLifecycle.Signatures;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 
@@ -8,6 +9,7 @@ namespace ApiKeyManagement.KeyLifecycle.RotateKey;
 public class RotateKeyHandler(
     IApiKeyRepository keyRepository,
     KeyGrantGuard grantGuard,
+    CredentialRequirement credentialRequirement,
     IAccessPolicyService accessPolicyService,
     IApiKeyHasher keyHasher,
     TimeProvider clock
@@ -76,6 +78,12 @@ public class RotateKeyHandler(
         if (grant.IsFailure)
             return grant.Error;
 
+        // 憑證類型沿用原金鑰；簽章金鑰要換一把沒登記過的公鑰（ADR-037 §1）。
+        var credential = await credentialRequirement.ResolveAsync(
+            keyA.CredentialType, command.PublicKey, keyA.Scopes, cancel);
+        if (credential.IsFailure)
+            return credential.Error;
+
         // 6. Create AccessPolicy (I2) for Key B — gets policyId before creating the key, same
         //    call-time sequencing as CreateApiKeyHandler (same DI scope / DbContext = same
         //    transaction).
@@ -87,17 +95,37 @@ public class RotateKeyHandler(
 
         // 7. Create Key B — inherits name/scopes/environment/expiresAt from Key A (rotation only
         //    replaces credential material, not the validity window — 2026-07-12 使用者裁決).
-        var (keyB, rawKey) = ApiKey.Create(
-            keyA.ConsumerId,
-            command.TenantId,
-            keyA.Name,
-            keyA.Environment,
-            keyA.Scopes,
-            keyA.ExpiresAt,
-            policy.PolicyId!.Value,
-            keyHasher,
-            keyBId,
-            grant.Value);
+        ApiKey keyB;
+        string? rawKey = null;
+        if (credential.Value.Type == CredentialType.Signature)
+        {
+            keyB = ApiKey.CreateSigned(
+                keyA.ConsumerId,
+                command.TenantId,
+                keyA.Name,
+                keyA.Environment,
+                keyA.Scopes,
+                keyA.ExpiresAt,
+                policy.PolicyId!.Value,
+                credential.Value.Spki!,
+                credential.Value.Thumbprint!,
+                keyBId,
+                grant.Value);
+        }
+        else
+        {
+            (keyB, rawKey) = ApiKey.Create(
+                keyA.ConsumerId,
+                command.TenantId,
+                keyA.Name,
+                keyA.Environment,
+                keyA.Scopes,
+                keyA.ExpiresAt,
+                policy.PolicyId!.Value,
+                keyHasher,
+                keyBId,
+                grant.Value);
+        }
 
         // 8. Transition Key A → Rotating + link successor; link Key B's predecessor.
         keyA.InitiateRotation(keyB.Id, command.GracePeriod ?? DefaultGracePeriod, now);
@@ -117,7 +145,7 @@ public class RotateKeyHandler(
                 Name: keyB.Name,
                 KeyPrefix: keyB.KeyPrefix,
                 // Display-safe suffix for identifying the key after rawKey is shown once (api-spec.md §2.2).
-                TruncatedKey: "..." + rawKey[^4..],
+                TruncatedKey: rawKey is null ? null : "..." + rawKey[^4..],
                 Environment: keyB.Environment,
                 Scopes: keyB.Scopes,
                 LifecycleStatus: keyB.Status,
@@ -125,6 +153,9 @@ public class RotateKeyHandler(
                 CreatedAt: keyB.CreatedAt,
                 ExpiresAt: keyB.ExpiresAt,
                 PredecessorKeyId: keyB.PredecessorKeyId!.Value,
-                RawKey: rawKey));
+                RawKey: rawKey,
+                CredentialType: keyB.CredentialType,
+                PublicKeyThumbprint: keyB.PublicKeyThumbprint,
+                Algorithm: keyB.CredentialType == CredentialType.Signature ? SignaturePublicKey.Algorithm : null));
     }
 }

@@ -8,5 +8,6 @@ public record RotateKeyCommand(
     // only Consumer is held to the "own key" restriction (RotateKeyHandler guard).
     string? ActorConsumerId,
     // 未給則沿用原金鑰的授權。
-    Guid? GrantId = null
+    Guid? GrantId = null,
+    string? PublicKey = null
 );

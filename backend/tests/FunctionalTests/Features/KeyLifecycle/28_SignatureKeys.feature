@@ -38,7 +38,6 @@ Feature: 簽章金鑰
 
   # --- 輪替 ---
 
-  @ignore
   Scenario: 以新公鑰輪替簽章金鑰
     Given 簽章金鑰 "key-S" 的 scope 為 "pii:read"
     When  操作者以新公鑰輪替 "key-S"

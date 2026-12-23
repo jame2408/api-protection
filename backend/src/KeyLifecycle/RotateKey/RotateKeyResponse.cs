@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ApiKeyManagement.KeyLifecycle.Domain;
 
 namespace ApiKeyManagement.KeyLifecycle.RotateKey;
@@ -18,7 +19,7 @@ public record RotateKeyResponse(
         Guid KeyId,
         string Name,
         string? KeyPrefix,
-        string TruncatedKey,
+        string? TruncatedKey,
         string Environment,
         IReadOnlyList<string> Scopes,
         ApiKeyStatus LifecycleStatus,
@@ -27,6 +28,9 @@ public record RotateKeyResponse(
         DateTimeOffset ExpiresAt,
         Guid PredecessorKeyId,
         // Display-safe once — rawKey never appears in any other response (api-spec.md §3.2.4).
-        string RawKey
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RawKey,
+        CredentialType CredentialType,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PublicKeyThumbprint = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Algorithm = null
     );
 }
