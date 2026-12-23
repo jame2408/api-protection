@@ -128,6 +128,52 @@ public class ConcurrencyTests(MessagingFixture fixture)
     }
 
     [Fact]
+    public async Task GrantRevocation_LosingToALockOnTheSameKey_RetriesAndStillRevokesIt()
+    {
+        var (tenantId, grantId) = await SeedGrantAsync(AccessGrantStatus.Active);
+        var keyId = await SeedKeyUnderGrantAsync(tenantId, grantId);
+
+        // 依序排隊：鎖定先拿到金鑰列，收回讀到的版本在它 commit 後就過期了。
+        var responses = await RaceAsync(
+            $"SELECT 1 FROM \"ApiKeys\" WHERE \"Id\" = '{keyId}' FOR UPDATE",
+            [
+                client => SendAsync(
+                    client, TestTokenFactory.CreateSystemToken(), $"/internal/keys/{keyId}/lock",
+                    new
+                    {
+                        tenantId,
+                        ruleId = "rule-1",
+                        severity = "High",
+                        reason = "anomaly",
+                        detectedAt = DateTimeOffset.UtcNow,
+                        evidence = new { }
+                    }),
+                client => client.PostAsJsonAsync(
+                    $"/api/v1/tenants/{tenantId}/access-grants/{grantId}/revoke", new { reason = "race" })
+            ],
+            inOrder: true);
+
+        responses.Select(r => r.Status).Should().Equal(HttpStatusCode.OK, HttpStatusCode.OK);
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == keyId)).Status.Should().Be(ApiKeyStatus.Revoked);
+        var events = await db.OutboxMessages.AsNoTracking()
+            .Where(m => (m.AggregateId == keyId.ToString() || m.AggregateId == grantId.ToString())
+                        && m.EventType != "KeyCreated")
+            .Select(m => m.EventType)
+            .ToListAsync();
+        events.Should().BeEquivalentTo("KeyLocked", "KeyRevoked", "AccessGrantRevoked");
+    }
+
+    private static Task<HttpResponseMessage> SendAsync(HttpClient client, string token, string url, object body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        return client.SendAsync(request);
+    }
+
+    [Fact]
     public async Task ConcurrentApprovals_AdmitExactlyOne()
     {
         var (tenantId, grantId) = await SeedGrantAsync(AccessGrantStatus.Requested);
@@ -189,7 +235,7 @@ public class ConcurrencyTests(MessagingFixture fixture)
         return (tenantId, grant.Id);
     }
 
-    private async Task SeedKeyUnderGrantAsync(string tenantId, Guid grantId)
+    private async Task<Guid> SeedKeyUnderGrantAsync(string tenantId, Guid grantId)
     {
         using var scope = fixture.Factory.Services.CreateScope();
         var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
@@ -197,6 +243,8 @@ public class ConcurrencyTests(MessagingFixture fixture)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Entry(key).Property(k => k.GrantId).CurrentValue = grantId;
         await db.SaveChangesAsync();
+
+        return key.Id;
     }
 
     private static Func<HttpClient, Task<HttpResponseMessage>> Create(string tenantId, string name)
@@ -212,7 +260,8 @@ public class ConcurrencyTests(MessagingFixture fixture)
 
     /// <summary>Holds <paramref name="blockingSql"/>'s lock until every request is waiting on the database.</summary>
     private async Task<(HttpStatusCode Status, string? ErrorCode)[]> RaceAsync(
-        string blockingSql, Func<HttpClient, Task<HttpResponseMessage>>[] requests, string? token = null)
+        string blockingSql, Func<HttpClient, Task<HttpResponseMessage>>[] requests, string? token = null,
+        bool inOrder = false)
     {
         using var client = fixture.Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
@@ -224,7 +273,15 @@ public class ConcurrencyTests(MessagingFixture fixture)
         await using (var command = new NpgsqlCommand(blockingSql, blocker, transaction))
             await command.ExecuteNonQueryAsync();
 
-        var pending = requests.Select(send => send(client)).ToArray();
+        var pending = new List<Task<HttpResponseMessage>>();
+        foreach (var send in requests)
+        {
+            pending.Add(send(client));
+            // 列鎖依排隊順序放行。
+            if (inOrder)
+                await WaitForLockWaitersAsync(pending.Count);
+        }
+
         await WaitForLockWaitersAsync(requests.Length);
         await transaction.RollbackAsync();
 

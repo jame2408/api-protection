@@ -68,7 +68,7 @@ Active 期間可掛一筆待審修改（pendingScopes），核准後取代 scope
 |:--|:--|
 | INV-6 | 同一對（提供方、使用方）同時最多一筆 Requested 或 Active（資料庫部分唯一索引） |
 | INV-7 | 拒絕與收回必附原因 |
-| INV-8 | 收回與級聯撤銷同一交易；建立、輪替、收回以同一把 grant advisory lock 序列化 |
+| INV-8 | 收回與級聯撤銷同一交易；建立、輪替、收回以同一把 grant advisory lock 序列化。收回與金鑰的其他寫入相撞時重讀重試，共 3 次，仍失敗回 409 `CONFLICT` |
 
 ---
 

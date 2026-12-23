@@ -11,7 +11,10 @@ public interface IAccessGrantRepository
 {
     void Add(AccessGrant grant);
 
-    /// <summary>Runs <paramref name="action"/> in a transaction holding the grant's lock (ADR-035 §4).</summary>
+    /// <summary>
+    /// Runs <paramref name="action"/> in a transaction holding the grant's lock (ADR-035 §4). A write
+    /// collision reruns it on freshly read state, three attempts in all, so it must be repeatable.
+    /// </summary>
     Task<T> InGrantScopeAsync<T>(Guid grantId, Func<Task<T>> action, CancellationToken cancel = default);
 
     /// <summary>Untracked, read from the database as it is now.</summary>
