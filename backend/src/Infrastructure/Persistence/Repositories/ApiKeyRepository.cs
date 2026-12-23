@@ -7,6 +7,11 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
 
 public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadRepository
 {
+    public Task<ApiKeyWithUsage?> GetWithUsageAsync(
+        Guid keyId, string tenantId, CancellationToken cancel = default)
+        => WithUsage(db.ApiKeys.AsNoTracking().Where(k => k.Id == keyId && k.TenantId == tenantId))
+            .FirstOrDefaultAsync(cancel);
+
     public async Task<PageSlice<ApiKeyWithUsage>> ListByConsumerAsync(
         KeyListFilter filter, PageRequest<Guid> page, CancellationToken cancel = default)
     {

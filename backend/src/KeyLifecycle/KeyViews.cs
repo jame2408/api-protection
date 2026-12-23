@@ -29,3 +29,35 @@ public record KeySummaryView(
 
     internal static string? Truncate(ApiKey key) => key.KeyLastFour is null ? null : "..." + key.KeyLastFour;
 }
+
+/// <summary>Key detail (api-spec.md §3.2.3).</summary>
+public record KeyDetailView(
+    Guid KeyId,
+    string ConsumerId,
+    string TenantId,
+    string Name,
+    string KeyPrefix,
+    string? TruncatedKey,
+    string Environment,
+    IReadOnlyList<string> Scopes,
+    ApiKeyStatus LifecycleStatus,
+    Guid PolicyId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset? LastUsedAt,
+    Guid? SuccessorKeyId,
+    Guid? PredecessorKeyId,
+    DateTimeOffset? GraceDeadline)
+{
+    public static KeyDetailView From(ApiKeyWithUsage row)
+    {
+        var key = row.Key;
+
+        return new KeyDetailView(
+            key.Id, key.ConsumerId, key.TenantId, key.Name, key.KeyPrefix, KeySummaryView.Truncate(key),
+            key.Environment, key.Scopes, key.Status, key.PolicyId, key.CreatedAt, key.ExpiresAt, row.LastUsedAt,
+            key.SuccessorKeyId, key.PredecessorKeyId,
+            // 寬限期結束後欄位仍留在資料上作紀錄，對外只在輪替中有值。
+            key.Status == ApiKeyStatus.Rotating ? key.GraceDeadline : null);
+    }
+}

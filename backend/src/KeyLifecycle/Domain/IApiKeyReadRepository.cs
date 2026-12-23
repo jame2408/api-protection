@@ -10,6 +10,8 @@ public sealed record KeyListFilter(
 /// <summary>Untracked reads for the query endpoints.</summary>
 public interface IApiKeyReadRepository
 {
+    Task<ApiKeyWithUsage?> GetWithUsageAsync(Guid keyId, string tenantId, CancellationToken cancel = default);
+
     Task<PageSlice<ApiKeyWithUsage>> ListByConsumerAsync(
         KeyListFilter filter, PageRequest<Guid> page, CancellationToken cancel = default);
 }

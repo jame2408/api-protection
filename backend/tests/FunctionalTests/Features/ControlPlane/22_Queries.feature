@@ -74,7 +74,6 @@ Feature: 查詢端點
 
   # --- 金鑰詳情（§3.2.3） ---
 
-  @ignore
   Scenario: 查詢金鑰詳情 — 欄位齊全且不含秘密
     Given 金鑰 "key-A" 狀態為 Active
     And   金鑰 "key-A" 最後使用時間為 "2024-01-20T08:30:00Z"
