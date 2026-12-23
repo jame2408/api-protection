@@ -87,6 +87,10 @@ kubectl -n apikeymgmt create secret generic apikeymgmt-api --from-env-file=<不�
             port: 443
   ```
 
+base 不限制誰能連管理介面。要只收 Ingress controller 的連線，在 overlay 加
+`components: [../../components/web-ingress]`（預設 namespace `ingress-nginx`，其他 controller 用 patch 改
+`namespaceSelector`）。以 `hostNetwork` 執行的 controller 不屬於任何 namespace selector，要改用 `ipBlock` 列節點網段。
+
 PodDisruptionBudget 保留至少一個就緒副本；未就緒的 Pod（例如資料庫停機時）仍可驅逐，節點維護不會卡住。
 
 API 行程或節點異常終止（沒有收尾）時，RabbitMQ 要等心跳逾時才會把它手上未確認的事件交給其他副本，預設心跳

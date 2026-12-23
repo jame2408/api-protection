@@ -4,9 +4,12 @@ kind: Kustomization
 namespace: apikeymgmt
 resources:
   - ../../base
-# OIDC 登入時啟用（放行管理介面連 IdP）：
+# 可選元件，依需要取消註解：
+#   oidc         放行管理介面連 IdP（OIDC 登入時）
+#   web-ingress  管理介面只收 Ingress controller 的 namespace
 # components:
 #   - ../../components/oidc
+#   - ../../components/web-ingress
 images:
   - name: apikeymgmt/api
     newName: registry.example.com/apikeymgmt/api

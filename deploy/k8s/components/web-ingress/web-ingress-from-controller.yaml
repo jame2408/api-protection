@@ -1,0 +1,22 @@
+# 啟用後，叢集內其他 Pod 直連管理介面會被擋下。kubelet 的健康檢查由節點發出，多數 CNI 一律放行。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: apikeymgmt-web-ingress
+  labels:
+    app.kubernetes.io/name: apikeymgmt
+    app.kubernetes.io/component: web
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: apikeymgmt
+      app.kubernetes.io/component: web
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 3000
