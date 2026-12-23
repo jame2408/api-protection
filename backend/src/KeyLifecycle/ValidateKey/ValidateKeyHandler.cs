@@ -69,6 +69,8 @@ public class ValidateKeyHandler(
             return SignatureRejected();
 
         var now = clock.GetUtcNow();
+        if (!signature.IsCurrent(now.ToUnixTimeSeconds()))
+            return SignatureRejected();
         if (!SignaturePublicKey.Verify(publicKey, signature.SignatureBase, signature.Signature))
             return SignatureRejected();
 

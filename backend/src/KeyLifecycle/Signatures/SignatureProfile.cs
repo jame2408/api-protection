@@ -11,7 +11,19 @@ public sealed record SignedRequestFacts(
 /// <summary>A signature that meets the profile; nothing about it is verified yet.</summary>
 public sealed record ParsedSignature(
     Guid KeyId, string Nonce, long Created, long? Expires, byte[] Signature, byte[] SignatureBase,
-    bool CoversContentDigest);
+    bool CoversContentDigest)
+{
+    private const long MaxAgeSeconds = 300;
+    private const long MaxSkewSeconds = 60;
+
+    /// <summary>Whether the signature is acceptable at <paramref name="now"/> (Unix seconds).</summary>
+    /// <remarks>expires can only shorten the window.</remarks>
+    public bool IsCurrent(long now)
+        => Created >= now - MaxAgeSeconds && Created <= now + MaxSkewSeconds && (Expires is null || now <= Expires);
+
+    /// <summary>The last moment <see cref="IsCurrent"/> can hold: the nonce must be remembered until then.</summary>
+    public DateTimeOffset NonceExpiresAt => DateTimeOffset.FromUnixTimeSeconds(Created + MaxAgeSeconds);
+}
 
 /// <summary>The application profile of RFC 9421 §1.4 (ADR-037 §3).</summary>
 public static class SignatureProfile

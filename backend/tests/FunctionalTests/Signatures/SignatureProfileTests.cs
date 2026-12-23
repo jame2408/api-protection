@@ -316,6 +316,20 @@ public class SignatureProfileTests
             .Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData(1000, null, 1300, true)]
+    [InlineData(1000, null, 1301, false)]
+    [InlineData(1000, null, 940, true)]
+    [InlineData(1000, null, 939, false)]
+    [InlineData(1000, 1100L, 1100, true)]
+    [InlineData(1000, 1100L, 1101, false)]
+    // expires 只能縮短效期。
+    [InlineData(1000, 9999L, 1301, false)]
+    [InlineData(999_999_999_999_999, null, 1000, false)]
+    public void BoundsTheAcceptanceWindow(long created, long? expires, long now, bool expected)
+        => new ParsedSignature(KeyId, Nonce, created, expires, [], [], false).IsCurrent(now)
+            .Should().Be(expected);
+
     [Fact]
     public void Thumbprint_FollowsRfc7638()
     {

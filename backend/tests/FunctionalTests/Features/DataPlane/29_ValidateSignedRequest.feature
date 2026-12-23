@@ -25,7 +25,6 @@ Feature: 驗證簽章請求
     When  Gateway 轉送 "key-S" 簽署的請求，但內容被改過
     Then  驗證失敗，errorCode 為 "CONTENT_DIGEST_MISMATCH"，httpStatusHint 為 401
 
-  @ignore
   Scenario Outline: 簽章時間超出容許範圍 — 拒絕
     When  Gateway 轉送 "key-S" 在現在 <秒> 秒簽署的請求
     Then  驗證失敗，errorCode 為 "SIGNATURE_INVALID"，httpStatusHint 為 401
