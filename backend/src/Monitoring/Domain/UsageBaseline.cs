@@ -32,6 +32,9 @@ public class UsageBaseline : Entity<Guid>
     /// <summary>Envelope version of the newest state transition applied; null if none is known.</summary>
     public long? LastAppliedVersion { get; private set; }
 
+    /// <summary>False while traffic does not count, and once the key is gone.</summary>
+    public bool IsCalculable => Status is BaselineStatus.Observing or BaselineStatus.Active;
+
     private UsageBaseline() { }
 
     private UsageBaseline(Guid keyId, string tenantId, DateTimeOffset now) : base(keyId)
@@ -59,7 +62,7 @@ public class UsageBaseline : Entity<Guid>
 
     public void Pause(DateTimeOffset at)
     {
-        if (Status is not (BaselineStatus.Observing or BaselineStatus.Active))
+        if (!IsCalculable)
             return;
 
         StatusBeforePause = Status;

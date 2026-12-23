@@ -7,16 +7,36 @@ public class UsageBaselineRepository(AppDbContext db) : IUsageBaselineRepository
 {
     private const string Consumer = "monitoring";
 
+    public async Task<IReadOnlyList<UsageBaseline>> ListAsync(
+        IReadOnlyCollection<Guid> keyIds, CancellationToken cancel = default)
+        => await db.UsageBaselines.AsNoTracking().Where(b => keyIds.Contains(b.Id)).ToListAsync(cancel);
+
     public void Add(UsageBaseline baseline)
         => db.UsageBaselines.Add(baseline);
 
-    public async Task<IReadOnlyList<UsageBaseline>> GetCalculableAsync(
+    public async Task<T> InKeyScopeAsync<T>(
+        Guid keyId, Func<Task<T>> action, CancellationToken cancel = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        // 列可能還不存在，列鎖鎖不到；交易級 advisory lock 隨 commit / rollback 釋放。
+        var scope = $"usage-baseline:{keyId}";
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({scope}, 0))", cancel);
+
+        var result = await action();
+        await transaction.CommitAsync(cancel);
+
+        return result;
+    }
+
+    public async Task<IReadOnlyList<Guid>> ListCalculableAsync(
         DateTimeOffset startedBy, CancellationToken cancel = default)
     {
         var until = startedBy.ToUniversalTime();
         return await db.UsageBaselines
             .Where(b => (b.Status == BaselineStatus.Observing || b.Status == BaselineStatus.Active)
                 && b.ObservationStartedAt <= until)
+            .Select(b => b.Id)
             .ToListAsync(cancel);
     }
 

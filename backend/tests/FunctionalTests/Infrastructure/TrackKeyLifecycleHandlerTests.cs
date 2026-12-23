@@ -119,9 +119,16 @@ public class TrackKeyLifecycleHandlerTests
         public Task<UsageBaseline?> GetAsync(Guid keyId, CancellationToken cancel = default)
             => Task.FromResult(Stored);
 
+        public Task<IReadOnlyList<UsageBaseline>> ListAsync(
+            IReadOnlyCollection<Guid> keyIds, CancellationToken cancel = default)
+            => throw new NotSupportedException();
+
         public void Add(UsageBaseline baseline) => Stored = baseline;
 
-        public Task<IReadOnlyList<UsageBaseline>> GetCalculableAsync(
+        public Task<T> InKeyScopeAsync<T>(Guid keyId, Func<Task<T>> action, CancellationToken cancel = default)
+            => action();
+
+        public Task<IReadOnlyList<Guid>> ListCalculableAsync(
             DateTimeOffset startedBy, CancellationToken cancel = default)
             => throw new NotSupportedException();
 
