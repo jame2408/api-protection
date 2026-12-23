@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -7,7 +8,8 @@ namespace ApiKeyManagement.TeamAccess.AssignScopeOwner;
 
 public static class AssignScopeOwnerEndpoint
 {
-    public record Request(Guid TeamId);
+    /// <param name="TeamId">Null reclaims the scope. Required, so an empty body cannot reclaim by accident.</param>
+    public record Request([property: JsonRequired] Guid? TeamId);
 
     public static void Map(IEndpointRouteBuilder app)
     {

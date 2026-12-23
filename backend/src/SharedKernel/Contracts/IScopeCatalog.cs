@@ -36,7 +36,7 @@ public interface IScopeCatalog
     Task RemoveAsync(string name, CancellationToken cancel = default);
 
     /// <summary>Changes the owner of an existing scope.</summary>
-    Task SetOwnerAsync(string name, Guid ownerTeamId, CancellationToken cancel = default);
+    Task SetOwnerAsync(string name, Guid? ownerTeamId, CancellationToken cancel = default);
 
     /// <returns>Names of the team's approved scopes, in ordinal order.</returns>
     Task<IReadOnlyList<string>> ListOwnedByAsync(Guid teamId, CancellationToken cancel = default);

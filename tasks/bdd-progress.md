@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 230 / 235  
-**下一個：** `27_ManageScopes.feature`「PlatformAdmin 將 scope 收回為無主 — 成功」
+**已通過：** 231 / 235  
+**下一個：** `27_ManageScopes.feature`「指派擁有者會使他人金鑰無法輪替 — 要求確認」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。

@@ -82,7 +82,6 @@ Feature: scope 核可與歸屬變更
     Then  scope "payments:read" 屬於團隊 "orders"
     And   團隊 "orders" 產生 scope 事件 ScopeOwnerChanged
 
-  @ignore
   Scenario: PlatformAdmin 將 scope 收回為無主 — 成功
     Given 團隊 "payments" 擁有 scope "payments:read"
     And   操作者為 Platform Admin

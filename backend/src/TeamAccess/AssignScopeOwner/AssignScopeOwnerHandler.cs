@@ -5,7 +5,7 @@ using ApiKeyManagement.TeamAccess.RegisterScope;
 
 namespace ApiKeyManagement.TeamAccess.AssignScopeOwner;
 
-public record AssignScopeOwnerCommand(string Scope, Guid TeamId);
+public record AssignScopeOwnerCommand(string Scope, Guid? TeamId);
 
 public interface IAssignScopeOwnerHandler
 {
@@ -30,14 +30,20 @@ public class AssignScopeOwnerHandler(
         if (scope.OwnerTeamId == command.TeamId)
             return new ScopeOwnerResponse(scope.Name, scope.OwnerTeamId, scope.Status);
 
-        var team = await teams.FindAsync(command.TeamId, cancel);
-        if (team is null)
+        var newOwner = command.TeamId is { } teamId ? await teams.FindAsync(teamId, cancel) : null;
+        if (command.TeamId is not null && newOwner is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
 
-        await scopes.SetOwnerAsync(scope.Name, team.Id, cancel);
-        team.RecordScopeOwnerChanged(scope.Name, scope.OwnerTeamId, team.Id, clock.GetUtcNow());
+        // 平台級事件歸屬擁有團隊的租戶；收回為無主時歸原擁有者。
+        var auditTeam = newOwner
+            ?? (scope.OwnerTeamId is { } previousId ? await teams.FindAsync(previousId, cancel) : null);
+        if (auditTeam is null)
+            return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
+
+        await scopes.SetOwnerAsync(scope.Name, newOwner?.Id, cancel);
+        auditTeam.RecordScopeOwnerChanged(scope.Name, scope.OwnerTeamId, newOwner?.Id, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);
 
-        return new ScopeOwnerResponse(scope.Name, team.Id, scope.Status);
+        return new ScopeOwnerResponse(scope.Name, newOwner?.Id, scope.Status);
     }
 }
