@@ -66,6 +66,19 @@ public class AccessGrant : AggregateRoot<Guid>
         return this;
     }
 
+    public Result<AccessGrant, Failure> Reject(string reason, Actor actor, DateTimeOffset now)
+    {
+        if (Status != AccessGrantStatus.Requested)
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.InvalidStateTransition);
+
+        Status = AccessGrantStatus.Rejected;
+        DecisionReason = reason;
+        UpdatedAt = now;
+        AddDomainEvent(new AccessRejected(Guid.NewGuid(), now, Id, TenantId, reason, actor));
+
+        return this;
+    }
+
     public static AccessGrant Request(
         Team provider, Team consumer, IReadOnlyList<string> scopes, string justification, DateTimeOffset now)
     {

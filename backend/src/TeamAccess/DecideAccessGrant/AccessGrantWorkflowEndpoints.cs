@@ -12,6 +12,8 @@ public static class AccessGrantWorkflowEndpoints
 
     private static readonly string[] Members = ["TenantAdmin", "Consumer", "PlatformAdmin"];
 
+    public record ReasonRequest(string? Reason);
+
     public static void Map(IEndpointRouteBuilder app)
     {
         app.MapPost(
@@ -26,6 +28,23 @@ public static class AccessGrantWorkflowEndpoints
                 var command = new GrantCommand(tenantId, grantId, Actor.FromClaims(httpContext.User));
 
                 return Respond(await handler.ApproveAsync(command, cancel), httpContext);
+            })
+            .RequireAuthorization(policy => policy.RequireRole(Members));
+
+        app.MapPost(
+            Route + "reject",
+            async (
+                string tenantId,
+                Guid grantId,
+                ReasonRequest request,
+                IAccessGrantWorkflowHandler handler,
+                HttpContext httpContext,
+                CancellationToken cancel) =>
+            {
+                var command = new GrantCommand(
+                    tenantId, grantId, Actor.FromClaims(httpContext.User), request.Reason);
+
+                return Respond(await handler.RejectAsync(command, cancel), httpContext);
             })
             .RequireAuthorization(policy => policy.RequireRole(Members));
     }

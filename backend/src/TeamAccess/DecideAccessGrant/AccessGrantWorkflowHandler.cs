@@ -3,12 +3,14 @@ using ApiKeyManagement.TeamAccess.Domain;
 
 namespace ApiKeyManagement.TeamAccess.DecideAccessGrant;
 
-public record GrantCommand(string TenantId, Guid GrantId, Actor Actor);
+public record GrantCommand(string TenantId, Guid GrantId, Actor Actor, string? Reason = null);
 
 /// <summary>The transitions a team administrator makes on an existing grant (detailed-design §2.1).</summary>
 public interface IAccessGrantWorkflowHandler
 {
     Task<Result<AccessGrantView, Failure>> ApproveAsync(GrantCommand command, CancellationToken cancel = default);
+
+    Task<Result<AccessGrantView, Failure>> RejectAsync(GrantCommand command, CancellationToken cancel = default);
 }
 
 public class AccessGrantWorkflowHandler(
@@ -22,6 +24,12 @@ public class AccessGrantWorkflowHandler(
     public Task<Result<AccessGrantView, Failure>> ApproveAsync(
         GrantCommand command, CancellationToken cancel = default)
         => ApplyAsync(command, Side.Provider, grant => grant.Approve(command.Actor, clock.GetUtcNow()), cancel);
+
+    public Task<Result<AccessGrantView, Failure>> RejectAsync(
+        GrantCommand command, CancellationToken cancel = default)
+        => ApplyAsync(
+            command, Side.Provider,
+            grant => grant.Reject(command.Reason!, command.Actor, clock.GetUtcNow()), cancel);
 
     private async Task<Result<AccessGrantView, Failure>> ApplyAsync(
         GrantCommand command, Side side, Func<AccessGrant, Result<AccessGrant, Failure>> transition,

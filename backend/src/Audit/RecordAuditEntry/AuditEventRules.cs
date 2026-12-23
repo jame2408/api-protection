@@ -83,6 +83,7 @@ internal static class AuditEventRules
                 Before = _ => Status("Requested"),
                 After = payload => new JsonObject { ["status"] = "Active", ["scopes"] = Copy(payload.GetProperty("scopes")) },
             },
+            ["AccessRejected"] = Transition(AuditActions.AccessRejected, "Requested", "Rejected") with { HasReason = true },
             ["AnomalyDetected"] = new(AuditActions.AnomalyDetected)
             {
                 After = payload => Copy(payload.GetProperty("details")),

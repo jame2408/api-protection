@@ -45,7 +45,6 @@ Feature: 跨團隊存取授權
     When  操作者核准該授權
     Then  回應為錯誤 403 FORBIDDEN
 
-  @ignore
   Scenario: 提供方拒絕申請 — 保留紀錄且可重新申請
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Requested
     And   操作者為團隊管理者 "alice"

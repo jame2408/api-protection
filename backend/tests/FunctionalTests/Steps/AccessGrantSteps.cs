@@ -1,10 +1,13 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.TeamAccess.DecideAccessGrant;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TeamAccess.RequestAccess;
+using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -75,6 +78,30 @@ public class AccessGrantSteps(FunctionalTestContext ctx)
 
     [When(@"操作者核准該授權")]
     public Task WhenApproving() => PostToGrantAsync("approve");
+
+    [When(@"操作者拒絕該授權，原因為「([^」]*)」")]
+    public Task WhenRejecting(string reason)
+        => PostToGrantAsync("reject", new AccessGrantWorkflowEndpoints.ReasonRequest(reason));
+
+    [Then(@"授權狀態為 (Requested|Active|Rejected|Revoked)，裁決原因為「([^」]*)」")]
+    public async Task ThenGrantDecision(AccessGrantStatus status, string reason)
+    {
+        _ctx.Response!.IsSuccessStatusCode.Should().BeTrue(_ctx.ResponseBody);
+        var grant = await CurrentGrantAsync();
+        grant.Status.Should().Be(status);
+        grant.DecisionReason.Should().Be(reason);
+    }
+
+    [Then(@"團隊 ""([^""]*)"" 的管理者 ""([^""]*)"" 可以再次向 ""([^""]*)"" 申請 scope ""([^""]*)""")]
+    public async Task ThenCanRequestAgain(string consumer, string admin, string provider, string scope)
+    {
+        var consumerTeam = await TeamNamedAsync(consumer);
+        _ctx.AuthenticateAs(TestTokenFactory.CreateConsumerToken(
+            sub: admin, tenantId: _ctx.CurrentTenantId, consumerId: consumerTeam.ConsumerId));
+        await WhenRequestingAccess(consumer, provider, scope);
+
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.Created, _ctx.ResponseBody);
+    }
 
     [Then(@"授權狀態為 (Requested|Active|Rejected|Revoked)，scope 為 ""([^""]*)""")]
     public async Task ThenGrantScopes(AccessGrantStatus status, string scopes)
