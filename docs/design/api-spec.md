@@ -1549,6 +1549,8 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | `scopes` | Gateway 可執行細粒度 Endpoint 權限檢查 |
 | `rateLimitConfig` | Gateway 執行限流決策 |
 
+`apiKey`、`sourceIp`、`requestedScope` 任一缺漏或空白時，回 `400`（§2.2 信封，`VALIDATION_ERROR:required_field_missing`），不走下面的 200 扁平回應。
+
 #### Response — 驗證失敗
 
 回傳明確錯誤碼，讓 Gateway 知道該回 `401` 還是 `403`。

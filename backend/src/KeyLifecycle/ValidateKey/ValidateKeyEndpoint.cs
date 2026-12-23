@@ -1,3 +1,5 @@
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -24,8 +26,19 @@ public static class ValidateKeyEndpoint
             async (
                 Request request,
                 IValidateKeyHandler handler,
+                HttpContext httpContext,
                 CancellationToken cancel) =>
             {
+                // 缺欄位是呼叫端（Gateway）的錯，不是對金鑰的判定，走一般錯誤信封。
+                if (string.IsNullOrWhiteSpace(request.ApiKey)
+                    || string.IsNullOrWhiteSpace(request.SourceIp)
+                    || string.IsNullOrWhiteSpace(request.RequestedScope))
+                {
+                    return ApiProblem.FromFailure(
+                        FailureProvider.CreateFailure(ValidateKeyRequestFailureCodes.ValidationErrorRequiredField),
+                        httpContext);
+                }
+
                 var command = new ValidateKeyCommand(
                     ApiKey: request.ApiKey,
                     SourceIp: request.SourceIp,
