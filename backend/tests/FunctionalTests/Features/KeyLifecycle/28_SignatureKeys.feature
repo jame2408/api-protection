@@ -54,7 +54,6 @@ Feature: 簽章金鑰
       | 未附     | 400    | VALIDATION_ERROR:public_key_invalid |
       | 原公鑰   | 409    | PUBLIC_KEY_ALREADY_REGISTERED       |
 
-  @ignore
   Scenario: 持有需簽章 scope 的 Bearer 金鑰 — 不能輪替出另一把 Bearer 金鑰
     Given Bearer 金鑰 "key-B" 的 scope 為 "pii:read"
     When  操作者輪替 "key-B"，公鑰為未附
