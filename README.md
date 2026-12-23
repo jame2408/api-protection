@@ -89,7 +89,9 @@ bash scripts/dev-jwt.sh SecurityAdmin
 
 ## 管理介面
 
-`frontend/` 是 Nuxt 4 應用（docs/adr/adr-034-admin-console-and-deployment.md）。瀏覽器只與 Nuxt 伺服器溝通，由伺服器端依允許清單轉呼叫 API；JWT 放在加密的 httpOnly cookie，瀏覽器腳本讀不到。需要 Node 24（`frontend/.nvmrc`，26 也可執行）。
+`frontend/` 是 Nuxt 4 應用（docs/adr/adr-034-admin-console-and-deployment.md）。瀏覽器只與 Nuxt 伺服器溝通，由伺服器端依允許清單轉呼叫 API；JWT 放在加密的 httpOnly cookie，瀏覽器腳本讀不到。
+
+cookie 合計上限約 7,000 字元（常見代理的單行標頭上限為 8k）：超過時先捨棄 id_token，仍超過則拒絕登入，需請 IdP 管理員減少 token 內的宣告（例如群組清單）。Set-Cookie 也會接近這個大小，前面的反向代理回應標頭緩衝需放得下（nginx 的 `proxy_buffer_size` 建議 16k）。本站接收的請求本文上限 64 KiB。需要 Node 24（`frontend/.nvmrc`，26 也可執行）。
 
 ```bash
 cd frontend
@@ -105,7 +107,7 @@ npm run dev
 |:---|:---|
 | `NUXT_API_BASE_URL` | 必填。伺服器端呼叫 API 的位址 |
 | `NUXT_SESSION_PASSWORD` | 必填，至少 32 字元。工作階段 cookie 的加密金鑰；多副本需相同，更換即全部登出 |
-| `NUXT_COOKIE_SECURE` | 選填。建置版本預設 `true`（cookie 僅經 HTTPS 傳送，瀏覽器把 `localhost` 視為安全來源）；只有在非 localhost 的純 HTTP 環境測試時才設 `false` |
+| `NUXT_COOKIE_SECURE` | 選填。建置版本預設 `true`（cookie 僅經 HTTPS 傳送，瀏覽器把 `localhost` 視為安全來源）；只有在非 localhost 的純 HTTP 環境測試時才設 `false`。`true` 時 cookie 名稱帶 `__Host-` 前綴、path 為 `/` |
 
 BFF 轉呼叫時把連線對端位址附加到 `X-Forwarded-For`；是否採信由 API 依受信任代理判定。
 
@@ -121,7 +123,9 @@ npm run build && npm run test:e2e # e2e 用內建的假 API，不需要後端
 
 團隊與存取授權：「團隊」頁註冊團隊（管理者名單填 JWT `sub`，每個人的識別碼顯示在頁首、可複製）並登錄 scope；「存取授權」頁申請、審核與收回。建立金鑰時選授權，才能使用別隊的 scope。
 
-對已啟動的前後端跑一次完整流程（會建立真的租戶、金鑰、團隊與永久存在的 scope `zz-e2e-*:read`）：
+團隊登錄的 scope 為「待核可」，PlatformAdmin 在「Scope」頁核可後才能使用；同一頁可拒絕、指派無主 scope、轉移或收回擁有權（SecurityAdmin 唯讀）。轉移或收回會讓既有金鑰無法照原樣輪替時，畫面顯示受影響數量並要求再次確認；生效中授權包含該 scope 時則必須先修改或收回授權。
+
+對已啟動的前後端跑一次完整流程（會建立真的租戶、金鑰、團隊，以及會留在登錄表的已核可 scope `zz-e2e-*:read`）：
 
 ```bash
 E2E_BASE_URL=http://localhost:3000 E2E_ADMIN_TOKEN="$(bash ../scripts/dev-jwt.sh PlatformAdmin)" npm run test:e2e:live

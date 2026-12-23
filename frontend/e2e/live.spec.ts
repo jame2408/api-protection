@@ -103,7 +103,7 @@ test('登入到撤銷、稽核、登出', async ({ page }) => {
   expect((await page.request.get('/api/bff/scopes')).status()).toBe(401)
 })
 
-test('團隊：申請、核准、授權下建立金鑰、收回即撤銷', async ({ page, baseURL }) => {
+test('團隊：核可 scope、申請、核准、授權下建立金鑰、收回即撤銷', async ({ page }) => {
   test.setTimeout(150_000)
   await login(page)
   const nav = page.getByRole('navigation', { name: '主選單' })
@@ -131,12 +131,16 @@ test('團隊：申請、核准、授權下建立金鑰、收回即撤銷', async
   await form.getByRole('button', { name: '登錄' }).click()
   await expect(page.getByTestId('team-scopes')).toContainText(team.scope)
 
-  // 已有擁有者：確認含冒號的 scope 經 BFF 編碼後 API 認得。
-  const providerTeamId = new URL(page.url()).pathname.split('/').at(-1)!
-  const reassigned = await page.request.put(`/api/bff/admin/scopes/${encodeURIComponent(team.scope)}/owner`, {
-    headers: { origin: new URL(baseURL!).origin }, data: { teamId: providerTeamId },
-  })
-  expect([reassigned.status(), (await reassigned.json()).errorCode]).toEqual([409, 'SCOPE_ALREADY_OWNED'])
+  // 團隊註冊的 scope 待核可，核可後才能申請授權與建立金鑰；順帶確認含冒號的名稱經 BFF 編碼後 API 認得。
+  await expect(page.getByTestId('team-scopes')).toContainText('待核可')
+  await nav.getByRole('link', { name: 'Scope' }).click()
+  await page.getByRole('textbox', { name: '名稱' }).fill(team.scope)
+  await page.getByRole('button', { name: '查詢' }).click()
+  const pending = page.getByTestId('scope-row').filter({ hasText: team.scope })
+  await pending.getByRole('button', { name: '核可' }).click()
+  await form.getByRole('button', { name: '確認核可' }).click()
+  await expect(form).toBeHidden()
+  await expect(pending).toHaveCount(0)
 
   await nav.getByRole('link', { name: '存取授權' }).click()
   await page.getByRole('button', { name: '申請存取' }).click()

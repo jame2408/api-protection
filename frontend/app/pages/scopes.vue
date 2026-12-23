@@ -28,6 +28,14 @@ const scopes = usePaged(cursor => api<Paged<AdminScope>>('/admin/scopes', {
 const tenants = useResource(() => fetchAll<Tenant>(api, '/admin/tenants'))
 const tenantName = (id: string | null) => tenants.data.value?.find(t => t.tenantId === id)?.name ?? id
 
+// 在這裡組字串：分成多段樣板時，全形逗號前會多出空格。
+function detail(scope: AdminScope): string {
+  const owner = scope.ownerTeamId
+    ? `團隊 ${scope.ownerTeamName}，租戶 ${tenantName(scope.ownerTenantId)}`
+    : '無擁有團隊'
+  return scope.createdAt ? `${owner}，登錄於 ${formatTime(scope.createdAt)}` : owner
+}
+
 onMounted(() => {
   scopes.reload()
   tenants.reload()
@@ -119,15 +127,7 @@ async function changed() {
               />
             </p>
             <p class="break-all text-sm text-neutral-600">
-              <template v-if="scope.ownerTeamId">
-                團隊 {{ scope.ownerTeamName }}，租戶 {{ tenantName(scope.ownerTenantId) }}
-              </template>
-              <template v-else>
-                無擁有團隊
-              </template>
-              <template v-if="scope.createdAt">
-                ，登錄於 {{ formatTime(scope.createdAt) }}
-              </template>
+              {{ detail(scope) }}
             </p>
           </div>
           <div
