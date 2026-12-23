@@ -64,3 +64,12 @@ Feature: 撤銷金鑰
     And   "key-A" 的狀態仍為 Active
     And   "key-B" 的狀態仍為 Active
     And   系統以 Critical 等級通知 Security Admin 前綴 "pk_live_abc" 命中多個租戶
+
+  Scenario: 同前綴的另一租戶金鑰已撤銷 — 仍判為歧義，不撤銷
+    Given 租戶 "tenant-A" 的金鑰 "key-A"（prefix "pk_live_def"）狀態為 Active
+    And   租戶 "tenant-B" 的金鑰 "key-B"（prefix "pk_live_def"）狀態為 Revoked
+    And   Secret Scanner 在公開儲存庫偵測到 prefix "pk_live_def"
+    When  Secret Scanner 對所有符合該 prefix 的非終態金鑰發出撤銷命令
+    Then  撤銷失敗，錯誤原因為「洩漏的前綴命中多個租戶」
+    And   "key-A" 的狀態仍為 Active
+    And   系統以 Critical 等級通知 Security Admin 前綴 "pk_live_def" 命中多個租戶

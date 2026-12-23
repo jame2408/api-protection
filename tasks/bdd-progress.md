@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 173 / 173  
-**下一個：** 無（本檔全部通過，173 / 173）
+**已通過：** 174 / 174  
+**下一個：** 無（本檔全部通過，174 / 174）
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。
@@ -39,7 +39,7 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 | 文件 | Wave | Feature | 場景數 | 涉及 BC | 特殊需求 |
 |------|------|---------|--------|---------|---------|
 | `01_CreateApiKey.feature` | 1 | 建立 API 金鑰 | 13 | TenantManagement、KeyLifecycle、AccessPolicy | 整體 stack 首次通 |
-| `02_RevokeKey.feature` | 2 | 撤銷金鑰 | 9 | KeyLifecycle.RevokeKey | Rotating 狀態需 seed |
+| `02_RevokeKey.feature` | 2 | 撤銷金鑰 | 10 | KeyLifecycle.RevokeKey | Rotating 狀態需 seed |
 | `03_SuspendResumeKey.feature` | 3 | 暫停與恢復金鑰 | 8 | KeyLifecycle.SuspendKey、ResumeKey | AuthToken 機制（Wave 3 前須建立） |
 | `04_LockUnlockKey.feature` | 4 | 鎖定與解鎖金鑰 | 6 | KeyLifecycle.LockKey、UnlockKey | System 角色 |
 | `05_RotateKey.feature` | 5+6 | 輪替金鑰 + 完成寬限期 | 9 | KeyLifecycle.RotateKey、CompleteGracePeriodJob | FakeClock（Wave 5 後段） |

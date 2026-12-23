@@ -853,7 +853,7 @@ JWT Claims：
 }
 ```
 
-> 對所有符合該 prefix 的非終態金鑰（design-doc.md §6.4.2）逐鍵套用與 §3.2.8 相同的撤銷語意（reason 固定為 `"Key leaked in public repository"`），並追發 `KeyLeakNotificationRequested` 通知事件（受眾：Security Admin、Consumer）。無匹配金鑰時回傳空陣列，非錯誤。以 prefix 比對且非終態金鑰分屬超過一個租戶時，不撤銷任何金鑰，並以 Critical 等級通知 Security Admin；需以 `apiKey` 重送或人工處理。
+> 對所有符合該 prefix 的非終態金鑰（design-doc.md §6.4.2）逐鍵套用與 §3.2.8 相同的撤銷語意（reason 固定為 `"Key leaked in public repository"`），並追發 `KeyLeakNotificationRequested` 通知事件（受眾：Security Admin、Consumer）。無匹配金鑰時回傳空陣列，非錯誤。以 prefix 比對且該 prefix 的金鑰（含已撤銷、已過期者）分屬超過一個租戶時，不撤銷任何金鑰，並以 Critical 等級通知 Security Admin；需以 `apiKey` 重送或人工處理。
 
 **Errors：**
 

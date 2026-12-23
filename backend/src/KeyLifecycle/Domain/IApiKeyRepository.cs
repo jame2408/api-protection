@@ -18,6 +18,9 @@ public interface IApiKeyRepository
     Task UpdateAsync(ApiKey apiKey, CancellationToken cancel = default);
     Task<IReadOnlyList<ApiKey>> GetNonTerminalByPrefixAsync(string keyPrefix, CancellationToken cancel = default);
 
+    // 含終態金鑰：洩漏的字串可能屬於已撤銷的那一把，歧義判定不能只看還活著的。
+    Task<IReadOnlyList<string>> GetTenantIdsByPrefixAsync(string keyPrefix, CancellationToken cancel = default);
+
     // System Agent scan (C9 CompleteGracePeriod) — cross-tenant on purpose: the grace-period
     // sweep is a system-wide job, not a per-tenant request, so unlike GetByIdAsync there is no
     // tenantId filter here.

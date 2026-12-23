@@ -121,6 +121,17 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"租戶 ""(.*)"" 的金鑰 ""(.*)""（prefix ""(.*)""）狀態為 Revoked")]
+    public async Task GivenTenantKeyIsRevokedWithPrefix(string tenantId, string keyAlias, string prefix)
+    {
+        _ctx.CurrentTenantId = tenantId;
+
+        var key = _ctx.AddSeedKey(keyAlias, status: ApiKeyStatus.Revoked);
+        Db.Entry(key).Property(k => k.KeyPrefix).CurrentValue = prefix;
+
+        await Db.SaveChangesAsync();
+    }
+
     [Given(@"Secret Scanner 在公開儲存庫偵測到 prefix ""(.*)""")]
     public Task GivenSecretScannerDetectsPrefix(string prefix)
     {

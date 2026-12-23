@@ -91,17 +91,19 @@ public class RevokeLeakedKeysHandler(
         if (string.IsNullOrWhiteSpace(keyPrefix))
             return FailureProvider.CreateFailure(RevokeLeakedKeysFailureCodes.ValidationErrorIdentifierRequired);
 
-        var matching = await keyRepository.GetNonTerminalByPrefixAsync(keyPrefix, cancel);
-        var tenants = matching.Select(k => k.TenantId).Distinct().ToList();
+        var tenants = await keyRepository.GetTenantIdsByPrefixAsync(keyPrefix, cancel);
         if (tenants.Count <= 1)
+        {
+            var matching = await keyRepository.GetNonTerminalByPrefixAsync(keyPrefix, cancel);
             return matching.ToList();
+        }
 
         await notifications.SendAsync(AmbiguousLeak(keyPrefix, tenants), cancel);
 
         return FailureProvider.CreateFailure(RevokeLeakedKeysFailureCodes.LeakedPrefixAmbiguous);
     }
 
-    private static Notification AmbiguousLeak(string keyPrefix, List<string> tenantIds) => new(
+    private static Notification AmbiguousLeak(string keyPrefix, IReadOnlyList<string> tenantIds) => new(
         string.Empty,
         "Leaked key needs manual handling",
         $"Prefix {keyPrefix} matches keys of {tenantIds.Count} tenants; nothing was revoked.",

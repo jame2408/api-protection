@@ -143,6 +143,16 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
             k.Status != ApiKeyStatus.Expired).ToListAsync(cancel);
     }
 
+    public async Task<IReadOnlyList<string>> GetTenantIdsByPrefixAsync(
+        string keyPrefix, CancellationToken cancel = default)
+    {
+        return await db.ApiKeys
+            .Where(k => k.KeyPrefix == keyPrefix)
+            .Select(k => k.TenantId)
+            .Distinct()
+            .ToListAsync(cancel);
+    }
+
     // Tracked (no AsNoTracking) — caller (CompleteGracePeriodScanHandler) mutates and persists
     // each match, same reasoning as GetNonTerminalByPrefixAsync above. Cross-tenant: no tenantId
     // filter (System Agent scan scope, IApiKeyRepository.cs).

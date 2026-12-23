@@ -203,6 +203,10 @@ public class ScanConflictTests(MessagingFixture fixture)
             string keyPrefix, CancellationToken cancel = default)
             => inner.GetNonTerminalByPrefixAsync(keyPrefix, cancel);
 
+        public Task<IReadOnlyList<string>> GetTenantIdsByPrefixAsync(
+            string keyPrefix, CancellationToken cancel = default)
+            => inner.GetTenantIdsByPrefixAsync(keyPrefix, cancel);
+
         public Task<IReadOnlyList<ApiKey>> GetRotatingAsync(CancellationToken cancel = default)
             => inner.GetRotatingAsync(cancel);
 
