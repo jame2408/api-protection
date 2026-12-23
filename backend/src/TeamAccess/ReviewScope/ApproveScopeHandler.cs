@@ -1,0 +1,39 @@
+using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TeamAccess.Domain;
+using ApiKeyManagement.TeamAccess.RegisterScope;
+
+namespace ApiKeyManagement.TeamAccess.ReviewScope;
+
+public record ApproveScopeCommand(string Scope);
+
+public interface IApproveScopeHandler
+{
+    Task<Result<ScopeOwnerResponse, Failure>> HandleAsync(
+        ApproveScopeCommand command, CancellationToken cancel = default);
+}
+
+public class ApproveScopeHandler(
+    ITeamRepository teams,
+    IScopeCatalog scopes,
+    TimeProvider clock
+) : IApproveScopeHandler
+{
+    public async Task<Result<ScopeOwnerResponse, Failure>> HandleAsync(
+        ApproveScopeCommand command, CancellationToken cancel = default)
+    {
+        var scope = await scopes.FindAsync(command.Scope, cancel);
+        if (scope is null)
+            return FailureProvider.CreateFailure(TeamFailureCodes.ScopeNotFound);
+
+        var team = scope.OwnerTeamId is { } ownerId ? await teams.FindAsync(ownerId, cancel) : null;
+        if (team is null)
+            return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
+
+        await scopes.ApproveAsync(scope.Name, cancel);
+        team.RecordScopeApproved(scope.Name, clock.GetUtcNow());
+        await teams.SaveChangesAsync(cancel);
+
+        return new ScopeOwnerResponse(scope.Name, team.Id, ScopeStatus.Approved);
+    }
+}

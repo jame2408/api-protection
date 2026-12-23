@@ -17,6 +17,7 @@ public static class AuditActions
     public const string TeamRegistered = "TEAM_REGISTERED";
     public const string TeamAdminsChanged = "TEAM_ADMINS_CHANGED";
     public const string TeamScopeRegistered = "TEAM_SCOPE_REGISTERED";
+    public const string ScopeApproved = "SCOPE_APPROVED";
     public const string AccessRequested = "ACCESS_REQUESTED";
     public const string AccessApproved = "ACCESS_APPROVED";
     public const string AccessRejected = "ACCESS_REJECTED";
@@ -32,7 +33,7 @@ public static class AuditActions
         KeyCreated, KeyRotationInitiated, KeyGracePeriodExpired, KeyRevoked, KeyExpired, KeyLocked,
         KeyUnlocked, KeySuspended, KeyResumed, PolicyCreated, PolicyUpdated, AnomalyDetected,
         ImpossibleTravelDetected, TeamRegistered, TeamAdminsChanged,
-        TeamScopeRegistered, AccessRequested,
+        TeamScopeRegistered, ScopeApproved, AccessRequested,
         AccessApproved, AccessRejected,
         AccessGrantAmendmentRequested, AccessGrantAmended,
         AccessGrantAmendmentRejected, AccessGrantRevoked,

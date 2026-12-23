@@ -21,6 +21,8 @@ public interface IScopeCatalog
     /// <returns>Null when the registry has no such scope.</returns>
     Task<ScopeOwnership?> FindAsync(string name, CancellationToken cancel = default);
 
+    Task ApproveAsync(string name, CancellationToken cancel = default);
+
     /// <summary>Gives an existing, unowned scope its owner.</summary>
     Task AssignOwnerAsync(string name, Guid ownerTeamId, CancellationToken cancel = default);
 

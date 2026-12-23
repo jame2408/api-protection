@@ -24,8 +24,8 @@ public class RecordAuditEntryHandler(IAuditEntryRepository repository) : IRecord
         if (await repository.ExistsAsync(envelope.EventId, cancel))
             return new RecordAuditEntryResponse(Recorded: false);
 
-        var (resourceType, resourceId) = rule.ResourceIsPayloadKey
-            ? ("ApiKey", envelope.Payload.GetProperty("keyId").GetString()!)
+        var (resourceType, resourceId) = rule.PayloadResource is var (type, idProperty)
+            ? (type, envelope.Payload.GetProperty(idProperty).GetString()!)
             : (envelope.AggregateType, envelope.AggregateId);
 
         var appended = await repository.AppendAsync(

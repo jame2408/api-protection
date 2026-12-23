@@ -9,6 +9,7 @@ using ApiKeyManagement.TeamAccess.Queries;
 using ApiKeyManagement.TeamAccess.RegisterScope;
 using ApiKeyManagement.TeamAccess.RegisterTeam;
 using ApiKeyManagement.TeamAccess.RequestAccess;
+using ApiKeyManagement.TeamAccess.ReviewScope;
 using ApiKeyManagement.TeamAccess.RevokeAccessGrant;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -42,6 +43,7 @@ public static class TeamAccessModule
         services.AddScoped<IChangeAdminsHandler, ChangeAdminsHandler>();
         services.AddScoped<IRegisterScopeHandler, RegisterScopeHandler>();
         services.AddScoped<IAssignScopeOwnerHandler, AssignScopeOwnerHandler>();
+        services.AddScoped<IApproveScopeHandler, ApproveScopeHandler>();
         services.AddScoped<ITeamQueryHandler, TeamQueryHandler>();
         services.AddScoped<IRequestAccessHandler, RequestAccessHandler>();
         services.AddScoped<IAccessGrantWorkflowHandler, AccessGrantWorkflowHandler>();
@@ -58,6 +60,7 @@ public static class TeamAccessModule
         ChangeAdminsEndpoint.Map(app);
         RegisterScopeEndpoint.Map(app);
         AssignScopeOwnerEndpoint.Map(app);
+        ReviewScopeEndpoints.Map(app);
         TeamQueryEndpoints.Map(app);
         RequestAccessEndpoint.Map(app);
         AccessGrantWorkflowEndpoints.Map(app);

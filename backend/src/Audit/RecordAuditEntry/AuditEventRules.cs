@@ -11,10 +11,11 @@ internal sealed record AuditEventRule(string Action)
     public bool HasReason { get; init; }
 
     /// <summary>
-    /// Monitoring events come from an alert aggregate, but the audited resource is the key named
-    /// in the payload.
+    /// Set when the audited resource is not the aggregate that raised the event but the one the
+    /// payload names: monitoring events (an alert, about a key) and scope events (a team, about a
+    /// scope).
     /// </summary>
-    public bool ResourceIsPayloadKey { get; init; }
+    public (string Type, string IdProperty)? PayloadResource { get; init; }
 }
 
 /// <summary>The single event type → extraction mapping (audit-compliance.md §3.2).</summary>
@@ -33,6 +34,8 @@ internal static class AuditEventRules
         ["grantId", "providerTeamId", "consumerTeamId", "scopes", "justification"];
 
     private static readonly string[] PolicyAttributes = ["policyId", "keyId", "ipAllowlist", "rateLimitConfig"];
+
+    private static readonly (string, string) Scope = ("Scope", "scope");
 
     /// <summary>Events that are deliberately not part of the audit trail.</summary>
     public static readonly IReadOnlySet<string> NotAudited =
@@ -78,6 +81,10 @@ internal static class AuditEventRules
             {
                 After = payload => Pick(payload, ["scope"]),
             },
+            ["ScopeApproved"] = Transition(AuditActions.ScopeApproved, "Pending", "Approved") with
+            {
+                PayloadResource = Scope,
+            },
             ["AccessRequested"] = new(AuditActions.AccessRequested) { After = payload => Pick(payload, GrantAttributes) },
             ["AccessApproved"] = new(AuditActions.AccessApproved)
             {
@@ -104,12 +111,12 @@ internal static class AuditEventRules
             ["AnomalyDetected"] = new(AuditActions.AnomalyDetected)
             {
                 After = payload => Copy(payload.GetProperty("details")),
-                ResourceIsPayloadKey = true,
+                PayloadResource = ("ApiKey", "keyId"),
             },
             ["ImpossibleTravelDetected"] = new(AuditActions.ImpossibleTravelDetected)
             {
                 After = Copy,
-                ResourceIsPayloadKey = true,
+                PayloadResource = ("ApiKey", "keyId"),
             },
         };
 

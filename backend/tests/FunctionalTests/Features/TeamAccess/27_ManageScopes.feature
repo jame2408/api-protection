@@ -28,7 +28,6 @@ Feature: scope 核可與歸屬變更
     When  操作者代表團隊 "orders" 向 "payments" 申請 scope "payments:read"
     Then  回應為錯誤 422 SCOPE_NOT_OWNED_BY_PROVIDER
 
-  @ignore
   Scenario: PlatformAdmin 核可待核可的 scope — 之後可用於金鑰
     Given 團隊 "payments" 有待核可的 scope "payments:read"
     And   操作者為 Platform Admin

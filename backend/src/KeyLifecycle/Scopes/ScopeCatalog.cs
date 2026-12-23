@@ -12,6 +12,13 @@ public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
         return entry is null ? null : new ScopeOwnership(entry.ScopeName, entry.OwnerTeamId, entry.Status);
     }
 
+    public async Task ApproveAsync(string name, CancellationToken cancel = default)
+    {
+        var entry = await registry.FindAsync(name, cancel);
+        if (entry is not null)
+            entry.Status = ScopeStatus.Approved;
+    }
+
     public async Task AssignOwnerAsync(string name, Guid ownerTeamId, CancellationToken cancel = default)
     {
         var entry = await registry.FindAsync(name, cancel);
