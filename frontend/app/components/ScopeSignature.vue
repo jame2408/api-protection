@@ -35,7 +35,7 @@ async function save() {
     :open="true"
     :title="`${required ? '要求簽章' : '取消簽章要求'}：${scope.name}`"
     :description="required
-      ? '開啟後立即生效：使用這個 scope 的請求必須以簽章金鑰簽章。'
+      ? '開啟後立即生效：含這個 scope 的 Bearer 金鑰，所有請求都會被拒，不只這個 scope。Gateway 若快取了先前的驗證結果，可能到收到失效事件或快取到期後才開始拒絕。'
       : '取消後 Bearer 金鑰也能使用這個 scope，請求內容與重送不再受保護。'"
     :confirm-label="inUse ? '仍要執行' : confirmLabel"
     :danger="!required || !!inUse"
@@ -61,7 +61,7 @@ async function save() {
       />
       <UCheckbox
         v-model="confirmed"
-        label="我了解這些金鑰使用這個 scope 的請求會立即被拒"
+        label="我了解這些金鑰的所有請求都會被拒，不只這個 scope"
       />
     </template>
   </FormModal>
