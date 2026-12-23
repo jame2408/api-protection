@@ -108,7 +108,7 @@ JWT Claims：
 
 | errorCode | HTTP Status | 說明 |
 |:----------|:------------|:-----|
-| VALIDATION_ERROR | 400 | 輸入驗證失敗（`errors` 陣列含各欄位錯誤） |
+| VALIDATION_ERROR | 400 | 輸入驗證失敗（`errors` 陣列含各欄位錯誤）；查詢字串、游標或 request body 含 U+0000 亦同（所有端點一致） |
 | UNAUTHORIZED | 401 | 認證失敗或缺少 Token |
 | FORBIDDEN | 403 | 無權限執行此操作 |
 | NOT_FOUND | 404 | 資源不存在 |

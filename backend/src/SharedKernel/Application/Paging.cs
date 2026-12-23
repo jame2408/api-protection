@@ -60,10 +60,13 @@ public static class PageRequest
         if (!Base64Url.IsValid(value))
             return null;
 
+        var json = Base64Url.DecodeFromChars(value);
+        if (JsonNul.IsIn(json))
+            return null;
+
         try
         {
-            var cursor = JsonSerializer.Deserialize<PageCursor<TId>>(
-                Base64Url.DecodeFromChars(value), JsonSerializerOptions.Web);
+            var cursor = JsonSerializer.Deserialize<PageCursor<TId>>(json, JsonSerializerOptions.Web);
 
             return cursor is null || cursor.Id is null ? null : cursor;
         }
