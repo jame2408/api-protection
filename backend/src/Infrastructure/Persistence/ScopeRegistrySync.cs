@@ -37,7 +37,8 @@ public sealed partial class ScopeRegistrySync(
             if (!await db.ScopeRegistryEntries.AnyAsync(cancel))
                 LogEmptyRegistry(logger);
         }
-        catch (DbException ex)
+        // 連不上時 EF 會把 DbException 包成 InvalidOperationException。
+        catch (Exception ex) when (ex is DbException || ex.InnerException is DbException)
         {
             LogRegistryUnreadable(logger, ex);
         }

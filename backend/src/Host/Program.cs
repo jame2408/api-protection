@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ApiKeyManagement.Api.Health;
 using ApiKeyManagement.Api.Middleware;
 using ApiKeyManagement.AccessPolicy;
 using ApiKeyManagement.Audit;
@@ -22,6 +23,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddSharedWeb();
+builder.Services.AddReadinessChecks();
 // ADR-032 §3: each BC that consumes events passes its registration method here.
 builder.Services.AddMessaging(builder.Configuration, AuditModule.AddAuditConsumers, MonitoringModule.AddMonitoringConsumers);
 builder.Services.AddBackgroundJobs(builder.Configuration);
@@ -88,6 +90,8 @@ app.UseMiddleware<UnhandledExceptionMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<RequestBodyLimitMiddleware>();
+
+app.MapHealthEndpoints();
 
 // ADR-033 §2: 所有端點都掛在帶租戶隔離的群組下，新端點預設受保護。
 var api = app.MapTenantScopedGroup();
