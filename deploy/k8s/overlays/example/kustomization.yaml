@@ -4,6 +4,9 @@ kind: Kustomization
 namespace: apikeymgmt
 resources:
   - ../../base
+# OIDC 登入時啟用（放行管理介面連 IdP）：
+# components:
+#   - ../../components/oidc
 images:
   - name: apikeymgmt/api
     newName: registry.example.com/apikeymgmt/api

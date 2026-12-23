@@ -1,0 +1,15 @@
+# OIDC 登入時在 overlay 啟用：
+#   components:
+#     - ../../components/oidc
+# base 的管理介面只能連 API 與 DNS，本 component 另放行它連 IdP 的 443。API 沒有 egress 限制，不需要處理。
+#
+# 設定鍵要由 overlay 與 Secret 提供（說明見 docs/operations.md）：
+#   API（ConfigMap apikeymgmt-api）：Jwt__Authority、Jwt__Audience；選填 Jwt__Claims__Role、
+#     Jwt__Claims__TenantId、Jwt__Claims__ConsumerId。不可同時設定 Jwt__SigningKey。
+#   管理介面（ConfigMap apikeymgmt-web）：NUXT_OIDC_ISSUER、NUXT_OIDC_CLIENT_ID、NUXT_OIDC_SCOPE、
+#     NUXT_APP_ORIGIN，以及登入模式的 NUXT_PUBLIC_ 變數。
+#   管理介面（Secret apikeymgmt-web）：NUXT_OIDC_CLIENT_SECRET。
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - web-egress-idp.yaml

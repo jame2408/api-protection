@@ -1,0 +1,19 @@
+# NetworkPolicy 是累加的：這條只多放行 443，不影響 base 的兩條 egress。
+# 預設不限目的地（NetworkPolicy 不能用網域名稱）；收斂到 IdP 網段的作法見 docs/operations.md。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: apikeymgmt-web-egress-idp
+  labels:
+    app.kubernetes.io/name: apikeymgmt
+    app.kubernetes.io/component: web
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: apikeymgmt
+      app.kubernetes.io/component: web
+  policyTypes: ["Egress"]
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 443
