@@ -9,3 +9,6 @@ metadata:
     app.kubernetes.io/component: api
 data:
   ASPNETCORE_HTTP_PORTS: "8080"
+  # 接 IdP 時在 overlay 設定，並且不要在 Secret 放 Jwt__SigningKey（兩者互斥，見 docs/operations.md）。
+  # Jwt__Authority: "https://idp.example.com/realms/apikeymgmt"
+  # Jwt__Audience: "apikeymgmt-api"

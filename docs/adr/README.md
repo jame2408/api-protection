@@ -40,3 +40,5 @@
 | [032](adr-032-outbox-relay-and-event-consumers.md) | 2026-12-23 | Outbox Relay 與事件消費端：自有 outbox 表經 MassTransit 發佈至 RabbitMQ |
 | [033](adr-033-control-plane-queries-authz-concurrency.md) | 2026-12-23 | Control Plane 收尾：查詢端點場景解凍、租戶授權邊界、並行衝突語意 |
 | [034](adr-034-admin-console-and-deployment.md) | 2026-12-23 | 管理介面與部署形態：Nuxt BFF、補充查詢端點、容器化與 K8s |
+| [035](adr-035-team-access-authorization-and-cascade.md) | 2026-12-23 | Team Access 餘題定案：團隊管理者授權、scope 歸屬、級聯撤銷 |
+| [036](adr-036-oidc-identity-provider.md) | 2026-12-23 | 外部身分提供者：API 以 OIDC 金鑰驗章，管理介面走授權碼流程 |

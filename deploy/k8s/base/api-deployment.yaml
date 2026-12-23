@@ -60,6 +60,8 @@ spec:
                 secretKeyRef:
                   name: apikeymgmt-api
                   key: Jwt__SigningKey
+                  # OIDC 模式沒有這個鍵；兩種模式都沒設定時 API 啟動即失敗。
+                  optional: true
             - name: Notifications__WebhookUrl
               valueFrom:
                 secretKeyRef:

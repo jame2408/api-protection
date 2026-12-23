@@ -7,3 +7,7 @@ metadata:
     app.kubernetes.io/component: web
 data:
   NUXT_API_BASE_URL: "http://apikeymgmt-api:8080"
+  # 接 IdP 時在 overlay 設定（docs/operations.md「身分提供者（OIDC）」，另需放行到 IdP 的 egress）。
+  # NUXT_OIDC_ISSUER: "https://idp.example.com/realms/apikeymgmt"
+  # NUXT_OIDC_CLIENT_ID: "apikeymgmt-web"
+  # NUXT_APP_ORIGIN: "https://admin.example.com"

@@ -39,6 +39,12 @@ spec:
                 secretKeyRef:
                   name: apikeymgmt-web
                   key: NUXT_SESSION_PASSWORD
+            - name: NUXT_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: apikeymgmt-web
+                  key: NUXT_OIDC_CLIENT_SECRET
+                  optional: true
           livenessProbe:
             httpGet:
               path: /api/health

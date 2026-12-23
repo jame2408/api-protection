@@ -38,10 +38,11 @@ docker build -t <registry>/apikeymgmt/web:<版本> frontend
 | | `Redis__ConnectionString` | 含密碼 |
 | | `RabbitMq__Host` | 含密碼的 amqp URI |
 | | `ApiKeyHashing__Pepper` | `openssl rand -base64 32` |
-| | `Jwt__SigningKey` | 與 token 簽發端一致 |
+| | `Jwt__SigningKey` | 與 token 簽發端一致；接 IdP（OIDC）時**不要建立**這個鍵 |
 | | `Notifications__WebhookUrl` | 選填 |
 | `apikeymgmt-migration` | `ConnectionStrings__Default` | 資料表擁有者帳號的連線字串 |
 | `apikeymgmt-web` | `NUXT_SESSION_PASSWORD` | 至少 32 字元，加密 session cookie |
+| | `NUXT_OIDC_CLIENT_SECRET` | 只在 OIDC 模式 |
 
 ```bash
 kubectl -n apikeymgmt create secret generic apikeymgmt-api --from-env-file=<不入版控的檔案>
@@ -99,7 +100,7 @@ kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
 
 ## 啟動必要設定
 
-下列任一缺漏或格式錯誤，服務拒絕啟動，錯誤訊息只列鍵名、不含值。環境變數以 `__` 取代 `:`。
+下列任一缺漏或格式錯誤（最後兩列依驗證模式擇一），服務拒絕啟動，錯誤訊息只列鍵名、不含值。環境變數以 `__` 取代 `:`。
 
 | 鍵 | 格式 |
 |:---|:-----|
@@ -107,9 +108,59 @@ kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
 | `Redis:ConnectionString` | Redis 連線設定字串 |
 | `RabbitMq:Host` | amqp URI |
 | `ApiKeyHashing:Pepper` | Base64，解碼後至少 32 bytes |
-| `Jwt:SigningKey` | Base64，解碼後至少 32 bytes |
+| `Jwt:SigningKey` | Base64，解碼後至少 32 bytes；與 `Jwt:Authority` 互斥 |
+| `Jwt:Authority`＋`Jwt:Audience` | issuer URL（非 Development 必須 https）與本 API 的 audience，見「身分提供者（OIDC）」 |
 
 `Notifications:WebhookUrl` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。未設定時啟動記一筆 Warning，通知只寫日誌，其中 Critical 以 Error 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
+
+## 身分提供者（OIDC）
+
+依 ADR-036。API 與管理介面要一起切換；切換後舊的對稱金鑰 token 立即失效。
+
+### IdP 端
+
+1. 註冊 API 的 audience（例如 `apikeymgmt-api`），讓 access token 是帶 `aud` 的 JWT。不透明（opaque）的 access token 不支援。
+2. 管理介面用 confidential client：授權碼＋PKCE（S256），redirect URI `<管理介面 origin>/api/auth/oidc/callback`，
+   post-logout redirect URI `<管理介面 origin>/login`。client id 不可與 API 的 audience 相同，否則 ID token 也會被 API 收下。
+3. access token 帶角色、`tenantId`、`consumerId` claim（名稱可對應）。這三者只能由管理者指派，使用者不得自行修改。
+4. Gateway 等系統呼叫者另建 client credentials 的 client，指派 `System` 角色，audience 同上。
+5. access token 效期就是管理介面的登入時間（上限 8 小時，不使用 refresh token），依需要設定。
+
+### 設定
+
+| 元件 | 鍵 | 內容 |
+|:-----|:---|:-----|
+| API | `Jwt__Authority`、`Jwt__Audience` | issuer URL、audience；移除 `Jwt__SigningKey` |
+| | `Jwt__Claims__Role`、`__TenantId`、`__ConsumerId` | 選填，預設 `role`、`tenantId`、`consumerId` |
+| 管理介面 | `NUXT_OIDC_ISSUER` | 與 `Jwt__Authority` 相同 |
+| | `NUXT_OIDC_CLIENT_ID`、`NUXT_OIDC_CLIENT_SECRET` | secret 放 Secret |
+| | `NUXT_OIDC_SCOPE` | 選填，預設 `openid profile`；有些 IdP 要加 API 的 scope 才會發帶 audience 的 token |
+| | `NUXT_OIDC_ROLE_CLAIM`、`_TENANT_ID_CLAIM`、`_CONSUMER_ID_CLAIM` | 選填，需與 API 的 `Jwt__Claims__*` 一致 |
+| | `NUXT_APP_ORIGIN` | 使用者看到的 origin（不含路徑與結尾斜線）。redirect URI 只由它組出 |
+
+管理介面設定了 issuer 就停用貼 token 登入；缺其他必填項目時拒絕啟動。
+
+### 網路與代理
+
+- API 與管理介面都要能連到 IdP。`deploy/k8s/base/networkpolicy.yaml` 把管理介面的 egress 限在 API 與 DNS，
+  接 IdP 時要在 overlay 另加一條放行 IdP 的 `NetworkPolicy`。
+- 使用者看到的網址必須等於 `NUXT_APP_ORIGIN`，換一個主機名稱開啟會在 callback 失敗。
+- 大的 token 會讓 session cookie 分成數段（合計約 11 KiB 以內）。反向代理的請求標頭緩衝要放得下，
+  nginx 類的代理需調高 `large_client_header_buffers` 與 `proxy_buffer_size`。
+
+### 本機試跑
+
+```bash
+docker compose --profile oidc up -d --build
+(cd frontend && npx playwright install chromium && npm run test:e2e:oidc)
+docker compose --profile oidc down -v
+```
+
+管理介面在 `http://localhost:3000`，Keycloak 在 `http://idp.localhost:18081`（瀏覽器把 `*.localhost` 解析到本機）。
+假帳號 `platform-admin`、`security-admin`、`tenant-admin`、`consumer`，密碼與 Keycloak 管理員 `admin` 相同：
+`dev-only-password`。帳號、client 與 claim 對應定義在 `docker/keycloak/apikeymgmt-realm.json`。
+`tenant-admin` 與 `consumer` 的 `tenantId`／`consumerId` 是固定的假值；要操作實際資料時，在 Keycloak 管理介面改成
+建立出來的 ID。換埠時一併設定 `E2E_BASE_URL`、`E2E_API_URL`、`E2E_IDP_URL`。
 
 ## Scope 登錄
 

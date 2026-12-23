@@ -59,6 +59,21 @@ JWT Claims：
 - `consumerId` — 所屬 Consumer（僅 Consumer 角色）
 - `name` — 顯示名稱（選填；缺省以 `sub` 代，見 ADR-024）
 
+**Token 驗證模式（二擇一，ADR-036）：**
+
+| 模式 | 設定 | 驗證 |
+|:-----|:-----|:-----|
+| OIDC | `Jwt:Authority`、`Jwt:Audience` | 公鑰取自 discovery；issuer、audience、效期（`exp` 必填）、簽章全驗，只收 RS／PS／ES 演算法 |
+| 對稱金鑰 | `Jwt:SigningKey` | HMAC-SHA256 與效期；不驗 issuer／audience（ADR-024，供開發與測試） |
+
+兩者同時設定或都沒設定，服務拒絕啟動。OIDC 模式另有：
+
+- `Jwt:Claims:{Role,TenantId,ConsumerId}` 指定 IdP 使用的 claim 名稱（扁平名稱，不解析巢狀物件），預設同上；改名後原名稱的 claim 一律忽略。
+- 角色 claim 可為陣列；本系統認得的角色（`PlatformAdmin`、`SecurityAdmin`、`TenantAdmin`、`Consumer`、`System`，區分大小寫）必須恰好一個。
+- `sub` 必填；`tenantId`、`consumerId` 若出現必須是單一字串。
+- 任一條件不符回 401。
+- Gateway 等系統呼叫者以 client credentials 取得帶 `System` 角色的 token。
+
 **角色與可存取範圍：**
 
 | 角色 | 說明 | 可存取前綴 |

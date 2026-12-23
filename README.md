@@ -16,6 +16,8 @@ Multi-tenant API key management backend (.NET 10, DDD bounded contexts, BDD-driv
 docker compose --profile app up -d --build
 ```
 
+要改用 OIDC（本機 Keycloak）登入，改用 `oidc` profile，見 `docs/operations.md`「身分提供者（OIDC）」。
+
 部署到 Kubernetes 見 `docs/operations.md` 與 `deploy/k8s/`。以下是只起相依服務、API 在本機執行的做法。
 
 ```bash
@@ -26,7 +28,7 @@ docker compose up -d --wait
 
 ### 必要設定
 
-下表前五項缺漏或格式錯誤時服務拒絕啟動。環境變數以 `__` 取代 `:`。
+下表前五項缺漏或格式錯誤時服務拒絕啟動（`Jwt:SigningKey` 在接 IdP 時改為 `Jwt:Authority`＋`Jwt:Audience`，兩種互斥）。環境變數以 `__` 取代 `:`。
 
 | 鍵 | 格式 | 開發環境 |
 |:---|:-----|:---------|
@@ -109,7 +111,7 @@ BFF 轉呼叫時把連線對端位址附加到 `X-Forwarded-For`；是否採信�
 
 建置版本缺少必填變數時拒絕啟動，健康檢查為 `GET /api/health`。前面若有反向代理，必須保留 `Host`，否則狀態變更請求會因 `Origin` 不符被拒。
 
-貼 JWT 登入是接上 IdP 前的過渡做法。改接 OIDC 時替換 `frontend/app/pages/login.vue` 與 `frontend/server/api/auth/login.post.ts`（工作階段建立處），其餘不動。
+貼 JWT 登入供開發與沒有 IdP 的環境使用。設定 `NUXT_OIDC_ISSUER` 後改走授權碼＋PKCE，貼 token 登入停用（docs/adr/adr-036-oidc-identity-provider.md；設定見 `docs/operations.md`「身分提供者（OIDC）」）。
 
 ```bash
 npm run lint && npm run typecheck && npm run test
