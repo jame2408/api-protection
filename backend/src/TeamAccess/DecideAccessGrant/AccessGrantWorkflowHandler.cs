@@ -34,7 +34,7 @@ public class AccessGrantWorkflowHandler(
 
     public Task<Result<AccessGrantView, Failure>> ApproveAsync(
         GrantCommand command, CancellationToken cancel = default)
-        => ApplyAsync(command, Side.Provider, grant => grant.Approve(command.Actor, clock.GetUtcNow()), cancel);
+        => ApproveScopesAsync(command, grant => grant.Approve(command.Actor, clock.GetUtcNow()), cancel);
 
     public Task<Result<AccessGrantView, Failure>> RejectAsync(
         GrantCommand command, CancellationToken cancel = default)
@@ -66,9 +66,8 @@ public class AccessGrantWorkflowHandler(
 
     public Task<Result<AccessGrantView, Failure>> ApproveAmendmentAsync(
         GrantCommand command, CancellationToken cancel = default)
-        => ApplyAsync(
-            command, Side.Provider,
-            grant => grant.ApproveAmendment(command.Actor, clock.GetUtcNow()), cancel);
+        => ApproveScopesAsync(
+            command, grant => grant.ApproveAmendment(command.Actor, clock.GetUtcNow()), cancel);
 
     public Task<Result<AccessGrantView, Failure>> RejectAmendmentAsync(
         GrantCommand command, CancellationToken cancel = default)
@@ -76,6 +75,12 @@ public class AccessGrantWorkflowHandler(
             command, Side.Provider,
             WithReason(command, (grant, reason) => grant.RejectAmendment(reason, command.Actor, clock.GetUtcNow())),
             cancel);
+
+    // 申請之後 scope 可能已轉移或收回；核准與擁有者變更互斥（INV-9）。
+    private Task<Result<AccessGrantView, Failure>> ApproveScopesAsync(
+        GrantCommand command, Func<AccessGrant, Result<AccessGrant, Failure>> approve, CancellationToken cancel)
+        => grants.InScopeOwnershipAsync(
+            changing: false, () => ApplyAsync(command, Side.Provider, approve, cancel, requireOwnedScopes: true), cancel);
 
     private static Func<AccessGrant, Result<AccessGrant, Failure>> WithReason(
         GrantCommand command, Func<AccessGrant, string, Result<AccessGrant, Failure>> transition)
@@ -88,7 +93,7 @@ public class AccessGrantWorkflowHandler(
 
     private async Task<Result<AccessGrantView, Failure>> ApplyAsync(
         GrantCommand command, Side side, Func<AccessGrant, Result<AccessGrant, Failure>> transition,
-        CancellationToken cancel)
+        CancellationToken cancel, bool requireOwnedScopes = false)
     {
         var grant = await grants.GetByIdAsync(command.GrantId, command.TenantId, cancel);
         if (grant is null)
@@ -105,6 +110,13 @@ public class AccessGrantWorkflowHandler(
         var result = transition(grant);
         if (result.IsFailure)
             return result.Error;
+
+        if (requireOwnedScopes
+            && grant.Scopes.Except(
+                await scopeCatalog.ListOwnedByAsync(provider.Id, cancel), StringComparer.Ordinal).Any())
+        {
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.ScopeNotOwnedByProvider);
+        }
 
         await grants.SaveChangesAsync(cancel);
 

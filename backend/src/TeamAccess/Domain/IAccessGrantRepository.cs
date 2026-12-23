@@ -34,10 +34,11 @@ public interface IAccessGrantRepository
     Task<bool> ExistsActiveWithScopeAsync(Guid providerTeamId, string scope, CancellationToken cancel = default);
 
     /// <summary>
-    /// Runs <paramref name="action"/> in a transaction that changes of scope ownership and grant
-    /// approvals share, so neither can act on what the other is about to change (INV-9).
+    /// Runs <paramref name="action"/> in a transaction holding the scope-ownership lock (INV-9).
+    /// A change of ownership takes it exclusively; grant approvals share it, so they exclude the
+    /// change but not each other.
     /// </summary>
-    Task<T> InScopeOwnershipAsync<T>(Func<Task<T>> action, CancellationToken cancel = default);
+    Task<T> InScopeOwnershipAsync<T>(bool changing, Func<Task<T>> action, CancellationToken cancel = default);
 
     Task SaveChangesAsync(CancellationToken cancel = default);
 }

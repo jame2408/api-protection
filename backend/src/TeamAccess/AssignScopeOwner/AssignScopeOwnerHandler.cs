@@ -25,7 +25,7 @@ public class AssignScopeOwnerHandler(
 {
     public Task<Result<AssignScopeOwnerResponse, Failure>> HandleAsync(
         AssignScopeOwnerCommand command, CancellationToken cancel = default)
-        => grants.InScopeOwnershipAsync(() => ChangeOwnerAsync(command, cancel), cancel);
+        => grants.InScopeOwnershipAsync(changing: true, () => ChangeOwnerAsync(command, cancel), cancel);
 
     private async Task<Result<AssignScopeOwnerResponse, Failure>> ChangeOwnerAsync(
         AssignScopeOwnerCommand command, CancellationToken cancel)

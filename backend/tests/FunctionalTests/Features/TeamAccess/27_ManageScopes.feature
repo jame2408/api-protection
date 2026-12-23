@@ -114,7 +114,6 @@ Feature: scope 核可與歸屬變更
     Then  回應為錯誤 409 SCOPE_IN_ACTIVE_GRANT
     And   scope "payments:read" 的擁有團隊仍為 "payments"
 
-  @ignore
   Scenario: scope 已不屬於提供方 — 不能核准申請
     Given 團隊 "payments" 擁有 scope "payments:read"
     And   "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Requested

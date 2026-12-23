@@ -25,11 +25,15 @@ public class AccessGrantRepository(AppDbContext db) : IAccessGrantRepository
                  && EF.Functions.JsonExists(g.Scopes, scope),
             cancel);
 
-    public async Task<T> InScopeOwnershipAsync<T>(Func<Task<T>> action, CancellationToken cancel = default)
+    public async Task<T> InScopeOwnershipAsync<T>(
+        bool changing, Func<Task<T>> action, CancellationToken cancel = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancel);
         await db.Database.ExecuteSqlAsync(
-            $"SELECT pg_advisory_xact_lock(hashtextextended('scope-ownership', 0))", cancel);
+            changing
+                ? $"SELECT pg_advisory_xact_lock(hashtextextended('scope-ownership', 0))"
+                : (FormattableString)$"SELECT pg_advisory_xact_lock_shared(hashtextextended('scope-ownership', 0))",
+            cancel);
 
         var result = await action();
         await transaction.CommitAsync(cancel);
