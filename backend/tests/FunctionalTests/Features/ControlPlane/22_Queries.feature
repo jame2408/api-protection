@@ -129,7 +129,6 @@ Feature: 查詢端點
 
   # --- 安全警報（§3.4.5） ---
 
-  @ignore
   Scenario: 警報列表 — 依 status、severity 與 keyId 篩選
     Given 租戶 "tenant-A" 有下列警報
       | alias | severity | status | key |
