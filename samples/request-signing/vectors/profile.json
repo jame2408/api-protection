@@ -1,0 +1,78 @@
+{
+  "comment": "固定輸入與期望的 signature base。期望值依 RFC 9421／9530／8941 手寫，摘要以 openssl 計算，不由任一用戶端產生。兩個用戶端都必須逐字相同。",
+  "keyId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+  "created": 1766480000,
+  "nonce": "AAECAwQFBgcICQoLDA0ODw",
+  "cases": [
+    {
+      "name": "GET，主機轉小寫、省略預設埠、沒有 query",
+      "method": "GET",
+      "url": "http://API.Example.com:80/orders/1",
+      "signatureBase": [
+        "\"@method\": GET",
+        "\"@authority\": api.example.com",
+        "\"@path\": /orders/1",
+        "\"@query\": ?",
+        "\"@signature-params\": (\"@method\" \"@authority\" \"@path\" \"@query\");created=1766480000;nonce=\"AAECAwQFBgcICQoLDA0ODw\";keyid=\"0f8fad5b-d9cb-469f-a165-70867728950e\";tag=\"apikeymgmt-v1\""
+      ]
+    },
+    {
+      "name": "空路徑寫成斜線，https 的 443 省略",
+      "method": "DELETE",
+      "url": "https://api.example.com:443",
+      "signatureBase": [
+        "\"@method\": DELETE",
+        "\"@authority\": api.example.com",
+        "\"@path\": /",
+        "\"@query\": ?",
+        "\"@signature-params\": (\"@method\" \"@authority\" \"@path\" \"@query\");created=1766480000;nonce=\"AAECAwQFBgcICQoLDA0ODw\";keyid=\"0f8fad5b-d9cb-469f-a165-70867728950e\";tag=\"apikeymgmt-v1\""
+      ]
+    },
+    {
+      "name": "POST，非預設埠、percent-encoded 不解碼",
+      "method": "POST",
+      "url": "https://api.example.com:8443/orders/a%20b?q=%E8%A8%82+x&a=1&a=2",
+      "contentType": "application/json",
+      "body": "{\"item\":\"book\",\"qty\":1}",
+      "signatureBase": [
+        "\"@method\": POST",
+        "\"@authority\": api.example.com:8443",
+        "\"@path\": /orders/a%20b",
+        "\"@query\": ?q=%E8%A8%82+x&a=1&a=2",
+        "\"content-type\": application/json",
+        "\"content-digest\": sha-256=:SqTsJBvyNh+ArgZhJK4lNXo+XGqb5zDvy9gHJLvgICE=:",
+        "\"@signature-params\": (\"@method\" \"@authority\" \"@path\" \"@query\" \"content-type\" \"content-digest\");created=1766480000;nonce=\"AAECAwQFBgcICQoLDA0ODw\";keyid=\"0f8fad5b-d9cb-469f-a165-70867728950e\";tag=\"apikeymgmt-v1\""
+      ]
+    },
+    {
+      "name": "非 ASCII 內容（以 UTF-8 位元組計算摘要）與帶參數的 content-type",
+      "method": "PUT",
+      "url": "http://localhost:8080/orders/1",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"note\":\"訂單\"}",
+      "signatureBase": [
+        "\"@method\": PUT",
+        "\"@authority\": localhost:8080",
+        "\"@path\": /orders/1",
+        "\"@query\": ?",
+        "\"content-type\": application/json; charset=utf-8",
+        "\"content-digest\": sha-256=:iEb/VILZM4pHuOwt0djm3N+js4G+t4geZ9IXuuk1jus=:",
+        "\"@signature-params\": (\"@method\" \"@authority\" \"@path\" \"@query\" \"content-type\" \"content-digest\");created=1766480000;nonce=\"AAECAwQFBgcICQoLDA0ODw\";keyid=\"0f8fad5b-d9cb-469f-a165-70867728950e\";tag=\"apikeymgmt-v1\""
+      ]
+    },
+    {
+      "name": "空內容的 POST 不簽 content 元件",
+      "method": "POST",
+      "url": "https://api.example.com/orders?",
+      "contentType": "application/json",
+      "body": "",
+      "signatureBase": [
+        "\"@method\": POST",
+        "\"@authority\": api.example.com",
+        "\"@path\": /orders",
+        "\"@query\": ?",
+        "\"@signature-params\": (\"@method\" \"@authority\" \"@path\" \"@query\");created=1766480000;nonce=\"AAECAwQFBgcICQoLDA0ODw\";keyid=\"0f8fad5b-d9cb-469f-a165-70867728950e\";tag=\"apikeymgmt-v1\""
+      ]
+    }
+  ]
+}

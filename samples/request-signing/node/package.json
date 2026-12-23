@@ -1,0 +1,14 @@
+{
+  "name": "request-signing-sample",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "http-message-signatures": "1.1.2"
+  }
+}

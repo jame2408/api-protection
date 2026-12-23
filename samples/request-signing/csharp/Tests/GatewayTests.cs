@@ -1,0 +1,293 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using FluentAssertions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using RequestSigning.Client;
+using RequestSigning.Gateway;
+using Xunit;
+
+namespace RequestSigning.Tests;
+
+public sealed class GatewayTests : IAsyncLifetime
+{
+    private const string PublicAuthority = "api.example.com";
+    private const string Body = "{\"item\":\"book\",\"qty\":1}";
+
+    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private readonly ConcurrentQueue<JsonElement> _validations = new();
+    private readonly ConcurrentQueue<Forwarded> _forwarded = new();
+    private WebApplication _backend = null!;
+    private WebApplication _gateway = null!;
+    private HttpClient _client = null!;
+    private int _validateStatus = 200;
+    private object _validateResult = new
+    {
+        valid = true,
+        keyId = "key-1",
+        tenantId = "tenant-1",
+        consumerId = "consumer-1",
+    };
+
+    private sealed record Forwarded(string Method, string Target, Dictionary<string, string> Headers, string Body);
+
+    public async Task InitializeAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        _backend = builder.Build();
+        _backend.Run(HandleBackendAsync);
+        await _backend.StartAsync();
+        var backendUrl = _backend.Urls.First();
+
+        _gateway = GatewayApp.Create(
+        [
+            "--urls=http://127.0.0.1:0",
+            $"--Gateway:ValidateKeyUrl={backendUrl}/api/internal/v1/validate-key",
+            "--Gateway:ServiceToken=service-token",
+            $"--Gateway:PublicAuthority={PublicAuthority}",
+            $"--Gateway:Upstream={backendUrl}",
+            "--Gateway:MaxBodyBytes=64",
+            "--Gateway:Routes:0:Method=GET",
+            "--Gateway:Routes:0:PathPrefix=/orders",
+            "--Gateway:Routes:0:Scope=orders:read",
+            "--Gateway:Routes:1:Method=POST",
+            "--Gateway:Routes:1:PathPrefix=/orders",
+            "--Gateway:Routes:1:Scope=orders:write",
+        ]);
+        await _gateway.StartAsync();
+        _client = new HttpClient { BaseAddress = new Uri(_gateway.Urls.First()) };
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client.Dispose();
+        await _gateway.DisposeAsync();
+        await _backend.DisposeAsync();
+        _key.Dispose();
+    }
+
+    [Fact]
+    public async Task SignedPost_ReportsFactsItComputedAndForwardsOnlyVerifiedContent()
+    {
+        using var request = await SignedAsync(HttpMethod.Post, "/orders/a%20b?q=%E8%A8%82+x", Body);
+        request.Headers.Add("X-Tenant-Id", "spoofed");
+        request.Headers.Add("X-HTTP-Method-Override", "DELETE");
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var payload = _validations.Should().ContainSingle().Subject;
+        payload.GetProperty("requestedScope").GetString().Should().Be("orders:write");
+        payload.GetProperty("sourceIp").GetString().Should().Be("127.0.0.1");
+        var facts = payload.GetProperty("signature");
+        facts.GetProperty("method").GetString().Should().Be("POST");
+        facts.GetProperty("authority").GetString().Should().Be(PublicAuthority);
+        facts.GetProperty("path").GetString().Should().Be("/orders/a%20b");
+        facts.GetProperty("query").GetString().Should().Be("?q=%E8%A8%82+x");
+        facts.GetProperty("contentType").GetString().Should().Be("application/json");
+        facts.GetProperty("bodySha256").GetString().Should().Be(Sha256(Body));
+        facts.GetProperty("contentDigest").GetString().Should().Be($"sha-256=:{Sha256(Body)}:");
+        VerifiesOverReportedFacts(facts).Should().BeTrue();
+
+        var forwarded = _forwarded.Should().ContainSingle().Subject;
+        forwarded.Target.Should().Be("/orders/a%20b?q=%E8%A8%82+x");
+        forwarded.Body.Should().Be(Body);
+        forwarded.Headers["X-Tenant-Id"].Should().Be("tenant-1");
+        forwarded.Headers["X-Consumer-Id"].Should().Be("consumer-1");
+        forwarded.Headers["X-Api-Key-Id"].Should().Be("key-1");
+        forwarded.Headers.Keys.Should().NotContain(["Signature", "Signature-Input", "X-HTTP-Method-Override"]);
+    }
+
+    [Fact]
+    public async Task SignedGet_ReportsEmptyQueryAsQuestionMarkAndNoContentFields()
+    {
+        using var request = await SignedAsync(HttpMethod.Get, "/orders/1");
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var facts = _validations.Single().GetProperty("signature");
+        facts.GetProperty("query").GetString().Should().Be("?");
+        facts.GetProperty("bodySha256").GetString().Should().Be(Sha256(""));
+        facts.TryGetProperty("contentType", out _).Should().BeFalse();
+        facts.TryGetProperty("contentDigest", out _).Should().BeFalse();
+        VerifiesOverReportedFacts(facts).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task TamperedBody_IsReportedByItsOwnHashNotTheHeader()
+    {
+        using var request = await SignedAsync(HttpMethod.Post, "/orders", Body);
+        const string tampered = "{\"item\":\"book\",\"qty\":9}";
+        var headers = request.Content!.Headers;
+        var replacement = new ByteArrayContent(Encoding.UTF8.GetBytes(tampered));
+        replacement.Headers.TryAddWithoutValidation("Content-Type", headers.NonValidated["Content-Type"].ToString());
+        replacement.Headers.TryAddWithoutValidation("Content-Digest", headers.NonValidated["Content-Digest"].ToString());
+        request.Content = replacement;
+        _validateResult = new { valid = false, errorCode = "CONTENT_DIGEST_MISMATCH", httpStatusHint = 401 };
+
+        using var response = await _client.SendAsync(request);
+
+        var facts = _validations.Single().GetProperty("signature");
+        facts.GetProperty("bodySha256").GetString().Should().Be(Sha256(tampered));
+        facts.GetProperty("contentDigest").GetString().Should().Be($"sha-256=:{Sha256(Body)}:");
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("CONTENT_DIGEST_MISMATCH");
+        _forwarded.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RejectedValidation_UsesStatusHintAndDoesNotForward()
+    {
+        _validateResult = new { valid = false, errorCode = "SCOPE_INSUFFICIENT", httpStatusHint = 403 };
+        using var request = await SignedAsync(HttpMethod.Get, "/orders/1");
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        _forwarded.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ValidationServiceFailure_FailsClosed()
+    {
+        _validateStatus = 500;
+        using var request = await SignedAsync(HttpMethod.Get, "/orders/1");
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        _forwarded.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UnsignedRequest_IsRejectedWithoutCallingValidation()
+    {
+        using var response = await _client.GetAsync("/orders/1");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        _validations.Should().BeEmpty();
+        _forwarded.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OversizedBody_IsRejectedBeforeValidation(bool chunked)
+    {
+        using var request = await SignedAsync(HttpMethod.Post, "/orders", new string('x', 65));
+        request.Headers.TransferEncodingChunked = chunked;
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+        _validations.Should().BeEmpty();
+        _forwarded.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("/orders/%2e%2e/admin", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/a%2Fb", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/..%5cadmin", HttpStatusCode.BadRequest)]
+    [InlineData("/ordersevil", HttpStatusCode.NotFound)]
+    [InlineData("/admin", HttpStatusCode.NotFound)]
+    public async Task AmbiguousOrUnmappedPath_IsRejectedBeforeValidation(string path, HttpStatusCode expected)
+    {
+        var raw = new Uri(
+            _client.BaseAddress + path[1..],
+            new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+        using var request = new HttpRequestMessage(HttpMethod.Get, raw);
+        request.Headers.Add("Signature-Input", "sig1=()");
+        request.Headers.Add("Signature", "sig1=:AAAA:");
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(expected);
+        _validations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ContentEncoding_IsRejectedBecauseItIsNotCoveredByTheSignature()
+    {
+        using var request = await SignedAsync(HttpMethod.Post, "/orders", Body);
+        request.Content!.Headers.ContentEncoding.Add("gzip");
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnsupportedMediaType);
+        _validations.Should().BeEmpty();
+    }
+
+    /// <summary>對外主機名稱簽章，實際連到 Gateway 的監聽位址（模擬前面有 LB 改寫 Host 的部署）。</summary>
+    private async Task<HttpRequestMessage> SignedAsync(HttpMethod method, string target, string? body = null)
+    {
+        var request = new HttpRequestMessage(method, target);
+        var publicRequest = new HttpRequestMessage(method, $"https://{PublicAuthority}{target}");
+        if (body is not null)
+        {
+            publicRequest.Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
+            publicRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        }
+
+        await new RequestSigningHandler("key-1", _key).SignAsync(publicRequest);
+        request.RequestUri = new Uri(_client.BaseAddress!, target);
+        request.Content = publicRequest.Content;
+        foreach (var header in publicRequest.Headers.NonValidated)
+        {
+            request.Headers.TryAddWithoutValidation(header.Key, header.Value.ToString());
+        }
+
+        return request;
+    }
+
+    private bool VerifiesOverReportedFacts(JsonElement facts)
+    {
+        string Fact(string name) => facts.GetProperty(name).GetString()!;
+
+        var components = new List<(string, string)>
+        {
+            ("@method", Fact("method")),
+            ("@authority", Fact("authority")),
+            ("@path", Fact("path")),
+            ("@query", Fact("query")),
+        };
+        if (facts.TryGetProperty("contentDigest", out _))
+        {
+            components.Add(("content-type", Fact("contentType")));
+            components.Add(("content-digest", Fact("contentDigest")));
+        }
+
+        var signatureBase = SignatureProfile.BuildSignatureBase(components, Fact("signatureInput")["sig1=".Length..]);
+        return SignatureProfile.Verify(
+            _key, signatureBase, Convert.FromBase64String(Fact("signature")["sig1=:".Length..^1]));
+    }
+
+    private async Task HandleBackendAsync(HttpContext context)
+    {
+        var body = await new StreamReader(context.Request.Body).ReadToEndAsync();
+        if (context.Request.Path == "/api/internal/v1/validate-key")
+        {
+            context.Request.Headers.Authorization.ToString().Should().Be("Bearer service-token");
+            _validations.Enqueue(JsonDocument.Parse(body).RootElement.Clone());
+            context.Response.StatusCode = _validateStatus;
+            await context.Response.WriteAsJsonAsync(_validateResult);
+            return;
+        }
+
+        _forwarded.Enqueue(new Forwarded(
+            context.Request.Method,
+            context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestFeature>()!.RawTarget,
+            context.Request.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase),
+            body));
+        await context.Response.WriteAsync("upstream ok");
+    }
+
+    private static string Sha256(string content) =>
+        Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+}
