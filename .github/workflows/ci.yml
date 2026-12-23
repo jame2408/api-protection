@@ -25,3 +25,26 @@ jobs:
       # so "passed pre-push locally" and "passed CI" cannot diverge.
       - name: Run CI gate (scripts/ci-checks.sh full)
         run: bash scripts/ci-checks.sh full
+
+  # docs/adr/adr-034-admin-console-and-deployment.md: independent job, does not slow the backend gate.
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

@@ -77,6 +77,36 @@ bash scripts/dev-jwt.sh SecurityAdmin
 
 結束後 `docker compose down`（加 `-v` 一併清除資料）。
 
+## 管理介面
+
+`frontend/` 是 Nuxt 4 應用（docs/adr/adr-034-admin-console-and-deployment.md）。瀏覽器只與 Nuxt 伺服器溝通，由伺服器端依允許清單轉呼叫 API；JWT 放在加密的 httpOnly cookie，瀏覽器腳本讀不到。需要 Node 24（`frontend/.nvmrc`，26 也可執行）。
+
+```bash
+cd frontend
+npm ci
+NUXT_API_BASE_URL=http://localhost:5258 \
+NUXT_SESSION_PASSWORD=dev-only-session-password-change-me-000 \
+npm run dev
+```
+
+開啟 `http://localhost:3000`，貼上 JWT 登入（開發用 token 見上方「開發用 JWT」；`System` 角色不能登入介面）。
+
+| 環境變數 | 說明 |
+|:---|:---|
+| `NUXT_API_BASE_URL` | 必填。伺服器端呼叫 API 的位址 |
+| `NUXT_SESSION_PASSWORD` | 必填，至少 32 字元。工作階段 cookie 的加密金鑰；多副本需相同，更換即全部登出 |
+| `NUXT_COOKIE_SECURE` | 選填。建置版本預設 `true`（cookie 僅經 HTTPS 傳送，瀏覽器把 `localhost` 視為安全來源）；只有在非 localhost 的純 HTTP 環境測試時才設 `false` |
+
+建置版本缺少必填變數時拒絕啟動，健康檢查為 `GET /api/health`。前面若有反向代理，必須保留 `Host`，否則狀態變更請求會因 `Origin` 不符被拒。
+
+貼 JWT 登入是接上 IdP 前的過渡做法。改接 OIDC 時替換 `frontend/app/pages/login.vue` 與 `frontend/server/api/auth/login.post.ts`（工作階段建立處），其餘不動。
+
+```bash
+npm run lint && npm run typecheck && npm run test
+npx playwright install chromium   # 第一次
+npm run build && npm run test:e2e # e2e 用內建的假 API，不需要後端
+```
+
 ## 測試
 
 ```bash

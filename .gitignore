@@ -65,3 +65,11 @@ Thumbs.db
 docs/arch-flow.html
 docs/flows.json
 .claude/skills/arch-flow-doc/
+
+# Frontend (Nuxt)
+node_modules/
+.nuxt/
+.output/
+.data/
+playwright-report/
+test-results/
