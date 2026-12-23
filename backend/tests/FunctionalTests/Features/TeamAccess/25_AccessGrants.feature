@@ -76,7 +76,6 @@ Feature: 跨團隊存取授權
     And   授權沒有待審 scope
     And   該授權產生 AccessGrantAmended 事件
 
-  @ignore
   Scenario: 提供方拒絕修改 — 原授權不變
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Active
     And   該授權有待審修改 "payments:read,payments:write"

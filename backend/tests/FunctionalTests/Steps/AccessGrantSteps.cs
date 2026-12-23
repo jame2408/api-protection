@@ -106,6 +106,10 @@ public class AccessGrantSteps(FunctionalTestContext ctx)
     public async Task ThenNoPendingScopes()
         => (await CurrentGrantAsync()).PendingScopes.Should().BeNull();
 
+    [When(@"操作者拒絕該授權的修改，原因為「([^」]*)」")]
+    public Task WhenRejectingAmendment(string reason)
+        => PostToGrantAsync("reject-amendment", new AccessGrantWorkflowEndpoints.ReasonRequest(reason));
+
     [Then(@"授權狀態為 (Requested|Active|Rejected|Revoked)，裁決原因為「([^」]*)」")]
     public async Task ThenGrantDecision(AccessGrantStatus status, string reason)
     {

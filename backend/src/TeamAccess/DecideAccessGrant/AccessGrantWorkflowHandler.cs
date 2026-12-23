@@ -18,6 +18,9 @@ public interface IAccessGrantWorkflowHandler
 
     Task<Result<AccessGrantView, Failure>> ApproveAmendmentAsync(
         GrantCommand command, CancellationToken cancel = default);
+
+    Task<Result<AccessGrantView, Failure>> RejectAmendmentAsync(
+        GrantCommand command, CancellationToken cancel = default);
 }
 
 public class AccessGrantWorkflowHandler(
@@ -37,14 +40,7 @@ public class AccessGrantWorkflowHandler(
         GrantCommand command, CancellationToken cancel = default)
         => ApplyAsync(
             command, Side.Provider,
-            grant =>
-            {
-                var reason = AccessGrant.RequireReason(command.Reason);
-
-                return reason.IsFailure
-                    ? reason.Error
-                    : grant.Reject(reason.Value, command.Actor, clock.GetUtcNow());
-            },
+            WithReason(command, (grant, reason) => grant.Reject(reason, command.Actor, clock.GetUtcNow())),
             cancel);
 
     public async Task<Result<AccessGrantView, Failure>> AmendAsync(
@@ -73,6 +69,22 @@ public class AccessGrantWorkflowHandler(
         => ApplyAsync(
             command, Side.Provider,
             grant => grant.ApproveAmendment(command.Actor, clock.GetUtcNow()), cancel);
+
+    public Task<Result<AccessGrantView, Failure>> RejectAmendmentAsync(
+        GrantCommand command, CancellationToken cancel = default)
+        => ApplyAsync(
+            command, Side.Provider,
+            WithReason(command, (grant, reason) => grant.RejectAmendment(reason, command.Actor, clock.GetUtcNow())),
+            cancel);
+
+    private static Func<AccessGrant, Result<AccessGrant, Failure>> WithReason(
+        GrantCommand command, Func<AccessGrant, string, Result<AccessGrant, Failure>> transition)
+        => grant =>
+        {
+            var reason = AccessGrant.RequireReason(command.Reason);
+
+            return reason.IsFailure ? reason.Error : transition(grant, reason.Value);
+        };
 
     private async Task<Result<AccessGrantView, Failure>> ApplyAsync(
         GrantCommand command, Side side, Func<AccessGrant, Result<AccessGrant, Failure>> transition,
