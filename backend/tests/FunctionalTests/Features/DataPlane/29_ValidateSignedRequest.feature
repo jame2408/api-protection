@@ -72,7 +72,6 @@ Feature: 驗證簽章請求
     When  Gateway 轉送 "key-S" 簽署的請求
     Then  驗證失敗，errorCode 為 "IP_NOT_ALLOWED"，httpStatusHint 為 403
 
-  @ignore
   Scenario: 簽章金鑰沒有要求的 scope — 拒絕
     When  Gateway 轉送 "key-S" 簽署的請求，requestedScope "payments:read"
     Then  驗證失敗，errorCode 為 "SCOPE_INSUFFICIENT"，httpStatusHint 為 403
