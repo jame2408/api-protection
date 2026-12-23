@@ -289,6 +289,44 @@ public class SignatureApiTests(MessagingFixture fixture)
         await AssertNotLockedAsync(keyId);
     }
 
+    /// <summary>Turning the requirement on is a policy change, not an attack on the key.</summary>
+    [Fact]
+    public async Task BearerRefusalsForARequiredSignature_DoNotLockTheKey()
+    {
+        const string scopeName = "toggle:write";
+        var tenant = await SeedTenantAsync();
+        Guid keyId;
+        string rawKey;
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var context = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenant.Id };
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ScopeRegistryEntries.Add(new ScopeRegistryEntry(scopeName));
+            keyId = context.AddSeedKey("toggle", consumerId: tenant.Consumer, scopes: [scopeName]).Id;
+            rawKey = context.SeededRawKeys["toggle"];
+            await db.SaveChangesAsync();
+        }
+
+        using var admin = Admin();
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+        var request = new { apiKey = rawKey, sourceIp = "203.0.113.42", requestedScope = scopeName };
+        await RequireAsync(true);
+
+        for (var i = 0; i < 50; i++)
+            (await VerdictAsync(gateway, request)).Should().Be("SIGNATURE_REQUIRED");
+
+        await AssertNotLockedAsync(keyId);
+        await RequireAsync(false);
+        (await VerdictAsync(gateway, request)).Should().Be("valid");
+
+        async Task RequireAsync(bool required)
+        {
+            var (status, body) = await ReadAsync(admin.PutAsJsonAsync(
+                $"/api/v1/admin/scopes/{scopeName}/signature-requirement", new { required, force = true }));
+            status.Should().Be(HttpStatusCode.OK, body.ToString());
+        }
+    }
+
     [Fact]
     public async Task ConcurrentReplays_AcceptExactlyOne()
     {

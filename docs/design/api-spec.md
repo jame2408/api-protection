@@ -1811,7 +1811,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | SIGNATURE_INVALID | 401 | 簽章 | 驗簽通過前的任何失敗：格式、缺必簽元件、時間窗、未知 keyid、簽章不符（不細分） |
 | CONTENT_DIGEST_MISMATCH | 401 | 簽章 | 簽章通過但內容雜湊與 `Content-Digest` 不符 |
 | SIGNATURE_REPLAYED | 401 | 簽章 | 同一把金鑰的 nonce 已用過（包含先前被狀態、IP、scope 拒絕的請求）；重試必須重新簽章 |
-| SIGNATURE_REQUIRED | 401 | Layer 5: 權限檢查 | `Bearer` 金鑰持有需要簽章的 scope |
+| SIGNATURE_REQUIRED | 401 | Layer 5: 權限檢查 | `Bearer` 金鑰持有需要簽章的 scope；不計入金鑰的失敗指標 |
 
 > **安全設計**：401 代表「你是誰」辨識失敗（金鑰無效）；403 代表「你不能」（金鑰有效但權限不足）。
 > Gateway 根據 `httpStatusHint` 直接回傳對應的 HTTP Status 給客戶端。

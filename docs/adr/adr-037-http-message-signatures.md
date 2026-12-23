@@ -54,6 +54,7 @@ Accepted (2026-12-23)
 - 團隊註冊的 scope 預設需要簽章；平台管理員核可時可明確改為不需要。
 - 設定檔登錄的新 scope 依 `ScopeRegistry:RequireSignatureByDefault`，預設 `true`。
 - 事後開啟且有 Bearer 金鑰受影響時，須帶 `force` 確認。
+- 驗證時的 `SIGNATURE_REQUIRED` 不計入金鑰的失敗指標：這是政策變更，不是攻擊訊號；計入會讓開啟要求的瞬間自動鎖定仍在使用的金鑰，關回後也無法立即恢復。
 
 ### 3. 簽章 profile（RFC 9421 §1.4 要求應用自訂的項目）
 

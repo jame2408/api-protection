@@ -55,8 +55,12 @@ public class ValidateKeyHandler(
         var result = await ValidateIdentifiedKeyAsync(apiKey, command, now, cancel);
 
         // 查無金鑰時沒有 keyId 可歸屬，因此只記錄已識別金鑰的嘗試。
-        telemetry.Record(new ValidationAttempt(
-            apiKey.Id, apiKey.TenantId, command.SourceIp, now, result.IsSuccess));
+        // 簽章要求是政策變更而不是攻擊訊號：計入失敗率會讓開啟要求的瞬間自動鎖定仍在使用的金鑰。
+        if (!(result.IsFailure && result.Error.Code == ValidateKeyFailureCodes.SignatureRequired))
+        {
+            telemetry.Record(new ValidationAttempt(
+                apiKey.Id, apiKey.TenantId, command.SourceIp, now, result.IsSuccess));
+        }
 
         return result;
     }
