@@ -1,3 +1,5 @@
+using ApiKeyManagement.SharedKernel.Application;
+
 namespace ApiKeyManagement.KeyLifecycle.Domain;
 
 public sealed record ApiKeyWithUsage(ApiKey Key, DateTimeOffset? LastUsedAt);
@@ -8,6 +10,6 @@ public sealed record KeyListFilter(
 /// <summary>Untracked reads for the query endpoints.</summary>
 public interface IApiKeyReadRepository
 {
-    Task<IReadOnlyList<ApiKeyWithUsage>> ListByConsumerAsync(
-        KeyListFilter filter, CancellationToken cancel = default);
+    Task<PageSlice<ApiKeyWithUsage>> ListByConsumerAsync(
+        KeyListFilter filter, PageRequest<Guid> page, CancellationToken cancel = default);
 }

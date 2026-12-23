@@ -9,8 +9,13 @@ public class ListKeysHandler(IApiKeyReadRepository repository) : IListKeysHandle
     public async Task<Result<Page<KeySummaryView>, Failure>> HandleAsync(
         ListKeysQuery query, CancellationToken cancel = default)
     {
-        var rows = await repository.ListByConsumerAsync(query.Filter, cancel);
+        var request = PageRequest.Parse<Guid>(query.PageSize, query.Cursor);
+        if (request.IsFailure)
+            return request.Error;
 
-        return new Page<KeySummaryView>(rows.Select(KeySummaryView.From).ToList(), null, rows.Count);
+        var slice = await repository.ListByConsumerAsync(query.Filter, request.Value, cancel);
+
+        return request.Value.ToPage(
+            slice, r => new PageCursor<Guid>(r.Key.CreatedAt, r.Key.Id), KeySummaryView.From);
     }
 }

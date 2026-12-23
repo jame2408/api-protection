@@ -54,7 +54,6 @@ Feature: 查詢端點
     Then  列表只含金鑰 "k1"
     And   回應不含任何金鑰秘密
 
-  @ignore
   Scenario: 金鑰列表 — 分頁
     Given "consumer-1" 有下列金鑰
       | name | environment | status |

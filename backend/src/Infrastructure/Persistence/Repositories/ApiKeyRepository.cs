@@ -1,14 +1,33 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Domain.Exceptions;
+using ApiKeyManagement.SharedKernel.Application;
 using Microsoft.EntityFrameworkCore;
 
 namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
 
 public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadRepository
 {
-    public async Task<IReadOnlyList<ApiKeyWithUsage>> ListByConsumerAsync(
-        KeyListFilter filter, CancellationToken cancel = default)
-        => await WithUsage(Matching(filter)).ToListAsync(cancel);
+    public async Task<PageSlice<ApiKeyWithUsage>> ListByConsumerAsync(
+        KeyListFilter filter, PageRequest<Guid> page, CancellationToken cancel = default)
+    {
+        var matching = Matching(filter);
+        var total = await matching.CountAsync(cancel);
+        if (page.After is { } after)
+        {
+            var at = after.At.ToUniversalTime();
+            var id = after.Id;
+            matching = matching.Where(k => EF.Functions.LessThan(
+                ValueTuple.Create(k.CreatedAt, k.Id), ValueTuple.Create(at, id)));
+        }
+
+        // join 不保證順序，排序放在最後。
+        var items = await WithUsage(matching.OrderByDescending(k => k.CreatedAt).ThenByDescending(k => k.Id)
+                .Take(page.Take))
+            .ToListAsync(cancel);
+
+        return new PageSlice<ApiKeyWithUsage>(
+            items.OrderByDescending(r => r.Key.CreatedAt).ThenByDescending(r => r.Key.Id).ToList(), total);
+    }
 
     private IQueryable<ApiKey> Matching(KeyListFilter filter)
     {

@@ -17,12 +17,14 @@ public static class ListKeysEndpoint
                 string consumerId,
                 string? environment,
                 ApiKeyStatus? status,
+                int? pageSize,
+                string? cursor,
                 IListKeysHandler handler,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
                 var filter = new KeyListFilter(tenantId, consumerId, environment, status);
-                var result = await handler.HandleAsync(new ListKeysQuery(filter), cancel);
+                var result = await handler.HandleAsync(new ListKeysQuery(filter, pageSize, cursor), cancel);
 
                 return result.IsFailure
                     ? ApiProblem.FromFailure(result.Error, httpContext)
