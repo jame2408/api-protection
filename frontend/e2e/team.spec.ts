@@ -1,0 +1,208 @@
+// 假 API 的狀態跨測試延續，這裡的案例依序執行。
+import { expect, test, type Page } from '@playwright/test'
+import { login } from './login'
+
+const orderConsumerId = '22222222-2222-4222-8222-222222222222'
+
+test.describe.configure({ mode: 'serial' })
+
+const nav = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: '主選單' }).getByRole('link', { name, exact: true }).click()
+
+async function openGrant(page: Page) {
+  await nav(page, '存取授權')
+  await page.getByTestId('grant-row').filter({ hasText: 'orders' }).getByRole('link', { name: '詳情' }).click()
+  await expect(page.getByRole('heading', { name: /orders/ })).toBeVisible()
+}
+
+test('識別碼可查；註冊團隊、登錄 scope、改管理者', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await login(page)
+  await expect(page.getByTestId('session-sub')).toHaveText('fake-user')
+  await page.getByRole('button', { name: '複製我的識別碼' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('fake-user')
+
+  await nav(page, '團隊')
+  await page.getByRole('button', { name: '註冊團隊' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByRole('textbox', { name: '名稱' }).fill('orders')
+  await form.getByRole('combobox', { name: 'Consumer' }).click()
+  // 已屬於團隊的 Consumer 不在選項內。
+  await expect(page.getByRole('option', { name: 'Payment Service' })).toHaveCount(0)
+  await page.getByRole('option', { name: 'Order Service' }).click()
+  await form.getByRole('button', { name: '儲存' }).click()
+  await expect(form.getByRole('alert')).toContainText('至少要有一位管理者')
+  await form.getByRole('button', { name: '加入我自己' }).click()
+  await form.getByRole('button', { name: '儲存' }).click()
+  await expect(form).toBeHidden()
+
+  await page.getByTestId('team-row').filter({ hasText: 'orders' }).getByRole('link', { name: '詳情' }).click()
+  await expect(page.getByTestId('team-admins')).toContainText('fake-user')
+
+  await page.getByRole('button', { name: '登錄 scope' }).click()
+  await form.getByRole('textbox', { name: 'scope 名稱' }).fill('Orders')
+  await form.getByRole('button', { name: '登錄' }).click()
+  await expect(form.getByRole('alert')).toContainText('resource:action')
+  await form.getByRole('textbox', { name: 'scope 名稱' }).fill('orders:export')
+  await form.getByRole('button', { name: '登錄' }).click()
+  await expect(form).toBeHidden()
+  await expect(page.getByTestId('team-scopes')).toContainText('orders:export')
+
+  await page.getByRole('button', { name: '編輯管理者' }).click()
+  await form.getByRole('textbox', { name: '管理者識別碼' }).fill('fake-user\nalice')
+  await form.getByRole('button', { name: '儲存' }).click()
+  await expect(form).toBeHidden()
+  await expect(page.getByTestId('team-admins')).toContainText('alice')
+  await expect(page.getByRole('button', { name: /指派/ })).toHaveCount(0)
+})
+
+test('PlatformAdmin 指派無主 scope', async ({ page }) => {
+  await login(page, { role: 'PlatformAdmin', tenantId: undefined })
+  await page.getByRole('combobox', { name: '租戶' }).click()
+  await page.getByRole('option', { name: '示範租戶 Acme' }).click()
+  await nav(page, '團隊')
+  await page.getByTestId('team-row').filter({ hasText: 'orders' }).getByRole('link', { name: '詳情' }).click()
+
+  await page.getByRole('button', { name: '指派無主 scope' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByRole('combobox', { name: 'scope' }).click()
+  await page.getByRole('option', { name: 'orders:write' }).click()
+  await form.getByRole('button', { name: '指派' }).click()
+  await expect(form).toBeHidden()
+  await expect(page.getByTestId('team-scopes')).toContainText('orders:write')
+})
+
+test('申請、核准、申請修改、審核修改', async ({ page }) => {
+  await login(page)
+  await nav(page, '存取授權')
+  await page.getByRole('button', { name: '申請存取' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByRole('combobox', { name: '使用方團隊' }).click()
+  await page.getByRole('option', { name: 'orders' }).click()
+  await form.getByRole('combobox', { name: '提供方團隊' }).click()
+  await expect(page.getByRole('option', { name: 'orders' })).toHaveCount(0)
+  await page.getByRole('option', { name: 'payments' }).click()
+  await form.getByRole('checkbox', { name: 'payments:read' }).click()
+  await form.getByRole('textbox', { name: '申請理由' }).fill('結帳需要查付款狀態')
+  await form.getByRole('button', { name: '送出申請' }).click()
+  await expect(form).toBeHidden()
+
+  await openGrant(page)
+  await expect(page.getByTestId('grant-status')).toHaveText('待審核')
+  await page.getByRole('button', { name: '核准', exact: true }).click()
+  await form.getByRole('button', { name: '確認核准' }).click()
+  await expect(page.getByTestId('grant-status')).toHaveText('生效中')
+
+  await page.getByRole('button', { name: '申請修改' }).click()
+  await form.getByRole('checkbox', { name: 'payments:refund' }).click()
+  await form.getByRole('button', { name: '送出修改' }).click()
+  await expect(form).toBeHidden()
+  const diff = page.getByTestId('pending-diff')
+  await expect(diff).toContainText('新增 payments:refund')
+  await expect(diff).toContainText('保留 payments:read')
+
+  await page.getByRole('button', { name: '核准修改' }).click()
+  await form.getByRole('button', { name: '確認核准修改' }).click()
+  await expect(diff).toBeHidden()
+  await expect(page.getByTestId('grant-scopes')).toContainText('payments:refund')
+})
+
+test('在授權下建立金鑰、輪替改授權、收回後金鑰撤銷', async ({ page }) => {
+  await login(page)
+  await nav(page, '金鑰')
+  const form = page.getByRole('dialog')
+
+  // 無授權的舊金鑰帶著別隊的 scope：不選授權就輪替會被拒。
+  const legacy = page.getByTestId('key-row').filter({ hasText: 'legacy-payments' })
+  await legacy.getByRole('button', { name: '輪替' }).click()
+  await expect(form.getByRole('combobox', { name: '授權' })).toBeVisible()
+  await form.getByRole('button', { name: '確認輪替' }).click()
+  await expect(form.getByRole('alert')).toContainText('需要另一個團隊的授權')
+  await form.getByRole('combobox', { name: '授權' }).click()
+  await page.getByRole('option', { name: /payments/ }).click()
+  await form.getByRole('button', { name: '確認輪替' }).click()
+  await page.getByTestId('secret-dialog').getByRole('button', { name: '我已保存，關閉' }).click()
+
+  await page.getByRole('button', { name: '建立金鑰' }).click()
+  await form.getByRole('combobox', { name: 'Consumer' }).click()
+  await page.getByRole('option', { name: 'Order Service' }).click()
+  await form.getByRole('textbox', { name: '名稱' }).fill('granted-key')
+  await form.getByRole('checkbox', { name: 'orders:read' }).click()
+  await form.getByRole('combobox', { name: '授權' }).click()
+  await page.getByRole('option', { name: /payments/ }).click()
+  // 選了授權後只能挑授權內的 scope，先前勾的也清掉。
+  await expect(form.getByRole('checkbox', { name: 'orders:read' })).toHaveCount(0)
+  await form.getByRole('checkbox', { name: 'payments:read' }).click()
+  await form.getByRole('button', { name: '建立', exact: true }).click()
+  await page.getByTestId('secret-dialog').getByRole('button', { name: '我已保存，關閉' }).click()
+
+  await page.getByTestId('key-row').filter({ hasText: 'granted-key' }).getByRole('link', { name: '詳情' }).click()
+  await page.getByRole('link', { name: '查看授權' }).click()
+  await expect(page.getByTestId('grant-status')).toHaveText('生效中')
+
+  await page.getByRole('button', { name: '收回授權' }).click()
+  await expect(form).toContainText('立即撤銷這筆授權下的所有金鑰')
+  const confirm = form.getByRole('button', { name: '確認收回' })
+  await expect(confirm).toBeDisabled()
+  await form.getByRole('checkbox', { name: '我了解底下的金鑰會立即失效' }).click()
+  await confirm.click()
+  await expect(form.getByRole('alert')).toContainText('請填寫原因')
+  await form.getByRole('textbox', { name: '原因' }).fill('資安事件（測試）')
+  await confirm.click()
+  await expect(form).toBeHidden()
+  await expect(page.getByTestId('grant-status')).toHaveText('已收回')
+  await expect(page.getByRole('button', { name: '收回授權' })).toHaveCount(0)
+
+  await nav(page, '金鑰')
+  await expect(page.getByTestId('key-row').filter({ hasText: 'granted-key' })).toContainText('已撤銷')
+})
+
+test('拒絕需要原因；不在名單的 Consumer 與 SecurityAdmin 看不到審核按鈕', async ({ page }) => {
+  await login(page)
+  await nav(page, '存取授權')
+  await page.getByRole('button', { name: '申請存取' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByRole('combobox', { name: '使用方團隊' }).click()
+  await page.getByRole('option', { name: 'orders' }).click()
+  await form.getByRole('combobox', { name: '提供方團隊' }).click()
+  await page.getByRole('option', { name: 'payments' }).click()
+  await form.getByRole('checkbox', { name: 'payments:read' }).click()
+  await form.getByRole('textbox', { name: '申請理由' }).fill('再次申請')
+  await form.getByRole('button', { name: '送出申請' }).click()
+  await expect(form).toBeHidden()
+
+  await page.context().clearCookies()
+  await login(page, { sub: 'outsider', role: 'Consumer', consumerId: orderConsumerId })
+  await nav(page, '存取授權')
+  await expect(page.getByRole('button', { name: '申請存取' })).toHaveCount(0)
+  await page.getByTestId('grant-row').filter({ hasText: '待審核' }).getByRole('link', { name: '詳情' }).click()
+  await expect(page.getByTestId('grant-status')).toHaveText('待審核')
+  await expect(page.getByRole('button', { name: /核准|拒絕|收回/ })).toHaveCount(0)
+
+  await page.context().clearCookies()
+  await login(page, { sub: 'security', role: 'SecurityAdmin', tenantId: undefined })
+  await page.getByRole('combobox', { name: '租戶' }).click()
+  await page.getByRole('option', { name: '示範租戶 Acme' }).click()
+  await nav(page, '存取授權')
+  await page.getByTestId('grant-row').filter({ hasText: '待審核' }).getByRole('link', { name: '詳情' }).click()
+  await expect(page.getByTestId('grant-status')).toHaveText('待審核')
+  await expect(page.getByRole('button', { name: /核准|拒絕|收回/ })).toHaveCount(0)
+
+  await page.context().clearCookies()
+  await login(page)
+  await nav(page, '存取授權')
+  await page.getByRole('combobox', { name: '狀態' }).click()
+  await page.getByRole('option', { name: '待審核' }).click()
+  await expect(page.getByTestId('grant-row')).toHaveCount(1)
+  await page.getByRole('combobox', { name: '範圍' }).click()
+  await page.getByRole('option', { name: '我提供的' }).click()
+  await expect(page.getByTestId('grant-row')).toHaveCount(1)
+  await page.getByTestId('grant-row').getByRole('link', { name: '詳情' }).click()
+  await page.getByRole('button', { name: '拒絕', exact: true }).click()
+  await form.getByRole('button', { name: '確認拒絕' }).click()
+  await expect(form.getByRole('alert')).toContainText('請填寫原因')
+  await form.getByRole('textbox', { name: '原因' }).fill('用途不明')
+  await form.getByRole('button', { name: '確認拒絕' }).click()
+  await expect(page.getByTestId('grant-status')).toHaveText('已拒絕')
+  await expect(page.getByText('用途不明')).toBeVisible()
+})

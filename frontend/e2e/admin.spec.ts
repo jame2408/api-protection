@@ -1,17 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fakeToken } from '../test/fake-token'
+import { login, tenantId } from './login'
 
-const tenantId = '11111111-1111-4111-8111-111111111111'
 const RAW_KEY = 'NOTAREALKEY'
-
-async function login(page: Page, claims: Record<string, unknown> = {}) {
-  const token = fakeToken({ tenantId, name: '王小明', ...claims })
-  await page.goto('/login')
-  await page.getByRole('textbox', { name: 'JWT' }).fill(token)
-  await page.getByRole('button', { name: '登入' }).click()
-  await expect(page.getByTestId('session-role')).toBeVisible()
-  return token
-}
 
 /** JWT 的任何一段都不得出現在 HTML、Web Storage、document.cookie、URL 或 session 端點。 */
 async function expectTokenHidden(page: Page, token: string) {
@@ -139,7 +130,7 @@ test('BFF 擋下未登入、跨來源與清單外的請求，並帶安全標頭'
 test('Consumer 只看到自己的金鑰頁面', async ({ page }) => {
   await login(page, { role: 'Consumer', consumerId: '22222222-2222-4222-8222-222222222222' })
   const nav = page.getByRole('navigation', { name: '主選單' })
-  await expect(nav.getByRole('link')).toHaveText(['總覽', '金鑰'])
+  await expect(nav.getByRole('link')).toHaveText(['總覽', '金鑰', '團隊', '存取授權'])
 
   await page.goto('/audit')
   await expect(page).toHaveURL(/\/$/)

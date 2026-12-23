@@ -202,6 +202,9 @@ const environments = [
             :key-id="key.keyId"
             :name="key.name"
             :status="key.lifecycleStatus"
+            :consumer-id="key.consumerId ?? user?.consumerId ?? ''"
+            :scopes="key.scopes"
+            :grant-id="key.grantId"
             @changed="keys.reload()"
             @rotated="show"
           />

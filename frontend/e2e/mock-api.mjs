@@ -7,6 +7,8 @@ const day = 86_400_000
 const iso = offset => new Date(Date.now() + offset).toISOString()
 const tenantId = '11111111-1111-4111-8111-111111111111'
 const consumerId = '22222222-2222-4222-8222-222222222222'
+const paymentConsumerId = '99999999-9999-4999-8999-999999999999'
+const reportConsumerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
 const tenants = [
   { tenantId, name: '示範租戶 Acme', status: 'Active', createdAt: iso(-200 * day) },
@@ -14,6 +16,8 @@ const tenants = [
 ]
 const consumers = [
   { consumerId, tenantId, name: 'Order Service', description: '處理訂單流程的後端服務', createdAt: iso(-100 * day) },
+  { consumerId: paymentConsumerId, tenantId, name: 'Payment Service', description: '金流服務', createdAt: iso(-80 * day) },
+  { consumerId: reportConsumerId, tenantId, name: 'Report Service', description: '報表服務', createdAt: iso(-70 * day) },
 ]
 const makeKey = (index, name, lifecycleStatus, extra = {}) => ({
   keyId: `44444444-4444-4444-8444-44444444444${index}`,
@@ -24,7 +28,7 @@ const makeKey = (index, name, lifecycleStatus, extra = {}) => ({
   lifecycleStatus,
   policyId: '55555555-5555-4555-8555-555555555555',
   createdAt: iso(-60 * day), expiresAt: iso(20 * day), lastUsedAt: iso(-day),
-  successorKeyId: null, predecessorKeyId: null, graceDeadline: null,
+  successorKeyId: null, predecessorKeyId: null, graceDeadline: null, grantId: null,
   ...extra,
 })
 const keys = [
@@ -32,6 +36,7 @@ const keys = [
   makeKey(2, 'reporting-batch', 'Locked', { lastUsedAt: null }),
   makeKey(3, 'legacy-integration', 'Suspended'),
   makeKey(4, 'rotation-candidate', 'Active'),
+  makeKey(5, 'legacy-payments', 'Active', { scopes: ['payments:read'] }),
 ]
 const alerts = [{
   alertId: '66666666-6666-4666-8666-666666666666', tenantId, ruleId: 'r1', ruleName: 'High Frequency Auth Failure',
@@ -71,6 +76,99 @@ const filterKeys = query => keys.filter(k =>
   && (!query.get('expiresBefore') || k.expiresAt < query.get('expiresBefore'))
   && (!query.get('unusedSince') || (k.lastUsedAt ?? k.createdAt) < query.get('unusedSince')))
 
+// Team Access（api-spec.md §3.6）。假資料只做到介面測試需要的規則。
+const teams = [{
+  teamId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', tenantId, name: 'payments', consumerId: paymentConsumerId,
+  adminSubjects: ['fake-user'], createdAt: iso(-60 * day),
+}]
+const grants = []
+const scopeOwners = new Map([['payments:read', teams[0].teamId], ['payments:refund', teams[0].teamId]])
+const owned = teamId => [...scopeOwners].filter(([, owner]) => owner === teamId).map(([name]) => name).sort()
+
+function checkGrant(grantId, forConsumer, scopes) {
+  if (!grantId) {
+    const own = teams.find(t => t.consumerId === forConsumer)?.teamId
+    return scopes.some(s => scopeOwners.has(s) && scopeOwners.get(s) !== own) ? 'SCOPE_NOT_GRANTED' : null
+  }
+  const grant = grants.find(g => g.grantId === grantId && g.consumerId === forConsumer)
+  if (!grant) return 'GRANT_NOT_FOUND'
+  if (grant.status !== 'Active') return 'GRANT_NOT_ACTIVE'
+  return scopes.every(s => grant.scopes.includes(s)) ? null : 'SCOPE_NOT_GRANTED'
+}
+
+function teamAccess(response, method, path, query, body, claims) {
+  const isAdmin = team => team.adminSubjects.includes(claims.sub)
+  const teamView = team => ({ ...team, isAdmin: isAdmin(team) })
+  const grantView = (grant) => {
+    const provider = teams.find(t => t.teamId === grant.providerTeamId)
+    const consumer = teams.find(t => t.teamId === grant.consumerTeamId)
+    return {
+      ...grant, providerTeamName: provider.name, consumerTeamName: consumer.name,
+      isProviderAdmin: isAdmin(provider), isConsumerAdmin: isAdmin(consumer),
+    }
+  }
+  const reply = (status, data) => (send(response, status, data), true)
+  const refuse = (status, errorCode) => (fail(response, status, errorCode), true)
+  let match
+
+  if ((match = path.match(/^\/admin\/scopes\/([^/]+)\/owner$/)) && method === 'PUT') {
+    const name = decodeURIComponent(match[1])
+    if (scopeOwners.has(name)) return refuse(409, 'SCOPE_ALREADY_OWNED')
+    scopeOwners.set(name, body.teamId)
+    return reply(200, { name, ownerTeamId: body.teamId })
+  }
+  if (path.match(/^\/tenants\/[^/]+\/teams$/)) {
+    if (method === 'GET') return reply(200, page(teams.map(teamView)))
+    if (teams.some(t => t.name === body.name)) return refuse(409, 'TEAM_NAME_DUPLICATE')
+    const team = { teamId: randomUUID(), tenantId, createdAt: iso(0), ...body }
+    teams.push(team)
+    return reply(201, teamView(team))
+  }
+  if ((match = path.match(/^\/tenants\/[^/]+\/teams\/([^/]+)(?:\/(.+))?$/))) {
+    const team = teams.find(t => t.teamId === match[1])
+    if (!team) return refuse(404, 'NOT_FOUND')
+    if (!match[2]) return reply(200, teamView(team))
+    if (match[2] === 'admins') {
+      team.adminSubjects = body.adminSubjects
+      return reply(200, teamView(team))
+    }
+    if (match[2] === 'scopes') {
+      if (method === 'GET') return reply(200, { data: owned(team.teamId) })
+      if (scopeOwners.has(body.name)) return refuse(409, 'SCOPE_NAME_DUPLICATE')
+      scopeOwners.set(body.name, team.teamId)
+      return reply(201, { name: body.name, ownerTeamId: team.teamId })
+    }
+    const grant = {
+      grantId: randomUUID(), tenantId, providerTeamId: body.providerTeamId, consumerTeamId: team.teamId,
+      consumerId: team.consumerId, scopes: body.scopes, pendingScopes: null, status: 'Requested',
+      justification: body.justification, decisionReason: null, createdAt: iso(0), updatedAt: iso(0),
+    }
+    grants.push(grant)
+    return reply(201, grantView(grant))
+  }
+  if (path.match(/^\/tenants\/[^/]+\/access-grants$/)) {
+    const status = query.get('status')
+    return reply(200, page(grants.filter(g => !status || g.status === status).map(grantView)))
+  }
+  if ((match = path.match(/^\/tenants\/[^/]+\/access-grants\/([^/]+)(?:\/(.+))?$/))) {
+    const grant = grants.find(g => g.grantId === match[1])
+    if (!grant) return refuse(404, 'NOT_FOUND')
+    const action = match[2]
+    if (action === 'approve') grant.status = 'Active'
+    if (action === 'reject') Object.assign(grant, { status: 'Rejected', decisionReason: body.reason })
+    if (action === 'amend') grant.pendingScopes = body.scopes
+    if (action === 'approve-amendment') Object.assign(grant, { scopes: grant.pendingScopes, pendingScopes: null })
+    if (action === 'reject-amendment') grant.pendingScopes = null
+    if (action === 'revoke') {
+      if (!body.reason) return refuse(400, 'VALIDATION_ERROR:reason_empty')
+      Object.assign(grant, { status: 'Revoked', pendingScopes: null, decisionReason: body.reason })
+      for (const key of keys.filter(k => k.grantId === grant.grantId)) key.lifecycleStatus = 'Revoked'
+    }
+    return reply(200, grantView(grant))
+  }
+  return false
+}
+
 createServer(async (request, response) => {
   let raw = ''
   for await (const chunk of request) raw += chunk
@@ -88,10 +186,12 @@ createServer(async (request, response) => {
     // 回帶收到的轉送鏈，讓 e2e 能檢查 BFF 送了什麼。
     response.setHeader('content-type', 'application/json')
     return response.end(JSON.stringify({
-      data: ['orders:read', 'orders:write', 'payments:read'],
+      data: [...new Set(['orders:read', 'orders:write', 'payments:read', ...scopeOwners.keys()])].sort(),
       forwardedFor: request.headers['x-forwarded-for'] ?? null,
     }))
   }
+  const claims = JSON.parse(Buffer.from(request.headers.authorization.split('.')[1], 'base64url'))
+  if (teamAccess(response, method, path, url.searchParams, body, claims)) return
   if (path === '/admin/tenants' && method === 'POST') {
     const tenant = { tenantId: randomUUID(), name: body.name, status: 'Active', createdAt: iso(0) }
     tenants.push(tenant)
@@ -119,8 +219,12 @@ createServer(async (request, response) => {
     return send(response, 200, page(filterKeys(url.searchParams)))
   }
   if (path.match(/\/consumers\/[^/]+\/keys$/) && method === 'POST') {
+    const refused = checkGrant(body.grantId, path.split('/')[4], body.scopes)
+    if (refused) return fail(response, 422, refused)
     if (keys.some(k => k.name === body.name)) return fail(response, 409, 'KEY_NAME_DUPLICATE')
-    const key = makeKey(keys.length + 1, body.name, 'Active', { scopes: body.scopes, environment: body.environment })
+    const key = makeKey(keys.length + 1, body.name, 'Active', {
+      scopes: body.scopes, environment: body.environment, grantId: body.grantId ?? null,
+    })
     keys.push(key)
     return send(response, 201, { ...key, rawKey: 'apk_fake_sandbox_000000000000000000000000NOTAREALKEY_0000' })
   }
@@ -136,8 +240,11 @@ createServer(async (request, response) => {
       return send(response, 200, { keyId: key.keyId, lifecycleStatus: 'Revoked' })
     }
     if (match[2] === 'rotate') {
+      const grantId = body.grantId ?? key.grantId
+      const refused = checkGrant(grantId, key.consumerId, key.scopes)
+      if (refused) return fail(response, 422, refused)
       key.lifecycleStatus = 'Rotating'
-      const next = makeKey(keys.length + 1, key.name, 'Active')
+      const next = makeKey(keys.length + 1, key.name, 'Active', { scopes: key.scopes, grantId })
       keys.push(next)
       return send(response, 200, { oldKey: key, newKey: { ...next, rawKey: 'apk_fake_rotated_0000000000NOTAREALKEY_0000' } })
     }

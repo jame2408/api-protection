@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { checkGraceHours, checkReason, toHourDuration } from '~~/shared/utils/validation'
 import { keyActions, type KeyAction, type KeyStatus } from '~~/shared/utils/roles'
+import { usableGrants } from '~~/shared/utils/grant'
 import type { IssuedKey } from '~/utils/models'
 
-const props = defineProps<{ keyId: string, name: string, status: KeyStatus }>()
+const props = defineProps<{
+  keyId: string
+  name: string
+  status: KeyStatus
+  consumerId: string
+  scopes: string[]
+  grantId: string | null
+}>()
 const emit = defineEmits<{ changed: [], rotated: [key: IssuedKey] }>()
 
 const META: Record<KeyAction, { label: string, description: string, needsReason?: boolean, danger?: boolean }> = {
@@ -24,12 +32,24 @@ const active = ref<KeyAction | null>(null)
 const reason = ref('')
 const confirmed = ref(false)
 const graceHours = ref(24)
+const grant = ref('keep')
+
+// 輪替沿用原 scope，只有全數涵蓋的授權能換上。
+const grants = useKeyGrants()
+const otherGrants = computed(() =>
+  usableGrants(grants.data.value ?? [], props.consumerId, props.scopes).filter(g => g.grantId !== props.grantId))
+const grantItems = computed(() => [
+  { label: props.grantId ? '沿用目前授權' : '不使用授權', value: 'keep' },
+  ...otherGrants.value.map(grantItem),
+])
 
 function start(action: KeyAction) {
   form.reset()
   reason.value = ''
   confirmed.value = false
   graceHours.value = 24
+  grant.value = 'keep'
+  if (action === 'rotate') grants.reload()
   active.value = action
 }
 
@@ -45,7 +65,8 @@ function checkInput(action: KeyAction): string | null {
 
 function requestBody(action: KeyAction) {
   if (META[action].needsReason) return { reason: reason.value.trim() }
-  return action === 'rotate' ? { gracePeriod: toHourDuration(graceHours.value) } : undefined
+  if (action !== 'rotate') return undefined
+  return { gracePeriod: toHourDuration(graceHours.value), ...(grant.value === 'keep' ? {} : { grantId: grant.value }) }
 }
 
 async function run() {
@@ -116,6 +137,23 @@ async function run() {
           class="w-full"
         />
       </UFormField>
+      <template v-if="active === 'rotate'">
+        <ErrorAlert
+          :error="grants.error.value"
+          @retry="grants.reload()"
+        />
+        <UFormField
+          v-if="otherGrants.length > 0"
+          label="授權"
+          help="金鑰的 scope 屬於別的團隊時，新金鑰必須掛在生效中的授權下。"
+        >
+          <USelect
+            v-model="grant"
+            :items="grantItems"
+            class="w-full"
+          />
+        </UFormField>
+      </template>
       <UCheckbox
         v-if="active === 'revoke'"
         v-model="confirmed"

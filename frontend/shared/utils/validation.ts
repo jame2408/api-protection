@@ -41,7 +41,7 @@ export function checkSubjects(subjects: readonly string[]): string | null {
   return subjects.some(s => s.length > 200) ? '管理者識別碼最多 200 字元。' : null
 }
 
-export const SCOPE_NAME = /^[a-z0-9._-]+:[a-z0-9._-]+$/
+const SCOPE_NAME = /^[a-z0-9._-]+:[a-z0-9._-]+$/
 
 export function checkScopeName(value: string): string | null {
   return value.length <= 200 && SCOPE_NAME.test(value)

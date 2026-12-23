@@ -1,4 +1,5 @@
 // API 回應外形（api-spec.md §3；租戶金鑰搜尋依 ADR-034 §2）。
+import type { GrantStatus } from '~~/shared/utils/grant'
 import type { KeyStatus } from '~~/shared/utils/roles'
 
 export interface Paged<T> {
@@ -23,6 +24,7 @@ export interface Consumer {
 
 export interface KeySummary {
   keyId: string
+  grantId: string | null
   consumerId?: string
   name: string
   keyPrefix: string
@@ -104,4 +106,33 @@ export interface AuditExport {
   status: string
   estimatedCompletionAt?: string
   failureReason?: string
+}
+
+/** 看不到的欄位為 null（team-access.md §6）。 */
+export interface Team {
+  teamId: string
+  tenantId: string
+  name: string
+  consumerId: string | null
+  adminSubjects: string[] | null
+  isAdmin: boolean
+  createdAt: string
+}
+
+export interface AccessGrant {
+  grantId: string
+  providerTeamId: string
+  providerTeamName: string
+  consumerTeamId: string
+  consumerTeamName: string
+  consumerId: string
+  scopes: string[]
+  pendingScopes: string[] | null
+  status: GrantStatus
+  justification: string
+  decisionReason: string | null
+  isProviderAdmin: boolean
+  isConsumerAdmin: boolean
+  createdAt: string
+  updatedAt: string
 }

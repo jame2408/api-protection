@@ -11,12 +11,25 @@ const links: { to: string, label: string, permission?: Permission }[] = [
   { to: '/tenants', label: '租戶', permission: 'manageTenants' },
   { to: '/consumers', label: 'Consumer', permission: 'viewConsumers' },
   { to: '/keys', label: '金鑰' },
+  { to: '/teams', label: '團隊', permission: 'viewTeams' },
+  { to: '/access-grants', label: '存取授權', permission: 'viewTeams' },
   { to: '/alerts', label: '警報', permission: 'viewAlerts' },
   { to: '/rules', label: '偵測規則', permission: 'manageRules' },
   { to: '/audit', label: '稽核', permission: 'viewAudit' },
 ]
 
 const visible = computed(() => links.filter(l => !l.permission || can(user.value?.role, l.permission)))
+
+const copied = ref('')
+async function copySubject() {
+  try {
+    await navigator.clipboard.writeText(user.value?.sub ?? '')
+    copied.value = '已複製。'
+  }
+  catch {
+    copied.value = '無法自動複製，請手動選取。'
+  }
+}
 </script>
 
 <template>
@@ -49,6 +62,25 @@ const visible = computed(() => links.filter(l => !l.permission || can(user.value
             登出
           </UButton>
         </div>
+      </div>
+      <div
+        v-if="user"
+        class="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 pb-2 text-xs text-neutral-600"
+      >
+        <span>我的識別碼</span>
+        <code
+          class="min-w-0 select-all break-all font-mono"
+          data-testid="session-sub"
+        >{{ user.sub }}</code>
+        <UButton
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          icon="i-lucide-copy"
+          aria-label="複製我的識別碼"
+          @click="copySubject"
+        />
+        <span role="status">{{ copied }}</span>
       </div>
       <nav
         aria-label="主選單"

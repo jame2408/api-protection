@@ -101,6 +101,9 @@ async function saveLimits() {
           :key-id="detail.data.value.keyId"
           :name="detail.data.value.name"
           :status="detail.data.value.lifecycleStatus"
+          :consumer-id="detail.data.value.consumerId"
+          :scopes="detail.data.value.scopes"
+          :grant-id="detail.data.value.grantId"
           @changed="load"
           @rotated="rotated"
         />
@@ -113,6 +116,7 @@ async function saveLimits() {
             ['環境', detail.data.value.environment],
             ['scope', detail.data.value.scopes.join('、')],
             ['Consumer', detail.data.value.consumerId],
+            ['授權', detail.data.value.grantId ? '查看授權' : '—', detail.data.value.grantId ? `/access-grants/${detail.data.value.grantId}` : undefined],
             ['建立時間', formatTime(detail.data.value.createdAt)],
             ['到期時間', formatTime(detail.data.value.expiresAt)],
             ['最後使用', formatTime(detail.data.value.lastUsedAt)],
