@@ -110,7 +110,6 @@ Feature: 查詢端點
 
   # --- 偵測規則（§3.4.1／3.4.2） ---
 
-  @ignore
   Scenario: 查詢偵測規則列表 — 依啟用狀態篩選
     Given 偵測規則 "active-rule" 為啟用、"inactive-rule" 為停用
     And   操作者為 Security Admin

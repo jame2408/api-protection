@@ -47,6 +47,7 @@ public static class InfrastructureModule
         services.AddScoped<IAuditEntryRepository, AuditEntryRepository>();
         services.AddScoped<IAuditExportJobRepository, AuditExportJobRepository>();
         services.AddScoped<IDetectionRuleRepository, DetectionRuleRepository>();
+        services.AddScoped<IDetectionRuleReadRepository, DetectionRuleRepository>();
         services.AddScoped<ISecurityAlertRepository, SecurityAlertRepository>();
         services.AddScoped<IUsageBaselineRepository, UsageBaselineRepository>();
         services.AddScoped<ILockRequestDeadLetterRepository, LockRequestDeadLetterRepository>();

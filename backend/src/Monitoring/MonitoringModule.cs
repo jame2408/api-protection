@@ -2,6 +2,7 @@ using ApiKeyManagement.Monitoring.AcknowledgeAlert;
 using ApiKeyManagement.Monitoring.CalculateUsageBaselines;
 using ApiKeyManagement.Monitoring.CreateDetectionRule;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
+using ApiKeyManagement.Monitoring.ListRules;
 using ApiKeyManagement.Monitoring.TrackKeyLifecycle;
 using ApiKeyManagement.Monitoring.ResolveAlert;
 using ApiKeyManagement.Monitoring.RetryLockDeadLetters;
@@ -36,6 +37,7 @@ public static class MonitoringModule
         services.AddScoped<IRetryLockDeadLettersHandler, RetryLockDeadLettersHandler>();
         services.AddScoped<ITrackKeyLifecycleHandler, TrackKeyLifecycleHandler>();
         services.AddScoped<ICalculateUsageBaselinesHandler, CalculateUsageBaselinesHandler>();
+        services.AddScoped<IListRulesHandler, ListRulesHandler>();
         return services;
     }
 
@@ -49,6 +51,7 @@ public static class MonitoringModule
         ToggleDetectionRuleEndpoint.Map(app);
         AcknowledgeAlertEndpoint.Map(app);
         ResolveAlertEndpoint.Map(app);
+        ListRulesEndpoint.Map(app);
         return app;
     }
 }
