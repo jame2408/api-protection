@@ -34,7 +34,6 @@ Feature: 驗證簽章請求
       | -301 |
       | +61  |
 
-  @ignore
   Scenario Outline: 簽章時間在容許邊界 — 通過
     When  Gateway 轉送 "key-S" 在現在 <秒> 秒簽署的請求
     Then  驗證通過，valid 為 true
