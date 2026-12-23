@@ -27,5 +27,7 @@ public class DetectionRuleConfiguration : IEntityTypeConfiguration<DetectionRule
                 condition => JsonSerializer.Serialize(condition, ConditionOptions),
                 json => JsonSerializer.Deserialize<RuleCondition>(json, ConditionOptions)!);
         builder.Property(r => r.Action).IsRequired().HasConversion<string>().HasMaxLength(20);
+        // ADR-033 §3: xmin 為樂觀並行權杖。
+        builder.Property<uint>("Version").IsRowVersion();
     }
 }

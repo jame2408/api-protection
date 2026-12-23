@@ -15,5 +15,7 @@ public class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         builder.HasIndex(t => t.Name).IsUnique();
         builder.Property(t => t.Status).IsRequired().HasConversion<string>();
         builder.Ignore(t => t.DomainEvents);
+        // ADR-033 §3: xmin 為樂觀並行權杖。
+        builder.Property<uint>("Version").IsRowVersion();
     }
 }

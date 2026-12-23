@@ -25,5 +25,7 @@ public class SecurityAlertConfiguration : IEntityTypeConfiguration<SecurityAlert
         builder.HasIndex(a => new { a.RuleId, a.KeyId, a.DetectedAt });
         builder.HasIndex(a => new { a.TenantId, a.DetectedAt });
         builder.Ignore(a => a.DomainEvents);
+        // ADR-033 §3: xmin 為樂觀並行權杖。
+        builder.Property<uint>("Version").IsRowVersion();
     }
 }

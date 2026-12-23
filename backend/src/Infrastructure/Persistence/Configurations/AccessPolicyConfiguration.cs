@@ -24,5 +24,7 @@ public class AccessPolicyConfiguration
         });
         builder.HasIndex(p => p.KeyId).IsUnique();
         builder.Ignore(p => p.DomainEvents);
+        // ADR-033 §3: xmin 為樂觀並行權杖。
+        builder.Property<uint>("Version").IsRowVersion();
     }
 }
