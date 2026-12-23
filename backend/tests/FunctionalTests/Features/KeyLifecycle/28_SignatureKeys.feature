@@ -44,7 +44,6 @@ Feature: 簽章金鑰
     Then  新金鑰為簽章金鑰，thumbprint 為新公鑰的，不含 rawKey
     And   "key-S" 進入寬限期
 
-  @ignore
   Scenario Outline: 輪替簽章金鑰沒有換公鑰 — 拒絕
     Given 簽章金鑰 "key-S" 的 scope 為 "pii:read"
     When  操作者輪替 "key-S"，公鑰為<公鑰>
