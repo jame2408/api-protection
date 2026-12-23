@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.TeamAccess.ChangeAdmins;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TeamAccess.RegisterTeam;
 using ApiKeyManagement.TestInfrastructure;
@@ -65,6 +66,21 @@ public class TeamSteps(FunctionalTestContext ctx)
     public Task WhenRegisteringTeamWithoutAdmins(string name, string consumerId)
         => CaptureAsync(_ctx.Client.PostAsJsonAsync(
             TeamsUrl, new RegisterTeamEndpoint.Request(name, consumerId, [])));
+
+    [When(@"操作者將團隊 ""([^""]*)"" 的管理者改為 ""([^""]*)""")]
+    public async Task WhenChangingAdmins(string name, string admin)
+    {
+        var team = await TeamNamedAsync(name);
+        await CaptureAsync(_ctx.Client.PutAsJsonAsync(
+            $"{TeamsUrl}/{team.Id}/admins", new ChangeAdminsEndpoint.Request([admin])));
+    }
+
+    [Then(@"團隊 ""([^""]*)"" 的管理者為 ""([^""]*)""")]
+    public async Task ThenAdminsAre(string name, string admin)
+    {
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK, _ctx.ResponseBody);
+        (await TeamNamedAsync(name)).AdminSubjects.Should().Equal(admin);
+    }
 
     [Then(@"團隊 ""([^""]*)"" 建立成功，管理者為 ""([^""]*)""")]
     public async Task ThenTeamCreated(string name, string admin)

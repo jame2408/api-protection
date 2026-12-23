@@ -4,6 +4,9 @@ public interface ITeamRepository
 {
     void Add(Team team);
 
+    /// <summary>Tracked; null when the tenant has no such team.</summary>
+    Task<Team?> GetByIdAsync(Guid teamId, string tenantId, CancellationToken cancel = default);
+
     Task<bool> ExistsNameAsync(string tenantId, string name, CancellationToken cancel = default);
 
     Task<Team?> GetByConsumerAsync(string tenantId, string consumerId, CancellationToken cancel = default);

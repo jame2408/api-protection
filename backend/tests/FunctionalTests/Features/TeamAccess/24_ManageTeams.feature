@@ -22,7 +22,6 @@ Feature: 管理團隊與 scope 歸屬
     When  操作者註冊團隊 "payments"，Consumer 為 "consumer-pay"，不指定管理者
     Then  回應為錯誤 400 VALIDATION_ERROR:admins_empty
 
-  @ignore
   Scenario: TenantAdmin 更新團隊管理者 — 成功
     Given 租戶 "tenant-A" 有下列團隊
       | team     | consumer     | admin |

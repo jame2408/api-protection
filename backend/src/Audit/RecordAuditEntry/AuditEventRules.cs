@@ -65,6 +65,11 @@ internal static class AuditEventRules
                 After = payload => Copy(payload.GetProperty("after")),
             },
             ["TeamRegistered"] = new(AuditActions.TeamRegistered) { After = payload => Pick(payload, TeamAttributes) },
+            ["TeamAdminsChanged"] = new(AuditActions.TeamAdminsChanged)
+            {
+                Before = payload => Admins(payload.GetProperty("previousAdminSubjects")),
+                After = payload => Admins(payload.GetProperty("adminSubjects")),
+            },
             ["AnomalyDetected"] = new(AuditActions.AnomalyDetected)
             {
                 After = payload => Copy(payload.GetProperty("details")),
@@ -87,6 +92,8 @@ internal static class AuditEventRules
     };
 
     private static JsonNode? Copy(JsonElement element) => JsonNode.Parse(element.GetRawText());
+
+    private static JsonObject Admins(JsonElement subjects) => new() { ["adminSubjects"] = Copy(subjects) };
 
     private static JsonObject Status(string? status) => new() { ["status"] = status };
 

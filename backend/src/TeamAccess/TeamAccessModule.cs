@@ -1,5 +1,6 @@
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedWeb;
+using ApiKeyManagement.TeamAccess.ChangeAdmins;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TeamAccess.RegisterTeam;
 using Microsoft.AspNetCore.Builder;
@@ -26,12 +27,14 @@ public static class TeamAccessModule
     {
         services.AddSingleton(FailureStatuses);
         services.AddScoped<IRegisterTeamHandler, RegisterTeamHandler>();
+        services.AddScoped<IChangeAdminsHandler, ChangeAdminsHandler>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapTeamAccessEndpoints(this IEndpointRouteBuilder app)
     {
         RegisterTeamEndpoint.Map(app);
+        ChangeAdminsEndpoint.Map(app);
         return app;
     }
 }

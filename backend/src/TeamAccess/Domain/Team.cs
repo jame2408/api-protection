@@ -45,6 +45,13 @@ public class Team : AggregateRoot<Guid>
 
     public bool IsAdmin(string subject) => AdminSubjects.Contains(subject, StringComparer.Ordinal);
 
+    public void ChangeAdmins(IReadOnlyList<string> adminSubjects, DateTimeOffset now)
+    {
+        var previous = AdminSubjects;
+        AdminSubjects = adminSubjects;
+        AddDomainEvent(new TeamAdminsChanged(Guid.NewGuid(), now, Id, TenantId, previous, adminSubjects));
+    }
+
     public static Team Register(
         string tenantId, string name, string consumerId, IReadOnlyList<string> adminSubjects, DateTimeOffset now)
     {
