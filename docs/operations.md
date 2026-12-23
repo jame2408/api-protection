@@ -160,6 +160,19 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 - validate-key 的 IP 白名單比對請求 body 的 `sourceIp`，與此設定無關。
 - 放在管理介面前面的反向代理或 Ingress 必須保留原始 `Host` 標頭，否則狀態變更請求的 `Origin` 檢查會失敗。
 
+## Ingress 需求
+
+Ingress 不在清單內，自行建立時要滿足（以 ingress-nginx 的 annotation 為例）：
+
+| 項目 | 需求 |
+|:-----|:-----|
+| request body 上限 | API 收 1 MiB 以內（`proxy-body-size: 1m`，即 nginx 預設）；管理介面的登入與 BFF 為 64 KiB 以內 |
+| 回應標頭緩衝 | 管理介面回應的 `Set-Cookie` 合計可到約 7,000 字元，需 `proxy-buffer-size: 16k` |
+| 請求標頭緩衝 | 單行 8k 足夠（nginx 預設） |
+
+IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面拒絕登入；應在 IdP 端減少放進 token 的宣告（群組、
+角色清單等）。
+
 ## 啟動必要設定
 
 下列任一缺漏或格式錯誤（最後兩列依驗證模式擇一），服務拒絕啟動，錯誤訊息只列鍵名、不含值。環境變數以 `__` 取代 `:`。
@@ -207,8 +220,7 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 - API 與管理介面都要能連到 IdP。`deploy/k8s/base/networkpolicy.yaml` 把管理介面的 egress 限在 API 與 DNS，
   接 IdP 時要在 overlay 另加一條放行 IdP 的 `NetworkPolicy`。
 - 使用者看到的網址必須等於 `NUXT_APP_ORIGIN`，換一個主機名稱開啟會在 callback 失敗。
-- 大的 token 會讓 session cookie 分成數段（合計約 11 KiB 以內）。反向代理的請求標頭緩衝要放得下，
-  nginx 類的代理需調高 `large_client_header_buffers` 與 `proxy_buffer_size`。
+- session cookie 的大小限制見「Ingress 需求」。
 
 ### IdP 無法連線時
 
@@ -237,7 +249,32 @@ docker compose --profile oidc down -v
 - 每項去空白後須為 1 至 200 字元，否則拒絕啟動，訊息指出索引。寫成單一字串（漏寫索引）同樣拒絕啟動。
 - 有設定項目時，資料庫須可連線且已套用 migration，否則啟動失敗。
 - 只新增不刪除：從設定移除不會影響資料表與既有金鑰。要停用某個 scope 需直接處理 `ScopeRegistry` 資料表，之後新金鑰才無法選用它。
+- 設定檔的 scope 是平台核可、無擁有者的。團隊自行註冊的 scope 要經 PlatformAdmin 核可才能使用（ADR-035 §6）。
+- 設定檔的名稱已被團隊擁有或待核可時，啟動記一筆 Error 指出名稱，資料不變、服務照常啟動。處理方式：待核可者在
+  管理介面（或 `POST /api/v1/admin/scopes/{scope}/reject`）拒絕；已擁有者確認是否誤註冊，要收回就用
+  `PUT /api/v1/admin/scopes/{scope}/owner` 帶 `{"teamId": null}`。
 - 未設定且資料表為空時，啟動記一筆 Warning，此時無法建立任何金鑰。
+
+## 資安處置：收回授權
+
+收回授權（`POST …/access-grants/{grantId}/revoke`）只撤銷**掛著該授權**（`grantId`）的金鑰。沒有 `grantId` 的存量
+金鑰不受影響、仍可通過驗證：例如 scope 指派擁有者之前發出的、或以 `force` 指派擁有者時保留下來的。它們只在下次
+輪替時被擋（`SCOPE_NOT_GRANTED`）。
+
+懷疑提供方的 API 遭濫用時，收回授權後再查出這類金鑰（把 `<提供方 teamId>` 換掉）：
+
+```sql
+SELECT DISTINCT k."Id", k."TenantId", k."ConsumerId", k."Name", k."Status", k."Scopes"
+FROM "Teams" t
+JOIN "ScopeRegistry" s ON s."OwnerTeamId" = t."Id"
+JOIN "ApiKeys" k ON k."Scopes" ? s."ScopeName"
+WHERE t."Id" = '<提供方 teamId>'
+  AND k."GrantId" IS NULL
+  AND k."Status" NOT IN ('Revoked', 'Expired')
+  AND (k."TenantId", k."ConsumerId") <> (t."TenantId", t."ConsumerId");
+```
+
+確認後逐把撤銷（`POST /api/v1/tenants/{tenantId}/keys/{keyId}/revoke`，SecurityAdmin 或該租戶的管理者）。
 
 ## 死信
 

@@ -65,6 +65,8 @@ Active 期間可掛一筆待審修改（pendingScopes），核准後取代 scope
 | C10 RejectAmendment | 提供方團隊管理者 | 有待審修改；reason 必填 | 清除 pendingScopes | AccessGrantAmendmentRejected |
 | C11 Revoke | 提供方團隊管理者、SecurityAdmin、PlatformAdmin | status = Active；reason 必填 | Revoked，並撤銷其下所有非終態金鑰 | AccessGrantRevoked（另有各把 KeyRevoked） |
 
+C11 只撤銷掛著該 `grantId` 的金鑰；沒有 `grantId` 的存量金鑰（scope 指派擁有者之前發出者）不受影響（處置見 `docs/operations.md`）。
+
 `scopes` 是整批集合（不是增量）。修改不回寫既有金鑰（快照語意）；金鑰下次輪替時依當下的 grant 檢查。
 
 ### 2.2 不變條件

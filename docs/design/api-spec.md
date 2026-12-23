@@ -1650,6 +1650,7 @@ JWT Claims：
 - 建立金鑰與輪替的 body 增加可選 `grantId`；輪替未給時沿用原金鑰的。
 - 金鑰要求的 scope 只要有一個屬於別的團隊，就必須帶 `grantId`，且所有 scope 都在該授權內。
 - 金鑰列表、搜尋與詳情回應增加 `grantId`（無授權為 `null`）。
+- 收回授權只撤銷掛著該 `grantId` 的金鑰；沒有 `grantId` 的存量金鑰（例如 scope 指派擁有者之前發出的）不受影響，仍可通過驗證，下次輪替時才依當下規則檢查。查詢方式見 `docs/operations.md`「資安處置：收回授權」。
 - `GET /api/v1/scopes` 維持字串陣列。
 
 #### Errors

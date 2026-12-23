@@ -70,7 +70,7 @@ bash scripts/dev-jwt.sh SecurityAdmin
 
 建立金鑰時 scope 必須已在 Scope Registry。服務啟動時把 `ScopeRegistry:Scopes` 內尚未存在的項目寫進去（所有環境皆同；只新增、不刪除，需先套用 migration）。開發環境在 `appsettings.Development.json` 給了 `orders:read`、`orders:write`、`payments:read`。
 
-目前沒有 scope 管理 API：scope 由誰擁有仍待裁決（`docs/adr/adr-027-team-access-bc-and-sharedkernel-contract.md`），裁決前以設定登錄。
+這些是平台核可、無擁有者的 scope。團隊也能自行註冊（`POST …/teams/{teamId}/scopes`），狀態為 `Pending`，經 PlatformAdmin 核可後才能用於金鑰與授權；核可、拒絕與擁有者的指派、轉移、收回走 `/api/v1/admin/scopes`（`docs/adr/adr-035-team-access-authorization-and-cascade.md` §6、`docs/design/api-spec.md` §3.6）。
 
 ### 走一遍主流程
 
