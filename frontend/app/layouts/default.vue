@@ -13,6 +13,7 @@ const links: { to: string, label: string, permission?: Permission }[] = [
   { to: '/keys', label: '金鑰' },
   { to: '/teams', label: '團隊', permission: 'viewTeams' },
   { to: '/access-grants', label: '存取授權', permission: 'viewTeams' },
+  { to: '/scopes', label: 'Scope', permission: 'viewScopes' },
   { to: '/alerts', label: '警報', permission: 'viewAlerts' },
   { to: '/rules', label: '偵測規則', permission: 'manageRules' },
   { to: '/audit', label: '稽核', permission: 'viewAudit' },

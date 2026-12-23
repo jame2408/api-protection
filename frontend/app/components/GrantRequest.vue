@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AccessGrant, Team } from '~/utils/models'
+import type { AccessGrant, Team, TeamScope } from '~/utils/models'
 import { checkJustification, checkScopes } from '~~/shared/utils/validation'
 
 const props = defineProps<{ teams: Team[] }>()
@@ -19,7 +19,7 @@ const draft = reactive({
 const toItems = (list: Team[]) => list.map(t => ({ label: t.name, value: t.teamId }))
 
 const offered = useResource(async () => (draft.providerTeamId
-  ? (await api<{ data: string[] }>(path(`/teams/${encodeURIComponent(draft.providerTeamId)}/scopes`))).data
+  ? approvedNames((await api<{ data: TeamScope[] }>(path(`/teams/${encodeURIComponent(draft.providerTeamId)}/scopes`))).data)
   : []))
 
 watch(() => draft.providerTeamId, () => {

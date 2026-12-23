@@ -43,6 +43,9 @@ export const ALLOWED_ROUTES: readonly Route[] = [
   put(`${KEY}/policy/ip-allowlist`),
   put(`${KEY}/policy/rate-limit`),
   get('/scopes'),
+  get('/admin/scopes', ['status', 'owned', 'name', ...PAGING]),
+  post('/admin/scopes/:scope/approve'),
+  post('/admin/scopes/:scope/reject'),
   put('/admin/scopes/:scope/owner'),
 
   get(`${TENANT}/teams`, PAGING),

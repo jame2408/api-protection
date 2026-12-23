@@ -119,6 +119,24 @@ export interface Team {
   createdAt: string
 }
 
+export type ScopeStatus = 'Pending' | 'Approved'
+
+export interface TeamScope {
+  name: string
+  status: ScopeStatus
+}
+
+/** 待核可的 scope 還不能用於授權。 */
+export const approvedNames = (scopes: TeamScope[]) => scopes.filter(s => s.status === 'Approved').map(s => s.name)
+
+/** 平台管理用的登錄表列；無主時擁有者欄位為 null。 */
+export interface AdminScope extends TeamScope {
+  ownerTeamId: string | null
+  ownerTeamName: string | null
+  ownerTenantId: string | null
+  createdAt: string | null
+}
+
 export interface AccessGrant {
   grantId: string
   providerTeamId: string

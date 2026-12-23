@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Consumer, Team } from '~/utils/models'
+import type { Consumer, Team, TeamScope } from '~/utils/models'
 import { checkScopeName, checkSubjects, parseSubjects } from '~~/shared/utils/validation'
 
 const props = defineProps<{ teamId: string }>()
@@ -11,9 +11,8 @@ const form = useSubmit()
 
 const base = () => path(`/teams/${encodeURIComponent(props.teamId)}`)
 const team = useResource(() => api<Team>(base()))
-const scopes = useResource(() => api<{ data: string[] }>(`${base()}/scopes`))
+const scopes = useResource(() => api<{ data: TeamScope[] }>(`${base()}/scopes`))
 const consumers = useResource(() => fetchAll<Consumer>(api, path('/consumers')))
-const registry = useResource(() => api<{ data: string[] }>('/scopes'))
 
 function load() {
   team.reload()
@@ -30,9 +29,9 @@ const consumerLabel = computed(() => {
 
 const canRegister = computed(() => team.data.value?.isAdmin === true && allows('actForTeam'))
 
-type Action = 'admins' | 'register' | 'assign'
+type Action = 'admins' | 'register'
 const active = ref<Action | null>(null)
-const draft = reactive({ admins: '', name: '', scope: '' })
+const draft = reactive({ admins: '', name: '' })
 const open = computed({
   get: () => active.value !== null,
   set: (value) => { if (!value) active.value = null },
@@ -40,19 +39,13 @@ const open = computed({
 
 function start(action: Action) {
   form.reset()
-  Object.assign(draft, { admins: team.data.value?.adminSubjects?.join('\n') ?? '', name: '', scope: '' })
+  Object.assign(draft, { admins: team.data.value?.adminSubjects?.join('\n') ?? '', name: '' })
   active.value = action
-  if (action === 'assign') registry.reload()
 }
-
-// API 沒有提供 scope 的擁有者清單；已被別隊擁有的由 API 拒絕。
-const assignable = computed(() =>
-  (registry.data.value?.data ?? []).filter(s => !scopes.data.value?.data.includes(s)))
 
 const META: Record<Action, { title: string, confirm: string, description?: string }> = {
   admins: { title: '編輯管理者', confirm: '儲存' },
-  register: { title: '登錄 scope', confirm: '登錄', description: '登錄後歸這個團隊所有，其他團隊要經授權才能使用；名稱全域唯一，無法移除。' },
-  assign: { title: '指派無主 scope', confirm: '指派', description: '指派後無法變更。已發出的金鑰不受影響，下次輪替時需要授權。' },
+  register: { title: '登錄 scope', confirm: '登錄', description: '名稱全域唯一。平台管理員核可後才能使用；之後歸這個團隊所有，其他團隊要經授權。' },
 }
 
 function request(action: Action): [string | null, () => Promise<unknown>] {
@@ -60,12 +53,8 @@ function request(action: Action): [string | null, () => Promise<unknown>] {
     const adminSubjects = parseSubjects(draft.admins)
     return [checkSubjects(adminSubjects), () => api(`${base()}/admins`, { method: 'PUT', body: { adminSubjects } })]
   }
-  if (action === 'register') {
-    const name = draft.name.trim()
-    return [checkScopeName(name), () => api(`${base()}/scopes`, { method: 'POST', body: { name } })]
-  }
-  return [draft.scope ? null : '請選擇 scope。', () => api(
-    `/admin/scopes/${encodeURIComponent(draft.scope)}/owner`, { method: 'PUT', body: { teamId: props.teamId } })]
+  const name = draft.name.trim()
+  return [checkScopeName(name), () => api(`${base()}/scopes`, { method: 'POST', body: { name } })]
 }
 
 async function save() {
@@ -150,13 +139,13 @@ async function save() {
           </h2>
           <div class="flex flex-wrap gap-2">
             <UButton
-              v-if="allows('assignScopeOwner')"
+              v-if="allows('viewScopes')"
               color="neutral"
               variant="outline"
               size="sm"
-              @click="start('assign')"
+              to="/scopes"
             >
-              指派無主 scope
+              Scope 管理
             </UButton>
             <UButton
               v-if="canRegister"
@@ -182,10 +171,14 @@ async function save() {
           >
             <li
               v-for="scope in scopes.data.value!.data"
-              :key="scope"
-              class="break-all p-3 font-mono text-sm"
+              :key="scope.name"
+              class="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
             >
-              {{ scope }}
+              <span class="min-w-0 break-all font-mono">{{ scope.name }}</span>
+              <StatusBadge
+                :label="SCOPE_STATUS[scope.status]"
+                :fallback="scope.status"
+              />
             </li>
           </ul>
         </ListState>
@@ -210,7 +203,7 @@ async function save() {
       v-model="draft.admins"
     />
     <UFormField
-      v-else-if="active === 'register'"
+      v-else
       label="scope 名稱"
       required
       help="格式 resource:action，例如 orders:read。"
@@ -221,23 +214,5 @@ async function save() {
         :maxlength="200"
       />
     </UFormField>
-    <template v-else>
-      <ErrorAlert
-        :error="registry.error.value"
-        @retry="registry.reload()"
-      />
-      <UFormField
-        label="scope"
-        required
-      >
-        <USelect
-          v-model="draft.scope"
-          :items="assignable"
-          placeholder="選擇 scope"
-          class="w-full"
-          :loading="registry.loading.value"
-        />
-      </UFormField>
-    </template>
   </FormModal>
 </template>

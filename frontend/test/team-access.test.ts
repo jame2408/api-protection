@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AUDIT_ACTIONS, GRANT_STATUS, RESOURCE_TYPES } from '../app/utils/labels'
 import { resolveUpstream } from '../server/utils/allowlist'
-import { errorMessage } from '../shared/utils/errors'
+import { errorMessage, toApiError } from '../shared/utils/errors'
 import { diffScopes, grantActions, usableGrants } from '../shared/utils/grant'
 import { can } from '../shared/utils/roles'
 import { checkJustification, checkScopeName, checkSubjects, parseSubjects } from '../shared/utils/validation'
@@ -50,6 +50,35 @@ describe('Team Access 的 BFF 允許清單', () => {
     expect(resolve('GET', `${T}/teams/a:b`)).toBeNull()
     expect(resolve('GET', `${T}/access-grants/a.b`)).toBeNull()
     expect(resolve('GET', `${T}/teams/a%3Ab`)).toBeNull()
+  })
+})
+
+describe('scope 管理', () => {
+  it('列表只帶 status、owned、name 與分頁參數', () => {
+    expect(resolve('GET', '/admin/scopes', 'status=Pending&owned=false&name=a&pageSize=10&cursor=c&x=1'))
+      .toBe('/api/v1/admin/scopes?status=Pending&owned=false&name=a&pageSize=10&cursor=c')
+  })
+
+  it.each(['approve', 'reject'])('轉發 %s', (action) => {
+    expect(resolve('POST', `/admin/scopes/orders%3Aread/${action}`)).toBe(`/api/v1/admin/scopes/orders%3Aread/${action}`)
+    expect(resolve('POST', `/admin/scopes/orders/${action}`)).toBeNull()
+  })
+
+  it('稽核動作、資源與錯誤碼有中文', () => {
+    for (const action of ['SCOPE_APPROVED', 'SCOPE_REJECTED', 'SCOPE_OWNER_CHANGED']) {
+      expect(AUDIT_ACTIONS[action], action).toBeTruthy()
+    }
+    expect(RESOURCE_TYPES.Scope).toBeTruthy()
+    for (const code of ['SCOPE_IN_USE', 'SCOPE_IN_ACTIVE_GRANT']) {
+      expect(errorMessage(code, 409)).not.toBe(errorMessage('CONFLICT', 409))
+    }
+  })
+
+  it('SCOPE_IN_USE 的受影響數量由 problem 擴充欄位取出', () => {
+    const problem = { errorCode: 'SCOPE_IN_USE', traceId: 't', affectedKeys: 3, affectedTenants: 2 }
+
+    expect(toApiError({ status: 409, data: problem }).affected).toEqual({ keys: 3, tenants: 2 })
+    expect(toApiError({ status: 409, data: { errorCode: 'CONFLICT' } }).affected).toBeUndefined()
   })
 })
 
@@ -130,7 +159,10 @@ describe('授權的可見操作', () => {
   it('角色權限', () => {
     expect(can('TenantAdmin', 'manageTeams')).toBe(true)
     expect(can('Consumer', 'manageTeams')).toBe(false)
-    expect(can('TenantAdmin', 'assignScopeOwner')).toBe(false)
+    expect(can('PlatformAdmin', 'manageScopes')).toBe(true)
+    expect(can('SecurityAdmin', 'viewScopes')).toBe(true)
+    expect(can('SecurityAdmin', 'manageScopes')).toBe(false)
+    expect(can('TenantAdmin', 'viewScopes')).toBe(false)
     expect(can('SecurityAdmin', 'actForTeam')).toBe(false)
   })
 })

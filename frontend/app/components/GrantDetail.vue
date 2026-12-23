@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AccessGrant } from '~/utils/models'
+import type { AccessGrant, TeamScope } from '~/utils/models'
 import { diffScopes, grantActions, type GrantAction } from '~~/shared/utils/grant'
 import { checkReason, checkScopes } from '~~/shared/utils/validation'
 
@@ -12,8 +12,8 @@ const form = useSubmit()
 
 const base = () => path(`/access-grants/${encodeURIComponent(props.grantId)}`)
 const grant = useResource(() => api<AccessGrant>(base()))
-const offered = useResource(async () => (await api<{ data: string[] }>(
-  path(`/teams/${encodeURIComponent(grant.data.value!.providerTeamId)}/scopes`))).data)
+const offered = useResource(async () => approvedNames((await api<{ data: TeamScope[] }>(
+  path(`/teams/${encodeURIComponent(grant.data.value!.providerTeamId)}/scopes`))).data))
 onMounted(grant.reload)
 
 interface Meta {

@@ -64,6 +64,8 @@ const MESSAGES: Record<string, string> = {
   'TEAM_CONSUMER_ALREADY_LINKED': '這個 Consumer 已經屬於某個團隊。',
   'SCOPE_NAME_DUPLICATE': '這個 scope 名稱已經被使用。',
   'SCOPE_ALREADY_OWNED': '這個 scope 已經有擁有團隊。',
+  'SCOPE_IN_USE': '有金鑰正在使用這個 scope。',
+  'SCOPE_IN_ACTIVE_GRANT': '生效中的授權包含這個 scope。請使用方先修改或收回授權（「存取授權」頁），再轉移或收回擁有權。',
   'SCOPE_NOT_OWNED_BY_PROVIDER': '申請的 scope 不屬於提供方團隊。',
   'ACCESS_GRANT_ALREADY_EXISTS': '這兩個團隊之間已經有待審或生效中的授權。',
   'GRANT_NOT_FOUND': '找不到這筆授權，或它不屬於這個 Consumer。',
@@ -88,6 +90,8 @@ export interface ApiError {
   status: number
   errorCode: string
   traceId: string | null
+  /** 只有 SCOPE_IN_USE 帶：受影響的數量。 */
+  affected?: { keys: number, tenants: number }
 }
 
 export function errorMessage(errorCode: string, status = 0): string {
@@ -114,12 +118,15 @@ export function toApiError(error: unknown): ApiError {
   const source = (error ?? {}) as { status?: number, statusCode?: number, data?: unknown }
   const status = source.status ?? source.statusCode ?? 0
   // API 的錯誤直接在本文；BFF 自己產生的錯誤包在 data 內。
-  const body = (source.data ?? {}) as { errorCode?: unknown, traceId?: unknown, data?: unknown }
+  const body = (source.data ?? {}) as Record<string, unknown>
   const data = (typeof body.errorCode === 'string' ? body : (body.data ?? {})) as typeof body
+
+  const { affectedKeys: keys, affectedTenants: tenants } = data
 
   return {
     status,
     errorCode: typeof data.errorCode === 'string' ? data.errorCode : (FALLBACK_CODES[status] ?? 'INTERNAL_ERROR'),
     traceId: typeof data.traceId === 'string' ? data.traceId : null,
+    ...(typeof keys === 'number' && typeof tenants === 'number' && { affected: { keys, tenants } }),
   }
 }

@@ -1,6 +1,6 @@
 // 假 API 的狀態跨測試延續，這裡的案例依序執行。
 import { expect, test, type Page } from '@playwright/test'
-import { login } from './login'
+import { login, tenantId } from './login'
 
 const orderConsumerId = '22222222-2222-4222-8222-222222222222'
 
@@ -46,7 +46,10 @@ test('識別碼可查；註冊團隊、登錄 scope、改管理者', async ({ pa
   await form.getByRole('textbox', { name: 'scope 名稱' }).fill('orders:export')
   await form.getByRole('button', { name: '登錄' }).click()
   await expect(form).toBeHidden()
-  await expect(page.getByTestId('team-scopes')).toContainText('orders:export')
+  await expect(page.getByTestId('team-scopes').getByRole('listitem').filter({ hasText: 'orders:export' }))
+    .toContainText('待核可')
+  // 待核可的 scope 不能拿來建立金鑰。
+  expect((await (await page.request.get('/api/bff/scopes')).json()).data).not.toContain('orders:export')
 
   await page.getByRole('button', { name: '編輯管理者' }).click()
   await form.getByRole('textbox', { name: '管理者識別碼' }).fill('fake-user\nalice')
@@ -54,22 +57,98 @@ test('識別碼可查；註冊團隊、登錄 scope、改管理者', async ({ pa
   await expect(form).toBeHidden()
   await expect(page.getByTestId('team-admins')).toContainText('alice')
   await expect(page.getByRole('button', { name: /指派/ })).toHaveCount(0)
+  // TenantAdmin 看不到 scope 管理。
+  await expect(page.getByRole('link', { name: 'Scope' })).toHaveCount(0)
+  await page.goto('/scopes')
+  await expect(page).toHaveURL(/\/$/)
 })
 
-test('PlatformAdmin 指派無主 scope', async ({ page }) => {
-  await login(page, { role: 'PlatformAdmin', tenantId: undefined })
-  await page.getByRole('combobox', { name: '租戶' }).click()
-  await page.getByRole('option', { name: '示範租戶 Acme' }).click()
-  await nav(page, '團隊')
-  await page.getByTestId('team-row').filter({ hasText: 'orders' }).getByRole('link', { name: '詳情' }).click()
+const platform = { role: 'PlatformAdmin', tenantId: undefined }
+const scopeRow = (page: Page, name: string) => page.getByTestId('scope-row').filter({ hasText: name })
 
-  await page.getByRole('button', { name: '指派無主 scope' }).click()
+async function showScopes(page: Page, view: '待核可' | '無主' | '已指派') {
+  await page.getByRole('combobox', { name: '清單' }).click()
+  await page.getByRole('option', { name: view }).click()
+}
+
+async function chooseTeam(page: Page, team: string) {
   const form = page.getByRole('dialog')
-  await form.getByRole('combobox', { name: 'scope' }).click()
-  await page.getByRole('option', { name: 'orders:write' }).click()
-  await form.getByRole('button', { name: '指派' }).click()
+  await form.getByRole('combobox', { name: '租戶' }).click()
+  await page.getByRole('option', { name: '示範租戶 Acme' }).click()
+  await form.getByRole('combobox', { name: '團隊' }).click()
+  await page.getByRole('option', { name: team, exact: true }).click()
+}
+
+/** 以目前工作階段經 BFF 寫入，省去與本案例無關的點擊。 */
+async function post(page: Page, baseURL: string, path: string, data?: object) {
+  const response = await page.request.post(`/api/bff${path}`, { headers: { origin: baseURL }, data })
+  expect(response.ok(), path).toBe(true)
+  return response.json()
+}
+
+test('PlatformAdmin 核可與拒絕待核可的 scope', async ({ page, baseURL }) => {
+  await login(page, platform)
+  const teams = await (await page.request.get(`/api/bff/tenants/${tenantId}/teams`)).json()
+  const orders = teams.data.find((t: { name: string }) => t.name === 'orders')
+  await post(page, baseURL!, `/tenants/${tenantId}/teams/${orders.teamId}/scopes`, { name: 'orders:purge' })
+
+  await nav(page, 'Scope')
+  await expect(scopeRow(page, 'orders:export')).toContainText('orders')
+  await expect(scopeRow(page, 'orders:export')).toContainText('示範租戶 Acme')
+  await scopeRow(page, 'orders:export').getByRole('button', { name: '核可' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByRole('button', { name: '確認核可' }).click()
   await expect(form).toBeHidden()
-  await expect(page.getByTestId('team-scopes')).toContainText('orders:write')
+  await expect(scopeRow(page, 'orders:export')).toHaveCount(0)
+
+  await scopeRow(page, 'orders:purge').getByRole('button', { name: '拒絕' }).click()
+  await form.getByRole('button', { name: '確認拒絕' }).click()
+  await expect(form.getByRole('alert')).toContainText('請填寫原因')
+  await form.getByRole('textbox', { name: '原因' }).fill('名稱與其他系統相同')
+  await form.getByRole('button', { name: '確認拒絕' }).click()
+  await expect(form).toBeHidden()
+  await expect(page.getByText('沒有符合條件的 scope。')).toBeVisible()
+
+  await showScopes(page, '已指派')
+  await expect(scopeRow(page, 'orders:export')).toContainText('已核可')
+  await expect(scopeRow(page, 'orders:purge')).toHaveCount(0)
+})
+
+test('指派無主 scope；會影響既有金鑰時要再次確認；收回', async ({ page }) => {
+  await login(page, platform)
+  await nav(page, 'Scope')
+  await showScopes(page, '無主')
+  const form = page.getByRole('dialog')
+
+  await scopeRow(page, 'orders:write').getByRole('button', { name: '指派' }).click()
+  await form.getByRole('button', { name: '確認指派' }).click()
+  await expect(form.getByRole('alert')).toContainText('請選擇團隊')
+  // 用到 orders:write 的金鑰都屬於 orders 團隊的 Consumer，直接成功。
+  await chooseTeam(page, 'orders')
+  await form.getByRole('button', { name: '確認指派' }).click()
+  await expect(form).toBeHidden()
+  await expect(scopeRow(page, 'orders:write')).toHaveCount(0)
+
+  await scopeRow(page, 'orders:read').getByRole('button', { name: '指派' }).click()
+  await chooseTeam(page, 'payments')
+  await form.getByRole('button', { name: '確認指派' }).click()
+  const warning = form.getByTestId('scope-in-use')
+  await expect(warning).toContainText(/\d+ 把金鑰/)
+  await expect(warning).toContainText(/\d+ 個租戶/)
+  const force = form.getByRole('button', { name: '仍要執行' })
+  await expect(force).toBeDisabled()
+  await form.getByRole('checkbox', { name: '我了解這些金鑰之後無法照原樣輪替' }).click()
+  await force.click()
+  await expect(form).toBeHidden()
+  await expect(scopeRow(page, 'orders:read')).toHaveCount(0)
+
+  await showScopes(page, '已指派')
+  await expect(scopeRow(page, 'orders:read')).toContainText('payments')
+  await scopeRow(page, 'orders:read').getByRole('button', { name: '收回' }).click()
+  await form.getByRole('button', { name: '確認收回' }).click()
+  await expect(form).toBeHidden()
+  await showScopes(page, '無主')
+  await expect(scopeRow(page, 'orders:read')).toBeVisible()
 })
 
 test('申請、核准、申請修改、審核修改', async ({ page }) => {
@@ -205,4 +284,36 @@ test('拒絕需要原因；不在名單的 Consumer 與 SecurityAdmin 看不到�
   await form.getByRole('button', { name: '確認拒絕' }).click()
   await expect(page.getByTestId('grant-status')).toHaveText('已拒絕')
   await expect(page.getByText('用途不明')).toBeVisible()
+})
+
+test('生效中授權包含的 scope 不能轉移或收回；SecurityAdmin 唯讀', async ({ page, baseURL }) => {
+  await login(page)
+  const teams = await (await page.request.get(`/api/bff/tenants/${tenantId}/teams`)).json()
+  const id = (name: string) => teams.data.find((t: { name: string }) => t.name === name).teamId
+  const grant = await post(page, baseURL!, `/tenants/${tenantId}/teams/${id('orders')}/access-requests`,
+    { providerTeamId: id('payments'), scopes: ['payments:refund'], justification: '測試用' })
+  await post(page, baseURL!, `/tenants/${tenantId}/access-grants/${grant.grantId}/approve`)
+
+  await page.context().clearCookies()
+  await login(page, platform)
+  await nav(page, 'Scope')
+  await showScopes(page, '已指派')
+  const form = page.getByRole('dialog')
+  await scopeRow(page, 'payments:refund').getByRole('button', { name: '收回' }).click()
+  await form.getByRole('button', { name: '確認收回' }).click()
+  await expect(form.getByRole('alert')).toContainText('先修改或收回授權')
+  await expect(form.getByTestId('scope-in-use')).toHaveCount(0)
+  await form.getByRole('button', { name: '取消' }).click()
+
+  await scopeRow(page, 'payments:refund').getByRole('button', { name: '轉移' }).click()
+  await chooseTeam(page, 'orders')
+  await form.getByRole('button', { name: '確認轉移' }).click()
+  await expect(form.getByRole('alert')).toContainText('先修改或收回授權')
+
+  await page.context().clearCookies()
+  await login(page, { sub: 'security', role: 'SecurityAdmin', tenantId: undefined })
+  await nav(page, 'Scope')
+  await showScopes(page, '已指派')
+  await expect(scopeRow(page, 'payments:refund')).toBeVisible()
+  await expect(page.getByTestId('scope-row').getByRole('button')).toHaveCount(0)
 })

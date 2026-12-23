@@ -35,7 +35,8 @@ const PERMISSIONS = {
   // 需要同時是團隊管理者的操作；SecurityAdmin 只能看與收回。
   actForTeam: ['PlatformAdmin', 'TenantAdmin', 'Consumer'],
   revokeAnyGrant: ['PlatformAdmin', 'SecurityAdmin'],
-  assignScopeOwner: ['PlatformAdmin'],
+  viewScopes: ['PlatformAdmin', 'SecurityAdmin'],
+  manageScopes: ['PlatformAdmin'],
 } satisfies Record<string, Role[]>
 
 export type Permission = keyof typeof PERMISSIONS

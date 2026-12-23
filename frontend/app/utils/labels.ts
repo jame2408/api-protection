@@ -1,3 +1,4 @@
+import type { ScopeStatus } from '~/utils/models'
 import type { GrantStatus } from '~~/shared/utils/grant'
 import type { KeyStatus, Role } from '~~/shared/utils/roles'
 
@@ -27,6 +28,11 @@ export const GRANT_STATUS: Record<GrantStatus, Label> = {
   Active: { text: '生效中', color: 'success' },
   Rejected: { text: '已拒絕', color: 'neutral' },
   Revoked: { text: '已收回', color: 'neutral' },
+}
+
+export const SCOPE_STATUS: Record<ScopeStatus, Label> = {
+  Pending: { text: '待核可', color: 'warning' },
+  Approved: { text: '已核可', color: 'success' },
 }
 
 export const ALERT_STATUS: Record<string, Label> = {
@@ -73,6 +79,9 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   TEAM_REGISTERED: '註冊團隊',
   TEAM_ADMINS_CHANGED: '變更團隊管理者',
   TEAM_SCOPE_REGISTERED: '登錄團隊 scope',
+  SCOPE_APPROVED: '核可 scope',
+  SCOPE_REJECTED: '拒絕 scope',
+  SCOPE_OWNER_CHANGED: '變更 scope 擁有者',
   ACCESS_REQUESTED: '申請存取授權',
   ACCESS_APPROVED: '核准存取授權',
   ACCESS_REJECTED: '拒絕存取授權',
@@ -88,6 +97,7 @@ export const RESOURCE_TYPES: Record<string, string> = {
   SecurityAlert: '安全警報',
   Team: '團隊',
   AccessGrant: '存取授權',
+  Scope: 'Scope',
 }
 
 export function options<T extends string>(map: Record<T, string | Label>): { label: string, value: T }[] {

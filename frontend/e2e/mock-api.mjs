@@ -82,13 +82,42 @@ const teams = [{
   adminSubjects: ['fake-user'], createdAt: iso(-60 * day),
 }]
 const grants = []
-const scopeOwners = new Map([['payments:read', teams[0].teamId], ['payments:refund', teams[0].teamId]])
-const owned = teamId => [...scopeOwners].filter(([, owner]) => owner === teamId).map(([name]) => name).sort()
+const registry = new Map()
+const register = (name, status, ownerTeamId = null) => registry.set(name, { name, status, ownerTeamId, createdAt: iso(0) })
+register('orders:read', 'Approved')
+register('orders:write', 'Approved')
+register('payments:read', 'Approved', teams[0].teamId)
+register('payments:refund', 'Approved', teams[0].teamId)
+const byName = (a, b) => (a.name < b.name ? -1 : 1)
+const ownerOf = name => registry.get(name)?.ownerTeamId ?? null
+const assignable = () => [...registry.values()].filter(s => s.status === 'Approved').map(s => s.name).sort()
+
+function adminScope(scope) {
+  const owner = teams.find(t => t.teamId === scope.ownerTeamId)
+  return { ...scope, ownerTeamName: owner?.name ?? null, ownerTenantId: owner?.tenantId ?? null }
+}
+
+/** 換擁有者的規則（w19 契約）：生效中授權一律擋；會讓別的 Consumer 無法輪替的金鑰需 force。 */
+function changeOwner(scope, teamId, force) {
+  if (scope.ownerTeamId && grants.some(g => g.status === 'Active' && g.scopes.includes(scope.name))) {
+    return { errorCode: 'SCOPE_IN_ACTIVE_GRANT' }
+  }
+  const target = teams.find(t => t.teamId === teamId)
+  const affected = target
+    ? keys.filter(k => !['Revoked', 'Expired'].includes(k.lifecycleStatus)
+      && k.scopes.includes(scope.name) && k.consumerId !== target.consumerId)
+    : []
+  if (affected.length > 0 && !force) {
+    return { errorCode: 'SCOPE_IN_USE', affectedKeys: affected.length, affectedTenants: 1 }
+  }
+  scope.ownerTeamId = teamId
+  return null
+}
 
 function checkGrant(grantId, forConsumer, scopes) {
   if (!grantId) {
     const own = teams.find(t => t.consumerId === forConsumer)?.teamId
-    return scopes.some(s => scopeOwners.has(s) && scopeOwners.get(s) !== own) ? 'SCOPE_NOT_GRANTED' : null
+    return scopes.some(s => ownerOf(s) && ownerOf(s) !== own) ? 'SCOPE_NOT_GRANTED' : null
   }
   const grant = grants.find(g => g.grantId === grantId && g.consumerId === forConsumer)
   if (!grant) return 'GRANT_NOT_FOUND'
@@ -111,11 +140,31 @@ function teamAccess(response, method, path, query, body, claims) {
   const refuse = (status, errorCode) => (fail(response, status, errorCode), true)
   let match
 
-  if ((match = path.match(/^\/admin\/scopes\/([^/]+)\/owner$/)) && method === 'PUT') {
-    const name = decodeURIComponent(match[1])
-    if (scopeOwners.has(name)) return refuse(409, 'SCOPE_ALREADY_OWNED')
-    scopeOwners.set(name, body.teamId)
-    return reply(200, { name, ownerTeamId: body.teamId })
+  if (path === '/admin/scopes' && method === 'GET') {
+    const owned = query.get('owned')
+    return reply(200, page([...registry.values()].filter(s =>
+      (!query.get('status') || s.status === query.get('status'))
+      && (!owned || String(s.ownerTeamId !== null) === owned)
+      && (!query.get('name') || s.name.includes(query.get('name')))).sort(byName).map(adminScope)))
+  }
+  if ((match = path.match(/^\/admin\/scopes\/([^/]+)\/(owner|approve|reject)$/))) {
+    const scope = registry.get(decodeURIComponent(match[1]))
+    if (!scope) return refuse(404, 'NOT_FOUND')
+    if (match[2] === 'owner') {
+      const problem = changeOwner(scope, body.teamId, body.force)
+      if (problem) return reply(409, { status: 409, traceId: 'fake-trace-id', ...problem })
+      return reply(200, adminScope(scope))
+    }
+    if (scope.status !== 'Pending') return refuse(409, 'INVALID_STATE_TRANSITION')
+    if (match[2] === 'approve') {
+      scope.status = 'Approved'
+      return reply(200, adminScope(scope))
+    }
+    if (!body.reason) return refuse(400, 'VALIDATION_ERROR:reason_empty')
+    registry.delete(scope.name)
+    response.writeHead(204)
+    response.end()
+    return true
   }
   if (path.match(/^\/tenants\/[^/]+\/teams$/)) {
     if (method === 'GET') return reply(200, page(teams.map(teamView)))
@@ -133,10 +182,13 @@ function teamAccess(response, method, path, query, body, claims) {
       return reply(200, teamView(team))
     }
     if (match[2] === 'scopes') {
-      if (method === 'GET') return reply(200, { data: owned(team.teamId) })
-      if (scopeOwners.has(body.name)) return refuse(409, 'SCOPE_NAME_DUPLICATE')
-      scopeOwners.set(body.name, team.teamId)
-      return reply(201, { name: body.name, ownerTeamId: team.teamId })
+      if (method === 'GET') {
+        const own = [...registry.values()].filter(s => s.ownerTeamId === team.teamId).sort(byName)
+        return reply(200, { data: own.map(({ name, status }) => ({ name, status })) })
+      }
+      if (registry.has(body.name)) return refuse(409, 'SCOPE_NAME_DUPLICATE')
+      register(body.name, 'Pending', team.teamId)
+      return reply(201, { name: body.name, ownerTeamId: team.teamId, status: 'Pending' })
     }
     const grant = {
       grantId: randomUUID(), tenantId, providerTeamId: body.providerTeamId, consumerTeamId: team.teamId,
@@ -186,7 +238,7 @@ createServer(async (request, response) => {
     // 回帶收到的轉送鏈，讓 e2e 能檢查 BFF 送了什麼。
     response.setHeader('content-type', 'application/json')
     return response.end(JSON.stringify({
-      data: [...new Set(['orders:read', 'orders:write', 'payments:read', ...scopeOwners.keys()])].sort(),
+      data: assignable(),
       forwardedFor: request.headers['x-forwarded-for'] ?? null,
     }))
   }
