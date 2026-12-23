@@ -99,7 +99,6 @@ Feature: 管理介面查詢端點
     When  操作者搜尋 "tenant-A" 的金鑰，條件為 ""
     Then  呼叫被拒絕，回應為 403 FORBIDDEN
 
-  @ignore
   Scenario: Consumer 搜尋全租戶金鑰 — 拒絕
     Given 金鑰 "key-A" 狀態為 Active
     And   操作者為租戶 "tenant-A" 的 Consumer "any-consumer"
