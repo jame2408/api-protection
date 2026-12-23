@@ -5,6 +5,7 @@ using ApiKeyManagement.Audit;
 using ApiKeyManagement.Infrastructure;
 using ApiKeyManagement.Infrastructure.BackgroundJobs;
 using ApiKeyManagement.Infrastructure.Messaging;
+using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle;
 using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.SharedWeb;
@@ -73,6 +74,13 @@ app.Services.ValidateFailureStatusMaps();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+}
+
+// launchSettings 開啟；只在 Development 生效，資料表需已套用 migration。
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("DevSeed:Enabled"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().SeedDevelopmentScopesAsync();
 }
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<UnhandledExceptionMiddleware>();

@@ -2,12 +2,98 @@
 
 Multi-tenant API key management backend (.NET 10, DDD bounded contexts, BDD-driven).
 
-## Local Development
+## 本機開發
 
-The development connection string in `backend/src/Host/appsettings.Development.json` intentionally omits the database password. Provide it once per machine via User Secrets:
+需要 .NET SDK（版本見 `global.json`）與 Docker。以下指令都在 repo 根目錄執行。
+
+### 啟動相依服務
+
+`docker-compose.yml` 只含 PostgreSQL、RabbitMQ、Redis，埠只綁 `127.0.0.1`，密碼是公開的開發值。
 
 ```bash
-dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Database=apikeymgmt_dev;Username=postgres;Password=<你的本機密碼>" --project backend/src/Host
+docker compose up -d --wait
 ```
 
-Functional tests are unaffected — they spin up their own database via Testcontainers.
+預設埠（5432／5672／15672／6379）被占用時，以 `DEV_POSTGRES_PORT`、`DEV_RABBITMQ_PORT`、`DEV_RABBITMQ_UI_PORT`、`DEV_REDIS_PORT` 換埠，並同步覆寫下表對應的設定鍵。
+
+### 必要設定
+
+缺漏或格式錯誤時服務拒絕啟動。環境變數以 `__` 取代 `:`。
+
+| 鍵 | 格式 | 開發環境 |
+|:---|:-----|:---------|
+| `ConnectionStrings:Default` | PostgreSQL 連線字串（需含 Host） | 需自行提供密碼（下方指令） |
+| `Redis:ConnectionString` | Redis 連線設定字串 | `appsettings.Development.json` 已含 |
+| `RabbitMq:Host` | amqp URI | 同上 |
+| `ApiKeyHashing:Pepper` | Base64，解碼後至少 32 bytes | 同上（僅供開發） |
+| `Jwt:SigningKey` | Base64，解碼後至少 32 bytes | 同上（僅供開發） |
+
+`Notifications:WebhookUrl` 為選填，見 `docs/operations.md`。
+
+### 套用 migration 並啟動
+
+```bash
+export ConnectionStrings__Default="Host=localhost;Database=apikeymgmt_dev;Username=postgres;Password=dev-only-password"
+export ASPNETCORE_ENVIRONMENT=Development
+
+dotnet tool restore
+dotnet ef database update --project backend/src/Infrastructure --startup-project backend/src/Host
+dotnet run --project backend/src/Host
+```
+
+服務位於 `http://localhost:5258`。連線字串也可改用 `dotnet user-secrets set "ConnectionStrings:Default" "<連線字串>" --project backend/src/Host` 保存。
+
+### 開發用 JWT
+
+`scripts/dev-jwt.sh` 以 `appsettings.Development.json` 的 `Jwt:SigningKey` 簽發一小時有效的 token：
+
+```bash
+bash scripts/dev-jwt.sh PlatformAdmin
+bash scripts/dev-jwt.sh TenantAdmin <tenantId>
+bash scripts/dev-jwt.sh Consumer <tenantId> <consumerId>
+bash scripts/dev-jwt.sh System          # validate-key 的呼叫端（Gateway）
+bash scripts/dev-jwt.sh SecurityAdmin
+```
+
+### 範例 scope
+
+建立金鑰時 scope 必須已在 Scope Registry。目前沒有管理端點，開發環境由啟動設定檔開啟的 `DevSeed:Enabled` 在啟動時寫入 `orders:read`、`orders:write`、`payments:read`（只在 `Development` 生效，需先套用 migration）。**Production 的 scope 登錄方式尚未決定。**
+
+### 走一遍主流程
+
+| 步驟 | 端點 | 角色 |
+|:-----|:-----|:-----|
+| 建立租戶 `{"name"}` | `POST /api/v1/admin/tenants` | PlatformAdmin |
+| 註冊 consumer `{"name"}` | `POST /api/v1/tenants/{tenantId}/consumers` | TenantAdmin |
+| 建立金鑰 `{"name","environment","scopes","expiresAt"}` | `POST /api/v1/tenants/{tenantId}/consumers/{consumerId}/keys` | TenantAdmin |
+| 驗證 `{"apiKey","sourceIp","requestedScope"}` | `POST /api/internal/v1/validate-key` | System |
+| 撤銷 `{"reason"}` | `POST /api/v1/tenants/{tenantId}/keys/{keyId}/revoke` | TenantAdmin |
+| 查稽核紀錄 | `GET /api/v1/tenants/{tenantId}/audit-logs` | TenantAdmin |
+
+完整金鑰只在建立回應的 `rawKey` 出現一次。稽核紀錄經 outbox 與 RabbitMQ 非同步寫入，幾秒後才查得到。
+
+結束後 `docker compose down`（加 `-v` 一併清除資料）。
+
+## 測試
+
+```bash
+dotnet test backend/ApiKeyManagement.slnx     # 單元、架構、BDD 功能測試
+bash scripts/ci-checks.sh full                # 完整 gate（與 CI 相同）
+```
+
+功能測試用 Testcontainers 自起相依服務，不需要上面的 compose，只需要 Docker。
+
+### 效能 smoke
+
+量 validate-key 的 P50／P95／P99／RPS（成功與兩種失敗路徑），斷言 P99 < 50ms 且 ≥ 100 RPS。預設略過、不在 CI 執行，因為數字取決於機器；請在閒置的機器上跑。
+
+```bash
+PERF_SMOKE=1 dotnet test backend/tests/FunctionalTests/ -c Release \
+  --filter "Category=Performance" --logger "console;verbosity=detailed"
+```
+
+負載產生器與服務在同一行程、相依服務在本機容器，結果是回歸參考值，不是 production 容量。
+
+## 維運
+
+見 `docs/operations.md`。
