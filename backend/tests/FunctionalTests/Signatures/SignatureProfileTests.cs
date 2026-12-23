@@ -102,10 +102,56 @@ public class SignatureProfileTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("?")]
+    public void AbsentQueryIsASingleQuestionMark(string? query)
+    {
+        using var signer = new TestSigner();
+        var signed = signer.Sign(
+            [("@method", "GET"), ("@authority", "api.example.com"), ("@path", "/"), ("@query", "?")], Params());
+        var facts = new SignedRequestFacts(
+            "GET", "api.example.com", "/", query, null, null, SHA256.HashData([]),
+            signed.SignatureInput, signed.Signature);
+
+        SignatureProfile.TryParse(facts, out var parsed).Should().BeTrue();
+        SignaturePublicKey.TryParse(signer.PublicKeyPem, out var spki, out _).Should().BeTrue();
+        SignaturePublicKey.Verify(spki, parsed!.SignatureBase, parsed.Signature).Should().BeTrue();
+    }
+
+    [Fact]
+    public void SignatureParamsLine_IsReserialised_NotCopied()
+    {
+        using var signer = new TestSigner();
+        var signed = signer.Sign(Components(), Params());
+        var loose = signed.SignatureInput
+            .Replace("=(\"@method\" \"@authority\"", "=(   \"@method\"   \"@authority\"")
+            .Replace("\"content-digest\")", "\"content-digest\"  )")
+            .Replace(";created=1000", ";  created=0001000");
+        loose.Should().NotBe(signed.SignatureInput);
+
+        SignatureProfile.TryParse(Facts((loose, signed.Signature)), out var parsed).Should().BeTrue();
+
+        SignaturePublicKey.TryParse(signer.PublicKeyPem, out var spki, out _).Should().BeTrue();
+        SignaturePublicKey.Verify(spki, parsed!.SignatureBase, parsed.Signature).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("content-type")]
+    [InlineData("content-digest")]
+    public void WithoutContent_ACoveredFieldMustStillBePresent(string component)
+    {
+        using var signer = new TestSigner();
+        var signed = signer.Sign([.. Components(withBody: false), (component, "x")], Params());
+
+        SignatureProfile.TryParse(Facts(signed, withBody: false), out _).Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData("API.example.com", "api.example.com")]
     [InlineData("api.example.com:443", "api.example.com")]
-    [InlineData("api.example.com:80", "api.example.com")]
-    [InlineData("api.example.com:", "api.example.com")]
+    [InlineData("api.example.com:80", "api.example.com:80")]
+    [InlineData("api.example.com:", "api.example.com:")]
     [InlineData("api.example.com:8443", "api.example.com:8443")]
     [InlineData("api.example.com:4430", "api.example.com:4430")]
     [InlineData("[::1]:443", "[::1]")]

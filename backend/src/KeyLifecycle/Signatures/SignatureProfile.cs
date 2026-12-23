@@ -93,8 +93,8 @@ public static class SignatureProfile
     }
 
     /// <summary>
-    /// RFC 9421 §2.2.3: lower case, without the default port. The request does not say which scheme it
-    /// came over, so both default ports are dropped. Null when the value is not an authority.
+    /// RFC 9421 §2.2.3: lower case, without the default port. The profile is https only, so that port is 443;
+    /// every other port stays. Null when the value is not an authority.
     /// </summary>
     public static string? NormalizeAuthority(string authority)
     {
@@ -105,14 +105,8 @@ public static class SignatureProfile
         }
 
         var normalized = authority.ToLowerInvariant();
-        foreach (var suffix in (ReadOnlySpan<string>)[":443", ":80", ":"])
-        {
-            if (normalized.EndsWith(suffix, StringComparison.Ordinal))
-            {
-                normalized = normalized[..^suffix.Length];
-                break;
-            }
-        }
+        if (normalized.EndsWith(":443", StringComparison.Ordinal))
+            normalized = normalized[..^4];
 
         return normalized.Length == 0 || normalized[0] == ':' ? null : normalized;
     }

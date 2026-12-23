@@ -72,6 +72,11 @@ Content-Digest: sha-256=:…:
 | 時間 | `created` 不得早於現在 300 秒，不得晚於現在 60 秒 |
 | nonce | 22 至 128 個 base64url 字元（至少 128 bit） |
 | 多重簽章 | 只看帶本 tag 者，必須恰有一個；其他簽章忽略 |
+| scheme 與 `@authority` | 只支援 https。`@authority` 轉小寫並只去除 `:443`，其他埠（含 `:80`）原樣保留 |
+| `@query` | 沒有 query 時為單一 `?`（RFC 9421 §2.2.7） |
+| `@signature-params` | 由解析後的結構依 RFC 9421 §2.3 重新序列化，不截取原字串；參數順序照送來的 |
+| 有無內容 | 以 `bodySha256` 是否等於空位元組的 SHA-256 判定。有內容時 `content-digest`、`content-type` 必簽且欄位須存在；沒有內容時不強制，但列入簽章者仍須存在且正確 |
+| `Content-Encoding` | 不在本 profile 內 |
 | 內容 | `Content-Digest` 必須含 `sha-256`，且等於 Gateway 對實際收到內容計算的值 |
 
 ### 4. 驗證留在本系統，Gateway 只提供事實
@@ -89,7 +94,7 @@ Content-Digest: sha-256=:…:
 }
 ```
 
-Gateway 的義務：`authority` 用對外的主機名稱而非改寫後的；`path`／`query` 用原始未解碼的值；`bodySha256` 由它自己對原始內容計算，不得抄 header；內容在驗證通過前不得轉發。
+Gateway 的義務：`authority` 用對外的主機名稱而非改寫後的；`path`／`query` 用原始未解碼的值；帶 `Content-Encoding` 的請求直接回 415，不呼叫驗證；`bodySha256` 由它自己對原始內容計算，不得抄 header；內容在驗證通過前不得轉發。
 
 ### 5. 驗證順序
 

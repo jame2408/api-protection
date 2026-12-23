@@ -98,8 +98,8 @@ JWT Claims：
 
 **Data Plane（驗證 API）：**
 
-- mTLS 或 Internal Service Token
-- 僅限內部服務（Gateway / Sidecar）呼叫，不走 JWT
+- 僅限內部服務（Gateway / Sidecar）呼叫
+- 目前以帶 `System` 角色的 JWT 認證（ADR-024）；傳輸層的 mTLS 由部署環境提供
 
 ### 2.2 Error Response
 
@@ -1691,7 +1691,7 @@ JWT Claims：
 ## 4. Data Plane API（Internal）
 
 > **用途**：Gateway / Sidecar / SDK 在每次 API 請求時呼叫，執行金鑰驗證與存取控制。
-> **認證**：mTLS 或 Internal Service Token，不走 JWT。
+> **認證**：帶 `System` 角色的 JWT（ADR-024）。
 > **效能要求**：此 API 的延遲直接影響所有業務 API 的回應時間。目標 p99 < 5ms（含快取命中；設計目標，非驗收門檻。驗收門檻為 P99 < 50ms 且 ≥ 100 RPS，見 ADR-017 Implementation Rule 6）。
 >
 > **對照**：[Design Doc §4.7 Validation Read Model](./design-doc.md#47-validation-read-model)
@@ -1769,14 +1769,16 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | 欄位 | 必填 | 說明 |
 |:--|:--|:--|
 | `method` | 是 | 原樣（區分大小寫） |
-| `authority` | 是 | 使用方對外看到的主機名稱（含非預設埠），不是改寫後的上游位址；系統比對前轉小寫並去掉 `:443`／`:80` |
+| `authority` | 是 | 使用方對外看到的主機名稱（含非預設埠），不是改寫後的上游位址；只支援 https；系統比對前轉小寫並只去掉 `:443`，其他埠原樣保留 |
 | `path` | 否 | 原始、未解碼；空值視為 `/` |
-| `query` | 否 | 原始、未解碼、含開頭 `?`；空值視為 `?` |
+| `query` | 否 | 原始、未解碼、含開頭 `?`；`null`、`""`、`"?"` 都代表沒有 query（簽章基底中為 `?`）。其他值不以 `?` 開頭回 `400` `VALIDATION_ERROR:query_invalid` |
 | `contentType`、`contentDigest` | 有內容時 | 請求的 `Content-Type`、`Content-Digest` 欄位值 |
-| `bodySha256` | 是 | Gateway 對實際收到的內容（無內容即空字串）計算的 SHA-256，Base64。**不得抄 header** |
+| `bodySha256` | 是 | Gateway 對實際收到的內容（無內容即空字串）計算的 SHA-256，Base64。**不得抄 header**。等於空位元組的雜湊代表沒有內容 |
 | `signatureInput`、`signature` | 是 | `Signature-Input`、`Signature` 欄位值，各最長 4 KiB；同名欄位多行時以 `, ` 串接 |
 
-簽章 profile：必簽 `@method`、`@authority`、`@path`、`@query`，有內容時加 `content-digest`、`content-type`；不接受其他元件、重複元件或元件參數。參數必填 `created`、`nonce`（22–128 個 base64url 字元）、`keyid`（金鑰的 `keyId`）、`tag="apikeymgmt-v1"`；`expires`、`alg`（只能是 `ecdsa-p256-sha256`）可選；不接受其他參數。簽章為 64 bytes 的 r‖s。`created` 可早於現在至多 300 秒、晚於現在至多 60 秒。帶本 tag 的簽章必須恰有一個。結構化欄位的重複鍵一律拒絕。
+帶 `Content-Encoding` 的請求不在 profile 內：Gateway 回 415，不呼叫驗證。
+
+簽章 profile：必簽 `@method`、`@authority`、`@path`、`@query`，有內容時加 `content-digest`、`content-type`（沒有內容時不強制，但列入簽章者仍須存在且正確）；不接受其他元件、重複元件或元件參數。參數必填 `created`、`nonce`（22–128 個 base64url 字元）、`keyid`（金鑰的 `keyId`）、`tag="apikeymgmt-v1"`；`expires`、`alg`（只能是 `ecdsa-p256-sha256`）可選；不接受其他參數。`@signature-params` 行由解析後的結構依 RFC 9421 §2.3 重新序列化，參數順序照送來的。簽章為 64 bytes 的 r‖s。`created` 可早於現在至多 300 秒、晚於現在至多 60 秒。帶本 tag 的簽章必須恰有一個。結構化欄位的重複鍵一律拒絕。
 
 驗證順序：解析 → keyid 找公鑰 → 時間窗 → 驗簽 → 內容摘要 → 狀態與到期 → IP → scope → 寫入 nonce。成功回應的 `cacheable` 為 `false`，Gateway 不得快取；`Bearer` 為 `true`。
 
