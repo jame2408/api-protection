@@ -1,5 +1,6 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Scopes;
+using ApiKeyManagement.KeyLifecycle.Signatures;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 
@@ -10,6 +11,7 @@ public class CreateApiKeyHandler(
     IApiKeyRepository keyRepository,
     IScopeRegistry scopeRegistry,
     KeyGrantGuard grantGuard,
+    CredentialRequirement credentialRequirement,
     IAccessPolicyService accessPolicyService,
     IApiKeyHasher keyHasher,
     TimeProvider clock
@@ -72,6 +74,11 @@ public class CreateApiKeyHandler(
         if (expiry.IsFailure)
             return expiry.Error;
 
+        var credential = await credentialRequirement.ResolveAsync(
+            command.CredentialType, command.PublicKey, command.Scopes, cancel);
+        if (credential.IsFailure)
+            return credential.Error;
+
         // 6. Create AccessPolicy (I2) — gets policyId before creating key
         var keyId = Guid.NewGuid();
         var policy = await accessPolicyService.CreateDefaultPolicyAsync(
@@ -80,17 +87,37 @@ public class CreateApiKeyHandler(
             return FailureProvider.CreateFailure(policy.ErrorCode);
 
         // 7. Create ApiKey aggregate
-        var (apiKey, rawKey) = ApiKey.Create(
-            command.ConsumerId,
-            command.TenantId,
-            command.Name,
-            command.Environment,
-            command.Scopes,
-            command.ExpiresAt,
-            policy.PolicyId!.Value,
-            keyHasher,
-            keyId,
-            grant.Value);
+        ApiKey apiKey;
+        string? rawKey = null;
+        if (credential.Value.Type == CredentialType.Signature)
+        {
+            apiKey = ApiKey.CreateSigned(
+                command.ConsumerId,
+                command.TenantId,
+                command.Name,
+                command.Environment,
+                command.Scopes,
+                command.ExpiresAt,
+                policy.PolicyId!.Value,
+                credential.Value.Spki!,
+                credential.Value.Thumbprint!,
+                keyId,
+                grant.Value);
+        }
+        else
+        {
+            (apiKey, rawKey) = ApiKey.Create(
+                command.ConsumerId,
+                command.TenantId,
+                command.Name,
+                command.Environment,
+                command.Scopes,
+                command.ExpiresAt,
+                policy.PolicyId!.Value,
+                keyHasher,
+                keyId,
+                grant.Value);
+        }
 
         // 8. Persist — key 與 policy 在同一次提交。
         await keyRepository.SaveAsync(apiKey, cancel);
@@ -102,13 +129,16 @@ public class CreateApiKeyHandler(
             Name: apiKey.Name,
             KeyPrefix: apiKey.KeyPrefix,
             // Display-safe suffix for identifying the key after rawKey is shown once (api-spec.md §2.2).
-            TruncatedKey: "..." + rawKey[^4..],
+            TruncatedKey: rawKey is null ? null : "..." + rawKey[^4..],
             RawKey: rawKey,
             Environment: apiKey.Environment,
             Scopes: apiKey.Scopes,
             LifecycleStatus: apiKey.Status,
             PolicyId: apiKey.PolicyId,
             CreatedAt: apiKey.CreatedAt,
-            ExpiresAt: apiKey.ExpiresAt);
+            ExpiresAt: apiKey.ExpiresAt,
+            CredentialType: apiKey.CredentialType,
+            PublicKeyThumbprint: apiKey.PublicKeyThumbprint,
+            Algorithm: apiKey.CredentialType == CredentialType.Signature ? SignaturePublicKey.Algorithm : null);
     }
 }

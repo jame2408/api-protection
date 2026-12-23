@@ -1,3 +1,4 @@
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -12,7 +13,9 @@ public static class CreateApiKeyEndpoint
         string Environment,
         IReadOnlyList<string> Scopes,
         DateTimeOffset ExpiresAt,
-        Guid? GrantId = null
+        Guid? GrantId = null,
+        CredentialType? CredentialType = null,
+        string? PublicKey = null
     );
 
     public static void Map(IEndpointRouteBuilder app)
@@ -34,7 +37,9 @@ public static class CreateApiKeyEndpoint
                     Environment: request.Environment,
                     Scopes: request.Scopes,
                     ExpiresAt: request.ExpiresAt,
-                    GrantId: request.GrantId);
+                    GrantId: request.GrantId,
+                    CredentialType: request.CredentialType,
+                    PublicKey: request.PublicKey);
 
                 var result = await handler.HandleAsync(command, cancel);
 

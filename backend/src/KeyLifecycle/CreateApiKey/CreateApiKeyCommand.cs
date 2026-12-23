@@ -1,3 +1,5 @@
+using ApiKeyManagement.KeyLifecycle.Domain;
+
 namespace ApiKeyManagement.KeyLifecycle.CreateApiKey;
 
 public record CreateApiKeyCommand(
@@ -7,5 +9,7 @@ public record CreateApiKeyCommand(
     string Environment,
     IReadOnlyList<string> Scopes,
     DateTimeOffset ExpiresAt,
-    Guid? GrantId = null
+    Guid? GrantId = null,
+    CredentialType? CredentialType = null,
+    string? PublicKey = null
 );

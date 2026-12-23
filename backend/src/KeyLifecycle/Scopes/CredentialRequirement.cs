@@ -1,0 +1,28 @@
+using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.KeyLifecycle.Signatures;
+using ApiKeyManagement.SharedKernel.Domain;
+
+namespace ApiKeyManagement.KeyLifecycle.Scopes;
+
+/// <summary>The credential a new key gets; a public key only for signature keys.</summary>
+public record NewCredential(CredentialType Type, byte[]? Spki = null, string? Thumbprint = null);
+
+/// <summary>Decides and validates the credential of a key about to be issued (ADR-037 §1, §2).</summary>
+public class CredentialRequirement(IScopeRegistry scopeRegistry)
+{
+    /// <param name="requested">Null lets the scopes decide.</param>
+    public async Task<Result<NewCredential, Failure>> ResolveAsync(
+        CredentialType? requested, string? publicKey, IReadOnlyList<string> scopes,
+        CancellationToken cancel = default)
+    {
+        var required = await scopeRegistry.AnyRequiresSignatureAsync(scopes, cancel);
+        var type = requested ?? (required ? CredentialType.Signature : CredentialType.Bearer);
+        if (type == CredentialType.Bearer)
+            return new NewCredential(type);
+
+        if (!SignaturePublicKey.TryParse(publicKey, out var spki, out var thumbprint))
+            return FailureProvider.CreateFailure(ApiKeyFailureCodes.ValidationErrorPublicKeyInvalid);
+
+        return new NewCredential(type, spki, thumbprint);
+    }
+}

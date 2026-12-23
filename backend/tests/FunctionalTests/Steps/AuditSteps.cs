@@ -206,7 +206,7 @@ public class AuditSteps(FunctionalTestContext ctx)
         using var after = JsonDocument.Parse(entry.SnapshotAfter!);
         after.RootElement.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
             "keyId", "consumerId", "tenantId", "name", "environment", "scopes", "keyPrefix",
-            "expiresAt", "policyId", "grantId");
+            "expiresAt", "policyId", "grantId", "credentialType", "publicKeyThumbprint");
     }
 
     [Then(@"系統建立 AuditEntry：action 為 (\w+), resourceType 為 ""([^""]*)""")]

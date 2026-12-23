@@ -8,7 +8,6 @@ Feature: 簽章金鑰
 
   # --- 建立 ---
 
-  @ignore
   Scenario: 以公鑰建立簽章金鑰 — 系統只保存公鑰
     When  "consumer-1" 以新公鑰建立金鑰 "key-S"，scope 為 "pii:read"
     Then  回應為簽章金鑰，含 thumbprint 與演算法，不含 rawKey

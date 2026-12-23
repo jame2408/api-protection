@@ -14,5 +14,7 @@ public record KeyCreated(
     string? KeyPrefix,
     DateTimeOffset ExpiresAt,
     Guid PolicyId,
-    Guid? GrantId = null
+    Guid? GrantId = null,
+    string CredentialType = "Bearer",
+    string? PublicKeyThumbprint = null
 ) : IDomainEvent;

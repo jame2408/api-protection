@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -16,6 +17,33 @@ public sealed class TestSigner : IDisposable
     public string PublicKeyPem => _key.ExportSubjectPublicKeyInfoPem();
 
     public string PrivateKeyPem => _key.ExportPkcs8PrivateKeyPem();
+
+    public byte[] PublicKeySpki => _key.ExportSubjectPublicKeyInfo();
+
+    /// <summary>RFC 7638, computed from the key parameters.</summary>
+    public string Thumbprint
+    {
+        get
+        {
+            var point = _key.ExportParameters(false).Q;
+            var jwk = $$"""{"crv":"P-256","kty":"EC","x":"{{Base64Url.EncodeToString(point.X)}}","y":"{{Base64Url.EncodeToString(point.Y)}}"}""";
+            return Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(jwk)));
+        }
+    }
+
+    public string CompressedPublicKeyPem
+    {
+        get
+        {
+            var point = _key.ExportParameters(false).Q;
+            byte[] der =
+            [
+                .. Convert.FromHexString("3039301306072A8648CE3D020106082A8648CE3D030107032200"),
+                (byte)(2 + (point.Y![^1] & 1)), .. point.X!,
+            ];
+            return new string(PemEncoding.Write("PUBLIC KEY", der));
+        }
+    }
 
     public void Dispose() => _key.Dispose();
 

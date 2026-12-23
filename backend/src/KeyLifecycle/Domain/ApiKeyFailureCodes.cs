@@ -3,6 +3,7 @@ namespace ApiKeyManagement.KeyLifecycle.Domain;
 /// <summary>Codes of the rules the aggregate owns.</summary>
 public static class ApiKeyFailureCodes
 {
+    public const string ValidationErrorPublicKeyInvalid = "VALIDATION_ERROR:public_key_invalid";
     public const string ExpiresAtExceedsMax = "EXPIRES_AT_EXCEEDS_MAX";
     public const string ValidationErrorScopesEmpty = "VALIDATION_ERROR:scopes_empty";
     public const string ValidationErrorScopesTooMany = "VALIDATION_ERROR:scopes_too_many";

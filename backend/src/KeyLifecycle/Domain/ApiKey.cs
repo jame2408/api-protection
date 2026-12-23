@@ -92,7 +92,7 @@ public class ApiKey : AggregateRoot<Guid>
     }
 
     /// <summary>
-    /// Creates a new ApiKey. Returns the aggregate and the raw key (display once).
+    /// Creates a new bearer key. Returns the aggregate and the raw key (display once).
     /// </summary>
     public static (ApiKey key, string rawKey) Create(
         string consumerId,
@@ -106,44 +106,73 @@ public class ApiKey : AggregateRoot<Guid>
         Guid? id = null,
         Guid? grantId = null)
     {
-        // 呼叫端要先建 AccessPolicy 時，需預先決定 keyId 讓兩者互相指向。
-        var keyId = id ?? Guid.NewGuid();
         var (prefix, rawKey, keyHash) = GenerateKeyMaterial(tenantId, environment, hasher);
+        var key = New(consumerId, tenantId, name, environment, scopes, expiresAt, policyId, id, grantId);
+        key.CredentialType = CredentialType.Bearer;
+        key.KeyPrefix = prefix;
+        key.KeyHash = keyHash;
+        key.KeyLastFour = rawKey[^4..];
+        key.RecordCreated();
 
-        var key = new ApiKey
+        return (key, rawKey);
+    }
+
+    /// <summary>Creates a signature key: only the public half is ever known here (ADR-037 §1).</summary>
+    public static ApiKey CreateSigned(
+        string consumerId,
+        string tenantId,
+        string name,
+        string environment,
+        IReadOnlyList<string> scopes,
+        DateTimeOffset expiresAt,
+        Guid policyId,
+        byte[] publicKeySpki,
+        string publicKeyThumbprint,
+        Guid? id = null,
+        Guid? grantId = null)
+    {
+        var key = New(consumerId, tenantId, name, environment, scopes, expiresAt, policyId, id, grantId);
+        key.CredentialType = CredentialType.Signature;
+        key.PublicKeySpki = publicKeySpki;
+        key.PublicKeyThumbprint = publicKeyThumbprint;
+        key.RecordCreated();
+
+        return key;
+    }
+
+    // 呼叫端要先建 AccessPolicy 時，需預先決定 keyId 讓兩者互相指向。
+    private static ApiKey New(
+        string consumerId, string tenantId, string name, string environment, IReadOnlyList<string> scopes,
+        DateTimeOffset expiresAt, Guid policyId, Guid? id, Guid? grantId) => new()
         {
-            Id = keyId,
+            Id = id ?? Guid.NewGuid(),
             ConsumerId = consumerId,
             TenantId = tenantId,
             Name = name,
             Environment = environment,
             Scopes = scopes,
             Status = ApiKeyStatus.Active,
-            KeyPrefix = prefix,
-            KeyHash = keyHash,
-            KeyLastFour = rawKey[^4..],
             CreatedAt = DateTimeOffset.UtcNow,
             ExpiresAt = expiresAt,
             PolicyId = policyId,
             GrantId = grantId,
         };
 
-        key.AddDomainEvent(new KeyCreated(
-            EventId: Guid.NewGuid(),
-            OccurredAt: key.CreatedAt,
-            KeyId: keyId,
-            ConsumerId: consumerId,
-            TenantId: tenantId,
-            Name: name,
-            Environment: environment,
-            Scopes: scopes,
-            KeyPrefix: prefix,
-            ExpiresAt: expiresAt,
-            PolicyId: policyId,
-            GrantId: grantId));
-
-        return (key, rawKey);
-    }
+    private void RecordCreated() => AddDomainEvent(new KeyCreated(
+        EventId: Guid.NewGuid(),
+        OccurredAt: CreatedAt,
+        KeyId: Id,
+        ConsumerId: ConsumerId,
+        TenantId: TenantId,
+        Name: Name,
+        Environment: Environment,
+        Scopes: Scopes,
+        KeyPrefix: KeyPrefix,
+        ExpiresAt: ExpiresAt,
+        PolicyId: PolicyId,
+        GrantId: GrantId,
+        CredentialType: CredentialType.ToString(),
+        PublicKeyThumbprint: PublicKeyThumbprint));
 
     /// <summary>
     /// Revokes the key. Captures the previous status for the KeyRevoked event; guards

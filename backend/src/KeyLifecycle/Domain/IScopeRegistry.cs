@@ -7,6 +7,9 @@ public interface IScopeRegistry
 {
     Task<bool> AllExistAsync(IEnumerable<string> scopes, CancellationToken cancel = default);
 
+    /// <summary>Whether holding any of the scopes obliges a key to sign its requests (ADR-037 §2).</summary>
+    Task<bool> AnyRequiresSignatureAsync(IReadOnlyList<string> scopes, CancellationToken cancel = default);
+
     /// <summary>Tracked.</summary>
     Task<ScopeRegistryEntry?> FindAsync(string name, CancellationToken cancel = default);
 

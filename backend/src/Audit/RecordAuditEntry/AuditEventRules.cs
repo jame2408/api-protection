@@ -25,7 +25,7 @@ internal static class AuditEventRules
     private static readonly string[] KeyAttributes =
     [
         "keyId", "consumerId", "tenantId", "name", "environment", "scopes", "keyPrefix", "expiresAt", "policyId",
-        "grantId"
+        "grantId", "credentialType", "publicKeyThumbprint"
     ];
 
     private static readonly string[] TeamAttributes = ["teamId", "tenantId", "name", "consumerId", "adminSubjects"];
