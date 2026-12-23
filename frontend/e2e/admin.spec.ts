@@ -1,0 +1,193 @@
+import { expect, test, type Page } from '@playwright/test'
+import { fakeToken } from '../test/fake-token'
+
+const tenantId = '11111111-1111-4111-8111-111111111111'
+const RAW_KEY = 'NOTAREALKEY'
+
+async function login(page: Page, claims: Record<string, unknown> = {}) {
+  const token = fakeToken({ tenantId, name: '王小明', ...claims })
+  await page.goto('/login')
+  await page.getByRole('textbox', { name: 'JWT' }).fill(token)
+  await page.getByRole('button', { name: '登入' }).click()
+  await expect(page.getByTestId('session-role')).toBeVisible()
+  return token
+}
+
+/** JWT 的任何一段都不得出現在 HTML、Web Storage、document.cookie、URL 或 session 端點。 */
+async function expectTokenHidden(page: Page, token: string) {
+  const html = await (await page.request.get(page.url())).text()
+  const session = await (await page.request.get('/api/auth/session')).text()
+  const visible = await page.evaluate(() => [
+    document.documentElement.outerHTML,
+    JSON.stringify(localStorage),
+    JSON.stringify(sessionStorage),
+    document.cookie,
+    location.href,
+  ].join('\n'))
+
+  const [header, payload] = token.split('.') as [string, string]
+  for (const secret of [token, header, payload, 'FAKE-SIGNATURE']) {
+    expect(`${html}\n${session}\n${visible}`).not.toContain(secret)
+  }
+}
+
+test('登入後 token 不在瀏覽器可讀處，登出即失效', async ({ page, context }) => {
+  const token = await login(page)
+  await expect(page.getByTestId('session-role')).toHaveText('租戶管理員')
+  await expectTokenHidden(page, token)
+
+  const [cookie] = await context.cookies()
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict', secure: true })
+  expect(cookie!.value).not.toContain(token.split('.')[1])
+
+  await page.getByRole('button', { name: '登出' }).click()
+  await expect(page).toHaveURL(/\/login/)
+  expect((await page.request.get('/api/bff/scopes')).status()).toBe(401)
+})
+
+test('建立金鑰：完整金鑰只顯示一次，關閉後頁面不再含有它', async ({ page }) => {
+  const token = await login(page)
+  await page.getByRole('link', { name: '金鑰', exact: true }).click()
+  await page.getByRole('button', { name: '建立金鑰' }).click()
+
+  const form = page.getByRole('dialog')
+  await form.getByRole('button', { name: '建立', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('請選擇 Consumer')
+
+  await form.getByRole('combobox', { name: 'Consumer' }).click()
+  await page.getByRole('option', { name: 'Order Service' }).click()
+  await form.getByRole('textbox', { name: '名稱' }).fill('e2e-key')
+  await form.getByRole('checkbox', { name: 'orders:read' }).click()
+  await form.getByRole('button', { name: '建立', exact: true }).click()
+
+  const secret = page.getByTestId('secret-dialog')
+  await expect(secret.getByTestId('raw-key')).toContainText(RAW_KEY)
+  await expect(secret).toContainText('金鑰只會顯示這一次')
+  await expect(secret).toContainText('Authorization: Bearer $API_KEY')
+  await expect(secret).toContainText('不要把金鑰提交到 Git')
+
+  // 按 Esc 不得關閉。
+  await page.keyboard.press('Escape')
+  await expect(secret).toBeVisible()
+
+  await secret.getByRole('button', { name: '我已保存，關閉' }).click()
+  await expect(secret).toBeHidden()
+  await expect(page.getByTestId('key-row').filter({ hasText: 'e2e-key' })).toBeVisible()
+
+  const leftovers = await page.evaluate(() => [
+    document.documentElement.outerHTML, JSON.stringify(localStorage), JSON.stringify(sessionStorage),
+    JSON.stringify((window as unknown as { __NUXT__?: unknown }).__NUXT__ ?? null),
+  ].join('\n'))
+  expect(leftovers).not.toContain(RAW_KEY)
+  await expectTokenHidden(page, token)
+})
+
+test('撤銷需要原因與二次確認', async ({ page }) => {
+  await login(page)
+  await page.getByRole('link', { name: '金鑰', exact: true }).click()
+  const row = page.getByTestId('key-row').filter({ hasText: 'order-service-production-key' })
+  await row.getByRole('button', { name: '撤銷' }).click()
+
+  const dialog = page.getByRole('dialog')
+  const confirm = dialog.getByRole('button', { name: '確認撤銷' })
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole('checkbox', { name: '我了解撤銷無法復原' }).click()
+  await confirm.click()
+  await expect(dialog.getByRole('alert')).toContainText('請填寫原因')
+
+  await dialog.getByRole('textbox', { name: '原因' }).fill('金鑰外洩（測試）')
+  await confirm.click()
+  await expect(dialog).toBeHidden()
+  await expect(row).toContainText('已撤銷')
+  await expect(row.getByRole('button', { name: '撤銷' })).toHaveCount(0)
+})
+
+test('API 錯誤顯示中文訊息與 traceId', async ({ page }) => {
+  await login(page)
+  await page.getByRole('link', { name: '金鑰', exact: true }).click()
+  const row = page.getByTestId('key-row').filter({ hasText: 'legacy-integration' })
+  await row.getByRole('button', { name: '恢復' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '確認恢復' }).click()
+
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('目前的狀態不允許這個操作')
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('fake-trace-id')
+})
+
+test('BFF 擋下未登入、跨來源與清單外的請求，並帶安全標頭', async ({ page, baseURL }) => {
+  const document = await page.goto('/login')
+  const headers = document!.headers()
+  expect(headers['content-security-policy']).toMatch(/script-src 'self' 'nonce-[^']+'/)
+  expect(headers['content-security-policy']).toContain('frame-ancestors \'none\'')
+  expect(headers['x-frame-options']).toBe('DENY')
+  expect(headers['x-content-type-options']).toBe('nosniff')
+
+  const evil = await page.request.post('/api/auth/login', {
+    headers: { origin: 'https://evil.example.test' }, data: { token: fakeToken() },
+  })
+  expect(evil.status()).toBe(403)
+
+  await login(page)
+  const own = { origin: baseURL! }
+  expect((await page.request.post(`/api/bff/tenants/${tenantId}/keys/x/revoke`, { data: { reason: 'r' } })).status()).toBe(403)
+  expect((await page.request.post('/api/bff/internal/security/leaked-keys', { headers: own, data: {} })).status()).toBe(404)
+  expect((await page.request.get('/api/bff/openapi/v1.json')).status()).toBe(404)
+})
+
+test('Consumer 只看到自己的金鑰頁面', async ({ page }) => {
+  await login(page, { role: 'Consumer', consumerId: '22222222-2222-4222-8222-222222222222' })
+  const nav = page.getByRole('navigation', { name: '主選單' })
+  await expect(nav.getByRole('link')).toHaveText(['總覽', '金鑰'])
+
+  await page.goto('/audit')
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('API 回 401 時導回登入頁', async ({ page }) => {
+  await login(page)
+  await page.route('**/api/bff/**', route => route.fulfill({ status: 401, json: { errorCode: 'UNAUTHORIZED' } }))
+  await page.goto('/keys')
+
+  await expect(page).toHaveURL(/\/login/)
+  await expect(page.getByText('登入已失效，請重新登入。')).toBeVisible()
+})
+
+test('輪替金鑰同樣只顯示一次', async ({ page }) => {
+  await login(page)
+  await page.getByRole('link', { name: '金鑰', exact: true }).click()
+  const row = page.getByTestId('key-row').filter({ hasText: 'rotation-candidate' }).first()
+  await row.getByRole('button', { name: '輪替' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '確認輪替' }).click()
+
+  const secret = page.getByTestId('secret-dialog')
+  await expect(secret.getByTestId('raw-key')).toContainText(RAW_KEY)
+  await secret.getByRole('button', { name: '我已保存，關閉' }).click()
+  await expect(secret).toBeHidden()
+  expect(await page.content()).not.toContain(RAW_KEY)
+})
+
+test('稽核匯出：要求、查狀態、下載', async ({ page }) => {
+  await login(page)
+  await page.getByRole('link', { name: '稽核' }).click()
+  await page.getByLabel('匯出起始時間').fill('2026-01-01T00:00')
+  await page.getByLabel('匯出結束時間').fill('2026-02-01T00:00')
+  await page.getByRole('button', { name: '要求匯出' }).click()
+  await expect(page.getByText('處理中')).toBeVisible()
+
+  await page.getByRole('button', { name: '查狀態' }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('link', { name: '下載' }).click()
+  expect((await download).suggestedFilename()).toBe('audit-exp-fake-0001.csv')
+})
+
+test('API 不接受的 token 與 System 角色無法登入', async ({ page }) => {
+  await page.goto('/login')
+  const box = page.getByRole('textbox', { name: 'JWT' })
+  await box.fill(fakeToken().replace('FAKE-SIGNATURE-NOT-A-REAL-TOKEN', 'WRONG-FAKE-SIGNATURE'))
+  await page.getByRole('button', { name: '登入' }).click()
+  await expect(page.getByRole('alert').first()).toContainText('這個 token 無法使用')
+
+  await box.fill(fakeToken({ role: 'System' }))
+  await page.getByRole('button', { name: '登入' }).click()
+  await expect(page.getByRole('alert').first()).toContainText('這個角色不能使用管理介面')
+  expect(await page.context().cookies()).toEqual([])
+})
