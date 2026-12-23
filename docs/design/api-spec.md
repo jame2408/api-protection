@@ -1474,7 +1474,7 @@ JWT Claims：
 
 > **用途**：Gateway / Sidecar / SDK 在每次 API 請求時呼叫，執行金鑰驗證與存取控制。
 > **認證**：mTLS 或 Internal Service Token，不走 JWT。
-> **效能要求**：此 API 的延遲直接影響所有業務 API 的回應時間。目標 p99 < 5ms（含快取命中）。
+> **效能要求**：此 API 的延遲直接影響所有業務 API 的回應時間。目標 p99 < 5ms（含快取命中；設計目標，非驗收門檻。驗收門檻為 P99 < 50ms 且 ≥ 100 RPS，見 ADR-017 Implementation Rule 6）。
 >
 > **對照**：[Design Doc §4.7 Validation Read Model](./design-doc.md#47-validation-read-model)
 
