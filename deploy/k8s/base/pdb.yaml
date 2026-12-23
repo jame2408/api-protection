@@ -7,6 +7,8 @@ metadata:
     app.kubernetes.io/component: api
 spec:
   minAvailable: 1
+  # 未就緒的 Pod（例如資料庫停機時）本來就沒在服務，不讓它擋住節點維護。
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app.kubernetes.io/name: apikeymgmt
@@ -21,6 +23,8 @@ metadata:
     app.kubernetes.io/component: web
 spec:
   minAvailable: 1
+  # 未就緒的 Pod（例如資料庫停機時）本來就沒在服務，不讓它擋住節點維護。
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app.kubernetes.io/name: apikeymgmt

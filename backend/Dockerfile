@@ -25,7 +25,7 @@ RUN dotnet tool restore \
 FROM ${RUNTIME_IMAGE} AS migrations
 WORKDIR /app
 COPY --from=bundle /out/efbundle ./
-ENV DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/bundle DOTNET_EnableDiagnostics=0
+ENV DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/bundle DOTNET_EnableDiagnostics=0 PGGSSENCMODE=disable
 USER $APP_UID
 ENTRYPOINT ["./efbundle"]
 
@@ -33,7 +33,9 @@ FROM ${RUNTIME_IMAGE} AS api
 WORKDIR /app
 COPY --from=publish /out ./
 # 唯讀根檔案系統：關掉診斷用的 socket 檔。
-ENV DOTNET_EnableDiagnostics=0
+# Npgsql 預設先試 GSS 加密，chiseled image 沒有 libgssapi，每條新連線都會印一次載入失敗；要用 Kerberos 時
+# 換含該函式庫的 image 並覆寫 PGGSSENCMODE。
+ENV DOTNET_EnableDiagnostics=0 PGGSSENCMODE=disable
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "ApiKeyManagement.Api.dll"]

@@ -45,6 +45,12 @@ spec:
                   name: apikeymgmt-web
                   key: NUXT_OIDC_CLIENT_SECRET
                   optional: true
+          # SIGTERM 與從 Service 移除端點是並行的；先等流量停止進來再讓行程收尾。
+          # image 沒有 shell，用內建的 sleep 動作（Kubernetes 1.30 起預設可用）。
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           livenessProbe:
             httpGet:
               path: /api/health
