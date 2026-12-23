@@ -5,8 +5,10 @@ namespace ApiKeyManagement.KeyLifecycle.Domain;
 public sealed record ApiKeyWithUsage(ApiKey Key, DateTimeOffset? LastUsedAt);
 
 /// <param name="ConsumerId">Null searches every consumer of the tenant.</param>
+/// <param name="Name">Case-insensitive substring of the name.</param>
 public sealed record KeyListFilter(
-    string TenantId, string? ConsumerId, string? Environment, ApiKeyStatus? Status);
+    string TenantId, string? ConsumerId, string? Environment, ApiKeyStatus? Status,
+    string? Name = null);
 
 /// <summary>Untracked reads for the query endpoints.</summary>
 public interface IApiKeyReadRepository

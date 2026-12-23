@@ -14,19 +14,23 @@ public static class SearchKeysEndpoint
             "/api/v1/tenants/{tenantId}/keys",
             async (
                 string tenantId,
+                ApiKeyStatus? status,
+                string? environment,
+                string? consumerId,
+                string? name,
                 int? pageSize,
                 string? cursor,
                 ISearchKeysHandler handler,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
-                var filter = new KeyListFilter(tenantId, ConsumerId: null, Environment: null, Status: null);
+                var filter = new KeyListFilter(tenantId, consumerId, environment, status, name);
                 var result = await handler.HandleAsync(new SearchKeysQuery(filter, pageSize, cursor), cancel);
 
                 return result.IsFailure
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value.ToResponse());
             })
-            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "PlatformAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "SecurityAdmin", "PlatformAdmin"));
     }
 }

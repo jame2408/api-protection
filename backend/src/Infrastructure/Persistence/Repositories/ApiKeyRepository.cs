@@ -43,6 +43,11 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
             query = query.Where(k => k.Environment == environment);
         if (filter.Status is { } status)
             query = query.Where(k => k.Status == status);
+        if (!string.IsNullOrEmpty(filter.Name))
+        {
+            var pattern = LikePattern.Contains(filter.Name);
+            query = query.Where(k => EF.Functions.ILike(k.Name, pattern, LikePattern.EscapeCharacter));
+        }
 
         return query;
     }

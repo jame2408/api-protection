@@ -59,7 +59,6 @@ Feature: 管理介面查詢端點
     And   每把金鑰附所屬 Consumer 與列表欄位
     And   回應不含任何金鑰秘密
 
-  @ignore
   Scenario: 金鑰搜尋 — 依 status、environment、consumerId 與 name 篩選
     Given 系統有下列金鑰
       | name           | tenantId | consumerId | environment | status    | createdAt  | expiresAt  | lastUsedAt |
