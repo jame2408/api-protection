@@ -34,7 +34,7 @@ public class TelemetryPipelineTests(MessagingFixture fixture)
         await fixture.Factory.Services.FlushTelemetryAsync();
 
         var samples = await fixture.Factory.Services.GetRequiredService<IUsageMetricsStore>()
-            .GetSamplesAsync(key.Id, now.AddMinutes(-1), now);
+            .ReadSamplesAsync(key.Id, now.AddMinutes(-1), now).ToListAsync();
         samples.Select(s => s.Success).Should().BeEquivalentTo([true, false]);
         samples.Should().OnlyContain(s => s.TenantId == "tenant-telemetry" && s.SourceIp == "10.0.0.7");
         var stored = await db.ApiKeyUsage.AsNoTracking().SingleAsync(u => u.KeyId == key.Id);

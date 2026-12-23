@@ -25,28 +25,33 @@ public class UsageBaselineRepository(AppDbContext db) : IUsageBaselineRepository
 
         var result = await action();
         await transaction.CommitAsync(cancel);
+        // 每小時的計算在同一個 scope 走過所有金鑰，留著追蹤會讓記憶體隨金鑰數成長。
+        db.ChangeTracker.Clear();
 
         return result;
     }
 
     public async Task<IReadOnlyList<Guid>> ListCalculableAsync(
-        DateTimeOffset startedBy, CancellationToken cancel = default)
+        DateTimeOffset startedBy, Guid after, int take, CancellationToken cancel = default)
     {
         var until = startedBy.ToUniversalTime();
         return await db.UsageBaselines
             .Where(b => (b.Status == BaselineStatus.Observing || b.Status == BaselineStatus.Active)
-                && b.ObservationStartedAt <= until)
+                && b.ObservationStartedAt <= until
+                && b.Id > after)
+            .OrderBy(b => b.Id)
             .Select(b => b.Id)
+            .Take(take)
             .ToListAsync(cancel);
     }
 
-    public async Task<IReadOnlyList<UsageMinuteBucket>> GetMinuteBucketsAsync(
-        Guid keyId, DateTimeOffset since, DateTimeOffset until, CancellationToken cancel = default)
+    public IAsyncEnumerable<UsageMinuteBucket> ReadMinuteBucketsAsync(
+        Guid keyId, DateTimeOffset since, DateTimeOffset until)
     {
         var (first, end) = (since.ToUniversalTime(), until.ToUniversalTime());
-        return await db.UsageMinuteBuckets.AsNoTracking()
+        return db.UsageMinuteBuckets.AsNoTracking()
             .Where(b => b.KeyId == keyId && b.MinuteStart >= first && b.MinuteStart < end)
-            .ToListAsync(cancel);
+            .AsAsyncEnumerable();
     }
 
     public Task DeleteMinuteBucketsBeforeAsync(DateTimeOffset before, CancellationToken cancel = default)

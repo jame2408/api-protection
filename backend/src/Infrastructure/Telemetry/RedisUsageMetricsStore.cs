@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.Extensions.Options;
@@ -17,6 +18,7 @@ public sealed class RedisUsageMetricsStore(
 {
     private const string ActiveKeys = "mon:active-keys";
     private const int MaxSourceIpLength = 64;
+    private const int PageSize = 500;
 
     /// <param name="keepFor">Shortens the configured retention.</param>
     public async Task AppendAsync(
@@ -80,24 +82,36 @@ public sealed class RedisUsageMetricsStore(
         return latest.Length == 0 ? null : Decode(latest[0]).TenantId;
     }
 
-    public async Task<IReadOnlyList<Guid>> GetActiveKeyIdsAsync(
-        DateTimeOffset since, CancellationToken cancel = default)
+    public async IAsyncEnumerable<Guid> ReadActiveKeyIdsAsync(
+        DateTimeOffset since, [EnumeratorCancellation] CancellationToken cancel = default)
     {
-        var members = await redis.GetDatabase()
-            .SortedSetRangeByScoreAsync(ActiveKeys, Score(since))
-            .WaitAsync(cancel);
-
-        return members.Select(member => Guid.ParseExact(member.ToString(), "N")).ToList();
+        // 金鑰一被使用就換位置，以名次分頁會漏掉；SCAN 保證全程都在的成員至少出現一次。
+        var from = Score(since);
+        await foreach (var entry in redis.GetDatabase()
+            .SortedSetScanAsync(ActiveKeys, pageSize: PageSize).WithCancellation(cancel))
+        {
+            if (entry.Score >= from)
+                yield return Guid.ParseExact(entry.Element.ToString(), "N");
+        }
     }
 
-    public async Task<IReadOnlyList<UsageSample>> GetSamplesAsync(
-        Guid keyId, DateTimeOffset since, DateTimeOffset until, CancellationToken cancel = default)
+    public async IAsyncEnumerable<UsageSample> ReadSamplesAsync(
+        Guid keyId, DateTimeOffset since, DateTimeOffset until,
+        [EnumeratorCancellation] CancellationToken cancel = default)
     {
-        var entries = await redis.GetDatabase()
-            .SortedSetRangeByScoreWithScoresAsync(AttemptsKey(keyId), Score(since), Score(until))
-            .WaitAsync(cancel);
+        SortedSetEntry[] page;
+        for (var skip = 0L; ; skip += page.Length)
+        {
+            page = await redis.GetDatabase()
+                .SortedSetRangeByScoreWithScoresAsync(
+                    AttemptsKey(keyId), Score(since), Score(until), skip: skip, take: PageSize)
+                .WaitAsync(cancel);
+            foreach (var entry in page)
+                yield return Decode(entry);
 
-        return entries.Select(Decode).ToList();
+            if (page.Length < PageSize)
+                yield break;
+        }
     }
 
     // 兩個集合先後讀取，其間寫入的失敗可能只算進後者。

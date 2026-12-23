@@ -7,8 +7,8 @@ internal sealed class FailingAttempts(string tenantId, Guid keyId, DateTimeOffse
 {
     private const int Count = 10;
 
-    public Task<IReadOnlyList<Guid>> GetActiveKeyIdsAsync(DateTimeOffset since, CancellationToken cancel = default)
-        => Task.FromResult<IReadOnlyList<Guid>>([keyId]);
+    public IAsyncEnumerable<Guid> ReadActiveKeyIdsAsync(DateTimeOffset since, CancellationToken cancel = default)
+        => new[] { keyId }.ToAsyncEnumerable();
 
     public Task<IReadOnlyList<AttemptCounts>> CountAsync(
         IReadOnlyCollection<Guid> keyIds, DateTimeOffset since, DateTimeOffset until,
@@ -18,8 +18,7 @@ internal sealed class FailingAttempts(string tenantId, Guid keyId, DateTimeOffse
     public Task<string?> FindTenantIdAsync(Guid id, CancellationToken cancel = default)
         => Task.FromResult<string?>(tenantId);
 
-    public Task<IReadOnlyList<UsageSample>> GetSamplesAsync(
+    public IAsyncEnumerable<UsageSample> ReadSamplesAsync(
         Guid id, DateTimeOffset since, DateTimeOffset until, CancellationToken cancel = default)
-        => Task.FromResult<IReadOnlyList<UsageSample>>(
-            [.. Enumerable.Repeat(new UsageSample(tenantId, "10.0.0.1", now, false), Count)]);
+        => Enumerable.Repeat(new UsageSample(tenantId, "10.0.0.1", now, false), Count).ToAsyncEnumerable();
 }

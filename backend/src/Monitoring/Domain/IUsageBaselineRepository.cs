@@ -16,13 +16,16 @@ public interface IUsageBaselineRepository
     /// </summary>
     Task<T> InKeyScopeAsync<T>(Guid keyId, Func<Task<T>> action, CancellationToken cancel = default);
 
-    /// <summary>Keys with an observing or active baseline whose observation started by <paramref name="startedBy"/>.</summary>
+    /// <summary>
+    /// The next keys after the given one, by id, with an observing or active baseline whose observation
+    /// started by <paramref name="startedBy"/>.
+    /// </summary>
     Task<IReadOnlyList<Guid>> ListCalculableAsync(
-        DateTimeOffset startedBy, CancellationToken cancel = default);
+        DateTimeOffset startedBy, Guid after, int take, CancellationToken cancel = default);
 
     /// <summary>Per-minute request counts of one key within [since, until).</summary>
-    Task<IReadOnlyList<UsageMinuteBucket>> GetMinuteBucketsAsync(
-        Guid keyId, DateTimeOffset since, DateTimeOffset until, CancellationToken cancel = default);
+    IAsyncEnumerable<UsageMinuteBucket> ReadMinuteBucketsAsync(
+        Guid keyId, DateTimeOffset since, DateTimeOffset until);
 
     Task DeleteMinuteBucketsBeforeAsync(DateTimeOffset before, CancellationToken cancel = default);
 

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Audit.ProcessAuditExports;
@@ -132,6 +133,23 @@ public class AuditApiTests(MessagingFixture fixture)
         lines[0].Should().StartWith("eventId,");
         lines.Skip(1).Zip(reasons).Should().NotContain(
             pair => !pair.First.Contains($"\"{pair.Second}\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Export_IsStoredInPiecesBelowTheLargeObjectThreshold_WithoutBreakingCharacters()
+    {
+        // 前綴長度逐筆不同，切點會落在代理對中間。
+        string[] reasons = [.. Enumerable.Range(0, 60).Select(
+            i => new string('a', i) + string.Concat(Enumerable.Repeat("😀", 1000)))];
+
+        var csv = await ExportAsync("CSV", reasons);
+
+        reasons.Should().OnlyContain(reason => csv.Contains($"\"{reason}\"", StringComparison.Ordinal));
+        using var scope = fixture.Factory.Services.CreateScope();
+        var pieces = await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditExportChunks
+            .Select(c => c.Content).ToListAsync();
+        pieces.Should().OnlyContain(piece =>
+            piece.Length * sizeof(char) < 85_000 && Encoding.UTF8.GetByteCount(piece) < 85_000);
     }
 
     [Fact]

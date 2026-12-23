@@ -217,13 +217,16 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
     // Tracked (no AsNoTracking) — caller (CompleteGracePeriodScanHandler) mutates and persists
     // each match, same reasoning as GetNonTerminalByPrefixAsync above. Cross-tenant: no tenantId
     // filter (System Agent scan scope, IApiKeyRepository.cs).
-    public async Task<IReadOnlyList<ApiKey>> GetRotatingAsync(CancellationToken cancel = default)
+    public async Task<IReadOnlyList<ApiKey>> GetGraceExpiredAsync(
+        DateTimeOffset now, CancellationToken cancel = default)
     {
-        return await db.ApiKeys.Where(k => k.Status == ApiKeyStatus.Rotating).ToListAsync(cancel);
+        return await db.ApiKeys
+            .Where(k => k.Status == ApiKeyStatus.Rotating && k.GraceDeadline <= now)
+            .ToListAsync(cancel);
     }
 
     // Tracked (no AsNoTracking) — caller (ExpireKeyScanHandler) mutates and persists each match,
-    // same reasoning as GetRotatingAsync above. Cross-tenant: no tenantId filter (System Agent
+    // same reasoning as GetGraceExpiredAsync above. Cross-tenant: no tenantId filter (System Agent
     // scan scope, IApiKeyRepository.cs). The terminal-state filter is built per detailed-design
     // C8's Guard, but currently has no scenario coverage of its own: scenario 6 ("已在終態") seeds
     // with the default +30-day expiresAt, so the date predicate already excludes it before the

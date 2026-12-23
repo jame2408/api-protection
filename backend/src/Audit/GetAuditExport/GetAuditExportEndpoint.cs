@@ -55,8 +55,10 @@ public static class GetAuditExportEndpoint
                 return Results.Stream(
                     async body =>
                     {
+                        // 以小緩衝區邊轉碼邊送，不為每段另配一份 byte[]。
+                        await using var writer = new StreamWriter(body, new UTF8Encoding(false), leaveOpen: true);
                         await foreach (var chunk in content.WithCancellation(cancel))
-                            await body.WriteAsync(Encoding.UTF8.GetBytes(chunk), cancel);
+                            await writer.WriteAsync(chunk.AsMemory(), cancel);
                     },
                     contentType,
                     $"audit-{export.ExportId}.{extension}");

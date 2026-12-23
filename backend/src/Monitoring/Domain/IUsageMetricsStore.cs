@@ -9,7 +9,10 @@ public sealed record AttemptCounts(Guid KeyId, long Total, long Failures);
 /// <summary>Sliding-window view of the validation telemetry.</summary>
 public interface IUsageMetricsStore
 {
-    Task<IReadOnlyList<Guid>> GetActiveKeyIdsAsync(DateTimeOffset since, CancellationToken cancel = default);
+    /// <summary>
+    /// Keys with an attempt since then, read in small pages. One may come up twice when it is used meanwhile.
+    /// </summary>
+    IAsyncEnumerable<Guid> ReadActiveKeyIdsAsync(DateTimeOffset since, CancellationToken cancel = default);
 
     /// <summary>Counts within [since, until] without reading the attempts themselves.</summary>
     Task<IReadOnlyList<AttemptCounts>> CountAsync(
@@ -20,8 +23,9 @@ public interface IUsageMetricsStore
     Task<string?> FindTenantIdAsync(Guid keyId, CancellationToken cancel = default);
 
     /// <summary>
-    /// Attempts of one key within [since, until], oldest first. Costs in proportion to the key's traffic.
+    /// Attempts of one key within [since, until], oldest first, read in small pages. Costs in proportion to
+    /// the key's traffic; an attempt recorded late may shift a page and repeat its neighbour.
     /// </summary>
-    Task<IReadOnlyList<UsageSample>> GetSamplesAsync(
+    IAsyncEnumerable<UsageSample> ReadSamplesAsync(
         Guid keyId, DateTimeOffset since, DateTimeOffset until, CancellationToken cancel = default);
 }

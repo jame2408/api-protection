@@ -94,18 +94,17 @@ public class ProcessAuditExportsHandler(
 
     private async Task WriteFileAsync(AuditExportJob job, AuditFilter filter, CancellationToken cancel)
     {
-        var sequence = 0;
-        await jobs.AppendChunkAsync(job.Id, sequence++, AuditExportFormatter.Begin(job.Format), cancel);
+        var file = new AuditExportFile(jobs, job.Id);
+        await file.AppendAsync(AuditExportFormatter.Begin(job.Format), cancel);
 
         AuditCursor? after = null;
         while (true)
         {
             var page = await entries.ListAsync(filter, after, PageSize, cancel);
-            if (page.Count > 0)
+            foreach (var entry in page)
             {
-                var content = AuditExportFormatter.Page(job.Format, page, isFirst: after is null);
-                await jobs.AppendChunkAsync(job.Id, sequence++, content, cancel);
-                after = new AuditCursor(page[^1].OccurredAt, page[^1].EventId);
+                await file.AppendAsync(AuditExportFormatter.Entry(job.Format, entry, isFirst: after is null), cancel);
+                after = new AuditCursor(entry.OccurredAt, entry.EventId);
             }
 
             if (page.Count < PageSize)
@@ -114,7 +113,8 @@ public class ProcessAuditExportsHandler(
             await Task.Delay(PauseBetweenPages, cancel);
         }
 
-        await jobs.AppendChunkAsync(job.Id, sequence, AuditExportFormatter.End(job.Format), cancel);
+        await file.AppendAsync(AuditExportFormatter.End(job.Format), cancel);
+        await file.CompleteAsync(cancel);
     }
 
     // 先存檔再通知：收到通知時一定下載得到。通知送不出去由 sender 記錄，不影響匯出。

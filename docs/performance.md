@@ -73,6 +73,7 @@ Bearer）、JWT 用對稱金鑰（非 OIDC）、nginx 代替 Kubernetes Service�
 | `dependency` | 穩態下依序停 Redis、RabbitMQ、PostgreSQL 各 20 秒 | PostgreSQL 停機段之外套門檻 |
 | `control-plane` | 單純驗證 → 加管理 API（列表、搜尋、詳情、建立後撤銷、稽核查詢）→ 再加匯出 | validate-key P99 < 50ms；管理 API P99 < 1s |
 | `console` | 首頁、靜態資源、session、BFF 列表 | P99 < 500ms、錯誤率 ≤ 0.1% |
+| `allocations` | 驗證、管理、匯出與下載同時進行，追蹤 60 秒的記憶體配置，列出每一筆 LOH 配置的型別與呼叫位置（`diag/allocations.txt`） | 本專案的程式 0 次；延遲含追蹤負擔，不計分 |
 | `cost` | 低負載、背景工作關閉，量 Bearer 與簽章成功路徑每請求的 SQL 次數、實際敘述、Redis 指令、配置 bytes | 不設門檻 |
 
 ## 輸出與判讀

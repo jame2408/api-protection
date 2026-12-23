@@ -68,9 +68,13 @@ var view = await reader.FindByHashAsync(computedHash, command.SourceIp, cancel);
 
 `Microsoft.EntityFrameworkCore.Database.Command` 設為 `Warning`，失敗的敘述仍會記錄。資料庫無法連線時回 503，每個副本每 10 秒最多記一筆，附上未記錄的筆數。
 
-### 6. 背景工作分批，多副本以固定順序寫入
+### 6. 背景工作分批、不進大型物件堆積（LOH），多副本以固定順序寫入
 
-稽核匯出每次讀 500 筆、寫成一段（`AuditExportChunks`），段間暫停，下載時逐段串流。多列 upsert 一律依主鍵排序。
+背景工作與驗證共用行程：LOH 配置（單一物件 ≥ 85,000 bytes）會觸發 gen2 GC。隨資料量成長的結果一律串流或分頁讀取：
+
+- 稽核匯出每次讀 500 筆、頁間暫停，內容切成最多 24,000 字元一段（`AuditExportChunks`），下載時逐段轉碼送出。
+- 活躍金鑰以 `ZSCAN`、嘗試明細以分頁讀取；基線計算只保留有流量的分鐘。
+- 多列 upsert 一律依主鍵排序。
 
 ---
 
@@ -140,6 +144,7 @@ Rejected. 工作量本身是不必要的，移走只是換地方花費；多一�
 5. 偵測引擎的次數類指標不得讀回明細。
 6. 程式不得改動資料庫 session 層級的狀態（`SET`、session 級 advisory lock、`LISTEN`、暫存表）；需要時用交易級。
 7. 背景工作不得把筆數隨資料量成長的結果整份放在記憶體；多列 upsert 依主鍵排序後寫入。
+   `perf/run.sh allocations` 的報告中，本專案的程式不得出現 LOH 配置（唯一例外：管理 API 收到超過 85,000 bytes 的 request body，上限 1 MiB）。
 8. 變更熱路徑時以 `perf/run.sh` 與 `perf/compare.sh` 前後各量三次，差異不大於離散程度即不採用。
 9. **驗收**：
 

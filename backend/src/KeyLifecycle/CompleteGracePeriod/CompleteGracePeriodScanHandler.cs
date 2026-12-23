@@ -11,20 +11,20 @@ namespace ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
 // orchestrator/checkpoint level.
 public class CompleteGracePeriodScanHandler(
     IApiKeyRepository keyRepository,
-    ICompleteGracePeriodHandler completeGracePeriodHandler
+    ICompleteGracePeriodHandler completeGracePeriodHandler,
+    TimeProvider clock
 ) : ICompleteGracePeriodScanHandler
 {
     public async Task<Result<CompleteGracePeriodScanResponse, Failure>> HandleAsync(
         CancellationToken cancel = default)
     {
-        // Query filters by Status only — the deadline predicate lives solely in the per-key
-        // handler's guard (CompleteGracePeriodHandler.cs), so this scan delegates every
-        // Rotating key it finds.
-        var rotatingKeys = await keyRepository.GetRotatingAsync(cancel);
+        // Only the keys that are due: this runs every minute, while a key stays Rotating for the whole
+        // grace period. The per-key handler still guards the deadline itself.
+        var dueKeys = await keyRepository.GetGraceExpiredAsync(clock.GetUtcNow(), cancel);
 
         var completedCount = 0;
         var conflicted = new List<Guid>();
-        foreach (var command in rotatingKeys.Select(k => new CompleteGracePeriodCommand(k.Id, k.TenantId)).ToList())
+        foreach (var command in dueKeys.Select(k => new CompleteGracePeriodCommand(k.Id, k.TenantId)).ToList())
         {
             try
             {

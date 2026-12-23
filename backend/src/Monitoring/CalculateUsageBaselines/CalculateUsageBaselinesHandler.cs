@@ -9,6 +9,8 @@ public class CalculateUsageBaselinesHandler(
     TimeProvider clock
 ) : ICalculateUsageBaselinesHandler
 {
+    private const int KeysPerRead = 500;
+
     public async Task<Result<CalculateUsageBaselinesResponse, Failure>> HandleAsync(
         CancellationToken cancel = default)
     {
@@ -18,25 +20,35 @@ public class CalculateUsageBaselinesHandler(
         var since = until - UsageBaseline.ObservationPeriod;
         var calculated = 0;
 
-        foreach (var keyId in await repository.ListCalculableAsync(now - UsageBaseline.ObservationPeriod, cancel))
+        IReadOnlyList<Guid> page;
+        var last = Guid.Empty;
+        do
         {
-            var buckets = await repository.GetMinuteBucketsAsync(keyId, since, until, cancel);
-            if (await repository.InKeyScopeAsync(keyId, () => RecalculateAsync(keyId, buckets), cancel))
-                calculated++;
+            page = await repository.ListCalculableAsync(
+                now - UsageBaseline.ObservationPeriod, last, KeysPerRead, cancel);
+            foreach (var keyId in page)
+            {
+                if (await repository.InKeyScopeAsync(keyId, () => RecalculateAsync(keyId), cancel))
+                    calculated++;
+                last = keyId;
+            }
         }
+        while (page.Count == KeysPerRead);
 
         await repository.DeleteMinuteBucketsBeforeAsync(since, cancel);
 
         return new CalculateUsageBaselinesResponse(calculated);
 
-        async Task<bool> RecalculateAsync(Guid keyId, IReadOnlyList<UsageMinuteBucket> buckets)
+        async Task<bool> RecalculateAsync(Guid keyId)
         {
             // 列出之後金鑰可能已被鎖定或撤銷：以鎖內讀到的狀態為準，不把它改回 Active。
             if (await repository.GetAsync(keyId, cancel) is not { IsCalculable: true } baseline)
                 return false;
 
             baseline.ForgetPausesBefore(since);
-            var statistics = RequestRateStatistics.Of(buckets, since, until, baseline.WasPausedDuring);
+            var statistics = await RequestRateStatistics.OfAsync(
+                repository.ReadMinuteBucketsAsync(keyId, since, until), since, until,
+                baseline.PausedPeriods.Count > 0 ? baseline.WasPausedDuring : null, cancel);
             if (statistics is not null)
                 baseline.Recalculate(statistics.Average, statistics.P95, now);
 

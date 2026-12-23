@@ -22,7 +22,7 @@ public class UsageMetricsStoreTests(MessagingFixture fixture)
             new ValidationAttempt(keyId, "tenant-metrics", "10.0.0.1", now, Success: true),
         ]);
 
-        var samples = await store.GetSamplesAsync(keyId, now.AddMinutes(-1), now.AddMinutes(1));
+        var samples = await store.ReadSamplesAsync(keyId, now.AddMinutes(-1), now.AddMinutes(1)).ToListAsync();
         samples.Select(s => s.SourceIp).Should().BeEquivalentTo(string.Empty, "10.0.0.1");
     }
 
@@ -43,6 +43,24 @@ public class UsageMetricsStoreTests(MessagingFixture fixture)
         counts.Should().BeEquivalentTo([new AttemptCounts(busy, 3, 1), new AttemptCounts(idle, 0, 0)]);
         (await Store.FindTenantIdAsync(busy)).Should().Be("tenant-metrics");
         (await Store.FindTenantIdAsync(idle)).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(1201)]
+    public async Task ReadingInPages_ReturnsEverythingInOrder(int count)
+    {
+        var keyId = Guid.NewGuid();
+        Guid[] others = [.. Enumerable.Range(0, count).Select(_ => Guid.NewGuid())];
+        await Store.AppendAsync([.. Enumerable.Range(0, count)
+            .Select(i => Attempt(keyId, TimeSpan.FromMilliseconds(count - i), success: i % 2 == 0))]);
+        await Store.AppendAsync([.. others.Select(other => Attempt(other, TimeSpan.Zero, success: true))]);
+
+        var samples = await Store.ReadSamplesAsync(keyId, Now.AddMinutes(-1), Now).ToListAsync();
+        var active = await Store.ReadActiveKeyIdsAsync(Now.AddMinutes(-1)).ToListAsync();
+
+        samples.Should().HaveCount(count).And.BeInAscendingOrder(s => s.Timestamp);
+        active.Should().Contain(others).And.Contain(keyId);
     }
 
     [Theory]

@@ -40,7 +40,7 @@ public class ScanConflictTests(MessagingFixture fixture)
         using var scope = fixture.Factory.Services.CreateScope();
         var repository = Contending(scope, seeded, conflicts: 1);
         var handler = new CompleteGracePeriodScanHandler(
-            repository, new CompleteGracePeriodHandler(repository, TimeProviderOf(scope)));
+            repository, new CompleteGracePeriodHandler(repository, TimeProviderOf(scope)), TimeProviderOf(scope));
 
         await handler.HandleAsync();
 
@@ -226,8 +226,8 @@ public class ScanConflictTests(MessagingFixture fixture)
             string keyPrefix, CancellationToken cancel = default)
             => inner.GetTenantIdsByPrefixAsync(keyPrefix, cancel);
 
-        public Task<IReadOnlyList<ApiKey>> GetRotatingAsync(CancellationToken cancel = default)
-            => inner.GetRotatingAsync(cancel);
+        public Task<IReadOnlyList<ApiKey>> GetGraceExpiredAsync(DateTimeOffset now, CancellationToken cancel = default)
+            => inner.GetGraceExpiredAsync(now, cancel);
 
         public Task<IReadOnlyList<ApiKey>> GetExpiredNonTerminalAsync(
             DateTimeOffset now, CancellationToken cancel = default)

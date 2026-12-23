@@ -25,11 +25,23 @@ public class ImpossibleTravelTests
         => (Resolver.Resolve(ip)?.City).Should().Be(city);
 
     [Fact]
-    public void Farthest_IgnoresRepeatedAndUnlocatableAddresses()
+    public async Task Farthest_IgnoresRepeatedAndUnlocatableAddresses()
     {
-        ImpossibleTravel.Farthest([Sample("10.1.0.1"), Sample("10.1.0.1")], Resolver).Should().BeNull();
-        ImpossibleTravel.Farthest([Sample("10.1.0.1"), Sample("192.0.2.1")], Resolver).Should().BeNull();
+        (await FarthestAsync("10.1.0.1", "10.1.0.1")).Should().BeNull();
+        (await FarthestAsync("10.1.0.1", "192.0.2.1")).Should().BeNull();
     }
+
+    [Fact]
+    public async Task Farthest_ComparesAcrossAnUnlocatableAddress()
+    {
+        var evidence = await FarthestAsync("10.1.0.1", "192.0.2.1", "10.2.0.1");
+
+        evidence!.From.City.Should().Be("Narrow");
+        evidence.To.City.Should().Be("Wide");
+    }
+
+    private static Task<TravelEvidence?> FarthestAsync(params string[] ips)
+        => ImpossibleTravel.FarthestAsync(ips.Select(Sample).ToAsyncEnumerable(), Resolver);
 
     private static UsageSample Sample(string ip) => new("tenant-A", ip, DateTimeOffset.UnixEpoch, Success: true);
 }

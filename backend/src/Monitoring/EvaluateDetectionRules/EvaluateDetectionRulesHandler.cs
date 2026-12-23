@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
@@ -35,9 +36,8 @@ public class EvaluateDetectionRulesHandler(
         foreach (var rule in await ruleRepository.GetActiveAsync(cancel))
         {
             var from = now - rule.Condition.Window;
-            var activeKeys = await metricsStore.GetActiveKeyIdsAsync(from, cancel);
-            foreach (var (keyId, actual, threshold, travel) in await FindExceededAsync(
-                rule.Condition, activeKeys, from, now, cancel))
+            await foreach (var (keyId, actual, threshold, travel) in FindExceededAsync(
+                rule.Condition, from, now, cancel))
             {
                 if (await alertRepository.ExistsSinceAsync(rule.Id, keyId, now - rule.Cooldown, cancel)
                     || await metricsStore.FindTenantIdAsync(keyId, cancel) is not { } tenantId)
@@ -72,25 +72,23 @@ public class EvaluateDetectionRulesHandler(
         return new EvaluateDetectionRulesResponse(raised);
     }
 
-    private async Task<IReadOnlyList<Exceeded>> FindExceededAsync(
-        RuleCondition condition, IReadOnlyList<Guid> keyIds, DateTimeOffset from, DateTimeOffset now,
-        CancellationToken cancel)
+    private async IAsyncEnumerable<Exceeded> FindExceededAsync(
+        RuleCondition condition, DateTimeOffset from, DateTimeOffset now,
+        [EnumeratorCancellation] CancellationToken cancel)
     {
-        var exceeded = new List<Exceeded>();
-        foreach (var chunk in keyIds.Chunk(KeysPerRead))
+        await foreach (var page in metricsStore.ReadActiveKeyIdsAsync(from, cancel).Chunk(KeysPerRead))
         {
+            Guid[] chunk = [.. page.Distinct()];
             var thresholds = await ThresholdsForAsync(condition.Threshold, chunk, cancel);
             foreach (var measured in await MeasureAsync(condition, chunk, from, now, cancel))
             {
                 if (thresholds.TryGetValue(measured.KeyId, out var threshold)
                     && condition.IsExceeded(measured.Actual, threshold))
                 {
-                    exceeded.Add(new(measured.KeyId, measured.Actual, threshold, measured.Travel));
+                    yield return new(measured.KeyId, measured.Actual, threshold, measured.Travel);
                 }
             }
         }
-
-        return exceeded;
     }
 
     private async Task<IReadOnlyList<Measurement>> MeasureAsync(
@@ -112,8 +110,8 @@ public class EvaluateDetectionRulesHandler(
         // 距離取決於先後順序與來源 IP，非讀明細不可。
         foreach (var keyId in keyIds)
         {
-            var samples = await metricsStore.GetSamplesAsync(keyId, from, now, cancel);
-            if (ImpossibleTravel.Farthest(samples, geoIpResolver) is { } travel)
+            var samples = metricsStore.ReadSamplesAsync(keyId, from, now, cancel);
+            if (await ImpossibleTravel.FarthestAsync(samples, geoIpResolver, cancel) is { } travel)
                 measurements.Add(new(keyId, travel.DistanceKm, travel));
         }
 

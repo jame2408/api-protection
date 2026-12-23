@@ -129,11 +129,11 @@ public class TrackKeyLifecycleHandlerTests
             => action();
 
         public Task<IReadOnlyList<Guid>> ListCalculableAsync(
-            DateTimeOffset startedBy, CancellationToken cancel = default)
+            DateTimeOffset startedBy, Guid after, int take, CancellationToken cancel = default)
             => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<UsageMinuteBucket>> GetMinuteBucketsAsync(
-            Guid keyId, DateTimeOffset since, DateTimeOffset until, CancellationToken cancel = default)
+        public IAsyncEnumerable<UsageMinuteBucket> ReadMinuteBucketsAsync(
+            Guid keyId, DateTimeOffset since, DateTimeOffset until)
             => throw new NotSupportedException();
 
         public Task DeleteMinuteBucketsBeforeAsync(DateTimeOffset before, CancellationToken cancel = default)

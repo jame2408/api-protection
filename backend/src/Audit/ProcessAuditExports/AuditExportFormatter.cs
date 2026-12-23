@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using ApiKeyManagement.Audit.Domain;
 
@@ -27,27 +26,17 @@ internal static class AuditExportFormatter
         ("snapshotAfter", e => e.SnapshotAfter),
     ];
 
-    // 檔案 = Begin + 各 Page + End。
+    // 檔案 = Begin + 每筆 Entry + End。
     public static string Begin(AuditExportFormat format) =>
         format == AuditExportFormat.Csv ? string.Join(',', Columns.Select(c => c.Name)) + "\r\n" : "[";
 
-    public static string Page(AuditExportFormat format, IReadOnlyList<AuditEntry> entries, bool isFirst)
+    public static string Entry(AuditExportFormat format, AuditEntry entry, bool isFirst)
     {
-        var page = new StringBuilder();
-        foreach (var entry in entries)
-        {
-            if (format == AuditExportFormat.Csv)
-            {
-                page.AppendJoin(',', Columns.Select(c => Field(c.Value(entry)))).Append("\r\n");
-                continue;
-            }
+        if (format == AuditExportFormat.Csv)
+            return string.Join(',', Columns.Select(c => Field(c.Value(entry)))) + "\r\n";
 
-            if (!isFirst || page.Length > 0)
-                page.Append(',');
-            page.Append(JsonSerializer.Serialize(AuditEntryView.From(entry), JsonSerializerOptions.Web));
-        }
-
-        return page.ToString();
+        var json = JsonSerializer.Serialize(AuditEntryView.From(entry), JsonSerializerOptions.Web);
+        return isFirst ? json : "," + json;
     }
 
     public static string End(AuditExportFormat format) => format == AuditExportFormat.Csv ? string.Empty : "]";

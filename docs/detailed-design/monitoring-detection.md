@@ -200,7 +200,7 @@ MetricsAggregator:
 
 **實作具體化：**
 
-- 遙測：`IValidationTelemetry`（非阻塞）→ 有界通道（滿則丟最舊）→ 背景批次寫入 Redis Sorted Set（每鍵一組，失敗的嘗試另存一組，偵測只取次數、不讀回明細；保留到啟用中規則的最長窗口，至少 15 分鐘、最多 24 小時，上限 500,000 筆；超過上限的高流量金鑰在長窗口的請求速率會偏低）。同一批次另累加每分鐘請求數，並更新 `ApiKeys.LastUsedAt`。查無金鑰的嘗試沒有 keyId，不記錄。
+- 遙測：`IValidationTelemetry`（非阻塞）→ 有界通道（滿則丟最舊）→ 背景批次寫入 Redis Sorted Set（每鍵一組，失敗的嘗試另存一組，次數類指標只取次數、不讀回明細；保留到啟用中規則的最長窗口，至少 15 分鐘、最多 24 小時，上限 500,000 筆；超過上限的高流量金鑰在長窗口的請求速率會偏低）。同一批次另累加每分鐘請求數，並更新 `ApiKeys.LastUsedAt`。查無金鑰的嘗試沒有 keyId，不記錄。
 - `AUTH_FAILURE_RATE` 在窗口內少於 10 筆嘗試時不量測，避免單次失敗即 100%。
 - `GEO_DISTANCE`：可定位的相鄰嘗試中，不同 IP 兩兩的最大 haversine 距離；IP 位置由設定 `GeoIp:Networks` 解析。
 

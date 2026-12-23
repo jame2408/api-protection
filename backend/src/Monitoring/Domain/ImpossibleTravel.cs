@@ -12,22 +12,32 @@ public static class ImpossibleTravel
 {
     private const double EarthRadiusKm = 6371;
 
-    /// <param name="samples">Oldest first.</param>
+    /// <param name="samples">Oldest first; only the previous one is kept.</param>
     /// <returns>Null unless two different, locatable addresses follow each other.</returns>
-    public static TravelEvidence? Farthest(IReadOnlyList<UsageSample> samples, IGeoIpResolver resolver)
+    public static async Task<TravelEvidence?> FarthestAsync(
+        IAsyncEnumerable<UsageSample> samples, IGeoIpResolver resolver, CancellationToken cancel = default)
     {
-        var located = samples
-            .Select(sample => (Sample: sample, Location: resolver.Resolve(sample.SourceIp)))
-            .Where(x => x.Location is not null)
-            .ToList();
+        TravelEvidence? farthest = null;
+        UsageSample? previous = null;
+        GeoLocation? previousLocation = null;
+        await foreach (var sample in samples.WithCancellation(cancel))
+        {
+            var isSameAddress = previous?.SourceIp == sample.SourceIp;
+            var location = isSameAddress ? previousLocation : resolver.Resolve(sample.SourceIp);
+            if (location is null)
+                continue;
 
-        return located.Zip(located.Skip(1))
-            .Where(pair => pair.First.Sample.SourceIp != pair.Second.Sample.SourceIp)
-            .Select(pair => new TravelEvidence(
-                PointOf(pair.First.Sample, pair.First.Location!),
-                PointOf(pair.Second.Sample, pair.Second.Location!),
-                DistanceKm(pair.First.Location!, pair.Second.Location!)))
-            .MaxBy(evidence => evidence.DistanceKm);
+            if (previous is not null && !isSameAddress)
+            {
+                var distance = DistanceKm(previousLocation!, location);
+                if (farthest is null || distance > farthest.DistanceKm)
+                    farthest = new(PointOf(previous, previousLocation!), PointOf(sample, location), distance);
+            }
+
+            (previous, previousLocation) = (sample, location);
+        }
+
+        return farthest;
     }
 
     /// <summary>Great-circle (haversine) distance.</summary>
