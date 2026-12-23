@@ -1,4 +1,5 @@
 using ApiKeyManagement.Audit.Domain;
+using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -11,11 +12,14 @@ public sealed class RetentionOptions
     public const string SectionName = "Retention";
 
     public int Days { get; set; } = 30;
+
+    /// <summary>Dead letters nothing will retry any more, counted from when they were dead-lettered.</summary>
+    public int AbandonedDays { get; set; } = 90;
 }
 
 /// <summary>
-/// Purges delivery bookkeeping and expired export files. Undelivered and dead-lettered messages stay
-/// until someone acts on them; audit entries are never purged.
+/// Purges delivery bookkeeping and expired export files. Messages still awaiting delivery stay;
+/// abandoned ones are kept longer for someone to act on; audit entries are never purged.
 /// </summary>
 public sealed class DataRetention(AppDbContext db, TimeProvider clock, IOptions<RetentionOptions> options)
 {
@@ -24,7 +28,12 @@ public sealed class DataRetention(AppDbContext db, TimeProvider clock, IOptions<
         var cutoff = clock.GetUtcNow().ToUniversalTime().AddDays(-options.Value.Days);
 
         await db.OutboxMessages
-            .Where(m => m.ProcessedAt < cutoff && m.DeadLetteredAt == null)
+            .Where(m => m.ProcessedAt < cutoff)
+            .ExecuteDeleteAsync(cancel);
+        var abandonedCutoff = clock.GetUtcNow().ToUniversalTime().AddDays(-options.Value.AbandonedDays);
+        await db.OutboxMessages
+            .Where(m => m.ProcessedAt == null && m.DeadLetteredAt < abandonedCutoff
+                        && m.LastError != null && m.LastError.StartsWith(OutboxRelay.AbandonedPrefix))
             .ExecuteDeleteAsync(cancel);
         await db.ProcessedEvents
             .Where(e => e.ProcessedAt < cutoff)

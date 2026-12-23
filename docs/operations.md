@@ -45,6 +45,9 @@ consumer 以 eventId 去重，重送已處理過的訊息不會重複生效。
 進死信滿 7 天後停止，記一筆 Error，並在 `LastError` 前加上 `[abandoned] `。
 payload 超過 8 MiB 的事件一開始就是這個狀態。
 
+清理工作每日執行：已送出（含從死信補送成功）的事件保留 `Retention:Days`（預設 30 天）；標記
+`[abandoned]` 的事件自進死信起保留 `Retention:AbandonedDays`（預設 90 天），到期刪除。要處理的須在此之前處理。
+
 查詢尚未送出的死信：
 
 ```sql
