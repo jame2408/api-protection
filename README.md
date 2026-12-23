@@ -8,7 +8,15 @@ Multi-tenant API key management backend (.NET 10, DDD bounded contexts, BDD-driv
 
 ### 啟動相依服務
 
-`docker-compose.yml` 只含 PostgreSQL、RabbitMQ、Redis，埠只綁 `127.0.0.1`，密碼是公開的開發值。
+`docker-compose.yml` 預設只起 PostgreSQL、RabbitMQ、Redis，埠只綁 `127.0.0.1`，密碼是公開的開發值。
+
+要一次起整套（migration、API、管理介面），用 `app` profile，然後開 <http://localhost:3000>，貼上 `bash scripts/dev-jwt.sh PlatformAdmin` 產生的 token 登入：
+
+```bash
+docker compose --profile app up -d --build
+```
+
+部署到 Kubernetes 見 `docs/operations.md` 與 `deploy/k8s/`。以下是只起相依服務、API 在本機執行的做法。
 
 ```bash
 docker compose up -d --wait

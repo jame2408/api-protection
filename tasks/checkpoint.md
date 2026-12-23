@@ -10,7 +10,7 @@
 
 ## 已完成（含 commit hash）
 
-> **2026-12-22～23：產品後端開發完成**。使用者以 /goal 指示「完成本專案開發，功能或需求問題依最佳實務自行處理，過程都自己決策」，據此 backlog 晉升與規格缺口裁決委派給協調者。範圍 `cbe1a91..HEAD`；`.feature` 174/174、無 `@ignore`。
+> **2026-12-22～23：產品開發完成（後端、管理介面、部署清單）**。使用者以 /goal 指示「完成本專案開發，功能或需求問題依最佳實務自行處理，過程都自己決策」，據此 backlog 晉升與規格缺口裁決委派給協調者。範圍 `cbe1a91..HEAD`；`.feature` 187/187、無 `@ignore`。
 
 - **Wave 8–9**（`89fcd27`～）：validate-key 五層漏斗完成；Access Policy 完成。修掉既有缺陷：policy 的 `KeyId` 從未連到真正的金鑰，且與金鑰分兩次提交。
 - **Wave 10**：Tenant Management。
@@ -19,14 +19,15 @@
 - **Wave 13**：租戶隔離與角色授權、並行衝突 409、八個查詢端點（ADR-033）；共用 HTTP 邊界 `SharedWeb`（ADR-031）。
 - **Wave 14**：獨立安全審查 16 項缺陷修復；scope 改由設定 `ScopeRegistry:Scopes` 於啟動時登錄；本機 compose 環境、`docs/operations.md`、效能 smoke。
 - **Wave 15**（`dc7ff97`～`a5dd21c`）：複審發現的 10 項收尾修正。
+- **Wave 16**（ADR-034）：`frontend/` Nuxt 4 管理介面（BFF，token 不進瀏覽器腳本）、三個補充查詢端點、SecurityAdmin 唯讀檢視、可信代理、健康檢查、容器 image、`deploy/k8s/`、compose `app` profile。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
-**驗收證據**：full gate 綠（功能測試 485 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；效能數字見 `docs/verification-matrix.md` 第 19f 項。
+**驗收證據**：full gate 綠（功能測試 518 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live` 以真瀏覽器對真後端通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
 
 ## 待驗證
 
 - 一般互動式 Codex session 首次載入或 hook definition 變更後，仍須由使用者在 Codex `/hooks` 檢視並 trust。
-- 尚未部署到任何實際環境：TLS／mTLS、Gateway 整合、真實 webhook、真實 GeoIP 資料、多實例運行都只有測試或單機驗證。
+- 尚未部署到任何實際環境：K8s 清單只過 schema 驗證（kubeconform），NetworkPolicy、探針、PDB 未在真叢集跑過；TLS／mTLS、Gateway 整合、真實 webhook、真實 GeoIP 資料、多實例運行亦同。
 
 ## 已嘗試且失敗的方法
 
@@ -46,8 +47,8 @@
 
 ## 下一步（每項獨立可中斷）
 
-1. **管理介面（ADR-001 選定 Nuxt 4）**：repo 內沒有任何前端，PRD §8 有需求描述但無畫面規格；須先由使用者決定是否納入與範圍。
-2. **部署**：無 Dockerfile／K8s manifest；須先確定目標環境。
+1. **接上身分提供者**：管理介面目前以貼上 JWT 登入（ADR-034 §1），需使用者提供 IdP；API 端亦要由對稱金鑰改驗 IdP 簽章（ADR-024 列為另開 ADR）。
+2. **首次實際部署**：依 `docs/operations.md` 由 `deploy/k8s/overlays/example` 複製出目標環境，補 Ingress、憑證、Secret 與可信代理網段。
 3. **role-management 探索後續（須使用者指示後開始）**：(a) 協調者依 `docs/design/discovery/role-management/adr-topics.md` 起草餘下 ADR——題 1 已兌現（ADR-027，`6009620`），餘題 2（團隊管理者授權 vs ADR-024 角色集）、題 3（Scope Registry 歸屬遷移）、題 4（級聯撤銷一致性，可考慮與 design-doc Q8 併決）；(b) BDD 場景產出需先解凍 Discovery（ADR-022 凍結中，OQ7）；(c) OQ1／OQ2 兩個小 grilling 缺口可於進 requirements-analysis-design 前補問。
 4. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。
 5. **Agent Engineering Kit Phase 0（未排程，須使用者指示後開始）**：依 ADR-025 Decision §5 盤點現有 hooks／skills／rules／templates／gates，逐項分類 Core／Stack Profile／Project Overlay，並以反向搜尋列出 domain coupling；只產 inventory 與排除清單，不搬檔、不建 kit repo、不實作 installer。Codex adapter 部分須引用 ADR-026 capability audit，不重複判定。
