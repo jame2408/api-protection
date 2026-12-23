@@ -119,11 +119,15 @@ npx playwright install chromium   # 第一次
 npm run build && npm run test:e2e # e2e 用內建的假 API，不需要後端
 ```
 
-對已啟動的前後端跑一次完整流程（會建立真的租戶與金鑰）：
+團隊與存取授權：「團隊」頁註冊團隊（管理者名單填 JWT `sub`，每個人的識別碼顯示在頁首、可複製）並登錄 scope；「存取授權」頁申請、審核與收回。建立金鑰時選授權，才能使用別隊的 scope。
+
+對已啟動的前後端跑一次完整流程（會建立真的租戶、金鑰、團隊與永久存在的 scope `zz-e2e-*:read`）：
 
 ```bash
 E2E_BASE_URL=http://localhost:3000 E2E_ADMIN_TOKEN="$(bash ../scripts/dev-jwt.sh PlatformAdmin)" npm run test:e2e:live
 ```
+
+只需要 PlatformAdmin token：依 `docs/design/api-spec.md` §3.6，它能執行團隊流程的每一步（兩隊的管理者名單都填它的 `sub`），不必另外準備 TenantAdmin token。
 
 ## 測試
 
