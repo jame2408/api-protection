@@ -140,7 +140,9 @@ public class OutboxEnvelopeTests(MessagingFixture fixture)
             ("KeyCreated", "ApiKey", "tenant-old"),
             ("PolicyCreated", "AccessPolicy", "tenant-old"),
             ("KeyRevoked", "ApiKey", null));
-        rows.Should().OnlyContain(m => m.Attempts == 0 && m.DeadLetteredAt == null);
+        rows.Should().OnlyContain(m => m.Attempts == 0);
+        // 推不出 TenantId 的舊列直接放棄。
+        rows.Select(m => m.DeadLetteredAt is not null).Should().Equal(false, false, true);
     }
 
     private async Task<Guid> SeedKeyAsync()

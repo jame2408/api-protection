@@ -1,4 +1,8 @@
+using System.Text.Json;
+using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.SharedKernel.Contracts.Events;
+using ApiKeyManagement.SharedKernel.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -74,6 +78,53 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
         await db.SaveChangesAsync();
         next.Sequence.Should().BeGreaterThan(messages[^1].Sequence);
     }
+
+    [Fact]
+    public async Task UpgradingAPopulatedDatabase_RepairsOutboxActorsAndOpenRotations()
+    {
+        await using var db = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_postgres.GetConnectionString()).Options);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(LastMigrationBeforeUpgrade);
+        var keyId = Guid.NewGuid();
+        await SeedOldRowsAsync(db, keyId, Guid.NewGuid());
+        await db.Database.ExecuteSqlAsync($"""UPDATE "ApiKeys" SET "Status" = 'Rotating' WHERE "Id" = {keyId}""");
+        string[] actorFields = ["revokedBy", "suspendedBy", "resumedBy", "unlockedBy"];
+        foreach (var field in actorFields)
+        {
+            var payload = JsonSerializer.Serialize(new Dictionary<string, object>
+            {
+                [field] = new { type = "User", id = field, name = "operator" }
+            });
+            await SeedOldMessageAsync(db, "Key-" + field, keyId.ToString(), payload);
+        }
+
+        await SeedOldMessageAsync(db, "KeyOrphaned", Guid.NewGuid().ToString(), "{}");
+        var before = DateTimeOffset.UtcNow;
+
+        await migrator.MigrateAsync();
+
+        var messages = await db.OutboxMessages.AsNoTracking().ToListAsync();
+        foreach (var field in actorFields)
+        {
+            var message = messages.Single(m => m.EventType == "Key-" + field);
+            OutboxRelay.ToEnvelope(message).Actor.Should().Be(new EventActor(ActorType.User, field, "operator"));
+            message.DeadLetteredAt.Should().BeNull("its tenant is known, so it is still publishable");
+        }
+
+        var orphan = messages.Single(m => m.EventType == "KeyOrphaned");
+        orphan.DeadLetteredAt.Should().NotBeNull();
+        orphan.LastError.Should().StartWith(OutboxRelay.AbandonedPrefix).And.Contain("TenantId");
+        var key = await db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == keyId);
+        key.GraceDeadline.Should().BeCloseTo(before.AddHours(24), TimeSpan.FromMinutes(1));
+    }
+
+    private static Task<int> SeedOldMessageAsync(AppDbContext db, string eventType, string aggregateId, string payload)
+        => db.Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO "OutboxMessages" ("EventId", "EventType", "AggregateId", "OccurredAt", "Payload", "CreatedAt")
+             VALUES ({Guid.NewGuid()}, {eventType}, {aggregateId}, now(), {payload}::jsonb, now());
+             """);
 
     // 舊版沒有擋住並行建立，資料庫裡可能已有同名的 Active 金鑰。
     private static Task<int> SeedOlderDuplicateNameAsync(AppDbContext db, Guid keyId)

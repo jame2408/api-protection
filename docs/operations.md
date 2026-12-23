@@ -54,7 +54,8 @@ WHERE "ProcessedAt" IS NULL AND "DeadLetteredAt" IS NOT NULL
 ORDER BY "Sequence";
 ```
 
-排除原因後，讓已放棄的事件重新進入每小時重試（payload 超限者重送不會成功，不要套用）：
+排除原因後，讓已放棄的事件重新進入每小時重試。payload 超限者重送不會成功；升級時因推不出 `TenantId` 而放棄的
+舊事件，消費端同樣收不下。這兩種都不要套用：
 
 ```sql
 UPDATE "OutboxMessages"
