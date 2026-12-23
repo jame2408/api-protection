@@ -17,7 +17,6 @@ Feature: 授權下的金鑰
     Then  金鑰建立成功
     And   金鑰 "key-A" 的詳情 grantId 為該授權
 
-  @ignore
   Scenario: 使用其他團隊的 scope 卻未帶授權 — 拒絕建立
     When  "orders" 建立金鑰 "key-A"，scope 為 "payments:read"，不帶授權
     Then  回應為錯誤 422 SCOPE_NOT_GRANTED

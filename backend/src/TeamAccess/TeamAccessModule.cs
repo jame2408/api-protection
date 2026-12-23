@@ -2,6 +2,7 @@ using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedWeb;
 using ApiKeyManagement.TeamAccess.AssignScopeOwner;
 using ApiKeyManagement.TeamAccess.ChangeAdmins;
+using ApiKeyManagement.TeamAccess.Contracts;
 using ApiKeyManagement.TeamAccess.DecideAccessGrant;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TeamAccess.Queries;
@@ -46,6 +47,7 @@ public static class TeamAccessModule
         services.AddScoped<IAccessGrantWorkflowHandler, AccessGrantWorkflowHandler>();
         services.AddScoped<IRevokeAccessGrantHandler, RevokeAccessGrantHandler>();
         services.AddScoped<IAccessGrantQueryHandler, AccessGrantQueryHandler>();
+        services.AddScoped<ITeamDirectory, TeamDirectory>();
         return services;
     }
 

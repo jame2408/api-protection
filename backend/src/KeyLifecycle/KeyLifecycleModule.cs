@@ -40,6 +40,11 @@ public static class KeyLifecycleModule
         [SuspendKeyFailureCodes.HumanActorRequired] = new(StatusCodes.Status422UnprocessableEntity, "Human Actor Required"),
         [RevokeLeakedKeysFailureCodes.LeakedPrefixAmbiguous] =
             new(StatusCodes.Status409Conflict, "Leaked Prefix Ambiguous"),
+        [AccessGrantValidationFailureCodes.GrantNotFound] =
+            new(StatusCodes.Status422UnprocessableEntity, "Grant Not Found"),
+        [AccessGrantValidationFailureCodes.GrantNotActive] = new(StatusCodes.Status409Conflict, "Grant Not Active"),
+        [AccessGrantValidationFailureCodes.ScopeNotGranted] =
+            new(StatusCodes.Status422UnprocessableEntity, "Scope Not Granted"),
         [RotateKeyFailureCodes.RotationInProgress] = new(StatusCodes.Status409Conflict, "Rotation In Progress"),
         [RotateKeyFailureCodes.KeyAlreadyExpired] = new(StatusCodes.Status409Conflict, "Key Already Expired"),
     });
@@ -49,6 +54,7 @@ public static class KeyLifecycleModule
         services.AddSingleton(FailureStatuses);
         services.AddScoped<IKeyStatusQuery, KeyStatusQuery>();
         services.AddScoped<IScopeCatalog, ScopeCatalog>();
+        services.AddScoped<KeyGrantGuard>();
         services.AddScoped<ICreateApiKeyHandler, CreateApiKeyHandler>();
         services.AddScoped<IRevokeKeyHandler, RevokeKeyHandler>();
         services.AddScoped<IRotateKeyHandler, RotateKeyHandler>();

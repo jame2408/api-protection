@@ -63,6 +63,10 @@ public class GrantedKeySteps(FunctionalTestContext ctx)
     public Task WhenCreatingUnderGrant(string team, string keyAlias, string scope)
         => CreateKeyAsync(team, keyAlias, scope, _ctx.CurrentGrantId);
 
+    [When(@"""([^""]*)"" 建立金鑰 ""([^""]*)""，scope 為 ""([^""]*)""，不帶授權")]
+    public Task WhenCreatingWithoutGrant(string team, string keyAlias, string scope)
+        => CreateKeyAsync(team, keyAlias, scope, null);
+
     [Then(@"金鑰建立成功")]
     public void ThenKeyCreated()
         => _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.Created, _ctx.ResponseBody);

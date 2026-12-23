@@ -1,4 +1,5 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.KeyLifecycle.Scopes;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 
@@ -8,6 +9,7 @@ public class CreateApiKeyHandler(
     IConsumerValidator consumerValidator,
     IApiKeyRepository keyRepository,
     IScopeRegistry scopeRegistry,
+    KeyGrantGuard grantGuard,
     IAccessPolicyService accessPolicyService,
     IApiKeyHasher keyHasher,
     TimeProvider clock
@@ -60,6 +62,11 @@ public class CreateApiKeyHandler(
         if (!allScopesExist)
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ScopeNotFound);
 
+        var grant = await grantGuard.CheckAsync(
+            command.GrantId, command.TenantId, command.ConsumerId, command.Scopes, cancel);
+        if (grant.IsFailure)
+            return grant.Error;
+
         // 5. Guard: expiry
         var expiry = ApiKey.RequireValidExpiry(command.ExpiresAt, clock.GetUtcNow());
         if (expiry.IsFailure)
@@ -83,7 +90,7 @@ public class CreateApiKeyHandler(
             policy.PolicyId!.Value,
             keyHasher,
             keyId,
-            command.GrantId);
+            grant.Value);
 
         // 8. Persist — key 與 policy 在同一次提交。
         await keyRepository.SaveAsync(apiKey, cancel);

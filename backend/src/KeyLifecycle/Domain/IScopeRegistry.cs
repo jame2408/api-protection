@@ -9,6 +9,9 @@ public interface IScopeRegistry
 
     Task<IReadOnlyList<string>> ListNamesByOwnerAsync(Guid teamId, CancellationToken cancel = default);
 
+    /// <summary>Ids of the teams owning any of the scopes.</summary>
+    Task<IReadOnlyList<Guid>> ListOwnerIdsAsync(IReadOnlyList<string> scopes, CancellationToken cancel = default);
+
     void Add(ScopeRegistryEntry entry);
 
     Task<IReadOnlyList<string>> ListNamesAsync(CancellationToken cancel = default);
