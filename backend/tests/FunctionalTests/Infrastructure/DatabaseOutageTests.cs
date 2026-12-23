@@ -1,0 +1,75 @@
+using ApiKeyManagement.Api.Middleware;
+using ApiKeyManagement.SharedWeb;
+using FluentAssertions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+
+namespace ApiKeyManagement.FunctionalTests.Infrastructure;
+
+/// <summary>While the database is down every request fails; the log must not grow with the traffic.</summary>
+public sealed class DatabaseOutageTests : IDisposable
+{
+    private static readonly Exception Unreachable = new InvalidOperationException(
+        "wrapped by EF Core", new NpgsqlException("connection refused", new IOException()));
+
+    private readonly ServiceProvider _services = new ServiceCollection()
+        .AddLogging().AddProblemDetails().AddSharedWeb().BuildServiceProvider();
+
+    private readonly CapturingLoggerProvider _logs = new();
+    private readonly ManualTimeProvider _clock = new();
+
+    [Fact]
+    public async Task UnreachableDatabase_Is503_AndIsLoggedOncePerInterval()
+    {
+        var middleware = Middleware(Unreachable);
+
+        var responses = new List<HttpResponse>();
+        for (var i = 0; i < 100; i++)
+            responses.Add(await SendAsync(middleware));
+
+        responses.Should().OnlyContain(r =>
+            r.StatusCode == StatusCodes.Status503ServiceUnavailable && r.Headers.RetryAfter == "1");
+        _logs.Entries.Should().ContainSingle().Which.Level.Should().Be(LogLevel.Error);
+
+        _clock.Advance(UnhandledExceptionMiddleware.OutageLogInterval);
+        await SendAsync(middleware);
+
+        _logs.Entries.Should().HaveCount(2);
+        _logs.Entries.Last().Message.Should().Contain("99 more requests");
+    }
+
+    [Fact]
+    public async Task AnyOtherFailure_IsStillA500LoggedEveryTime()
+    {
+        var middleware = Middleware(new InvalidOperationException("bug"));
+
+        var response = await SendAsync(middleware);
+        await SendAsync(middleware);
+
+        response.StatusCode.Should().Be(StatusCodes.Status500InternalServerError);
+        _logs.Entries.Should().HaveCount(2).And.OnlyContain(e => e.Level == LogLevel.Error);
+    }
+
+    public void Dispose()
+    {
+        _services.Dispose();
+        _logs.Dispose();
+    }
+
+    private UnhandledExceptionMiddleware Middleware(Exception thrown)
+    {
+        var factory = LoggerFactory.Create(logging => logging.AddProvider(_logs));
+
+        return new(_ => Task.FromException(thrown), _clock, factory.CreateLogger<UnhandledExceptionMiddleware>());
+    }
+
+    private async Task<HttpResponse> SendAsync(UnhandledExceptionMiddleware middleware)
+    {
+        var context = new DefaultHttpContext { RequestServices = _services };
+        await middleware.InvokeAsync(context);
+
+        return context.Response;
+    }
+}

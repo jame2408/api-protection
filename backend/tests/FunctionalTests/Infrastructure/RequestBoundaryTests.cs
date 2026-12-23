@@ -41,7 +41,7 @@ public class RequestBoundaryTests
         context.RequestAborted = new CancellationToken(aborted);
 
         await new UnhandledExceptionMiddleware(
-            _ => Task.FromException(thrown), factory.CreateLogger<UnhandledExceptionMiddleware>())
+            _ => Task.FromException(thrown), TimeProvider.System, factory.CreateLogger<UnhandledExceptionMiddleware>())
             .InvokeAsync(context);
 
         context.Response.StatusCode.Should().NotBe(StatusCodes.Status500InternalServerError);
