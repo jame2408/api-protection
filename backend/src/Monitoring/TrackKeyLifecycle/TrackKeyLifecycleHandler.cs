@@ -39,9 +39,17 @@ public class TrackKeyLifecycleHandler(
         var occurredAt = envelope.OccurredAt.ToUniversalTime();
         var baseline = await repository.GetAsync(keyId, cancel);
         if (baseline is not null)
+        {
             transition?.Invoke(baseline, occurredAt);
-        else if (transition is null)
-            repository.Add(UsageBaseline.Start(keyId, envelope.TenantId, occurredAt));
+        }
+        else
+        {
+            // 事件可能早於 KeyCreated 到達：先建立並套用狀態，遲到的 KeyCreated 就不會把它改回觀察期。
+            var created = UsageBaseline.Start(keyId, envelope.TenantId, occurredAt);
+            transition?.Invoke(created, occurredAt);
+            if (transition is null || created.Status != BaselineStatus.Observing)
+                repository.Add(created);
+        }
 
         repository.MarkEventProcessed(envelope.EventId, clock.GetUtcNow());
         await repository.SaveChangesAsync(cancel);

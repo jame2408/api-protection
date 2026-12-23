@@ -273,6 +273,8 @@ KL 的每一次狀態變更都產生 Domain Event，Audit 全部訂閱。
 
 > **輪替多事件說明**：RotateKey 在同一交易中產生 KeyRotationInitiated + KeyCreated（Key B）+ PolicyCreated 三個事件。Monitoring 需訂閱輪替產生的 KeyCreated，以開始建立 Key B 的 UsageBaseline。
 
+> **事件亂序**：KeyLocked／KeyRevoked／KeyExpired／KeyGracePeriodExpired 早於 KeyCreated 到達時，先建立 baseline 並套用 Paused／Archived；遲到的 KeyCreated 不改變其狀態。
+
 #### 失敗處理
 
 與 I3 相同。Monitoring 短暫不可用不影響安全性——最壞情況是新建金鑰的 baseline 建立延遲。

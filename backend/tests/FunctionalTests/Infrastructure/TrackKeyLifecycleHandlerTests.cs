@@ -25,10 +25,24 @@ public class TrackKeyLifecycleHandlerTests
         _baselines.Stored!.Status.Should().Be(BaselineStatus.Archived);
     }
 
-    [Fact]
-    public async Task TransitionWithoutABaseline_CreatesNone()
+    [Theory]
+    [InlineData("KeyLocked", BaselineStatus.Paused)]
+    [InlineData("KeyRevoked", BaselineStatus.Archived)]
+    [InlineData("KeyExpired", BaselineStatus.Archived)]
+    [InlineData("KeyGracePeriodExpired", BaselineStatus.Archived)]
+    public async Task TransitionAheadOfKeyCreated_IsKept(string eventType, BaselineStatus expected)
     {
-        await HandleAsync("KeyRevoked");
+        await HandleAsync(eventType);
+
+        await HandleAsync("KeyCreated");
+
+        _baselines.Stored!.Status.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task UnlockWithoutABaseline_CreatesNone()
+    {
+        await HandleAsync("KeyUnlocked");
 
         _baselines.Stored.Should().BeNull();
     }
