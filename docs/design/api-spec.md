@@ -887,7 +887,7 @@ JWT Claims：
 | 欄位 | 類型 | 必填 | 說明 |
 |:-----|:-----|:-----|:-----|
 | `tenantId` | String | 是 | 租戶 ID（隔離驗證） |
-| `ruleId` | String | 是 | 觸發的 DetectionRule 識別碼 |
+| `ruleId` | String | 是 | 觸發的 DetectionRule 識別碼，最長 200 字元 |
 | `severity` | String | 是 | 異常嚴重等級（透傳，本端點不驗證） |
 | `reason` | String | 是 | 鎖定原因描述 |
 | `detectedAt` | Timestamp | 是 | 異常偵測時間（透傳） |
@@ -907,6 +907,7 @@ JWT Claims：
 
 | errorCode | HTTP | 條件 |
 |:----------|:-----|:-----|
+| `VALIDATION_ERROR` | 400 | 缺 `tenantId`／`ruleId`／`reason`／`evidence`，或超過長度上限；在查詢金鑰之前檢查 |
 | `NOT_FOUND` | 404 | 金鑰不存在（tenantId＋keyId 定位失敗） |
 | `INVALID_STATE_TRANSITION` | 409 | 金鑰狀態非 Active（I6 §4.6 細分碼 KEY_IN_TERMINAL_STATE／KEY_ALREADY_LOCKED／KEY_ALREADY_SUSPENDED 收斂為單一碼，對齊場景語料；細分需求出現時再分化） |
 | `KEY_ROTATING` | 409 | 金鑰為 Rotating：不鎖定、狀態不變，舊金鑰在寬限期內仍有效，需人工撤銷 |
