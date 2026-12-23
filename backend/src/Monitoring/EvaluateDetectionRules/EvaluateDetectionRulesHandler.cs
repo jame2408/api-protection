@@ -20,6 +20,12 @@ public class EvaluateDetectionRulesHandler(
     TimeProvider clock
 ) : IEvaluateDetectionRulesHandler
 {
+    private const int KeysPerRead = 500;
+
+    private sealed record Measurement(Guid KeyId, double Actual, TravelEvidence? Travel = null);
+
+    private sealed record Exceeded(Guid KeyId, double Actual, double Threshold, TravelEvidence? Travel);
+
     public async Task<Result<EvaluateDetectionRulesResponse, Failure>> HandleAsync(
         CancellationToken cancel = default)
     {
@@ -29,22 +35,12 @@ public class EvaluateDetectionRulesHandler(
         foreach (var rule in await ruleRepository.GetActiveAsync(cancel))
         {
             var from = now - rule.Condition.Window;
-            foreach (var keyId in await metricsStore.GetActiveKeyIdsAsync(from, cancel))
+            var activeKeys = await metricsStore.GetActiveKeyIdsAsync(from, cancel);
+            foreach (var (keyId, actual, threshold, travel) in await FindExceededAsync(
+                rule.Condition, activeKeys, from, now, cancel))
             {
-                var samples = await metricsStore.GetSamplesAsync(keyId, from, now, cancel);
-                if (samples.Count == 0
-                    || await ThresholdForAsync(rule.Condition.Threshold, keyId, cancel) is not { } threshold)
-                {
-                    continue;
-                }
-
-                var travel = rule.Condition.Metric == MetricType.GeoDistance
-                    ? ImpossibleTravel.Farthest(samples, geoIpResolver)
-                    : null;
-                var measured = travel?.DistanceKm ?? UsageMetrics.Measure(rule.Condition, samples);
-                if (measured is not { } actual
-                    || !rule.Condition.IsExceeded(actual, threshold)
-                    || await alertRepository.ExistsSinceAsync(rule.Id, keyId, now - rule.Cooldown, cancel))
+                if (await alertRepository.ExistsSinceAsync(rule.Id, keyId, now - rule.Cooldown, cancel)
+                    || await metricsStore.FindTenantIdAsync(keyId, cancel) is not { } tenantId)
                 {
                     continue;
                 }
@@ -52,7 +48,7 @@ public class EvaluateDetectionRulesHandler(
                 var details = new AlertDetails(
                     RuleWire.NameOf(RuleWire.Metrics, rule.Condition.Metric), threshold, actual,
                     rule.Condition.Window);
-                var alert = SecurityAlert.Detect(rule, samples[^1].TenantId, keyId, details, now, travel);
+                var alert = SecurityAlert.Detect(rule, tenantId, keyId, details, now, travel);
 
                 var intent = rule.Action == RuleAction.Lock
                     ? LockRequestDeadLetter.From(LockRequestFor(rule, alert), now)
@@ -74,6 +70,54 @@ public class EvaluateDetectionRulesHandler(
         }
 
         return new EvaluateDetectionRulesResponse(raised);
+    }
+
+    private async Task<IReadOnlyList<Exceeded>> FindExceededAsync(
+        RuleCondition condition, IReadOnlyList<Guid> keyIds, DateTimeOffset from, DateTimeOffset now,
+        CancellationToken cancel)
+    {
+        var exceeded = new List<Exceeded>();
+        foreach (var chunk in keyIds.Chunk(KeysPerRead))
+        {
+            var thresholds = await ThresholdsForAsync(condition.Threshold, chunk, cancel);
+            foreach (var measured in await MeasureAsync(condition, chunk, from, now, cancel))
+            {
+                if (thresholds.TryGetValue(measured.KeyId, out var threshold)
+                    && condition.IsExceeded(measured.Actual, threshold))
+                {
+                    exceeded.Add(new(measured.KeyId, measured.Actual, threshold, measured.Travel));
+                }
+            }
+        }
+
+        return exceeded;
+    }
+
+    private async Task<IReadOnlyList<Measurement>> MeasureAsync(
+        RuleCondition condition, Guid[] keyIds, DateTimeOffset from, DateTimeOffset now, CancellationToken cancel)
+    {
+        var measurements = new List<Measurement>();
+        if (condition.Metric != MetricType.GeoDistance)
+        {
+            // 每輪都看全部活躍金鑰，流量大時逐筆讀回會把整個行程的 CPU 額度用光；只要次數。
+            foreach (var counts in await metricsStore.CountAsync(keyIds, from, now, cancel))
+            {
+                if (counts.Total > 0 && UsageMetrics.Measure(condition, counts) is { } actual)
+                    measurements.Add(new(counts.KeyId, actual));
+            }
+
+            return measurements;
+        }
+
+        // 距離取決於先後順序與來源 IP，非讀明細不可。
+        foreach (var keyId in keyIds)
+        {
+            var samples = await metricsStore.GetSamplesAsync(keyId, from, now, cancel);
+            if (ImpossibleTravel.Farthest(samples, geoIpResolver) is { } travel)
+                measurements.Add(new(keyId, travel.DistanceKm, travel));
+        }
+
+        return measurements;
     }
 
     private async Task LockWithRetryAsync(LockRequestDeadLetter intent, CancellationToken cancel)
@@ -112,14 +156,21 @@ public class EvaluateDetectionRulesHandler(
         await deadLetterRepository.SaveAsync(intent, cancel);
     }
 
-    /// <returns>Null when a baseline rule has no baseline to compare against yet.</returns>
-    private async Task<double?> ThresholdForAsync(RuleThreshold threshold, Guid keyId, CancellationToken cancel)
+    /// <returns>Without the keys a baseline rule has nothing to compare against yet.</returns>
+    private async Task<IReadOnlyDictionary<Guid, double>> ThresholdsForAsync(
+        RuleThreshold threshold, Guid[] keyIds, CancellationToken cancel)
     {
         if (threshold.Type == ThresholdType.Static)
-            return threshold.Value;
+            return keyIds.ToDictionary(keyId => keyId, _ => threshold.Value!.Value);
 
-        var baseline = await baselineRepository.GetAsync(keyId, cancel);
-        return baseline?.RateOf(threshold.Baseline!.Value) * threshold.Multiplier;
+        var thresholds = new Dictionary<Guid, double>();
+        foreach (var baseline in await baselineRepository.ListAsync(keyIds, cancel))
+        {
+            if (baseline.RateOf(threshold.Baseline!.Value) * threshold.Multiplier is { } value)
+                thresholds[baseline.Id] = value;
+        }
+
+        return thresholds;
     }
 
     private static Notification NotificationFor(DetectionRule rule, SecurityAlert alert) => new(

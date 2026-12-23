@@ -1,4 +1,5 @@
 using ApiKeyManagement.Infrastructure.Telemetry;
+using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,4 +25,47 @@ public class UsageMetricsStoreTests(MessagingFixture fixture)
         var samples = await store.GetSamplesAsync(keyId, now.AddMinutes(-1), now.AddMinutes(1));
         samples.Select(s => s.SourceIp).Should().BeEquivalentTo(string.Empty, "10.0.0.1");
     }
+
+    [Fact]
+    public async Task Count_SeparatesFailuresAndHonoursTheWindow()
+    {
+        var (busy, idle) = (Guid.NewGuid(), Guid.NewGuid());
+        await Store.AppendAsync(
+        [
+            Attempt(busy, TimeSpan.FromMinutes(6), success: false),
+            Attempt(busy, TimeSpan.FromMinutes(4), success: false),
+            Attempt(busy, TimeSpan.FromMinutes(2), success: true),
+            Attempt(busy, TimeSpan.Zero, success: true),
+        ]);
+
+        var counts = await Store.CountAsync([busy, idle], Now.AddMinutes(-5), Now);
+
+        counts.Should().BeEquivalentTo([new AttemptCounts(busy, 3, 1), new AttemptCounts(idle, 0, 0)]);
+        (await Store.FindTenantIdAsync(busy)).Should().Be("tenant-metrics");
+        (await Store.FindTenantIdAsync(idle)).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(10, 1)]
+    [InlineData(60, 2)]
+    [InlineData(null, 2)]
+    public async Task Append_ForgetsAttemptsPastTheGivenRetention(int? keepForMinutes, int expected)
+    {
+        var keyId = Guid.NewGuid();
+        await Store.AppendAsync([Attempt(keyId, TimeSpan.FromMinutes(30), success: false)]);
+
+        await Store.AppendAsync(
+            [Attempt(keyId, TimeSpan.Zero, success: false)],
+            keepForMinutes is { } minutes ? TimeSpan.FromMinutes(minutes) : null);
+
+        (await Store.CountAsync([keyId], Now.AddHours(-1), Now))
+            .Should().Equal(new AttemptCounts(keyId, expected, expected));
+    }
+
+    private RedisUsageMetricsStore Store => fixture.Factory.Services.GetRequiredService<RedisUsageMetricsStore>();
+
+    private DateTimeOffset Now => fixture.Factory.Services.GetRequiredService<TimeProvider>().GetUtcNow();
+
+    private ValidationAttempt Attempt(Guid keyId, TimeSpan age, bool success)
+        => new(keyId, "tenant-metrics", "10.0.0.1", Now - age, success);
 }

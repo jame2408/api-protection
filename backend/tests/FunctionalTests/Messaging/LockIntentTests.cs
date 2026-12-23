@@ -84,7 +84,7 @@ public class LockIntentTests(MessagingFixture fixture)
         await db.SaveChangesAsync();
 
         var handler = ActivatorUtilities.CreateInstance<EvaluateDetectionRulesHandler>(
-            scope.ServiceProvider, new FailingAttempts(key.Id, Now), new CrashingLockService());
+            scope.ServiceProvider, new FailingAttempts(TenantId, key.Id, Now), new CrashingLockService());
         var round = () => handler.HandleAsync();
         await round.Should().ThrowAsync<OperationCanceledException>();
 
@@ -104,18 +104,6 @@ public class LockIntentTests(MessagingFixture fixture)
 
         var result = await scope.ServiceProvider.GetRequiredService<IRetryLockDeadLettersHandler>().HandleAsync();
         result.IsSuccess.Should().BeTrue();
-    }
-
-    private sealed class FailingAttempts(Guid keyId, DateTimeOffset now) : IUsageMetricsStore
-    {
-        public Task<IReadOnlyList<Guid>> GetActiveKeyIdsAsync(
-            DateTimeOffset since, CancellationToken cancel = default)
-            => Task.FromResult<IReadOnlyList<Guid>>([keyId]);
-
-        public Task<IReadOnlyList<UsageSample>> GetSamplesAsync(
-            Guid id, DateTimeOffset since, DateTimeOffset until, CancellationToken cancel = default)
-            => Task.FromResult<IReadOnlyList<UsageSample>>(
-                [.. Enumerable.Range(0, 10).Select(_ => new UsageSample(TenantId, "10.0.0.1", now, false))]);
     }
 
     private sealed class CrashingLockService : IKeyLockService

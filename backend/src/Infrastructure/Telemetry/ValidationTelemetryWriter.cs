@@ -14,14 +14,20 @@ namespace ApiKeyManagement.Infrastructure.Telemetry;
 public sealed partial class ValidationTelemetryWriter(
     ValidationTelemetryChannel channel,
     RedisUsageMetricsStore store,
+    IDetectionRuleRepository rules,
     AppDbContext db,
     ILogger<ValidationTelemetryWriter> logger)
 {
     private const int BatchSize = 1000;
 
+    // 剛啟用的規則馬上有一段歷史可看；多留的一分鐘讓偵測在寫入之後才跑也讀得到完整窗口。
+    private static readonly TimeSpan MinimumRetention = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan WindowMargin = TimeSpan.FromMinutes(1);
+
     public async Task FlushAsync(CancellationToken cancel = default)
     {
         var batch = new List<ValidationAttempt>(BatchSize);
+        TimeSpan? keepFor = null;
         while (true)
         {
             while (batch.Count < BatchSize && channel.Reader.TryRead(out var attempt))
@@ -30,10 +36,29 @@ public sealed partial class ValidationTelemetryWriter(
                 return;
 
             // 各寫入目的地各自失敗，互不牽連。
-            await TryWriteAsync(() => store.AppendAsync(batch, cancel), cancel);
+            keepFor ??= await FindRetentionAsync(cancel);
+            await TryWriteAsync(() => store.AppendAsync(batch, keepFor, cancel), cancel);
             await TryWriteAsync(() => CountPerMinuteAsync(batch, cancel), cancel);
             await TryWriteAsync(() => TouchLastUsedAsync(batch, cancel), cancel);
             batch.Clear();
+        }
+    }
+
+    /// <summary>Attempts older than every active rule's window are never read again.</summary>
+    /// <returns>Null, meaning the full retention, while the rules cannot be read.</returns>
+    private async Task<TimeSpan?> FindRetentionAsync(CancellationToken cancel)
+    {
+        try
+        {
+            var active = await rules.GetActiveAsync(cancel);
+
+            return active.Select(rule => rule.Condition.Window + WindowMargin).Append(MinimumRetention).Max();
+        }
+        catch (Exception ex) when (!cancel.IsCancellationRequested)
+        {
+            LogRulesUnavailable(logger, ex);
+
+            return null;
         }
     }
 
@@ -91,6 +116,9 @@ public sealed partial class ValidationTelemetryWriter(
             """,
             cancel);
     }
+
+    [LoggerMessage(LogLevel.Warning, "Active detection rules unavailable; keeping telemetry for the full retention")]
+    private static partial void LogRulesUnavailable(ILogger logger, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "Dropped a batch of validation telemetry")]
     private static partial void LogDropped(ILogger logger, Exception exception);

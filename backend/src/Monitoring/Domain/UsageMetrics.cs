@@ -7,14 +7,14 @@ public static class UsageMetrics
     public const int MinimumSamplesForFailureRate = 10;
 
     /// <returns>Null when the window holds too little data to measure.</returns>
-    public static double? Measure(RuleCondition condition, IReadOnlyList<UsageSample> samples)
+    public static double? Measure(RuleCondition condition, AttemptCounts counts)
         => condition.Metric switch
         {
-            MetricType.AuthFailureCount => samples.Count(s => !s.Success),
-            MetricType.AuthFailureRate => samples.Count >= MinimumSamplesForFailureRate
-                ? samples.Count(s => !s.Success) * 100d / samples.Count
+            MetricType.AuthFailureCount => counts.Failures,
+            MetricType.AuthFailureRate => counts.Total >= MinimumSamplesForFailureRate
+                ? counts.Failures * 100d / counts.Total
                 : null,
-            MetricType.RequestRate => samples.Count / condition.Window.TotalSeconds,
+            MetricType.RequestRate => counts.Total / condition.Window.TotalSeconds,
             _ => null,
         };
 }

@@ -50,7 +50,7 @@ public class RotatingKeyLockTests(MessagingFixture fixture)
         await db.SaveChangesAsync();
 
         var handler = ActivatorUtilities.CreateInstance<EvaluateDetectionRulesHandler>(
-            scope.ServiceProvider, new FailingAttempts(keyId, Now));
+            scope.ServiceProvider, new FailingAttempts(TenantId, keyId, Now));
         var result = await handler.HandleAsync();
 
         await db.DetectionRules.Where(r => r.Id == rule.Id).ExecuteDeleteAsync();
@@ -104,16 +104,4 @@ public class RotatingKeyLockTests(MessagingFixture fixture)
 
     private KeyLockRequest Request(Guid keyId) => new(
         TenantId, keyId, "rule", "High", "reason", Now, JsonSerializer.SerializeToElement(new { }));
-
-    private sealed class FailingAttempts(Guid keyId, DateTimeOffset now) : IUsageMetricsStore
-    {
-        public Task<IReadOnlyList<Guid>> GetActiveKeyIdsAsync(
-            DateTimeOffset since, CancellationToken cancel = default)
-            => Task.FromResult<IReadOnlyList<Guid>>([keyId]);
-
-        public Task<IReadOnlyList<UsageSample>> GetSamplesAsync(
-            Guid id, DateTimeOffset since, DateTimeOffset until, CancellationToken cancel = default)
-            => Task.FromResult<IReadOnlyList<UsageSample>>(
-                [.. Enumerable.Range(0, 10).Select(_ => new UsageSample(TenantId, "10.0.0.1", now, false))]);
-    }
 }
