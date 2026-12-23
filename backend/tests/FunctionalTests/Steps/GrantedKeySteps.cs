@@ -4,8 +4,11 @@ using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.CreateApiKey;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.RotateKey;
+using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.TeamAccess.Domain;
+using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -98,6 +101,36 @@ public class GrantedKeySteps(FunctionalTestContext ctx)
         var successor = body.RootElement.GetProperty("newKey").GetProperty("keyId").GetGuid();
 
         (await GrantOfAsync(successor)).Should().Be(_ctx.CurrentGrantId);
+    }
+
+    [Given(@"金鑰 ""([^""]*)"" 已被暫停")]
+    public async Task GivenSuspended(string keyAlias)
+    {
+        var key = await Db.ApiKeys.SingleAsync(k => k.Id == _ctx.SeededKeys[keyAlias]);
+        Db.Entry(key).Property(k => k.Status).CurrentValue = ApiKeyStatus.Suspended;
+        await Db.SaveChangesAsync();
+    }
+
+    [Then(@"金鑰 ""([^""]*)""、""([^""]*)"" 皆為 Revoked 且產生 KeyRevoked 事件")]
+    public async Task ThenBothRevoked(string first, string second)
+    {
+        foreach (var keyId in new[] { _ctx.SeededKeys[first], _ctx.SeededKeys[second] })
+        {
+            (await Db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == keyId)).Status.Should().Be(ApiKeyStatus.Revoked);
+            using var payload = Db.RequireOutboxEvent("KeyRevoked", keyId);
+        }
+    }
+
+    [Then(@"以 ""([^""]*)"" 的完整金鑰呼叫驗證會被拒絕")]
+    public async Task ThenValidationIsRefused(string keyAlias)
+    {
+        _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken());
+        var response = await _ctx.Client.PostAsJsonAsync(
+            ValidateKeyEndpoint.Route,
+            new ValidateKeyEndpoint.Request(_ctx.SeededRawKeys[keyAlias], "203.0.113.5", "payments:read", null));
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        body.RootElement.GetProperty("errorCode").GetString().Should().Be("KEY_REVOKED");
     }
 
     [Then(@"金鑰建立成功")]

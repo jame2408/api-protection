@@ -55,6 +55,7 @@ public static class KeyLifecycleModule
         services.AddScoped<IKeyStatusQuery, KeyStatusQuery>();
         services.AddScoped<IScopeCatalog, ScopeCatalog>();
         services.AddScoped<KeyGrantGuard>();
+        services.AddScoped<IGrantedKeyRevoker, GrantedKeyRevoker>();
         services.AddScoped<ICreateApiKeyHandler, CreateApiKeyHandler>();
         services.AddScoped<IRevokeKeyHandler, RevokeKeyHandler>();
         services.AddScoped<IRotateKeyHandler, RotateKeyHandler>();

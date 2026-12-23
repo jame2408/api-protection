@@ -95,6 +95,17 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
         return result;
     }
 
+    public Task LockGrantAsync(Guid grantId, CancellationToken cancel = default)
+        => GrantLock.AcquireAsync(db, grantId, cancel);
+
+    public async Task<IReadOnlyList<ApiKey>> GetNonTerminalByGrantAsync(
+        Guid grantId, string tenantId, CancellationToken cancel = default)
+        => await db.ApiKeys.Where(k =>
+            k.GrantId == grantId &&
+            k.TenantId == tenantId &&
+            k.Status != ApiKeyStatus.Revoked &&
+            k.Status != ApiKeyStatus.Expired).ToListAsync(cancel);
+
     public async Task<int> CountActiveAsync(
         string consumerId, string environment, string tenantId, CancellationToken cancel = default)
     {

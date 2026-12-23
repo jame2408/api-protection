@@ -11,6 +11,16 @@ public interface IApiKeyRepository
     Task<T> InConsumerScopeAsync<T>(
         string tenantId, string consumerId, string environment, Func<Task<T>> action,
         CancellationToken cancel = default);
+    /// <summary>
+    /// Holds the grant's lock until the current transaction ends, so issuing a key and revoking
+    /// the grant cannot overlap (ADR-035 §4).
+    /// </summary>
+    Task LockGrantAsync(Guid grantId, CancellationToken cancel = default);
+
+    /// <summary>Tracked.</summary>
+    Task<IReadOnlyList<ApiKey>> GetNonTerminalByGrantAsync(
+        Guid grantId, string tenantId, CancellationToken cancel = default);
+
     Task<int> CountActiveAsync(string consumerId, string environment, string tenantId, CancellationToken cancel = default);
     Task<bool> ExistsNameAsync(string name, string consumerId, string environment, string tenantId, CancellationToken cancel = default);
     Task<bool> ExistsRotatingAsync(string consumerId, string environment, string tenantId, CancellationToken cancel = default);

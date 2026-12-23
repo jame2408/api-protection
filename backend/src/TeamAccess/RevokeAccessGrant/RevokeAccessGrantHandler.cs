@@ -1,3 +1,4 @@
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TeamAccess.Domain;
 
@@ -16,11 +17,16 @@ public interface IRevokeAccessGrantHandler
 public class RevokeAccessGrantHandler(
     IAccessGrantRepository grants,
     ITeamRepository teams,
+    IGrantedKeyRevoker keyRevoker,
     TimeProvider clock
 ) : IRevokeAccessGrantHandler
 {
-    public async Task<Result<AccessGrantView, Failure>> HandleAsync(
+    public Task<Result<AccessGrantView, Failure>> HandleAsync(
         RevokeAccessGrantCommand command, CancellationToken cancel = default)
+        => grants.InGrantScopeAsync(command.GrantId, () => RevokeLockedAsync(command, cancel), cancel);
+
+    private async Task<Result<AccessGrantView, Failure>> RevokeLockedAsync(
+        RevokeAccessGrantCommand command, CancellationToken cancel)
     {
         var grant = await grants.GetByIdAsync(command.GrantId, command.TenantId, cancel);
         if (grant is null)
@@ -42,6 +48,8 @@ public class RevokeAccessGrantHandler(
         if (revoked.IsFailure)
             return revoked.Error;
 
+        await keyRevoker.RevokeByGrantAsync(grant.Id, grant.TenantId, reason.Value, command.Actor, cancel);
+        // 授權與金鑰一次提交。
         await grants.SaveChangesAsync(cancel);
 
         return AccessGrantView.From(grant, provider, consumer, command.Actor.Id);

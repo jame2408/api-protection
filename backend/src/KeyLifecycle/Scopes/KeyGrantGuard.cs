@@ -9,7 +9,10 @@ namespace ApiKeyManagement.KeyLifecycle.Scopes;
 /// grant; scopes nobody owns and the consumer team's own do not.
 /// </summary>
 public class KeyGrantGuard(
-    IScopeRegistry scopeRegistry, ITeamDirectory teams, IAccessGrantValidator grantValidator)
+    IScopeRegistry scopeRegistry,
+    ITeamDirectory teams,
+    IAccessGrantValidator grantValidator,
+    IApiKeyRepository keys)
 {
     /// <returns>The grant the key is issued under, if any.</returns>
     public async Task<Result<Guid?, Failure>> CheckAsync(
@@ -18,6 +21,8 @@ public class KeyGrantGuard(
     {
         if (grantId is { } id)
         {
+            // 呼叫端在交易內：鎖到 commit 為止，收回不會插在驗證與寫入之間。
+            await keys.LockGrantAsync(id, cancel);
             var validation = await grantValidator.ValidateAsync(id, tenantId, consumerId, scopes, cancel);
             if (!validation.IsValid)
                 return FailureProvider.CreateFailure(validation.ErrorCode!);

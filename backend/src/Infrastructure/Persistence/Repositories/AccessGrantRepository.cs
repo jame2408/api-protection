@@ -51,5 +51,17 @@ public class AccessGrantRepository(AppDbContext db) : IAccessGrantRepository
         => db.AccessGrants.AsNoTracking()
             .FirstOrDefaultAsync(g => g.Id == grantId && g.TenantId == tenantId, cancel);
 
+    public async Task<T> InGrantScopeAsync<T>(
+        Guid grantId, Func<Task<T>> action, CancellationToken cancel = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        await GrantLock.AcquireAsync(db, grantId, cancel);
+
+        var result = await action();
+        await transaction.CommitAsync(cancel);
+
+        return result;
+    }
+
     public Task SaveChangesAsync(CancellationToken cancel = default) => db.SaveChangesAsync(cancel);
 }

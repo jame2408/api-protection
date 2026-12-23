@@ -11,6 +11,9 @@ public interface IAccessGrantRepository
 {
     void Add(AccessGrant grant);
 
+    /// <summary>Runs <paramref name="action"/> in a transaction holding the grant's lock (ADR-035 §4).</summary>
+    Task<T> InGrantScopeAsync<T>(Guid grantId, Func<Task<T>> action, CancellationToken cancel = default);
+
     /// <summary>Untracked, read from the database as it is now.</summary>
     Task<AccessGrant?> FindAsync(Guid grantId, string tenantId, CancellationToken cancel = default);
 

@@ -53,7 +53,6 @@ Feature: 授權下的金鑰
     When  操作者輪替 "key-A"
     Then  回應為錯誤 422 SCOPE_NOT_GRANTED
 
-  @ignore
   Scenario: 收回授權 — 其下金鑰一併撤銷
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Active
     And   "orders" 已以該授權持有金鑰 "key-A"，scope 為 "payments:read"

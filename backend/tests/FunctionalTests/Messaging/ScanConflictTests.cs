@@ -184,6 +184,13 @@ public class ScanConflictTests(MessagingFixture fixture)
             CancellationToken cancel = default)
             => inner.InConsumerScopeAsync(tenantId, consumerId, environment, action, cancel);
 
+        public Task LockGrantAsync(Guid grantId, CancellationToken cancel = default)
+            => inner.LockGrantAsync(grantId, cancel);
+
+        public Task<IReadOnlyList<ApiKey>> GetNonTerminalByGrantAsync(
+            Guid grantId, string tenantId, CancellationToken cancel = default)
+            => inner.GetNonTerminalByGrantAsync(grantId, tenantId, cancel);
+
         public Task<int> CountActiveAsync(
             string consumerId, string environment, string tenantId, CancellationToken cancel = default)
             => inner.CountActiveAsync(consumerId, environment, tenantId, cancel);
