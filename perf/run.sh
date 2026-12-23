@@ -3,7 +3,7 @@
 #
 #   perf/run.sh <scenario[,scenario...]> [--replicas N] [--profile k8s|host] [--repeat N] [--label NAME] [--diagnose] [--short]
 #
-# scenario: smoke load breakpoint lb spike overload soak dependency control-plane console cost scale
+# scenario: smoke load breakpoint lb spike overload soak dependency control-plane console cost scale allocations
 # 環境變數: CAPACITY（breakpoint 量到的上限）、MIX（mixed|bearer|signature）、START、FACTOR、STEPS、
 #   STEADY、ADMIN_RATE、EXPORT_RATE、CONSOLE_RATE、SOAK_SECONDS、KEEP=1（保留環境）、SKIP_BUILD=1、
 #   PERF_KEYS、PERF_TENANTS、PERF_AUDIT、PERF_LB_PORT、PERF_SIGNER_PORT
@@ -39,7 +39,7 @@ while [[ $# -gt 0 ]]; do
 done
 for scenario in "${scenarios[@]}"; do
     case "$scenario" in
-        smoke | load | breakpoint | lb | spike | overload | soak | dependency | control-plane | console | cost | scale) ;;
+        smoke | load | breakpoint | lb | spike | overload | soak | dependency | control-plane | console | cost | scale | allocations) ;;
         *) usage ;;
     esac
 done
@@ -117,7 +117,7 @@ build() {
     [[ "${SKIP_BUILD:-0}" == 1 ]] && return 0
     local services="migrate seed api"
     ! includes console || services="$services web"
-    if [[ "$diagnose" == 1 ]] || includes cost; then services="$services diag"; fi
+    if [[ "$diagnose" == 1 ]] || includes cost || includes allocations; then services="$services diag"; fi
     # shellcheck disable=SC2086
     compose build -q $services
 }
@@ -213,6 +213,7 @@ run_once() {
         export PERF_BACKGROUND_JOBS=false PERF_DIAGNOSTICS=1
         n=1
     fi
+    [[ "$scenario" != allocations ]] || export PERF_DIAGNOSTICS=1
     export PERF_OUT_DIR="$out"
     start_api "$n"
     python3 -I "$root/lib/perf.py" env "$out" "$profile" "$n" "$diagnose"
@@ -234,7 +235,7 @@ run_once() {
     done
 
     : >"$out/k6.log"
-    if [[ "$scenario" == dependency || "$diagnose" == 1 ]]; then
+    if [[ "$scenario" == dependency || "$scenario" == allocations || "$diagnose" == 1 ]]; then
         (
             wait_k6_start "$out/k6.log"
             if [[ "$diagnose" == 1 ]]; then
@@ -246,6 +247,7 @@ run_once() {
                 fi
             fi
             [[ "$scenario" != dependency ]] || dependency_schedule
+            [[ "$scenario" != allocations ]] || python3 -I "$root/lib/perf.py" allocations "$out" 30 60
             wait
         ) >"$out/helper.log" 2>&1 &
         helper=$!

@@ -208,6 +208,25 @@ def diagnose(out, delay, seconds):
             handle.write(without_waits(report) + "\n")
 
 
+def allocations(out, delay, seconds):
+    """追蹤配置，列出每一筆 LOH 配置的型別與呼叫位置。"""
+    time.sleep(float(delay))
+    out = os.path.join(out, "diag")
+    os.makedirs(out, exist_ok=True)
+    name = f"{PROJECT}-diag-alloc"
+    # GC keyword（0x1）、Verbose：每配置約 100 KB 取一筆，大型物件另計，不會漏。
+    sidecar(name, containers("api")[0], out, "dotnet-trace", "collect", "-p", "1",
+            "--providers", "Microsoft-Windows-DotNETRuntime:0x1:5",
+            "--duration", duration(float(seconds)), "-o", "/out/alloc.nettrace")
+    wait_sidecar(name)
+    report = sh("docker", "run", "--rm", "--user", "1654", "-e", "HOME=/tmp", "-v", f"{out}:/out",
+                "--entrypoint", "dotnet", "apikeymgmt-perf/diag:local",
+                "/tools/allocation-report/AllocationReport.dll", "/out/alloc.nettrace", check=True)
+    with open(os.path.join(out, "allocations.txt"), "w", encoding="utf-8") as handle:
+        handle.write(report + "\n")
+    print(report)
+
+
 # ---- pg report ----
 
 PG_REPORTS = {
@@ -519,7 +538,7 @@ def api_log(out, since):
 if __name__ == "__main__":
     command, *arguments = sys.argv[1:]
     commands = {
-        "env": capture_env, "observe": lambda o, i: observe(o, float(i)), "diag": diagnose,
+        "env": capture_env, "allocations": allocations, "observe": lambda o, i: observe(o, float(i)), "diag": diagnose,
         "pg-report": pg_report, "cost": cost, "summarize": summarize, "api-log": api_log,
     }
     commands[command](*arguments)

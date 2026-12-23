@@ -71,6 +71,11 @@ export function plan(scenario, env) {
         phase('with_admin_export', rate, 90, { adminRate: admin, exportRate: num('EXPORT_RATE', 0.2) }),
       ];
     },
+    // 驗證、管理、匯出與下載都有流量；run.sh 在 traced 段追蹤配置。
+    allocations: () => [
+      warmup(capacity * 0.4),
+      phase('traced', capacity * 0.4, 90, { adminRate: num('ADMIN_RATE', 10), exportRate: num('EXPORT_RATE', 0.5) }),
+    ],
     console: () => [
       { name: 'warmup', exec: 'consoleTraffic', rate: 10, seconds: 10, judged: false },
       { name: 'console', exec: 'consoleTraffic', rate: num('CONSOLE_RATE', 50), seconds: 110, p99: 500 },

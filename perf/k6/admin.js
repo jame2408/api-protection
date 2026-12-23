@@ -55,6 +55,8 @@ export function adminOp() {
   }
 }
 
+let pendingExport = null;
+
 // 只匯出大租戶；每租戶同時進行中的匯出有上限，被拒是預期行為。
 export function exportOp() {
   const tenantId = `perf-tenant-${String(exec.scenario.iterationInTest % 10).padStart(4, '0')}`;
@@ -66,6 +68,15 @@ export function exportOp() {
   const limited = response.status >= 400 && response.status < 500
     && String(response.body).includes('EXPORT_LIMIT_EXCEEDED');
   if (limited) exportLimited.add(1);
+  // 下載這個 VU 前一次申請的檔案。
+  if (pendingExport) {
+    http.get(pendingExport.url, {
+      headers: headers(pendingExport.tenantId), responseType: 'none', timeout: '30s', tags: { kind: 'export', name: 'download' },
+    });
+  }
+  pendingExport = response.status === 202
+    ? { tenantId, url: `${BASE}/api/v1/tenants/${tenantId}/audit-logs/exports/${response.json('exportId')}` }
+    : null;
   exportReqs.add(1);
   exportErr.add(!(response.status === 202 || response.status === 200 || limited));
 }
