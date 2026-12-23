@@ -240,6 +240,8 @@ Detection Engine 觸發 Lock action 時，遵循 Integration Spec §4.6 的契�
 
 重試指首次呼叫之後再試 3 次（間隔 1s／2s／4s）。耗盡後寫入 `LockRequestDeadLetters`，背景工作每 30 秒重試到成功。金鑰不存在視為完成並通知。Alert 與其事件先同一交易落庫，之後才執行 action；`GEO_DISTANCE` 規則發布 `ImpossibleTravelDetected`，其餘發布 `AnomalyDetected`。
 
+**通知送達：** `INotificationSender` 回傳是否送達（log 後援視為送達）。金鑰輪替中無法鎖定、重試耗盡這兩個 Critical 通知送不出去時保留鎖定意圖，由 30 秒背景工作再送；洩漏通知任一收件者失敗則事件不記為已處理，交由 consumer 重試。其餘通知（異常告警、鎖定目標不存在、匯出完成、前綴歧義）盡力而為，只記錄。
+
 ---
 
 ## 5. UsageBaseline（計算模型）

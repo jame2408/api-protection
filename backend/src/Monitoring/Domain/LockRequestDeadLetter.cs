@@ -66,6 +66,16 @@ public class LockRequestDeadLetter : Entity<Guid>
         FailedAttempts++;
     }
 
+    /// <summary>Waits one more retry interval without counting a failed lock.</summary>
+    public void Defer(DateTimeOffset now) => LastAttemptAt = now;
+
+    /// <summary>The Critical notification did not get through: the next failed retry sends it again.</summary>
+    public void AwaitEscalation(int lockRetries, DateTimeOffset now)
+    {
+        LastAttemptAt = now;
+        FailedAttempts = Math.Max(FailedAttempts, lockRetries);
+    }
+
     public void Escalate(DateTimeOffset now)
     {
         LastAttemptAt = now;

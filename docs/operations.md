@@ -12,7 +12,7 @@
 | `ApiKeyHashing:Pepper` | Base64，解碼後至少 32 bytes |
 | `Jwt:SigningKey` | Base64，解碼後至少 32 bytes |
 
-`Notifications:WebhookUrl` 為選填。未設定時啟動記一筆 Warning，通知只寫日誌，其中 Critical 以 Error 等級記錄。
+`Notifications:WebhookUrl` 為選填。未設定時啟動記一筆 Warning，通知只寫日誌，其中 Critical 以 Error 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
 
 ## Scope 登錄
 

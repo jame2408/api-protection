@@ -23,36 +23,32 @@ public class RetryLockDeadLettersHandler(
 
         foreach (var deadLetter in due)
         {
-            var result = await keyLockService.LockAsync(deadLetter.ToRequest(), cancel);
-            if (result.IsSuccess)
+            var request = deadLetter.ToRequest();
+            var result = await keyLockService.LockAsync(request, cancel);
+            if (result.IsFailure)
+            {
+                deadLetter.RecordFailedAttempt(clock.GetUtcNow());
+
+                // 中止後補鎖的意圖還沒告警過；重試次數用盡時告警一次，送出才記。
+                if (deadLetter.EscalatedAt is null
+                    && deadLetter.FailedAttempts >= options.Value.LockRetries
+                    && await notificationSender.SendAsync(LockNotifications.RetriesExhausted(request), cancel))
+                {
+                    deadLetter.Escalate(clock.GetUtcNow());
+                }
+            }
+            else if (result.Value == KeyLockOutcome.KeyRotating
+                && !await notificationSender.SendAsync(LockNotifications.KeyRotating(request), cancel))
+            {
+                deadLetter.Defer(clock.GetUtcNow());
+            }
+            else
             {
                 deadLetter.Complete(clock.GetUtcNow());
                 completed++;
             }
-            else
-            {
-                deadLetter.RecordFailedAttempt(clock.GetUtcNow());
-            }
-
-            // 中止後補鎖的意圖還沒告警過；重試次數用盡時告警一次。
-            var exhausted = result.IsFailure
-                && deadLetter.EscalatedAt is null
-                && deadLetter.FailedAttempts >= options.Value.LockRetries;
-            if (exhausted)
-                deadLetter.Escalate(clock.GetUtcNow());
 
             await deadLetterRepository.SaveAsync(deadLetter, cancel);
-            if (result.IsSuccess && result.Value == KeyLockOutcome.KeyRotating)
-            {
-                await notificationSender.SendAsync(
-                    LockNotifications.KeyRotating(deadLetter.ToRequest()), cancel);
-            }
-
-            if (exhausted)
-            {
-                await notificationSender.SendAsync(
-                    LockNotifications.RetriesExhausted(deadLetter.ToRequest()), cancel);
-            }
         }
 
         return new RetryLockDeadLettersResponse(completed);

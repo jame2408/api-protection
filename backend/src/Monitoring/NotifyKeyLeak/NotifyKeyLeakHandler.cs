@@ -30,13 +30,18 @@ public class NotifyKeyLeakHandler(
 
         // 加欄位之前寫入的事件沒有 consumerId。
         var consumerId = envelope.Payload.TryGetProperty("consumerId", out var value) ? value.GetString() : null;
+        var allDelivered = true;
         foreach (var recipientRole in (string[])["SecurityAdmin", "Consumer"])
         {
-            await notificationSender.SendAsync(
+            // 一個收件者失敗不擋另一個。
+            allDelivered &= await notificationSender.SendAsync(
                 NotificationFor(tenantId, envelope.AggregateId, consumerId, recipientRole), cancel);
         }
 
-        // 送出後才記為已處理：中途失敗時寧可重送，不可漏送。
+        if (!allDelivered)
+            return FailureProvider.CreateFailure(NotifyKeyLeakFailureCodes.NotificationFailed);
+
+        // 全部送達後才記為已處理：交由 consumer 重試，寧可重送，不可漏送。
         repository.MarkEventProcessed(envelope.EventId, clock.GetUtcNow());
         await repository.SaveChangesAsync(cancel);
 

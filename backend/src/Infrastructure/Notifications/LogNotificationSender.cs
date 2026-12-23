@@ -7,7 +7,7 @@ namespace ApiKeyManagement.Infrastructure.Notifications;
 /// <summary>Stand-in until a real notification channel exists.</summary>
 public sealed partial class LogNotificationSender(ILogger<LogNotificationSender> logger) : INotificationSender
 {
-    public Task SendAsync(Notification notification, CancellationToken cancel = default)
+    public Task<bool> SendAsync(Notification notification, CancellationToken cancel = default)
     {
         // 沒有其他通道時，Critical 通知要能被 Error 告警抓到。
         var level = notification.Data.GetValueOrDefault("severity") == nameof(Severity.Critical)
@@ -15,7 +15,7 @@ public sealed partial class LogNotificationSender(ILogger<LogNotificationSender>
             : LogLevel.Information;
         LogNotification(logger, level, notification.TenantId, notification.Subject, notification.Message);
 
-        return Task.CompletedTask;
+        return Task.FromResult(true);
     }
 
     [LoggerMessage("Notification for tenant {TenantId}: {Subject} — {Message}")]

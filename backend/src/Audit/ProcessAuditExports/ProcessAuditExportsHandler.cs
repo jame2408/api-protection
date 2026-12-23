@@ -84,11 +84,11 @@ public class ProcessAuditExportsHandler(
     }
 
     // 先存檔再通知：收到通知時一定下載得到。通知送不出去由 sender 記錄，不影響匯出。
-    private Task AnnounceAsync(AuditExportJob job, CancellationToken cancel)
+    private async Task AnnounceAsync(AuditExportJob job, CancellationToken cancel)
     {
         var downloadPath = AuditExportIds.DownloadPath(job.TenantId, job.Id);
 
-        return notifications.SendAsync(
+        await notifications.SendAsync(
             new Notification(
                 job.TenantId,
                 "Audit log export completed",

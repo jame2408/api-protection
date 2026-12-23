@@ -7,5 +7,6 @@ public sealed record Notification(
 /// <summary>Outbound channel to the notification system.</summary>
 public interface INotificationSender
 {
-    Task SendAsync(Notification notification, CancellationToken cancel = default);
+    /// <returns>False when the notification did not get through; delivery problems never throw.</returns>
+    Task<bool> SendAsync(Notification notification, CancellationToken cancel = default);
 }

@@ -18,19 +18,19 @@ public class WebhookNotificationSenderTests
     {
         using var handler = new StubHandler(HttpStatusCode.OK);
 
-        await Sender(handler).SendAsync(Sample);
+        (await Sender(handler).SendAsync(Sample)).Should().BeTrue();
 
         handler.Body.Should().Contain("\"tenantId\":\"tenant-A\"").And.Contain("\"keyId\":\"k-1\"");
     }
 
     [Fact]
-    public async Task Send_WhenTheReceiverFails_DoesNotThrow()
+    public async Task Send_WhenTheReceiverFails_ReportsItWithoutThrowing()
     {
         using var handler = new StubHandler(HttpStatusCode.InternalServerError);
 
-        var send = () => Sender(handler).SendAsync(Sample);
+        var delivered = await Sender(handler).SendAsync(Sample);
 
-        await send.Should().NotThrowAsync();
+        delivered.Should().BeFalse();
     }
 
     [Theory]

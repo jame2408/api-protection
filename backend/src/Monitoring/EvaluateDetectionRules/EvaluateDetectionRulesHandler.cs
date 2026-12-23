@@ -90,18 +90,26 @@ public class EvaluateDetectionRulesHandler(
 
         if (result.IsSuccess)
         {
+            // Critical 通知送不出去就保留意圖，由重試工作再送。
+            if (result.Value == KeyLockOutcome.KeyRotating
+                && !await notificationSender.SendAsync(LockNotifications.KeyRotating(request), cancel))
+            {
+                return;
+            }
+
             await deadLetterRepository.RemoveAsync(intent, cancel);
             if (result.Value == KeyLockOutcome.KeyNotFound)
                 await notificationSender.SendAsync(LockNotifications.TargetNotFound(request), cancel);
-            else if (result.Value == KeyLockOutcome.KeyRotating)
-                await notificationSender.SendAsync(LockNotifications.KeyRotating(request), cancel);
 
             return;
         }
 
-        intent.Escalate(clock.GetUtcNow());
+        if (await notificationSender.SendAsync(LockNotifications.RetriesExhausted(request), cancel))
+            intent.Escalate(clock.GetUtcNow());
+        else
+            intent.AwaitEscalation(settings.LockRetries, clock.GetUtcNow());
+
         await deadLetterRepository.SaveAsync(intent, cancel);
-        await notificationSender.SendAsync(LockNotifications.RetriesExhausted(request), cancel);
     }
 
     /// <returns>Null when a baseline rule has no baseline to compare against yet.</returns>
