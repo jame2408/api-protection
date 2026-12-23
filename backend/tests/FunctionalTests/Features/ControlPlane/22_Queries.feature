@@ -116,7 +116,6 @@ Feature: 查詢端點
     When  操作者查詢偵測規則列表，條件為 "isActive=false"
     Then  列表只含規則 "inactive-rule"
 
-  @ignore
   Scenario: TenantAdmin 查詢偵測規則 — 拒絕
     Given 操作者為租戶 "tenant-A" 的 TenantAdmin
     When  操作者查詢偵測規則列表，條件為 ""
