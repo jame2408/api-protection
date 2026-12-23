@@ -106,7 +106,6 @@ Feature: scope 核可與歸屬變更
     Then  scope "legacy:read" 屬於團隊 "payments"
     And   "key-A" 的狀態仍為 Active
 
-  @ignore
   Scenario: 生效授權包含該 scope — 不可轉移
     Given 團隊 "payments" 擁有 scope "payments:read"
     And   "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Active

@@ -30,5 +30,14 @@ public interface IAccessGrantRepository
     /// <summary>Whether the pair already has a Requested or Active grant (INV-6).</summary>
     Task<bool> ExistsOpenAsync(Guid providerTeamId, Guid consumerTeamId, CancellationToken cancel = default);
 
+    /// <summary>Whether an Active grant of the provider includes the scope (INV-9).</summary>
+    Task<bool> ExistsActiveWithScopeAsync(Guid providerTeamId, string scope, CancellationToken cancel = default);
+
+    /// <summary>
+    /// Runs <paramref name="action"/> in a transaction that changes of scope ownership and grant
+    /// approvals share, so neither can act on what the other is about to change (INV-9).
+    /// </summary>
+    Task<T> InScopeOwnershipAsync<T>(Func<Task<T>> action, CancellationToken cancel = default);
+
     Task SaveChangesAsync(CancellationToken cancel = default);
 }

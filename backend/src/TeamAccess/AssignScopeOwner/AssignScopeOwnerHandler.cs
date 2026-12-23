@@ -18,12 +18,17 @@ public interface IAssignScopeOwnerHandler
 
 public class AssignScopeOwnerHandler(
     ITeamRepository teams,
+    IAccessGrantRepository grants,
     IScopeCatalog scopes,
     TimeProvider clock
 ) : IAssignScopeOwnerHandler
 {
-    public async Task<Result<AssignScopeOwnerResponse, Failure>> HandleAsync(
+    public Task<Result<AssignScopeOwnerResponse, Failure>> HandleAsync(
         AssignScopeOwnerCommand command, CancellationToken cancel = default)
+        => grants.InScopeOwnershipAsync(() => ChangeOwnerAsync(command, cancel), cancel);
+
+    private async Task<Result<AssignScopeOwnerResponse, Failure>> ChangeOwnerAsync(
+        AssignScopeOwnerCommand command, CancellationToken cancel)
     {
         var scope = await scopes.FindAsync(command.Scope, cancel);
         if (scope is null)
@@ -37,6 +42,12 @@ public class AssignScopeOwnerHandler(
         var newOwner = command.TeamId is { } teamId ? await teams.FindAsync(teamId, cancel) : null;
         if (command.TeamId is not null && newOwner is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
+
+        if (scope.OwnerTeamId is { } currentOwnerId
+            && await grants.ExistsActiveWithScopeAsync(currentOwnerId, scope.Name, cancel))
+        {
+            return FailureProvider.CreateFailure(TeamFailureCodes.ScopeInActiveGrant);
+        }
 
         if (newOwner is not null && !command.Force)
         {

@@ -18,6 +18,25 @@ public class AccessGrantRepository(AppDbContext db) : IAccessGrantRepository
                  && (g.Status == AccessGrantStatus.Requested || g.Status == AccessGrantStatus.Active),
             cancel);
 
+    public Task<bool> ExistsActiveWithScopeAsync(
+        Guid providerTeamId, string scope, CancellationToken cancel = default)
+        => db.AccessGrants.AnyAsync(
+            g => g.ProviderTeamId == providerTeamId && g.Status == AccessGrantStatus.Active
+                 && EF.Functions.JsonExists(g.Scopes, scope),
+            cancel);
+
+    public async Task<T> InScopeOwnershipAsync<T>(Func<Task<T>> action, CancellationToken cancel = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended('scope-ownership', 0))", cancel);
+
+        var result = await action();
+        await transaction.CommitAsync(cancel);
+
+        return result;
+    }
+
     public Task<AccessGrant?> GetByIdAsync(Guid grantId, string tenantId, CancellationToken cancel = default)
         => db.AccessGrants.FirstOrDefaultAsync(g => g.Id == grantId && g.TenantId == tenantId, cancel);
 
