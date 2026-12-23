@@ -69,7 +69,8 @@ public sealed class RedisUsageMetricsStore(
     private static RedisValue Encode(ValidationAttempt attempt)
     {
         // 來源 IP 由呼叫端提供：去掉分隔字元並限長。
-        var ip = attempt.SourceIp.Replace("|", string.Empty, StringComparison.Ordinal);
+        // 缺漏時視為空字串，一筆壞資料不得讓整批寫入失敗。
+        var ip = (attempt.SourceIp ?? string.Empty).Replace("|", string.Empty, StringComparison.Ordinal);
         ip = ip[..Math.Min(ip.Length, MaxSourceIpLength)];
 
         return $"{Guid.NewGuid():N}|{(attempt.Success ? 1 : 0)}|{ip}|{attempt.TenantId}";
