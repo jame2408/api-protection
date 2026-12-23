@@ -10,7 +10,7 @@ public class AccessGrantValidator(IAccessGrantRepository grants) : IAccessGrantV
         CancellationToken cancel = default)
     {
         var grant = await grants.FindAsync(grantId, tenantId, cancel);
-        if (grant is null)
+        if (grant is null || grant.ConsumerId != consumerId)
             return AccessGrantValidationResult.Invalid(AccessGrantValidationFailureCodes.GrantNotFound);
 
         if (grant.Status != AccessGrantStatus.Active)

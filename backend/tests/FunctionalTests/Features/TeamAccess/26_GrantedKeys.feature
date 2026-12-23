@@ -31,7 +31,6 @@ Feature: 授權下的金鑰
     When  "orders" 以該授權建立金鑰 "key-A"，scope 為 "payments:read"
     Then  回應為錯誤 409 GRANT_NOT_ACTIVE
 
-  @ignore
   Scenario: 引用其他 Consumer 的授權 — 拒絕建立
     Given 租戶 "tenant-A" 另有團隊 "reports"，Consumer 為 "consumer-rep"，管理者為 "erin"
     And   "reports" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Active
