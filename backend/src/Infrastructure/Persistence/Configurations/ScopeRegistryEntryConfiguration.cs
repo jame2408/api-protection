@@ -11,6 +11,6 @@ public class ScopeRegistryEntryConfiguration : IEntityTypeConfiguration<ScopeReg
     {
         builder.ToTable("ScopeRegistry");
         builder.HasKey(s => s.ScopeName);
-        builder.Property(s => s.ScopeName).HasMaxLength(200);
+        builder.Property(s => s.ScopeName).HasMaxLength(ScopeRegistryOptions.MaxNameLength);
     }
 }

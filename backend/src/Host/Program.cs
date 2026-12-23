@@ -71,16 +71,15 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 var app = builder.Build();
 app.Services.ValidateFailureStatusMaps();
 
+// 接請求前把設定的 scope 寫進 registry；dotnet ef 停在 Build()，不會執行到這裡。
+using (var scope = app.Services.CreateScope())
+{
+    await scope.ServiceProvider.GetRequiredService<ScopeRegistrySync>().RunAsync();
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-}
-
-// launchSettings 開啟；只在 Development 生效，資料表需已套用 migration。
-if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("DevSeed:Enabled"))
-{
-    using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<AppDbContext>().SeedDevelopmentScopesAsync();
 }
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<UnhandledExceptionMiddleware>();

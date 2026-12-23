@@ -18,7 +18,7 @@ docker compose up -d --wait
 
 ### 必要設定
 
-缺漏或格式錯誤時服務拒絕啟動。環境變數以 `__` 取代 `:`。
+下表前五項缺漏或格式錯誤時服務拒絕啟動。環境變數以 `__` 取代 `:`。
 
 | 鍵 | 格式 | 開發環境 |
 |:---|:-----|:---------|
@@ -27,6 +27,7 @@ docker compose up -d --wait
 | `RabbitMq:Host` | amqp URI | 同上 |
 | `ApiKeyHashing:Pepper` | Base64，解碼後至少 32 bytes | 同上（僅供開發） |
 | `Jwt:SigningKey` | Base64，解碼後至少 32 bytes | 同上（僅供開發） |
+| `ScopeRegistry:Scopes` | 字串陣列，每項去空白後 1 至 200 字元；選填 | 同上（範例值） |
 
 `Notifications:WebhookUrl` 為選填，見 `docs/operations.md`。
 
@@ -55,9 +56,11 @@ bash scripts/dev-jwt.sh System          # validate-key 的呼叫端（Gateway）
 bash scripts/dev-jwt.sh SecurityAdmin
 ```
 
-### 範例 scope
+### Scope 登錄
 
-建立金鑰時 scope 必須已在 Scope Registry。目前沒有管理端點，開發環境由啟動設定檔開啟的 `DevSeed:Enabled` 在啟動時寫入 `orders:read`、`orders:write`、`payments:read`（只在 `Development` 生效，需先套用 migration）。**Production 的 scope 登錄方式尚未決定。**
+建立金鑰時 scope 必須已在 Scope Registry。服務啟動時把 `ScopeRegistry:Scopes` 內尚未存在的項目寫進去（所有環境皆同；只新增、不刪除，需先套用 migration）。開發環境在 `appsettings.Development.json` 給了 `orders:read`、`orders:write`、`payments:read`。
+
+目前沒有 scope 管理 API：scope 由誰擁有仍待裁決（`docs/adr/adr-027-team-access-bc-and-sharedkernel-contract.md`），裁決前以設定登錄。
 
 ### 走一遍主流程
 

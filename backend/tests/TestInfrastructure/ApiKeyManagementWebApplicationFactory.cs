@@ -1,3 +1,4 @@
+using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.LockKey;
 using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.AspNetCore.Hosting;
@@ -5,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace ApiKeyManagement.TestInfrastructure;
 
@@ -52,6 +54,13 @@ public class ApiKeyManagementWebApplicationFactory : WebApplicationFactory<Progr
             Convert.ToBase64String("functional-test-pepper-32bytes!!"u8));
         // ADR-024 §5: test JWT signing key — same constant TestTokenFactory signs tokens with.
         builder.UseSetting("Jwt:SigningKey", TestTokenFactory.SigningKeyBase64);
+
+        // 測試 host 啟動時資料表還沒建，且場景自己決定 registry 內容：清掉開發用的範例 scope。
+        builder.ConfigureServices((context, services) =>
+        {
+            if (context.HostingEnvironment.IsDevelopment())
+                services.PostConfigure<ScopeRegistryOptions>(options => options.Scopes = []);
+        });
 
         builder.ConfigureServices(services =>
         {

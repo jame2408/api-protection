@@ -54,6 +54,38 @@ public class StartupConfigurationTests
         message.Should().NotContain("secret").And.NotContain("c2VjcmV0");
     }
 
+    [Theory]
+    [InlineData("ScopeRegistry:Scopes:1", "   ")]
+    [InlineData("ScopeRegistry:Scopes:1", null)]
+    [InlineData("ScopeRegistry:Scopes", "orders:read")]
+    public void UnusableScope_NamesItsIndex(string key, string? value)
+    {
+        var values = new Dictionary<string, string?>(Valid) { [key] = value };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain($"\"{key}\"");
+    }
+
+    [Fact]
+    public void ScopeNames_AreLimitedTo200CharactersAfterTrimming()
+    {
+        var atLimit = new Dictionary<string, string?>(Valid)
+        {
+            ["ScopeRegistry:Scopes:0"] = " " + new string('a', 200) + " ",
+        };
+        var overLimit = new Dictionary<string, string?>(Valid)
+        {
+            ["ScopeRegistry:Scopes:0"] = new string('a', 201),
+        };
+
+        var accept = () => RequiredConfiguration.Validate(Build(atLimit));
+        var reject = () => RequiredConfiguration.Validate(Build(overLimit));
+
+        accept.Should().NotThrow();
+        reject.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("ScopeRegistry:Scopes:0");
+    }
+
     [Fact]
     public async Task WithoutAWebhook_StartupWarnsOnce_AndCriticalNotificationsAreErrors()
     {
@@ -73,7 +105,7 @@ public class StartupConfigurationTests
         await sender.SendAsync(Notification("Medium"));
 
         log.Entries.Select(e => e.Level).Should().Equal(LogLevel.Warning, LogLevel.Error, LogLevel.Information);
-        log.Entries[0].Message.Should().Contain("Notifications:WebhookUrl");
+        log.Entries.First().Message.Should().Contain("Notifications:WebhookUrl");
     }
 
     private static Notification Notification(string severity) => new(
@@ -81,24 +113,4 @@ public class StartupConfigurationTests
 
     private static IConfiguration Build(IEnumerable<KeyValuePair<string, string?>> values)
         => new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-
-    private sealed class CapturingLoggerProvider : ILoggerProvider, ILogger
-    {
-        public List<(LogLevel Level, string Message)> Entries { get; } = [];
-
-        public ILogger CreateLogger(string categoryName) => this;
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter)
-            => Entries.Add((logLevel, formatter(state, exception)));
-
-        public void Dispose()
-        {
-        }
-    }
 }

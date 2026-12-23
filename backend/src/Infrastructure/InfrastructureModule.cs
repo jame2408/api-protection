@@ -53,6 +53,8 @@ public static class InfrastructureModule
         services.AddScoped<IUsageBaselineRepository, UsageBaselineRepository>();
         services.AddScoped<ILockRequestDeadLetterRepository, LockRequestDeadLetterRepository>();
         services.AddOptions<DetectionOptions>().Bind(configuration.GetSection(DetectionOptions.SectionName));
+        services.AddOptions<ScopeRegistryOptions>().Bind(configuration.GetSection(ScopeRegistryOptions.SectionName));
+        services.AddScoped<ScopeRegistrySync>();
         services.AddNotifications(configuration);
         services.AddOptions<GeoIpOptions>().Bind(configuration.GetSection(GeoIpOptions.SectionName));
         services.AddSingleton<IGeoIpResolver, ConfiguredGeoIpResolver>();

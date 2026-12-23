@@ -1,3 +1,4 @@
+using ApiKeyManagement.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 using StackExchange.Redis;
@@ -29,12 +30,28 @@ public static class RequiredConfiguration
                            || string.IsNullOrWhiteSpace(value)
                            || !rule.IsValid(value))
             .Select(rule => $"\"{rule.Key}\" (expected {rule.Expected})")
+            .Concat(ScopeProblems(configuration))
             .ToList();
 
         if (problems.Count > 0)
         {
             throw new InvalidOperationException(
                 "Missing or invalid configuration: " + string.Join(", ", problems) + ".");
+        }
+    }
+
+    private static IEnumerable<string> ScopeProblems(IConfiguration configuration)
+    {
+        var section = configuration.GetSection($"{ScopeRegistryOptions.SectionName}:{nameof(ScopeRegistryOptions.Scopes)}");
+
+        // 單一字串（例如環境變數漏寫索引）綁定時會被忽略，等於靜默沒有任何 scope。
+        if (!string.IsNullOrWhiteSpace(section.Value))
+            yield return $"\"{section.Path}\" (expected a list)";
+
+        foreach (var entry in section.GetChildren())
+        {
+            if (entry.Value?.Trim() is not { Length: > 0 and <= ScopeRegistryOptions.MaxNameLength })
+                yield return $"\"{entry.Path}\" (expected 1 to {ScopeRegistryOptions.MaxNameLength} characters)";
         }
     }
 
