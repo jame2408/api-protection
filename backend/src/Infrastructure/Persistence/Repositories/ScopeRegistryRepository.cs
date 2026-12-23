@@ -17,6 +17,9 @@ public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
         return existingCount == scopeList.Count;
     }
 
+    public Task<ScopeRegistryEntry?> FindAsync(string name, CancellationToken cancel = default)
+        => db.ScopeRegistryEntries.FirstOrDefaultAsync(s => s.ScopeName == name, cancel);
+
     public void Add(ScopeRegistryEntry entry) => db.ScopeRegistryEntries.Add(entry);
 
     public async Task<IReadOnlyList<string>> ListNamesAsync(CancellationToken cancel = default)

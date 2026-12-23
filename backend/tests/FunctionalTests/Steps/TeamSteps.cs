@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.TeamAccess.ChangeAdmins;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TeamAccess.RegisterScope;
@@ -106,6 +107,13 @@ public class TeamSteps(FunctionalTestContext ctx)
         ((int)_ctx.Response!.StatusCode).Should().BeInRange(200, 201, _ctx.ResponseBody);
         var entry = await Db.ScopeRegistryEntries.AsNoTracking().SingleAsync(s => s.ScopeName == scope);
         entry.OwnerTeamId.Should().Be((await TeamNamedAsync(name)).Id);
+    }
+
+    [Given(@"Scope Registry 有無擁有者的 scope ""([^""]*)""")]
+    public async Task GivenUnownedScope(string scope)
+    {
+        Db.ScopeRegistryEntries.Add(new ScopeRegistryEntry(scope));
+        await Db.SaveChangesAsync();
     }
 
     [Then(@"團隊 ""([^""]*)"" 建立成功，管理者為 ""([^""]*)""")]

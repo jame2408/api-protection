@@ -34,6 +34,9 @@ public class RegisterScopeHandler(
         if (name.IsFailure)
             return name.Error;
 
+        if (await scopes.FindAsync(name.Value, cancel) is not null)
+            return FailureProvider.CreateFailure(TeamFailureCodes.ScopeNameDuplicate);
+
         scopes.Register(name.Value, team.Id);
         team.RecordScopeRegistered(name.Value, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);

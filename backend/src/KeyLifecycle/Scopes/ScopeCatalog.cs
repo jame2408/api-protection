@@ -5,6 +5,13 @@ namespace ApiKeyManagement.KeyLifecycle.Scopes;
 
 public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
 {
+    public async Task<ScopeOwnership?> FindAsync(string name, CancellationToken cancel = default)
+    {
+        var entry = await registry.FindAsync(name, cancel);
+
+        return entry is null ? null : new ScopeOwnership(entry.ScopeName, entry.OwnerTeamId);
+    }
+
     public void Register(string name, Guid ownerTeamId)
         => registry.Add(new ScopeRegistryEntry(name) { OwnerTeamId = ownerTeamId });
 }

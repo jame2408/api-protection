@@ -9,5 +9,8 @@ public record ScopeOwnership(string Name, Guid? OwnerTeamId);
 /// </summary>
 public interface IScopeCatalog
 {
+    /// <returns>Null when the registry has no such scope.</returns>
+    Task<ScopeOwnership?> FindAsync(string name, CancellationToken cancel = default);
+
     void Register(string name, Guid ownerTeamId);
 }

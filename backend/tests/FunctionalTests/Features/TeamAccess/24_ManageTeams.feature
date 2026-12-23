@@ -57,7 +57,6 @@ Feature: 管理團隊與 scope 歸屬
     When  操作者為團隊 "payments" 註冊 scope "Payments Read"
     Then  回應為錯誤 400 VALIDATION_ERROR:scope_name_invalid
 
-  @ignore
   Scenario: scope 名稱已存在 — 拒絕註冊
     Given 租戶 "tenant-A" 有下列團隊
       | team     | consumer     | admin |
