@@ -118,3 +118,19 @@ Feature: 管理介面查詢端點
     Given 操作者為 System 服務
     When  操作者查詢 scope 清單
     Then  呼叫被拒絕，回應為 403 FORBIDDEN
+
+  # --- SecurityAdmin 調查用唯讀（ADR-034 §2） ---
+
+  Scenario: Security Admin 查詢金鑰、存取策略與 Consumer — 唯讀
+    Given Consumer "any-consumer" 存在且屬於 "tenant-A"
+    And   金鑰 "key-A" 的 AccessPolicy 存在
+    And   金鑰 "key-A" 最後使用時間為 "2024-01-20T08:30:00Z"
+    And   操作者為 Security Admin
+    When  操作者查詢金鑰 "key-A"
+    Then  回應為 "key-A" 的完整詳情，最後使用時間為 "2024-01-20T08:30:00Z"
+    When  操作者查詢金鑰 "key-A" 的存取策略
+    Then  回應為 "key-A" 的系統預設存取策略
+    When  操作者查詢 Consumer 列表
+    Then  Consumer 列表只含 "any-consumer"
+    When  操作者查詢 Consumer "any-consumer"
+    Then  回應的 Consumer 資料與 "any-consumer" 相符

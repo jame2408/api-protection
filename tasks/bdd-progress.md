@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 186 / 186  
-**下一個：** 無（本檔全部通過，186 / 186）
+**已通過：** 187 / 187  
+**下一個：** 無（本檔全部通過，187 / 187）
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。
@@ -60,7 +60,7 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 | `20_UsageBaseline.feature` | 12 | 使用基線管理 | 4 | Monitoring（I4） | outbox 事件消費 |
 | `21_Authorization.feature` | 13 | 授權邊界 | 11 | 全部 control-plane BC、SharedWeb | `TenantScopeFilter`、角色 policy（ADR-033） |
 | `22_Queries.feature` | 13 | 查詢端點 | 19 | 全部 control-plane BC、SharedWeb | 共用 keyset 分頁、`KeyLastFour` migration |
-| `23_AdminConsoleQueries.feature` | 16 | 管理介面查詢端點 | 12 | TenantManagement、KeyLifecycle | 共用 keyset 分頁、租戶隔離（ADR-034 §2） |
+| `23_AdminConsoleQueries.feature` | 16 | 管理介面查詢端點 | 13 | TenantManagement、KeyLifecycle | 共用 keyset 分頁、租戶隔離（ADR-034 §2） |
 
 ---
 

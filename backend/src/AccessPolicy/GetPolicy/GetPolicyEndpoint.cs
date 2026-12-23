@@ -25,6 +25,6 @@ public static class GetPolicyEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value);
             })
-            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin", "SecurityAdmin"));
     }
 }

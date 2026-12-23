@@ -162,6 +162,10 @@ public class AdminConsoleQuerySteps(FunctionalTestContext ctx)
         }
     }
 
+    [Then(@"Consumer 列表只含 ""([^""]*)""")]
+    public void ThenConsumers(string consumerId)
+        => SinglePage(1).Select(item => item.GetProperty("consumerId").GetString()).Should().Equal(consumerId);
+
     [Then(@"scope 清單依序為 ""([^""]*)""")]
     public void ThenScopes(string scopes)
     {

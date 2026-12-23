@@ -64,7 +64,7 @@ JWT Claims：
 | 角色 | 說明 | 可存取前綴 |
 |:-----|:-----|:-----------|
 | PlatformAdmin | 平台超級管理員 | `/admin/*`、所有 `/tenants/*` |
-| SecurityAdmin | 安全管理員 | `/admin/detection-rules`、`/tenants/*/alerts`、`/tenants/*/audit-logs` |
+| SecurityAdmin | 安全管理員 | `/admin/detection-rules`、`/admin/tenants`（列表）、`/tenants/*/alerts`、`/tenants/*/audit-logs`、金鑰與 Consumer 的唯讀查詢、金鑰暫停／恢復／撤銷／解鎖 |
 | TenantAdmin | 租戶管理員 | `/tenants/{own-tenantId}/*` |
 | Consumer | API 消費者 | `/tenants/{own-tenantId}/consumers/{own-consumerId}/keys`、`/tenants/{own-tenantId}/keys/{own-keys}/*` |
 
@@ -379,7 +379,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, PlatformAdmin |
+| Authorization | TenantAdmin, PlatformAdmin, SecurityAdmin |
 
 **Query Parameters：**
 
@@ -415,7 +415,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身）, PlatformAdmin |
+| Authorization | TenantAdmin, Consumer（限自身）, PlatformAdmin, SecurityAdmin |
 
 **Response `200 OK`：**
 
@@ -623,7 +623,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin |
+| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin, SecurityAdmin |
 
 **Response `200 OK`：**
 
@@ -986,7 +986,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin |
+| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin, SecurityAdmin |
 
 **Response `200 OK`：**
 

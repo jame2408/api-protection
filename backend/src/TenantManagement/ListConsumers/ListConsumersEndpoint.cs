@@ -25,6 +25,6 @@ public static class ListConsumersEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value.ToResponse());
             })
-            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "PlatformAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "PlatformAdmin", "SecurityAdmin"));
     }
 }

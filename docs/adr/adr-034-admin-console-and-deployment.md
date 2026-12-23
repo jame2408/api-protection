@@ -48,6 +48,8 @@ Accepted (2026-12-23)
 | `GET /api/v1/tenants/{tenantId}/keys` | TenantAdmin、SecurityAdmin、PlatformAdmin | 跨 Consumer 搜尋金鑰（`status`、`environment`、`consumerId`、`name`、`expiresBefore`、`unusedSince`，分頁） |
 | `GET /api/v1/scopes` | 所有人為角色 | 建立金鑰表單的選項 |
 
+SecurityAdmin 另可讀取金鑰詳情、存取策略與 Consumer（列表與單筆）：它能暫停、撤銷、解鎖金鑰，調查時必須看得到內容；寫入權限不變。
+
 ### 3. 容器與部署
 
 - API 與前端各一個多階段建置的 image，非 root、唯讀根檔案系統。
