@@ -308,7 +308,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin |
+| Authorization | TenantAdmin, PlatformAdmin |
 | Command | C4: RegisterConsumer |
 
 **Request Body：**
@@ -346,7 +346,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin |
+| Authorization | TenantAdmin, PlatformAdmin |
 
 **Query Parameters：**
 
@@ -382,7 +382,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身） |
+| Authorization | TenantAdmin, Consumer（限自身）, PlatformAdmin |
 
 **Response `200 OK`：**
 
@@ -408,7 +408,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin |
+| Authorization | TenantAdmin, PlatformAdmin |
 | Command | C5: UpdateConsumer |
 
 **Request Body：**
@@ -458,7 +458,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身 consumerId） |
+| Authorization | TenantAdmin, Consumer（限自身 consumerId）, PlatformAdmin |
 | Command | C1: CreateApiKey |
 
 **Request Body：**
@@ -520,7 +520,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身） |
+| Authorization | TenantAdmin, Consumer（限自身）, PlatformAdmin |
 
 **Query Parameters：**
 
@@ -567,7 +567,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰） |
+| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin |
 
 **Response `200 OK`：**
 
@@ -606,7 +606,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰） |
+| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin |
 | Command | C2: RotateKey |
 
 **Request Body：**
@@ -667,7 +667,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin |
+| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
 | Command | C5: SuspendKey |
 
 **Request Body：**
@@ -708,7 +708,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin |
+| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
 | Command | C6: ResumeKey |
 
 **Response `200 OK`：**
@@ -735,7 +735,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin |
+| Authorization | SecurityAdmin, PlatformAdmin |
 | Command | C4: UnlockKey |
 
 > 僅 SecurityAdmin 可解鎖。Locked 狀態僅由系統（Monitoring）觸發，解鎖是人工確認安全後的操作。
@@ -764,7 +764,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin |
+| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
 | Command | C7: RevokeKey |
 
 **Request Body：**
@@ -909,7 +909,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰） |
+| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin |
 
 **Response `200 OK`：**
 
@@ -946,7 +946,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰） |
+| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin |
 | Command | C2: UpdateIpAllowlist |
 
 **Request Body：**
@@ -988,7 +988,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰） |
+| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin |
 | Command | C3: UpdateRateLimit |
 
 **Request Body：**
@@ -1050,7 +1050,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin |
+| Authorization | SecurityAdmin, PlatformAdmin |
 | Command | C1: CreateRule |
 
 **Request Body：**
@@ -1106,7 +1106,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin |
+| Authorization | SecurityAdmin, PlatformAdmin |
 
 **Query Parameters：**
 
@@ -1141,7 +1141,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin |
+| Authorization | SecurityAdmin, PlatformAdmin |
 | Command | C2: UpdateRule |
 
 **Request Body：**
@@ -1187,7 +1187,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin |
+| Authorization | SecurityAdmin, PlatformAdmin |
 | Command | C3: ToggleRule |
 
 **Request Body：**
@@ -1220,7 +1220,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin |
+| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
 
 **Query Parameters：**
 
@@ -1264,7 +1264,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin |
+| Authorization | SecurityAdmin, PlatformAdmin |
 | Command | C4: AcknowledgeAlert |
 
 **Response `200 OK`：**
@@ -1291,7 +1291,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | SecurityAdmin |
+| Authorization | SecurityAdmin, PlatformAdmin |
 | Command | C5: ResolveAlert |
 
 **Request Body：**
@@ -1588,6 +1588,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | C9: CompleteGracePeriod | — | — | ❌ System Agent Job |
 | Q: GetKey | GET | /tenants/{tenantId}/keys/{keyId} | ✅ |
 | Q: ListKeysByConsumer | GET | /tenants/{tenantId}/consumers/{consumerId}/keys | ✅ |
+| RevokeLeakedKeys | POST | /internal/security/leaked-keys | ❌ 內部端點（§3.2.9） |
 
 ### 5.3 Access Policy
 
