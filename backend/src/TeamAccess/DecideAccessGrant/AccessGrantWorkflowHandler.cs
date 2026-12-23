@@ -36,6 +36,9 @@ public class AccessGrantWorkflowHandler(
         if (provider is null || consumer is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
 
+        if (!(side == Side.Provider ? provider : consumer).IsAdmin(command.Actor.Id))
+            return FailureProvider.CreateFailure(TeamFailureCodes.Forbidden);
+
         var result = transition(grant);
         if (result.IsFailure)
             return result.Error;

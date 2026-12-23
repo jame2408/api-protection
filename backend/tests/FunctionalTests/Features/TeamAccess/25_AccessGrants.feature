@@ -39,7 +39,6 @@ Feature: 跨團隊存取授權
     Then  授權狀態為 Active，scope 為 "payments:read"
     And   該授權產生 AccessApproved 事件
 
-  @ignore
   Scenario: 不在管理者名單內的 TenantAdmin 核准 — 拒絕
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Requested
     And   操作者為租戶 "tenant-A" 的 TenantAdmin
