@@ -4,5 +4,5 @@ namespace ApiKeyManagement.TenantManagement.GetTenant;
 
 public interface IGetTenantHandler
 {
-    Task<Result<GetTenantResponse, Failure>> HandleAsync(string tenantId, CancellationToken cancel = default);
+    Task<Result<TenantView, Failure>> HandleAsync(string tenantId, CancellationToken cancel = default);
 }

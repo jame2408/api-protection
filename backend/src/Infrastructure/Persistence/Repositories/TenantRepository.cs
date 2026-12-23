@@ -1,10 +1,32 @@
+using ApiKeyManagement.SharedKernel.Application;
 using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
 
-public class TenantRepository(AppDbContext db) : ITenantRepository
+public class TenantRepository(AppDbContext db) : ITenantRepository, ITenantReadRepository
 {
+    public async Task<PageSlice<Tenant>> ListAsync(PageRequest<string> page, CancellationToken cancel = default)
+    {
+        var matching = db.Tenants.AsNoTracking();
+        var total = await matching.CountAsync(cancel);
+        if (page.After is { } after)
+        {
+            var at = after.At.ToUniversalTime();
+            var id = after.Id;
+            matching = matching.Where(t => EF.Functions.LessThan(
+                ValueTuple.Create(t.CreatedAt, t.Id), ValueTuple.Create(at, id)));
+        }
+
+        var items = await matching
+            .OrderByDescending(t => t.CreatedAt)
+            .ThenByDescending(t => t.Id)
+            .Take(page.Take)
+            .ToListAsync(cancel);
+
+        return new PageSlice<Tenant>(items, total);
+    }
+
     public void Add(Tenant tenant)
         => db.Tenants.Add(tenant);
 

@@ -4,6 +4,7 @@ using ApiKeyManagement.TenantManagement.CreateTenant;
 using ApiKeyManagement.TenantManagement.GetConsumer;
 using ApiKeyManagement.TenantManagement.GetTenant;
 using ApiKeyManagement.TenantManagement.ListConsumers;
+using ApiKeyManagement.TenantManagement.ListTenants;
 using ApiKeyManagement.TenantManagement.ReactivateTenant;
 using ApiKeyManagement.TenantManagement.RegisterConsumer;
 using ApiKeyManagement.TenantManagement.SuspendTenant;
@@ -39,6 +40,7 @@ public static class TenantManagementModule
         services.AddScoped<IRegisterConsumerHandler, RegisterConsumerHandler>();
         services.AddScoped<IUpdateConsumerHandler, UpdateConsumerHandler>();
         services.AddScoped<IGetTenantHandler, GetTenantHandler>();
+        services.AddScoped<IListTenantsHandler, ListTenantsHandler>();
         services.AddScoped<IListConsumersHandler, ListConsumersHandler>();
         services.AddScoped<IGetConsumerHandler, GetConsumerHandler>();
         return services;
@@ -52,6 +54,7 @@ public static class TenantManagementModule
         RegisterConsumerEndpoint.Map(app);
         UpdateConsumerEndpoint.Map(app);
         GetTenantEndpoint.Map(app);
+        ListTenantsEndpoint.Map(app);
         ListConsumersEndpoint.Map(app);
         GetConsumerEndpoint.Map(app);
         return app;

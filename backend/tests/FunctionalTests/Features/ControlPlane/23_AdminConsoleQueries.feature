@@ -3,7 +3,6 @@ Feature: 管理介面查詢端點
 
   # --- 租戶列表（§3.1.2a） ---
 
-  @ignore
   Scenario: Platform Admin 查詢租戶列表 — 分頁回傳所有租戶
     Given 系統有下列租戶
       | tenantId | name    | status    |
