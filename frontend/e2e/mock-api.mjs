@@ -1,4 +1,5 @@
 // e2e 用的假 API（外形依 api-spec.md §3 與 ADR-034 §2）。資料全是假值。
+import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 
 const port = Number(process.env.MOCK_API_PORT ?? 4010)
@@ -83,7 +84,24 @@ createServer(async (request, response) => {
   }
 
   let match
-  if (path === '/scopes') return send(response, 200, { data: ['orders:read', 'orders:write', 'payments:read'] })
+  if (path === '/scopes') {
+    // 回帶收到的轉送鏈，讓 e2e 能檢查 BFF 送了什麼。
+    response.setHeader('content-type', 'application/json')
+    return response.end(JSON.stringify({
+      data: ['orders:read', 'orders:write', 'payments:read'],
+      forwardedFor: request.headers['x-forwarded-for'] ?? null,
+    }))
+  }
+  if (path === '/admin/tenants' && method === 'POST') {
+    const tenant = { tenantId: randomUUID(), name: body.name, status: 'Active', createdAt: iso(0) }
+    tenants.push(tenant)
+    return send(response, 201, tenant)
+  }
+  if (path.endsWith('/consumers') && method === 'POST') {
+    const consumer = { consumerId: randomUUID(), tenantId: path.split('/')[2], name: body.name, description: body.description, createdAt: iso(0) }
+    consumers.push(consumer)
+    return send(response, 201, consumer)
+  }
   if (path === '/admin/tenants' && method === 'GET') return send(response, 200, page(tenants))
   if (path === '/admin/detection-rules' && method === 'GET') return send(response, 200, page(rules))
   if (path.endsWith('/alerts')) return send(response, 200, page(alerts))
@@ -114,6 +132,7 @@ createServer(async (request, response) => {
     if (match[2] === 'revoke') {
       if (!body.reason) return fail(response, 400, 'VALIDATION_ERROR:reason_empty')
       key.lifecycleStatus = 'Revoked'
+      audit.unshift({ ...audit[0], eventId: randomUUID(), action: 'KEY_REVOKED', resourceId: key.keyId, reason: body.reason, occurredAt: iso(0) })
       return send(response, 200, { keyId: key.keyId, lifecycleStatus: 'Revoked' })
     }
     if (match[2] === 'rotate') {

@@ -127,6 +127,9 @@ test('BFF 擋下未登入、跨來源與清單外的請求，並帶安全標頭'
   expect(evil.status()).toBe(403)
 
   await login(page)
+  // BFF 把 socket 對端接在用戶端自填值之後。
+  const scopes = await page.request.get('/api/bff/scopes', { headers: { 'x-forwarded-for': '198.51.100.1' } })
+  expect((await scopes.json()).forwardedFor).toMatch(/^198\.51\.100\.1, (127\.0\.0\.1|::1)$/)
   const own = { origin: baseURL! }
   expect((await page.request.post(`/api/bff/tenants/${tenantId}/keys/x/revoke`, { data: { reason: 'r' } })).status()).toBe(403)
   expect((await page.request.post('/api/bff/internal/security/leaked-keys', { headers: own, data: {} })).status()).toBe(404)
@@ -190,4 +193,27 @@ test('API 不接受的 token 與 System 角色無法登入', async ({ page }) =>
   await page.getByRole('button', { name: '登入' }).click()
   await expect(page.getByRole('alert').first()).toContainText('這個角色不能使用管理介面')
   expect(await page.context().cookies()).toEqual([])
+})
+
+test('SecurityAdmin 唯讀檢視 Consumer、金鑰詳情與策略', async ({ page }) => {
+  await login(page, { role: 'SecurityAdmin', tenantId: undefined })
+  await page.getByRole('combobox', { name: '租戶' }).click()
+  await page.getByRole('option', { name: '示範租戶 Acme' }).click()
+
+  await page.getByRole('link', { name: 'Consumer', exact: true }).click()
+  await expect(page.getByText('Order Service', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '註冊 Consumer' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '編輯' })).toHaveCount(0)
+
+  await page.getByRole('link', { name: '金鑰', exact: true }).first().click()
+  await expect(page.getByRole('combobox', { name: 'Consumer' })).toBeVisible()
+  const row = page.getByTestId('key-row').filter({ hasText: 'reporting-batch' })
+  await expect(row).toContainText('Consumer Order Service')
+  await expect(page.getByRole('button', { name: '建立金鑰' })).toHaveCount(0)
+
+  await row.getByRole('link', { name: '詳情' }).click()
+  await expect(page.getByRole('heading', { name: /reporting-batch/ })).toBeVisible()
+  await expect(page.getByTestId('policy-readonly')).toContainText('192.168.1.0/24')
+  await expect(page.getByRole('button', { name: /儲存/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '輪替' })).toHaveCount(0)
 })

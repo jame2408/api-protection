@@ -97,6 +97,8 @@ npm run dev
 | `NUXT_SESSION_PASSWORD` | 必填，至少 32 字元。工作階段 cookie 的加密金鑰；多副本需相同，更換即全部登出 |
 | `NUXT_COOKIE_SECURE` | 選填。建置版本預設 `true`（cookie 僅經 HTTPS 傳送，瀏覽器把 `localhost` 視為安全來源）；只有在非 localhost 的純 HTTP 環境測試時才設 `false` |
 
+BFF 轉呼叫時把連線對端位址附加到 `X-Forwarded-For`；是否採信由 API 依受信任代理判定。
+
 建置版本缺少必填變數時拒絕啟動，健康檢查為 `GET /api/health`。前面若有反向代理，必須保留 `Host`，否則狀態變更請求會因 `Origin` 不符被拒。
 
 貼 JWT 登入是接上 IdP 前的過渡做法。改接 OIDC 時替換 `frontend/app/pages/login.vue` 與 `frontend/server/api/auth/login.post.ts`（工作階段建立處），其餘不動。
@@ -105,6 +107,12 @@ npm run dev
 npm run lint && npm run typecheck && npm run test
 npx playwright install chromium   # 第一次
 npm run build && npm run test:e2e # e2e 用內建的假 API，不需要後端
+```
+
+對已啟動的前後端跑一次完整流程（會建立真的租戶與金鑰）：
+
+```bash
+E2E_BASE_URL=http://localhost:3000 E2E_ADMIN_TOKEN="$(bash ../scripts/dev-jwt.sh PlatformAdmin)" npm run test:e2e:live
 ```
 
 ## 測試
