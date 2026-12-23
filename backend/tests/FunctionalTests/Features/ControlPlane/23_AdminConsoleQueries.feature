@@ -107,7 +107,6 @@ Feature: 管理介面查詢端點
 
   # --- Scope 清單（§3.2.11） ---
 
-  @ignore
   Scenario: Consumer 查詢 scope 清單 — 依名稱排序
     Given Scopes "payments:read", "orders:write" 已在 Scope Registry 註冊
     And   Scopes "orders:read", "Reports:read" 已在 Scope Registry 註冊
