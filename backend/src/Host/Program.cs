@@ -83,10 +83,10 @@ if (app.Environment.IsDevelopment())
 }
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<UnhandledExceptionMiddleware>();
-app.UseMiddleware<RequestBodyLimitMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<RequestBodyLimitMiddleware>();
 
 // ADR-033 §2: 所有端點都掛在帶租戶隔離的群組下，新端點預設受保護。
 var api = app.MapTenantScopedGroup();

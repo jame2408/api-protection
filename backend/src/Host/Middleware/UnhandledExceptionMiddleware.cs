@@ -1,6 +1,7 @@
 using ApiKeyManagement.KeyLifecycle.Domain.Exceptions;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -19,6 +20,13 @@ public partial class UnhandledExceptionMiddleware(
         try
         {
             await next(context);
+        }
+        catch (Exception ex) when (IsClientAbort(ex, context))
+        {
+            // 對方已經離線，沒有人收得到回應，也不是服務端的錯。
+            LogAborted(logger, context.Request.Method, context.Request.Path.Value);
+            if (!context.Response.HasStarted)
+                context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
         }
         catch (Exception ex) when (!context.Response.HasStarted)
         {
@@ -39,6 +47,15 @@ public partial class UnhandledExceptionMiddleware(
             await ApiProblem.FromFailure(FailureProvider.CreateFailure(code), context).ExecuteAsync(context);
         }
     }
+
+    // BadHttpRequestException 也是 IOException，但對方還在線上時要回 400。
+    private static bool IsClientAbort(Exception exception, HttpContext context)
+        => exception is ConnectionResetException
+            || (context.RequestAborted.IsCancellationRequested
+                && exception is OperationCanceledException or IOException);
+
+    [LoggerMessage(LogLevel.Debug, "{Method} {Path} aborted by the client")]
+    private static partial void LogAborted(ILogger logger, string method, string? path);
 
     [LoggerMessage(LogLevel.Information, "{Method} {Path} rejected with {Code}")]
     private static partial void LogRejected(

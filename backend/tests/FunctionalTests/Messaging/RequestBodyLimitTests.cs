@@ -37,14 +37,27 @@ public class RequestBodyLimitTests(MessagingFixture fixture)
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
-    private async Task<HttpResponseMessage> PostAsync(int size, bool chunked)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Body_FromAnAnonymousCaller_IsRefusedBeforeItsSizeMatters(bool chunked)
+    {
+        using var response = await PostAsync(Limit + 1, chunked, authenticated: false);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    private async Task<HttpResponseMessage> PostAsync(int size, bool chunked, bool authenticated = true)
     {
         const string prefix = """{"name":" """;
         const string suffix = "\"}";
         var body = Encoding.ASCII.GetBytes(prefix + new string('a', size - prefix.Length - suffix.Length) + suffix);
         var client = fixture.Factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreatePlatformAdminToken());
+        if (authenticated)
+        {
+            client.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreatePlatformAdminToken());
+        }
         // 不可 seek 的串流沒有 Content-Length。
         HttpContent content = chunked
             ? new StreamContent(new ForwardOnlyStream(body))
