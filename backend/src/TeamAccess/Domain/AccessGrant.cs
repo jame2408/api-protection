@@ -132,6 +132,20 @@ public class AccessGrant : AggregateRoot<Guid>
         return this;
     }
 
+    public Result<AccessGrant, Failure> Revoke(string reason, Actor actor, DateTimeOffset now)
+    {
+        if (Status != AccessGrantStatus.Active)
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.InvalidStateTransition);
+
+        Status = AccessGrantStatus.Revoked;
+        PendingScopes = null;
+        DecisionReason = reason;
+        UpdatedAt = now;
+        AddDomainEvent(new AccessGrantRevoked(Guid.NewGuid(), now, Id, TenantId, reason, actor));
+
+        return this;
+    }
+
     public static AccessGrant Request(
         Team provider, Team consumer, IReadOnlyList<string> scopes, string justification, DateTimeOffset now)
     {

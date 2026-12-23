@@ -99,6 +99,7 @@ internal static class AuditEventRules
                 Before = payload => Pick(payload, ["rejectedScopes"]),
                 HasReason = true,
             },
+            ["AccessGrantRevoked"] = Transition(AuditActions.AccessGrantRevoked, "Active", "Revoked") with { HasReason = true },
             ["AnomalyDetected"] = new(AuditActions.AnomalyDetected)
             {
                 After = payload => Copy(payload.GetProperty("details")),

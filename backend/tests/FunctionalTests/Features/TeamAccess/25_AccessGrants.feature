@@ -85,7 +85,6 @@ Feature: 跨團隊存取授權
     And   授權沒有待審 scope
     And   該授權產生 AccessGrantAmendmentRejected 事件
 
-  @ignore
   Scenario: 提供方收回授權 — 授權失效
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Active
     And   操作者為團隊管理者 "alice"

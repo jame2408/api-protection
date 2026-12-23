@@ -110,6 +110,10 @@ public class AccessGrantSteps(FunctionalTestContext ctx)
     public Task WhenRejectingAmendment(string reason)
         => PostToGrantAsync("reject-amendment", new AccessGrantWorkflowEndpoints.ReasonRequest(reason));
 
+    [When(@"操作者收回該授權，原因為「([^」]*)」")]
+    public Task WhenRevoking(string reason)
+        => PostToGrantAsync("revoke", new AccessGrantWorkflowEndpoints.ReasonRequest(reason));
+
     [Then(@"授權狀態為 (Requested|Active|Rejected|Revoked)，裁決原因為「([^」]*)」")]
     public async Task ThenGrantDecision(AccessGrantStatus status, string reason)
     {

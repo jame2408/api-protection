@@ -8,6 +8,7 @@ using ApiKeyManagement.TeamAccess.Queries;
 using ApiKeyManagement.TeamAccess.RegisterScope;
 using ApiKeyManagement.TeamAccess.RegisterTeam;
 using ApiKeyManagement.TeamAccess.RequestAccess;
+using ApiKeyManagement.TeamAccess.RevokeAccessGrant;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -43,6 +44,7 @@ public static class TeamAccessModule
         services.AddScoped<ITeamQueryHandler, TeamQueryHandler>();
         services.AddScoped<IRequestAccessHandler, RequestAccessHandler>();
         services.AddScoped<IAccessGrantWorkflowHandler, AccessGrantWorkflowHandler>();
+        services.AddScoped<IRevokeAccessGrantHandler, RevokeAccessGrantHandler>();
         return services;
     }
 
@@ -55,6 +57,7 @@ public static class TeamAccessModule
         TeamQueryEndpoints.Map(app);
         RequestAccessEndpoint.Map(app);
         AccessGrantWorkflowEndpoints.Map(app);
+        RevokeAccessGrantEndpoint.Map(app);
         return app;
     }
 }
