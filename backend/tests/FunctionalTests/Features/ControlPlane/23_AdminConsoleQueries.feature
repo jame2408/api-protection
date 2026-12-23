@@ -39,7 +39,6 @@ Feature: 管理介面查詢端點
     When  操作者查詢租戶列表，名稱包含 "c\d"
     Then  租戶列表依序為 "t-5"
 
-  @ignore
   Scenario: TenantAdmin 查詢租戶列表 — 拒絕
     Given 操作者為租戶 "tenant-A" 的 TenantAdmin
     When  操作者查詢租戶列表，條件為 ""
