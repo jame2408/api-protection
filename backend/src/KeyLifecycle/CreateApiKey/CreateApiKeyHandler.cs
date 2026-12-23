@@ -14,7 +14,6 @@ public class CreateApiKeyHandler(
 ) : ICreateApiKeyHandler
 {
     private const int MaxNameLength = 200;
-    private const int MaxEnvironmentLength = 50;
 
     public async Task<Result<CreateApiKeyResponse, Failure>> HandleAsync(
         CreateApiKeyCommand command, CancellationToken cancel = default)
@@ -24,10 +23,10 @@ public class CreateApiKeyHandler(
         if (!validation.IsValid)
             return FailureProvider.CreateFailure(validation.ErrorCode!);
 
-        // 長度上限與欄位定義一致；缺漏的欄位在這裡是 null。
+        // 名稱長度上限與欄位定義一致；缺漏的欄位在這裡是 null。
         if (string.IsNullOrWhiteSpace(command.Name) || command.Name.Length > MaxNameLength)
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorNameInvalid);
-        if (string.IsNullOrWhiteSpace(command.Environment) || command.Environment.Length > MaxEnvironmentLength)
+        if (command.Environment is not ("Sandbox" or "Production"))
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorEnvironmentInvalid);
 
         // 2 之後的「先查後寫」在同一 Consumer + Environment 下序列化。

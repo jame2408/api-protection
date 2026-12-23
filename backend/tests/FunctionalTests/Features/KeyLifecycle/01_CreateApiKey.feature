@@ -67,3 +67,8 @@ Feature: 建立 API 金鑰
   Scenario: 到期時間恰為最大允許有效期 — 成功建立
     When  Consumer 建立金鑰，到期時間恰為最大允許有效期
     Then  金鑰狀態為 Active
+
+  # api-spec §3.2.1：environment 只有 Sandbox 與 Production（區分大小寫）
+  Scenario: 環境不在允許清單 — 拒絕建立
+    When  Consumer 建立金鑰，環境為 "production"
+    Then  建立失敗，錯誤原因為「環境不合法」

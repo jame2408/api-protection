@@ -212,11 +212,12 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
         string? tenantId = null,
         string name = "any-key",
         string[]? scopes = null,
-        DateTimeOffset? expiresAt = null)
+        DateTimeOffset? expiresAt = null,
+        string environment = "Production")
     {
         var request = new CreateApiKeyEndpoint.Request(
             Name: name,
-            Environment: "Production",
+            Environment: environment,
             Scopes: scopes ?? ["any:read"],
             ExpiresAt: expiresAt ?? DateTimeOffset.UtcNow.AddDays(30));
 
@@ -236,6 +237,13 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
     {
         await SeedDefaultPreconditionsIfMissingAsync("any-consumer");
         await PostCreateKeyAsync(scopes: [scope]);
+    }
+
+    [When(@"Consumer 建立金鑰，環境為 ""(.*)""")]
+    public async Task WhenConsumerCreatesKeyInEnvironment(string environment)
+    {
+        await SeedDefaultPreconditionsIfMissingAsync("any-consumer");
+        await PostCreateKeyAsync(environment: environment);
     }
 
     [When(@"Consumer 建立金鑰，scopes 為空")]
@@ -362,6 +370,7 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
             ["Scope 不存在"] = (HttpStatusCode.UnprocessableEntity, "SCOPE_NOT_FOUND"),
             ["至少需要一個 Scope"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:scopes_empty"),
             ["到期時間必須在未來"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:expires_at_past"),
+            ["環境不合法"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:environment_invalid"),
             ["超過最大允許有效期"] = (HttpStatusCode.UnprocessableEntity, "EXPIRES_AT_EXCEEDS_MAX"),
             ["租戶名稱不可為空"] = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:name_empty"),
             ["租戶名稱已存在"] = (HttpStatusCode.Conflict, "TENANT_NAME_DUPLICATE"),
