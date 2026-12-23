@@ -5,7 +5,7 @@ using ApiKeyManagement.TeamAccess.RegisterScope;
 
 namespace ApiKeyManagement.TeamAccess.AssignScopeOwner;
 
-public record AssignScopeOwnerCommand(string Scope, Guid? TeamId);
+public record AssignScopeOwnerCommand(string Scope, Guid? TeamId, bool Force);
 
 /// <summary>Either the new ownership, or what the change would break and nothing was changed.</summary>
 public record AssignScopeOwnerResponse(ScopeOwnerResponse? Assigned, ScopeKeyImpact? InUse);
@@ -38,7 +38,7 @@ public class AssignScopeOwnerHandler(
         if (command.TeamId is not null && newOwner is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
 
-        if (newOwner is not null)
+        if (newOwner is not null && !command.Force)
         {
             var impact = await scopes.CountKeysOfOthersAsync(
                 scope.Name, newOwner.TenantId, newOwner.ConsumerId, cancel);

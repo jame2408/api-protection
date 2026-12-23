@@ -12,7 +12,7 @@ namespace ApiKeyManagement.TeamAccess.AssignScopeOwner;
 public static class AssignScopeOwnerEndpoint
 {
     /// <param name="TeamId">Null reclaims the scope. Required, so an empty body cannot reclaim by accident.</param>
-    public record Request([property: JsonRequired] Guid? TeamId);
+    public record Request([property: JsonRequired] Guid? TeamId, bool Force = false);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -25,7 +25,7 @@ public static class AssignScopeOwnerEndpoint
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
-                var result = await handler.HandleAsync(new AssignScopeOwnerCommand(scope, request.TeamId), cancel);
+                var result = await handler.HandleAsync(new AssignScopeOwnerCommand(scope, request.TeamId, request.Force), cancel);
 
                 if (result.IsFailure)
                     return ApiProblem.FromFailure(result.Error, httpContext);

@@ -98,7 +98,6 @@ Feature: scope 核可與歸屬變更
     And   回應指出受影響 1 把金鑰、1 個租戶
     And   scope "legacy:read" 沒有擁有者
 
-  @ignore
   Scenario: 確認後指派擁有者 — 既有金鑰不受影響
     Given Scope Registry 有無擁有者的 scope "legacy:read"
     And   "orders" 持有無授權的金鑰 "key-A"，scope 為 "legacy:read"
