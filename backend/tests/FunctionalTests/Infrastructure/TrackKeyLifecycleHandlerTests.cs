@@ -39,12 +39,52 @@ public class TrackKeyLifecycleHandlerTests
         _baselines.Stored!.Status.Should().Be(expected);
     }
 
-    [Fact]
-    public async Task UnlockWithoutABaseline_CreatesNone()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OlderLock_ArrivingAfterTheUnlock_IsIgnoredButRecorded(bool created)
     {
-        await HandleAsync("KeyUnlocked");
+        if (created)
+            await HandleAsync("KeyCreated", version: 1);
 
-        _baselines.Stored.Should().BeNull();
+        await HandleAsync("KeyUnlocked", version: 3);
+        var late = await HandleAsync("KeyLocked", version: 2);
+
+        late.IsSuccess.Should().BeTrue();
+        _baselines.Stored!.Status.Should().Be(BaselineStatus.Observing);
+        _baselines.Processed.Should().HaveCount(created ? 3 : 2);
+    }
+
+    [Fact]
+    public async Task NewerLock_AfterAnUnlock_StillPauses()
+    {
+        await HandleAsync("KeyUnlocked", version: 2);
+
+        await HandleAsync("KeyLocked", version: 3);
+
+        _baselines.Stored!.Status.Should().Be(BaselineStatus.Paused);
+    }
+
+    [Theory]
+    [InlineData("KeyLocked")]
+    [InlineData("KeyUnlocked")]
+    public async Task OlderTransition_AfterRevocation_LeavesItArchived(string eventType)
+    {
+        await HandleAsync("KeyRevoked", version: 5);
+
+        await HandleAsync(eventType, version: 4);
+
+        _baselines.Stored!.Status.Should().Be(BaselineStatus.Archived);
+    }
+
+    [Fact]
+    public async Task Revocation_ArchivesEvenWhenANewerTransitionCameFirst()
+    {
+        await HandleAsync("KeyLocked", version: 5);
+
+        await HandleAsync("KeyRevoked", version: 4);
+
+        _baselines.Stored!.Status.Should().Be(BaselineStatus.Archived);
     }
 
     [Fact]
@@ -65,9 +105,9 @@ public class TrackKeyLifecycleHandlerTests
     }
 
     private Task<SharedKernel.Domain.Result<TrackKeyLifecycleResponse, SharedKernel.Domain.Failure>> HandleAsync(
-        string eventType, string? tenantId = "tenant-A")
+        string eventType, string? tenantId = "tenant-A", long version = 1)
         => new TrackKeyLifecycleHandler(_baselines, TimeProvider.System).HandleAsync(new DomainEventEnvelope(
-            Guid.NewGuid(), eventType, KeyId.ToString(), "ApiKey", tenantId, DateTimeOffset.UtcNow, 1,
+            Guid.NewGuid(), eventType, KeyId.ToString(), "ApiKey", tenantId, DateTimeOffset.UtcNow, version,
             Guid.NewGuid(), null, EventActor.System, EventContext.None, JsonSerializer.SerializeToElement(new { })));
 
     private sealed class FakeBaselines : IUsageBaselineRepository

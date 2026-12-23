@@ -591,6 +591,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<double?>("AvgRequestRate")
                         .HasColumnType("double precision");
 
+                    b.Property<long?>("LastAppliedVersion")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset?>("LastCalculatedAt")
                         .HasColumnType("timestamp with time zone");
 

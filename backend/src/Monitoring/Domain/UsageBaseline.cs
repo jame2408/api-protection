@@ -29,6 +29,9 @@ public class UsageBaseline : Entity<Guid>
 
     public DateTimeOffset? LastCalculatedAt { get; private set; }
 
+    /// <summary>Envelope version of the newest state transition applied; null if none is known.</summary>
+    public long? LastAppliedVersion { get; private set; }
+
     private UsageBaseline() { }
 
     private UsageBaseline(Guid keyId, string tenantId, DateTimeOffset now) : base(keyId)
@@ -43,6 +46,16 @@ public class UsageBaseline : Entity<Guid>
 
     /// <summary>Final: the key is gone, so the statistics are kept but never updated again.</summary>
     public void Archive() => Status = BaselineStatus.Archived;
+
+    /// <returns>False for a transition that a newer one has already overtaken.</returns>
+    public bool TryAdvanceTo(long version)
+    {
+        if (version <= LastAppliedVersion)
+            return false;
+
+        LastAppliedVersion = version;
+        return true;
+    }
 
     public void Pause(DateTimeOffset at)
     {
