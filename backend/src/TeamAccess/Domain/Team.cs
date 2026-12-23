@@ -55,8 +55,8 @@ public class Team : AggregateRoot<Guid>
     public void RecordScopeRegistered(string scope, DateTimeOffset now)
         => AddDomainEvent(new TeamScopeRegistered(Guid.NewGuid(), now, Id, TenantId, scope));
 
-    public void RecordScopeApproved(string scope, DateTimeOffset now)
-        => AddDomainEvent(new ScopeApproved(Guid.NewGuid(), now, Id, TenantId, scope));
+    public void RecordScopeApproved(string scope, bool requiresSignature, DateTimeOffset now)
+        => AddDomainEvent(new ScopeApproved(Guid.NewGuid(), now, Id, TenantId, scope, requiresSignature));
 
     public void RecordScopeRejected(string scope, string reason, DateTimeOffset now)
         => AddDomainEvent(new ScopeRejected(Guid.NewGuid(), now, Id, TenantId, scope, reason));

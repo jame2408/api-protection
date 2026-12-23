@@ -133,7 +133,9 @@ public class AuditEventRulesTests
     }
 
     [Theory]
-    [InlineData("ScopeApproved", "SCOPE_APPROVED", """{"status":"Pending"}""", """{"status":"Approved"}""", null)]
+    [InlineData(
+        "ScopeApproved", "SCOPE_APPROVED",
+        """{"status":"Pending"}""", """{"status":"Approved","requiresSignature":false}""", null)]
     [InlineData("ScopeRejected", "SCOPE_REJECTED", """{"status":"Pending"}""", null, "why")]
     [InlineData(
         "ScopeOwnerChanged", "SCOPE_OWNER_CHANGED",
@@ -153,6 +155,7 @@ public class AuditEventRulesTests
                 previousOwnerTeamId = (Guid?)null,
                 ownerTeamId = Other,
                 required = true,
+                requiresSignature = false,
             });
 
         var entry = entries.Should().ContainSingle().Subject;

@@ -35,7 +35,7 @@ public class ApproveScopeHandler(
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
 
         await scopes.ApproveAsync(scope.Name, command.RequiresSignature, cancel);
-        team.RecordScopeApproved(scope.Name, clock.GetUtcNow());
+        team.RecordScopeApproved(scope.Name, command.RequiresSignature, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);
 
         return new ScopeOwnerResponse(scope.Name, team.Id, ScopeStatus.Approved);

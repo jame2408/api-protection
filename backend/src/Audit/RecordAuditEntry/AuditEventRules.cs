@@ -81,8 +81,10 @@ internal static class AuditEventRules
             {
                 After = payload => Pick(payload, ["scope"]),
             },
-            ["ScopeApproved"] = Transition(AuditActions.ScopeApproved, "Pending", "Approved") with
+            ["ScopeApproved"] = new(AuditActions.ScopeApproved)
             {
+                Before = _ => Status("Pending"),
+                After = Approval,
                 PayloadResource = Scope,
             },
             ["ScopeRejected"] = new(AuditActions.ScopeRejected)
@@ -146,6 +148,14 @@ internal static class AuditEventRules
         Before = payload => Status(payload.GetProperty("previousStatus").GetString()),
         After = _ => Status(after),
     };
+
+    // 升級前已寫入 outbox 的事件沒有 requiresSignature，不能因此整筆失敗。
+    private static JsonObject Approval(JsonElement payload)
+    {
+        var after = Pick(payload, ["requiresSignature"]);
+        after["status"] = "Approved";
+        return after;
+    }
 
     private static JsonNode? Copy(JsonElement element) => JsonNode.Parse(element.GetRawText());
 

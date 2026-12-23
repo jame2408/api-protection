@@ -1658,7 +1658,7 @@ JWT Claims：
 - approve 的 body 可省略或帶 `{ "requiresSignature": false }`；省略即需要簽章（ADR-037 §2）。
 - `PUT /api/v1/admin/scopes/{scope}/signature-requirement`（PlatformAdmin），body `{ "required": true, "force": false }`，回 `{ "name", "requiresSignature" }`。只適用 `Approved`。開啟時有非終態 `Bearer` 金鑰持有該 scope 且未帶 `force`，回 409 `SCOPE_IN_USE`，problem 另含 `affectedKeys`、`affectedTenants`。稽核動作 `SCOPE_SIGNATURE_REQUIREMENT_CHANGED`；無擁有者的 scope 記在保留租戶 `platform`。
 - 變更擁有者：`Pending` scope 回 `INVALID_STATE_TRANSITION`；指定目前的擁有者為無操作。轉移或收回時仍有 Active 授權包含該 scope，回 `SCOPE_IN_ACTIVE_GRANT`（`force` 不能略過，須先修改或收回授權）。指派或轉移會使其他租戶、或同租戶其他 Consumer 的非終態金鑰無法照原樣輪替時，未帶 `force: true` 回 `SCOPE_IN_USE`，problem 另含 `affectedKeys`、`affectedTenants`（只有數量）。
-- 稽核動作 `SCOPE_APPROVED`、`SCOPE_REJECTED`、`SCOPE_OWNER_CHANGED`（resourceType `Scope`）。事件歸屬擁有團隊的租戶；收回為無主時歸原擁有者的租戶。
+- 稽核動作 `SCOPE_APPROVED`、`SCOPE_REJECTED`、`SCOPE_OWNER_CHANGED`（resourceType `Scope`）。事件歸屬擁有團隊的租戶；收回為無主時歸原擁有者的租戶。`SCOPE_APPROVED` 的 after 含 `requiresSignature`（核可者的決定，ADR-037 §2）。
 
 #### 金鑰端點的變動
 

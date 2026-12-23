@@ -7,5 +7,6 @@ public record ScopeApproved(
     DateTimeOffset OccurredAt,
     Guid TeamId,
     string TenantId,
-    string Scope
+    string Scope,
+    bool RequiresSignature
 ) : IDomainEvent;

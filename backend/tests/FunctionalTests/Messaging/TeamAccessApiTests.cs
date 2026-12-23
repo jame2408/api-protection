@@ -7,6 +7,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
@@ -205,6 +206,29 @@ public class TeamAccessApiTests(MessagingFixture fixture)
         visible.RootElement.GetProperty("data").EnumerateArray().Select(s => s.GetProperty("name").GetString()).Should().NotContain(scope);
         taken.StatusCode.Should().Be(HttpStatusCode.Conflict);
         body.Should().NotContain(otherTenantId).And.NotContain(otherTeamId.ToString(), "the owner is not disclosed");
+    }
+
+    /// <summary>The reviewer's choice is the part of an approval an auditor asks about.</summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(false, false)]
+    public async Task ApprovingAScope_PublishesWhetherItRequiresASignature(bool? requested, bool expected)
+    {
+        var (tenantId, teamId) = await SeedTeamAsync();
+        using var platform = Client(TestTokenFactory.CreatePlatformAdminToken());
+        var pending = $"signed:{tenantId}";
+        await SeedScopeAsync(pending, teamId, ScopeStatus.Pending);
+
+        var response = await platform.PostAsJsonAsync(
+            $"/api/v1/admin/scopes/{pending}/approve",
+            requested is { } required ? new { requiresSignature = required } : (object)new { });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var scope = fixture.Factory.Services.CreateScope();
+        var message = await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxMessages
+            .SingleAsync(m => m.EventType == "ScopeApproved" && m.TenantId == tenantId);
+        using var payload = JsonDocument.Parse(message.Payload);
+        payload.RootElement.GetProperty("requiresSignature").GetBoolean().Should().Be(expected);
     }
 
     private static async Task<JsonDocument> GetAsync(HttpClient client, string url)
