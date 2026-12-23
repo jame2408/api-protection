@@ -52,7 +52,6 @@ Feature: 驗證簽章請求
     When  Gateway 轉送以不存在的 keyid 簽署的請求
     Then  驗證失敗，errorCode 為 "SIGNATURE_INVALID"，httpStatusHint 為 401
 
-  @ignore
   Scenario: Bearer 金鑰走簽章路徑 — 拒絕
     Given Bearer 金鑰 "key-B" 的 scope 為 "orders:write"
     When  Gateway 轉送 keyid 指向 "key-B" 的簽章請求
