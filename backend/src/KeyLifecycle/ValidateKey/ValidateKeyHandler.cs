@@ -16,6 +16,7 @@ public class ValidateKeyHandler(
     IApiKeyRepository keyRepository,
     IApiKeyHasher hasher,
     IAccessPolicyReader accessPolicyReader,
+    IScopeRegistry scopeRegistry,
     IValidationTelemetry telemetry,
     TimeProvider clock
 ) : IValidateKeyHandler
@@ -90,6 +91,13 @@ public class ValidateKeyHandler(
         if (!apiKey.Scopes.Contains(command.RequestedScope, StringComparer.Ordinal))
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.ScopeInsufficient);
+        }
+
+        // 事後開啟簽章要求時，既有的 Bearer 金鑰在這裡立即失效（ADR-037 §2）。
+        if (apiKey.CredentialType == CredentialType.Bearer
+            && await scopeRegistry.AnyRequiresSignatureAsync(apiKey.Scopes, cancel))
+        {
+            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureRequired);
         }
 
         return new ValidateKeyResponse(

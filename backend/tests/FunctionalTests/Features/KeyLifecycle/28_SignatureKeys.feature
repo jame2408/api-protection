@@ -83,7 +83,6 @@ Feature: 簽章金鑰
     Then  scope "orders:read" 的簽章要求為需要
     And   系統記錄 scope "orders:read" 的簽章要求變更
 
-  @ignore
   Scenario: 事後開啟簽章要求 — 既有 Bearer 金鑰立即不能使用
     Given Bearer 金鑰 "key-B" 的 scope 為 "orders:read"
     And   scope "orders:read" 需要簽章
