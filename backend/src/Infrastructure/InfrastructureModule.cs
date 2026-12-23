@@ -16,11 +16,17 @@ using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace ApiKeyManagement.Infrastructure;
 
 public static class InfrastructureModule
 {
+    public const string MaxPoolSizeKey = "Database:MaxPoolSize";
+
+    // 驅動程式預設 100，恰為 PostgreSQL max_connections 的預設值：一個忙碌的實例就能擋掉其他所有連線。
+    private const int DefaultMaxPoolSize = 30;
+
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -29,7 +35,7 @@ public static class InfrastructureModule
             ?? throw new InvalidOperationException("ConnectionStrings:Default is required.");
 
         services.AddDbContextPool<AppDbContext>(options =>
-            options.UseNpgsql(connectionString));
+            options.UseNpgsql(WithPoolLimit(connectionString, configuration)));
 
         // ADR-032 §1: singleton so the pooled DbContext can resolve it while harvesting.
         services.AddHttpContextAccessor();
@@ -41,6 +47,7 @@ public static class InfrastructureModule
         // Repositories
         services.AddScoped<IApiKeyRepository, ApiKeyRepository>();
         services.AddScoped<IApiKeyReadRepository, ApiKeyRepository>();
+        services.AddScoped<IKeyValidationReader, KeyValidationReader>();
         services.AddScoped<IAccessPolicyRepository, AccessPolicyRepository>();
         services.AddScoped<ITenantRepository, TenantRepository>();
         services.AddScoped<ITenantReadRepository, TenantRepository>();
@@ -77,5 +84,15 @@ public static class InfrastructureModule
         services.AddSingleton(TimeProvider.System);
 
         return services;
+    }
+
+    /// <summary>A lower limit in the connection string itself still wins.</summary>
+    public static string WithPoolLimit(string connectionString, IConfiguration configuration)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        builder.MaxPoolSize = Math.Min(
+            builder.MaxPoolSize, configuration.GetValue<int?>(MaxPoolSizeKey) ?? DefaultMaxPoolSize);
+
+        return builder.ConnectionString;
     }
 }

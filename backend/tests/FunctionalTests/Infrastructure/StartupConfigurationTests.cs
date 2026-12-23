@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 
@@ -68,6 +69,33 @@ public class StartupConfigurationTests
         var validate = () => RequiredConfiguration.Validate(Build(values));
 
         validate.Should().NotThrow();
+    }
+
+    [Theory]
+    [InlineData("Database:MaxPoolSize", "0")]
+    [InlineData("Database:MaxPoolSize", "many")]
+    [InlineData("ValidationLoad:MaxConcurrentRequests", "-1")]
+    public void LimitThatIsNotAPositiveNumber_IsRejected(string key, string value)
+    {
+        var values = new Dictionary<string, string?>(Valid) { [key] = value };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain(key);
+    }
+
+    [Theory]
+    [InlineData("Host=db", null, 30)]
+    [InlineData("Host=db", "80", 80)]
+    [InlineData("Host=db;Maximum Pool Size=10", null, 10)]
+    [InlineData("Host=db;Maximum Pool Size=50", "20", 20)]
+    public void ConnectionPool_TakesTheLowerLimit(string connectionString, string? configured, int expected)
+    {
+        var configuration = Build(new Dictionary<string, string?> { [InfrastructureModule.MaxPoolSizeKey] = configured });
+
+        var effective = InfrastructureModule.WithPoolLimit(connectionString, configuration);
+
+        new NpgsqlConnectionStringBuilder(effective).MaxPoolSize.Should().Be(expected);
     }
 
     [Theory]

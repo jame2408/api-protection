@@ -43,3 +43,4 @@
 | [035](adr-035-team-access-authorization-and-cascade.md) | 2026-12-23 | Team Access 餘題定案：團隊管理者授權、scope 歸屬、級聯撤銷 |
 | [036](adr-036-oidc-identity-provider.md) | 2026-12-23 | 外部身分提供者：API 以 OIDC 金鑰驗章，管理介面走授權碼流程 |
 | [037](adr-037-http-message-signatures.md) | 2026-12-23 | 請求簽章：RFC 9421 非對稱簽章金鑰，由 scope 決定是否強制 |
+| [038](adr-038-hotpath-capacity-and-overload.md) | 2026-12-24 | 驗證熱路徑的容量與超載行為 |

@@ -37,6 +37,9 @@ builder.Services.AddMonitoringModule();
 // ADR-024 §1 / ADR-036 §1: control-plane JWT auth; the mode was checked by RequiredConfiguration above.
 builder.Services.AddControlPlaneAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddAuthorization();
+builder.Services.AddOptions<ValidationLoadOptions>()
+    .Bind(builder.Configuration.GetSection(ValidationLoadOptions.SectionName));
+builder.Services.AddSingleton<ValidationLoadShedding>();
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
 
 // 綁定失敗一律丟例外，由 UnhandledExceptionMiddleware 輸出 400 信封（預設只有 Development 會丟）。
@@ -69,6 +72,7 @@ if (app.Environment.IsDevelopment())
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<UnhandledExceptionMiddleware>();
 
+app.UseMiddleware<ValidationLoadShedding>();
 app.UseSigningKeyGate();
 app.UseAuthentication();
 app.UseAuthorization();

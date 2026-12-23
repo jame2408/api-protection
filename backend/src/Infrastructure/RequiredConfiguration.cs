@@ -41,6 +41,7 @@ public static class RequiredConfiguration
             .Concat(ScopeProblems(configuration))
             .Concat(KnownNetworkProblems(configuration))
             .Concat(ForwardLimitProblems(configuration))
+            .Concat(PositiveNumberProblems(configuration))
             .ToList();
 
         if (problems.Count > 0)
@@ -124,6 +125,14 @@ public static class RequiredConfiguration
             yield return $"\"{ForwardLimitKey}\" (expected 1 to {MaxForwardLimit})";
         }
     }
+
+    // 選填。設成 0 或負數會讓第一個請求才失敗。
+    private static IEnumerable<string> PositiveNumberProblems(IConfiguration configuration)
+        => new[] { InfrastructureModule.MaxPoolSizeKey, "ValidationLoad:MaxConcurrentRequests" }
+            .Where(key => configuration[key] is { Length: > 0 } value
+                          && !(int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                               && number > 0))
+            .Select(key => $"\"{key}\" (expected a positive number)");
 
     /// <summary>Networks whose X-Forwarded-For is trusted; empty means none. Call after <see cref="Validate"/>.</summary>
     public static IReadOnlyList<IPNetwork> KnownProxyNetworks(IConfiguration configuration)

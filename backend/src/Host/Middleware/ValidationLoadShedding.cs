@@ -1,0 +1,67 @@
+using System.Diagnostics.Metrics;
+using System.Threading.RateLimiting;
+using ApiKeyManagement.KeyLifecycle.ValidateKey;
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.SharedWeb;
+using Microsoft.Extensions.Options;
+
+namespace ApiKeyManagement.Api.Middleware;
+
+/// <summary>Configuration section "ValidationLoad".</summary>
+public sealed class ValidationLoadOptions
+{
+    public const string SectionName = "ValidationLoad";
+
+    /// <summary>Validations one instance works on at a time; further ones are refused at once.</summary>
+    public int MaxConcurrentRequests { get; set; } = 512;
+}
+
+/// <summary>
+/// Refuses validations beyond the concurrency limit with 503 before any work is spent on them: past
+/// capacity, queueing would only make every caller time out. Runs before authentication, which is
+/// itself part of that work.
+/// </summary>
+public sealed class ValidationLoadShedding : IMiddleware, IDisposable
+{
+    public const string MeterName = "ApiKeyManagement.Validation";
+
+    private const string RetryAfterSeconds = "1";
+
+    private readonly ConcurrencyLimiter _limiter;
+    private readonly Counter<long> _shed;
+
+    public ValidationLoadShedding(IOptions<ValidationLoadOptions> options, IMeterFactory meterFactory)
+    {
+        _limiter = new ConcurrencyLimiter(new ConcurrencyLimiterOptions
+        {
+            PermitLimit = options.Value.MaxConcurrentRequests,
+            QueueLimit = 0,
+        });
+        _shed = meterFactory.Create(MeterName).CreateCounter<long>("apikeymgmt.validation.shed");
+    }
+
+    public async Task InvokeAsync(HttpContext context, RequestDelegate next)
+    {
+        if (!context.Request.Path.Equals(ValidateKeyEndpoint.Route, StringComparison.OrdinalIgnoreCase))
+        {
+            await next(context);
+            return;
+        }
+
+        using var lease = _limiter.AttemptAcquire();
+        if (lease.IsAcquired)
+        {
+            await next(context);
+            return;
+        }
+
+        // 每個請求記一筆日誌會在超載時雪上加霜，只留計數。
+        _shed.Add(1);
+        context.Response.Headers.RetryAfter = RetryAfterSeconds;
+        await ApiProblem.FromFailure(
+                FailureProvider.CreateFailure(HostMiddlewareFailureCodes.ServiceUnavailable), context)
+            .ExecuteAsync(context);
+    }
+
+    public void Dispose() => _limiter.Dispose();
+}

@@ -199,9 +199,6 @@ public class ScanConflictTests(MessagingFixture fixture)
             string scope, CancellationToken cancel = default)
             => inner.ListTenantsOfBearerHoldersAsync(scope, cancel);
 
-        public Task<ApiKey?> FindForValidationAsync(Guid keyId, CancellationToken cancel = default)
-            => inner.FindForValidationAsync(keyId, cancel);
-
         public Task<bool> ExistsThumbprintAsync(
             string tenantId, string publicKeyThumbprint, CancellationToken cancel = default)
             => inner.ExistsThumbprintAsync(tenantId, publicKeyThumbprint, cancel);

@@ -15,10 +15,8 @@ namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
 /// returned.
 /// </summary>
 public class ValidateKeyHandler(
-    IApiKeyRepository keyRepository,
+    IKeyValidationReader reader,
     IApiKeyHasher hasher,
-    IAccessPolicyReader accessPolicyReader,
-    IScopeRegistry scopeRegistry,
     IValidationTelemetry telemetry,
     ISignatureNonceStore nonces,
     SignatureMetrics metrics,
@@ -44,15 +42,16 @@ public class ValidateKeyHandler(
         // 效率」，FixedTimeEquals 負責「相符判定的字面滿足」與防禦深度（即使未來出現繞過索引
         // 查找的呼叫路徑，比對本身仍是恆定時間）。禁止任何地方用 string == 比對雜湊。
         var computedHash = hasher.ComputeHash(command.ApiKey);
-        var apiKey = await keyRepository.GetByKeyHashAsync(computedHash, cancel);
+        var view = await reader.FindByHashAsync(computedHash, command.SourceIp, cancel);
 
-        if (apiKey is null || !apiKey.MatchesHash(computedHash))
+        if (view is null || !view.Key.MatchesHash(computedHash))
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyNotFound);
         }
 
+        var apiKey = view.Key;
         var now = clock.GetUtcNow();
-        var result = await ValidateIdentifiedKeyAsync(apiKey, command, now, cancel);
+        var result = ValidateIdentifiedKey(view, command, now);
 
         // 查無金鑰時沒有 keyId 可歸屬，因此只記錄已識別金鑰的嘗試。
         // 簽章要求是政策變更而不是攻擊訊號：計入失敗率會讓開啟要求的瞬間自動鎖定仍在使用的金鑰。
@@ -74,12 +73,13 @@ public class ValidateKeyHandler(
         if (!IsAllowedAuthority(facts.Authority))
             return SignatureRejected("authority_not_allowed");
 
-        var apiKey = await keyRepository.FindForValidationAsync(signature!.KeyId, cancel);
+        var view = await reader.FindByIdAsync(signature!.KeyId, command.SourceIp, cancel);
+        var apiKey = view?.Key;
         var publicKey = apiKey is { CredentialType: CredentialType.Signature } ? apiKey.PublicKeySpki : null;
         // 不論 keyid 是否存在、時間是否有效都驗一次章：否則回應時間會透露哪些 keyid 是簽章金鑰。
         var verified = SignaturePublicKey.Verify(
             publicKey ?? SignaturePublicKey.Decoy, signature.SignatureBase, signature.Signature);
-        if (apiKey is null || publicKey is null)
+        if (view is null || apiKey is null || publicKey is null)
             return SignatureRejected("unknown_key");
 
         var now = clock.GetUtcNow();
@@ -100,7 +100,7 @@ public class ValidateKeyHandler(
         if (!await nonces.TryUseAsync(apiKey.Id, signature.Nonce, signature.NonceExpiresAt, cancel))
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureReplayed);
 
-        var result = await ValidateIdentifiedKeyAsync(apiKey, command, now, cancel);
+        var result = ValidateIdentifiedKey(view, command, now);
         telemetry.Record(new ValidationAttempt(
             apiKey.Id, apiKey.TenantId, command.SourceIp, now, result.IsSuccess));
 
@@ -123,9 +123,11 @@ public class ValidateKeyHandler(
                 .Contains(SignatureProfile.NormalizeAuthority(authority), StringComparer.Ordinal);
     }
 
-    private async Task<Result<ValidateKeyResponse, Failure>> ValidateIdentifiedKeyAsync(
-        ApiKey apiKey, ValidateKeyCommand command, DateTimeOffset now, CancellationToken cancel)
+    private static Result<ValidateKeyResponse, Failure> ValidateIdentifiedKey(
+        KeyValidationView view, ValidateKeyCommand command, DateTimeOffset now)
     {
+        var apiKey = view.Key;
+
         // Layer 2（狀態檢查）。層號不等於執行順序：查不到金鑰就無狀態可查，故排在 Layer 4 之後。
         if (apiKey.Status == ApiKeyStatus.Revoked)
         {
@@ -151,8 +153,7 @@ public class ValidateKeyHandler(
 
         // Layer 3（IP 白名單）。每把金鑰都應有 policy；查無屬資料異常，fail-closed 拒絕，
         // 不當成「無限制」放行。
-        var policy = await accessPolicyReader.EvaluateAsync(apiKey.Id, apiKey.TenantId, command.SourceIp, cancel);
-        if (policy is null || !policy.SourceIpAllowed)
+        if (view.Policy is not { SourceIpAllowed: true } policy)
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.IpNotAllowed);
         }
@@ -164,8 +165,7 @@ public class ValidateKeyHandler(
         }
 
         // 事後開啟簽章要求時，既有的 Bearer 金鑰在這裡立即失效（ADR-037 §2）。
-        if (apiKey.CredentialType == CredentialType.Bearer
-            && await scopeRegistry.AnyRequiresSignatureAsync(apiKey.Scopes, cancel))
+        if (apiKey.CredentialType == CredentialType.Bearer && view.SignatureRequired)
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureRequired);
         }

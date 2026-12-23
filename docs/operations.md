@@ -189,6 +189,24 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 
 `Notifications:WebhookUrl` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。未設定時啟動記一筆 Warning，通知只寫日誌，其中 Critical 以 Error 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
 
+## 容量與超載（ADR-038）
+
+量測方法與結果見 `docs/performance.md`。下列皆選填，非正整數時啟動失敗（`Telemetry:Retention` 除外）。
+
+| 鍵 | 預設 | 說明 |
+|:---|:-----|:-----|
+| `Database:MaxPoolSize` | 30 | 每個 API 副本的連線上限；連線字串另設 `Maximum Pool Size` 時取較小者 |
+| `ValidationLoad:MaxConcurrentRequests` | 512 | 每個副本同時處理的 validate-key；超出立即回 503。調高 CPU limit 時按比例調高 |
+| `Telemetry:Retention` | 24 小時 | 驗證明細保留時間的上限；實際保留到啟用中規則的最長窗口，至少 15 分鐘 |
+
+- **連線數**：`Database:MaxPoolSize` ×（副本數＋滾動更新多出的 1 個）要小於 PostgreSQL 的 `max_connections`，並留給
+  migration 與維運連線。預設值配 `max_connections=100` 最多 2 個副本；要加副本就調低本值，或調高資料庫上限、改用連線池代理。
+- **503**：Gateway 收到 503、逾時或連不上時一律不放行請求。503 可依 `Retry-After` 重送。指標
+  `apikeymgmt.validation.shed`（meter `ApiKeyManagement.Validation`）持續增加代表需要加副本。
+- **Redis 記憶體**：每次驗證約 210 bytes，乘上每秒驗證數與保留秒數。1,000 RPS、最長窗口 10 分鐘約 0.2 GB；窗口 24 小時約
+  18 GB。
+- **偵測規則**：`GEO_DISTANCE` 每 10 秒讀回窗口內全部明細，窗口越長、流量越大越吃 CPU，應設短。其他指標只取次數。
+
 ## 身分提供者（OIDC）
 
 依 ADR-036。API 與管理介面要一起切換；切換後舊的對稱金鑰 token 立即失效。

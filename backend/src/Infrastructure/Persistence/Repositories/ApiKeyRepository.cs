@@ -238,12 +238,7 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
             k.Status != ApiKeyStatus.Expired).ToListAsync(cancel);
     }
 
-    public Task<ApiKey?> FindForValidationAsync(Guid keyId, CancellationToken cancel = default)
-        => db.ApiKeys.AsNoTracking().FirstOrDefaultAsync(k => k.Id == keyId, cancel);
-
-    // AsNoTracking — validation is a read-only hot path (ValidateKeyHandler doesn't mutate the
-    // matched key), unlike GetByIdAsync above. ADR-017 Rule 6(a) unique index on KeyHash makes
-    // this an equality lookup, not a scan.
+    // ADR-017 Rule 6(a): the unique index on KeyHash makes this an equality lookup, not a scan.
     public async Task<ApiKey?> GetByKeyHashAsync(string keyHash, CancellationToken cancel = default)
     {
         return await db.ApiKeys.AsNoTracking()

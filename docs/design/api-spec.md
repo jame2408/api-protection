@@ -125,7 +125,7 @@ JWT Claims：
 |:----------|:------------|:-----|
 | VALIDATION_ERROR | 400 | 輸入驗證失敗（`errors` 陣列含各欄位錯誤）；查詢字串、游標或 request body 含 U+0000 亦同（所有端點一致） |
 | UNAUTHORIZED | 401 | 認證失敗或缺少 Token |
-| SERVICE_UNAVAILABLE | 503 | OIDC 模式啟動後尚未取得 IdP 的簽章金鑰，無法驗證 Bearer token；附 `Retry-After` |
+| SERVICE_UNAVAILABLE | 503 | OIDC 模式啟動後尚未取得 IdP 的簽章金鑰，無法驗證 Bearer token；或 validate-key 超過單一副本的同時處理上限（ADR-038 §3，請求未被處理、nonce 未消耗，可用原請求重送）。附 `Retry-After` |
 | FORBIDDEN | 403 | 無權限執行此操作 |
 | NOT_FOUND | 404 | 資源不存在 |
 | CONFLICT | 409 | 業務規則衝突（名稱重複、狀態不允許等） |
