@@ -528,6 +528,8 @@ JWT Claims：
 | `grantId` | UUID | 否 | 使用別團隊 scope 時必填（§3.6） |
 | `scopes` | String[] | 是 | 至少一個，須在 Scope Registry 中存在 |
 | `expiresAt` | Timestamp | 是 | 必須在未來且不超過最大允許有效期 |
+| `credentialType` | String | 否 | `Bearer` 或 `Signature`（ADR-037）。未給時：任一 scope 需要簽章則為 `Signature`，否則 `Bearer`。建立後不可變 |
+| `publicKey` | String | `Signature` 時必填 | P-256 的 SPKI PEM（`-----BEGIN PUBLIC KEY-----`，最長 1,024 字元）。私鑰、憑證、其他曲線一律拒絕；`Bearer` 帶此欄位也拒絕 |
 
 **Response `201 Created`：**
 
@@ -551,6 +553,10 @@ JWT Claims：
 
 > ⚠️ **Display Once**：`rawKey` 僅在此回應中出現一次，後續查詢不再回傳。客戶端必須立即安全儲存。
 
+回應另含 `credentialType`。`Signature` 金鑰沒有 `rawKey`，`keyPrefix`、`truncatedKey` 為 `null`，改含 `publicKeyThumbprint`（RFC 7638，base64url）與 `algorithm`（`ecdsa-p256-sha256`）。列表、搜尋與詳情同樣回 `credentialType`、`algorithm`、`publicKeyThumbprint`（`Bearer` 後兩者為 `null`）；列表與搜尋可用 `credentialType` 篩選。
+
+輪替（§3.2.4）：`Signature` 金鑰的 body 必附新的 `publicKey`，不得沿用舊公鑰；`Bearer` 金鑰帶 `publicKey` 會被拒絕。持有需簽章 scope 的 `Bearer` 金鑰不能輪替（`SIGNATURE_REQUIRED_BY_SCOPE`），須另建 `Signature` 金鑰。
+
 **Errors：**
 
 | errorCode | HTTP | 條件 |
@@ -563,6 +569,10 @@ JWT Claims：
 | KEY_NAME_DUPLICATE | 409 | 同 Consumer + Environment 下名稱重複 |
 | SCOPE_NOT_FOUND | 422 | Scope 不存在於 Registry |
 | EXPIRES_AT_EXCEEDS_MAX | 422 | 超過最大允許有效期 |
+| VALIDATION_ERROR:public_key_invalid | 400 | `Signature` 未附公鑰，或不是 P-256 SPKI PEM（回應與日誌不含輸入內容） |
+| VALIDATION_ERROR:public_key_unexpected | 400 | `Bearer` 金鑰帶了 `publicKey` |
+| SIGNATURE_REQUIRED_BY_SCOPE | 422 | 要求 `Bearer` 但 scope 需要簽章 |
+| PUBLIC_KEY_ALREADY_REGISTERED | 409 | 此公鑰已登記過（含已撤銷的金鑰）；不透露屬於誰 |
 
 ---
 
@@ -984,7 +994,8 @@ JWT Claims：
 **Response `200 OK`：** 依名稱排序（ordinal），不分頁。只列已核可（`Approved`）者。TenantAdmin、Consumer 只看得到無擁有者的 scope 與自己租戶團隊擁有的 scope；PlatformAdmin、SecurityAdmin 看全部。
 
 ```json
-{ "data": ["orders:read", "orders:write"] }
+{ "data": [ { "name": "orders:read", "requiresSignature": false },
+            { "name": "pii:read", "requiresSignature": true } ] }
 ```
 
 ---
@@ -1626,7 +1637,7 @@ JWT Claims：
   "createdAt": "…", "updatedAt": "…" }
 ```
 
-`status` 為 `Requested`、`Active`、`Rejected`、`Revoked`。scope 登錄（201）、核可與指派（200）回 `{ "name", "ownerTeamId", "status" }`，拒絕回 204；`GET /teams/{teamId}/scopes` 回 `{ "data": [{ "name", "status" }] }`（ordinal 排序，不分頁）。
+`status` 為 `Requested`、`Active`、`Rejected`、`Revoked`。scope 登錄（201）、核可與指派（200）回 `{ "name", "ownerTeamId", "status" }`，拒絕回 204；`GET /teams/{teamId}/scopes` 回 `{ "data": [{ "name", "status", "requiresSignature" }] }`（ordinal 排序，不分頁）。
 `GET /teams` 與 `GET /access-grants` 依 §2.3 分頁（新到舊）；後者可篩 `providerTeamId`、`consumerTeamId`、`status`。
 
 #### scope 的核可與歸屬
@@ -1636,12 +1647,14 @@ JWT Claims：
 
 ```json
 { "name": "orders:read", "status": "Pending", "ownerTeamId": "…", "ownerTeamName": "orders",
-  "ownerTenantId": "…", "createdAt": "…" }
+  "ownerTenantId": "…", "createdAt": "…", "requiresSignature": true }
 ```
 
 無主者三個 `owner*` 欄位為 `null`；設定檔登錄與升級前的列 `createdAt` 為 `null`。
 
 - approve、reject 只適用 `Pending`，否則 `INVALID_STATE_TRANSITION`。reject 刪除該列，名稱可再註冊。
+- approve 的 body 可省略或帶 `{ "requiresSignature": false }`；省略即需要簽章（ADR-037 §2）。
+- `PUT /api/v1/admin/scopes/{scope}/signature-requirement`（PlatformAdmin），body `{ "required": true, "force": false }`，回 `{ "name", "requiresSignature" }`。只適用 `Approved`。開啟時有非終態 `Bearer` 金鑰持有該 scope 且未帶 `force`，回 409 `SCOPE_IN_USE`，problem 另含 `affectedKeys`、`affectedTenants`。稽核動作 `SCOPE_SIGNATURE_REQUIREMENT_CHANGED`；無擁有者的 scope 記在保留租戶 `platform`。
 - 變更擁有者：`Pending` scope 回 `INVALID_STATE_TRANSITION`；指定目前的擁有者為無操作。轉移或收回時仍有 Active 授權包含該 scope，回 `SCOPE_IN_ACTIVE_GRANT`（`force` 不能略過，須先修改或收回授權）。指派或轉移會使其他租戶、或同租戶其他 Consumer 的非終態金鑰無法照原樣輪替時，未帶 `force: true` 回 `SCOPE_IN_USE`，problem 另含 `affectedKeys`、`affectedTenants`（只有數量）。
 - 稽核動作 `SCOPE_APPROVED`、`SCOPE_REJECTED`、`SCOPE_OWNER_CHANGED`（resourceType `Scope`）。事件歸屬擁有團隊的租戶；收回為無主時歸原擁有者的租戶。
 
@@ -1651,7 +1664,7 @@ JWT Claims：
 - 金鑰要求的 scope 只要有一個屬於別的團隊，就必須帶 `grantId`，且所有 scope 都在該授權內。
 - 金鑰列表、搜尋與詳情回應增加 `grantId`（無授權為 `null`）。
 - 收回授權只撤銷掛著該 `grantId` 的金鑰；沒有 `grantId` 的存量金鑰（例如 scope 指派擁有者之前發出的）不受影響，仍可通過驗證，下次輪替時才依當下規則檢查。查詢方式見 `docs/operations.md`「資安處置：收回授權」。
-- `GET /api/v1/scopes` 維持字串陣列。
+- `GET /api/v1/scopes` 的元素是 `{ "name", "requiresSignature" }`（§3.2.11）。
 
 #### Errors
 
@@ -1702,7 +1715,8 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 
 | 欄位 | 類型 | 必填 | 說明 |
 |:-----|:-----|:-----|:-----|
-| `apiKey` | String | 是 | 完整金鑰字串 |
+| `apiKey` | String | 二擇一 | 完整金鑰字串（`Bearer` 金鑰） |
+| `signature` | Object | 二擇一 | 簽章請求的事實（`Signature` 金鑰，見下） |
 | `sourceIp` | String | 是 | 請求來源 IP（用於 IP 白名單檢查） |
 | `requestedScope` | String | 是 | 目標 Endpoint 需要的 Scope（如 `orders:read`） |
 | `requestId` | String | 否 | Gateway 請求追蹤 ID |
@@ -1724,7 +1738,8 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
     "quotaPeriod": "PT1H",
     "rateLimit": 100,
     "burstLimit": 150
-  }
+  },
+  "cacheable": true
 }
 ```
 
@@ -1736,7 +1751,34 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | `scopes` | Gateway 可執行細粒度 Endpoint 權限檢查 |
 | `rateLimitConfig` | Gateway 執行限流決策 |
 
-`apiKey`、`sourceIp`、`requestedScope` 任一缺漏或空白時，回 `400`（§2.2 信封，`VALIDATION_ERROR:required_field_missing`），不走下面的 200 扁平回應。
+`sourceIp`、`requestedScope` 缺漏或空白、`apiKey` 與 `signature` 都沒給、或 `signature` 缺必要欄位時，回 `400`（§2.2 信封，`VALIDATION_ERROR:required_field_missing`），不走下面的 200 扁平回應。兩者都給回 `400` `VALIDATION_ERROR:credential_ambiguous`；`bodySha256` 不是 32 bytes 的 Base64 回 `400` `VALIDATION_ERROR:body_hash_invalid`。
+
+#### 簽章請求（ADR-037）
+
+```json
+{
+  "signature": {
+    "method": "POST", "authority": "api.example.com", "path": "/orders", "query": "?a=1",
+    "contentType": "application/json", "contentDigest": "sha-256=:…:", "bodySha256": "<Base64>",
+    "signatureInput": "sig1=(…)…", "signature": "sig1=:…:"
+  },
+  "sourceIp": "203.0.113.42", "requestedScope": "orders:write"
+}
+```
+
+| 欄位 | 必填 | 說明 |
+|:--|:--|:--|
+| `method` | 是 | 原樣（區分大小寫） |
+| `authority` | 是 | 使用方對外看到的主機名稱（含非預設埠），不是改寫後的上游位址；系統比對前轉小寫並去掉 `:443`／`:80` |
+| `path` | 否 | 原始、未解碼；空值視為 `/` |
+| `query` | 否 | 原始、未解碼、含開頭 `?`；空值視為 `?` |
+| `contentType`、`contentDigest` | 有內容時 | 請求的 `Content-Type`、`Content-Digest` 欄位值 |
+| `bodySha256` | 是 | Gateway 對實際收到的內容（無內容即空字串）計算的 SHA-256，Base64。**不得抄 header** |
+| `signatureInput`、`signature` | 是 | `Signature-Input`、`Signature` 欄位值，各最長 4 KiB；同名欄位多行時以 `, ` 串接 |
+
+簽章 profile：必簽 `@method`、`@authority`、`@path`、`@query`，有內容時加 `content-digest`、`content-type`；不接受其他元件、重複元件或元件參數。參數必填 `created`、`nonce`（22–128 個 base64url 字元）、`keyid`（金鑰的 `keyId`）、`tag="apikeymgmt-v1"`；`expires`、`alg`（只能是 `ecdsa-p256-sha256`）可選；不接受其他參數。簽章為 64 bytes 的 r‖s。`created` 可早於現在至多 300 秒、晚於現在至多 60 秒。帶本 tag 的簽章必須恰有一個。結構化欄位的重複鍵一律拒絕。
+
+驗證順序：解析 → keyid 找公鑰 → 時間窗 → 驗簽 → 內容摘要 → 狀態與到期 → IP → scope → 寫入 nonce。成功回應的 `cacheable` 為 `false`，Gateway 不得快取；`Bearer` 為 `true`。
 
 #### Response — 驗證失敗
 
@@ -1762,6 +1804,10 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | KEY_REVOKED | 401 | Layer 2: 狀態檢查 | 金鑰已撤銷 |
 | IP_NOT_ALLOWED | 403 | Layer 3: IP 檢查 | 來源 IP 不在白名單 |
 | SCOPE_INSUFFICIENT | 403 | Layer 5: 權限檢查 | 金鑰 Scope 不涵蓋請求的 Endpoint |
+| SIGNATURE_INVALID | 401 | 簽章 | 驗簽通過前的任何失敗：格式、缺必簽元件、時間窗、未知 keyid、簽章不符（不細分） |
+| CONTENT_DIGEST_MISMATCH | 401 | 簽章 | 簽章通過但內容雜湊與 `Content-Digest` 不符 |
+| SIGNATURE_REPLAYED | 401 | 簽章 | 同一把金鑰的 nonce 已用過；重試必須重新簽章 |
+| SIGNATURE_REQUIRED | 401 | Layer 5: 權限檢查 | `Bearer` 金鑰持有需要簽章的 scope |
 
 > **安全設計**：401 代表「你是誰」辨識失敗（金鑰無效）；403 代表「你不能」（金鑰有效但權限不足）。
 > Gateway 根據 `httpStatusHint` 直接回傳對應的 HTTP Status 給客戶端。

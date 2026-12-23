@@ -72,6 +72,10 @@ bash scripts/dev-jwt.sh SecurityAdmin
 
 這些是平台核可、無擁有者的 scope。團隊也能自行註冊（`POST …/teams/{teamId}/scopes`），狀態為 `Pending`，經 PlatformAdmin 核可後才能用於金鑰與授權；核可、拒絕與擁有者的指派、轉移、收回走 `/api/v1/admin/scopes`（`docs/adr/adr-035-team-access-authorization-and-cascade.md` §6、`docs/design/api-spec.md` §3.6）。
 
+### 請求簽章
+
+需要更強保護的 API（對外或含個資）使用簽章金鑰：使用方持有私鑰，系統只存公鑰，請求以 RFC 9421 簽署（ADR-037）。是否強制由 scope 決定；開發環境的範例 scope 不需要簽章。契約見 `docs/design/api-spec.md` §4.1，設定見 `docs/operations.md`「請求簽章」。
+
 ### 走一遍主流程
 
 | 步驟 | 端點 | 角色 |

@@ -790,6 +790,8 @@ sequenceDiagram
 
 每一層的成本遞增，先用便宜的檢查過濾明顯無效的請求：
 
+下圖是 `Bearer` 金鑰的路徑。`Signature` 金鑰（ADR-037）以簽章取代前段：解析 → keyid 找公鑰 → 時間窗 → 驗簽 → 內容摘要，之後的狀態、IP、scope 檢查相同，最後寫入 nonce 判定重送。持有需簽章 scope 的 `Bearer` 金鑰在 scope 檢查後被拒。
+
 ```mermaid
 flowchart TD
     A["收到 API 請求"] --> B{"1️⃣ 格式檢查<br/>前綴 + 長度 + checksum"}
@@ -1321,7 +1323,7 @@ Context 間的 Domain Event 發布必須保證「至少一次」語意，消費�
 
 ### 10.2 未來演進方向
 
-- **請求簽章（Request Signing）**：PRD 中 R-SEC-05 提到支援請求簽章作為高級驗證模式。本版未納入，可作為未來的安全增強。
+- **請求簽章（Request Signing）**：R-SEC-05 已由 ADR-037 落地（RFC 9421、ECDSA P-256）。回應簽章、mTLS、Ed25519 仍未納入。
 - **金鑰策略範本（Policy Templates）**：PRD 提到 Service Owner 定義 Plans。未來可支援預定義的策略範本（Bronze / Silver / Gold），簡化金鑰建立流程。
 - **自動化輪替（Auto-Rotation）**：當前設計以 Consumer 主動觸發輪替為主。未來可支援系統自動輪替（結合 Webhook 或 Vault 整合）。
 - **聯邦式金鑰管理**：若組織擁有多個區域部署，可能需要跨區域的金鑰同步與撤銷廣播機制。

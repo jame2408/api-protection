@@ -255,6 +255,17 @@ docker compose --profile oidc down -v
   `PUT /api/v1/admin/scopes/{scope}/owner` 帶 `{"teamId": null}`。
 - 未設定且資料表為空時，啟動記一筆 Warning，此時無法建立任何金鑰。
 
+## 請求簽章（ADR-037）
+
+- `ScopeRegistry:RequireSignatureByDefault`（預設 `true`）：啟動時**新**寫入的設定檔 scope 是否需要簽章。既有列不受影響；開發用的 `appsettings.Development.json`、`docker-compose.yml` 與本機 overlay 設為 `false`。事後調整用 `PUT /api/v1/admin/scopes/{scope}/signature-requirement`。
+- `SignatureValidation:AllowedAuthorities`（字串陣列，選填）：有值時只接受清單內的 `authority`。對外主機名稱固定的部署應設定，避免 Gateway 把使用方任意指定的 Host 送進來。
+- 時鐘：`created` 容許落後 300 秒、超前 60 秒；API 與 Gateway 主機需 NTP 校時。
+- nonce 存在 `SignatureNonces`，背景工作每分鐘刪除已不可能再被接受的列。`BackgroundJobs:Enabled=false` 的實例不清理；整個部署至少要有一個實例啟用。
+- 開啟某 scope 的簽章要求後，Gateway 快取中的 `Bearer` 驗證結果仍有效到快取到期（ADR-029 §4）。
+- 驗簽通過前的拒絕不歸屬任何金鑰、不觸發自動鎖定；改看指標 `apikeymgmt.signature.rejected`（meter `ApiKeyManagement.Signatures`，只帶 `reason`）。
+
+常見失敗原因：`SIGNATURE_INVALID` 多半是 `authority` 用了改寫後的主機名稱、`path`／`query` 被解碼或重新編碼、漏簽必簽元件、簽章用了 DER 格式、時鐘偏差；`SIGNATURE_REPLAYED` 是逾時後照原樣重送。
+
 ## 資安處置：收回授權
 
 收回授權（`POST …/access-grants/{grantId}/revoke`）只撤銷**掛著該授權**（`grantId`）的金鑰。沒有 `grantId` 的存量
