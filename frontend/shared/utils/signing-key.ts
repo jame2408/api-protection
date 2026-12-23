@@ -2,12 +2,9 @@
 
 const ALGORITHM = { name: 'ECDSA', namedCurve: 'P-256' } as const
 
-// P-256 SubjectPublicKeyInfo 的固定開頭與總長：未壓縮點、壓縮點。
-const SPKI_SHAPES: readonly [prefix: string, length: number][] = [
-  ['3059301306072a8648ce3d020106082a8648ce3d03010703420004', 91],
-  ['3039301306072a8648ce3d020106082a8648ce3d03010703220002', 59],
-  ['3039301306072a8648ce3d020106082a8648ce3d03010703220003', 59],
-]
+// P-256 SubjectPublicKeyInfo 的固定開頭（未壓縮點）與總長。API 只收這一種編碼。
+const SPKI_PREFIX = '3059301306072a8648ce3d020106082a8648ce3d03010703420004'
+const SPKI_LENGTH = 91
 
 // PEM／PuTTY／JWK，以及去掉標頭的 PKCS#8、SEC1 P-256 私鑰。
 const PRIVATE_KEY = /PRIVATE KEY|PuTTY-User-Key-File|"d"\s*:|MIGHAgEAMBMGByqGSM49|MHcCAQEEI/i
@@ -36,9 +33,7 @@ export function parsePublicKey(text: string): string | null {
     return null
   }
   const hex = Array.from(der, b => b.toString(16).padStart(2, '0')).join('')
-  return SPKI_SHAPES.some(([prefix, length]) => der.length === length && hex.startsWith(prefix))
-    ? toPem('PUBLIC KEY', der)
-    : null
+  return der.length === SPKI_LENGTH && hex.startsWith(SPKI_PREFIX) ? toPem('PUBLIC KEY', der) : null
 }
 
 export function checkPublicKey(text: string): string | null {

@@ -40,6 +40,18 @@ describe('私鑰偵測', () => {
 })
 
 describe('公鑰檢查', () => {
+  it('拒絕壓縮點：同一把公鑰只有一種編碼', () => {
+    const jwk = p256.publicKey.export({ format: 'jwk' })
+    const x = Buffer.from(jwk.x!, 'base64url')
+    const sign = Buffer.from([Buffer.from(jwk.y!, 'base64url').at(-1)! % 2 === 0 ? 2 : 3])
+    const der = Buffer.concat([Buffer.from('3039301306072a8648ce3d020106082a8648ce3d030107032200', 'hex'), sign, x])
+    const compressed = `-----BEGIN PUBLIC KEY-----\n${der.toString('base64')}\n-----END PUBLIC KEY-----`
+
+    // 先確認這是合法的同一把公鑰，否則測到的只是格式錯誤。
+    expect(createPublicKey(compressed).export({ format: 'jwk' })).toEqual(jwk)
+    expect(parsePublicKey(compressed)).toBeNull()
+  })
+
   it('接受 P-256 SPKI PEM，重新排版後送出', () => {
     expect(parsePublicKey(`\r\n  ${publicPem.replaceAll('\n', '\r\n')}  `)).toBe(publicPem)
     expect(checkPublicKey(publicPem)).toBeNull()
