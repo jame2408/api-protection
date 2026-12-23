@@ -15,5 +15,8 @@ public interface IScopeCatalog
     /// <summary>Gives an existing, unowned scope its owner.</summary>
     Task AssignOwnerAsync(string name, Guid ownerTeamId, CancellationToken cancel = default);
 
+    /// <returns>Names in ordinal order.</returns>
+    Task<IReadOnlyList<string>> ListOwnedByAsync(Guid teamId, CancellationToken cancel = default);
+
     void Register(string name, Guid ownerTeamId);
 }

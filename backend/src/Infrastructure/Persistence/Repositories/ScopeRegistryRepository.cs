@@ -20,6 +20,12 @@ public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
     public Task<ScopeRegistryEntry?> FindAsync(string name, CancellationToken cancel = default)
         => db.ScopeRegistryEntries.FirstOrDefaultAsync(s => s.ScopeName == name, cancel);
 
+    public async Task<IReadOnlyList<string>> ListNamesByOwnerAsync(Guid teamId, CancellationToken cancel = default)
+        => await db.ScopeRegistryEntries.AsNoTracking()
+            .Where(s => s.OwnerTeamId == teamId)
+            .Select(s => s.ScopeName)
+            .ToListAsync(cancel);
+
     public void Add(ScopeRegistryEntry entry) => db.ScopeRegistryEntries.Add(entry);
 
     public async Task<IReadOnlyList<string>> ListNamesAsync(CancellationToken cancel = default)

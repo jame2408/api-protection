@@ -1,0 +1,130 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using ApiKeyManagement.FunctionalTests.Infrastructure;
+using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.TestInfrastructure;
+using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ApiKeyManagement.FunctionalTests.Messaging;
+
+/// <summary>Branches of api-spec.md §3.6 that no .feature scenario exercises.</summary>
+[Collection(MessagingTestGroup.Name)]
+public class TeamAccessApiTests(MessagingFixture fixture)
+{
+    [Fact]
+    public async Task Teams_CanBeReadWithTheirScopes()
+    {
+        var (tenantId, teamId) = await SeedTeamAsync();
+        using var client = Client(TestTokenFactory.CreateConsumerToken(
+            sub: "admin-1", tenantId: tenantId, consumerId: "c-" + tenantId));
+        var teamUrl = $"/api/v1/tenants/{tenantId}/teams/{teamId}";
+        var scope = $"read:{tenantId}";
+        (await client.PostAsJsonAsync($"{teamUrl}/scopes", new { name = scope }))
+            .StatusCode.Should().Be(HttpStatusCode.Created);
+
+        using var team = await GetAsync(client, teamUrl);
+        using var scopes = await GetAsync(client, $"{teamUrl}/scopes");
+
+        team.RootElement.GetProperty("isAdmin").GetBoolean().Should().BeTrue();
+        team.RootElement.GetProperty("adminSubjects").EnumerateArray().Should().ContainSingle();
+        scopes.RootElement.GetProperty("data").EnumerateArray().Select(s => s.GetString()).Should().Equal(scope);
+    }
+
+    [Fact]
+    public async Task UnknownTeam_IsNotFound()
+    {
+        var (tenantId, _) = await SeedTeamAsync();
+        using var client = Client(TestTokenFactory.CreatePlatformAdminToken());
+        var unknown = $"/api/v1/tenants/{tenantId}/teams/{Guid.NewGuid()}";
+
+        (await client.GetAsync(unknown)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.GetAsync($"{unknown}/scopes")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PutAsJsonAsync($"{unknown}/admins", new { adminSubjects = Array.Empty<string>() }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PostAsJsonAsync($"{unknown}/scopes", new { name = "a:b" }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.GetAsync($"/api/v1/tenants/{tenantId}/teams?pageSize=0"))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Theory]
+    [InlineData("  ", "a", "VALIDATION_ERROR:name_invalid")]
+    [InlineData("seeded", "a", "TEAM_NAME_DUPLICATE")]
+    [InlineData("other", " ", "VALIDATION_ERROR:admin_invalid")]
+    public async Task RegisteringATeam_ValidatesItsInput(string name, string admin, string errorCode)
+    {
+        var (tenantId, _) = await SeedTeamAsync();
+        await SeedConsumerAsync(tenantId, "free-" + tenantId);
+        using var client = Client(TestTokenFactory.CreateTenantAdminToken(tenantId: tenantId));
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/teams",
+            new { name, consumerId = "free-" + tenantId, adminSubjects = new[] { admin } });
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        body.RootElement.GetProperty("errorCode").GetString().Should().Be(errorCode);
+    }
+
+    [Fact]
+    public async Task AssigningAnOwner_RejectsUnknownScopesOwnedScopesAndUnknownTeams()
+    {
+        var (tenantId, teamId) = await SeedTeamAsync();
+        using var client = Client(TestTokenFactory.CreatePlatformAdminToken());
+        var scope = $"legacy:{tenantId}";
+        await SeedScopeAsync(scope);
+        Task<HttpResponseMessage> Assign(string name, Guid team)
+            => client.PutAsJsonAsync($"/api/v1/admin/scopes/{name}/owner", new { teamId = team });
+
+        (await Assign("no:such", teamId)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Assign(scope, Guid.NewGuid())).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Assign(scope, teamId)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Assign(scope, teamId)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    private static async Task<JsonDocument> GetAsync(HttpClient client, string url)
+    {
+        var response = await client.GetAsync(url);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    private HttpClient Client(string token)
+    {
+        var client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        return client;
+    }
+
+    private async Task<(string TenantId, Guid TeamId)> SeedTeamAsync()
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        using var scope = fixture.Factory.Services.CreateScope();
+        var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
+        ctx.AddSeedTenant(tenantId);
+        var team = ctx.AddSeedTeam("seeded", "c-" + tenantId, "admin-1");
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
+
+        return (tenantId, team.Id);
+    }
+
+    private async Task SeedConsumerAsync(string tenantId, string consumerId)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
+        ctx.AddSeedConsumer(consumerId, tenantId);
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
+    }
+
+    private async Task SeedScopeAsync(string name)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.ScopeRegistryEntries.Add(new(name));
+        await db.SaveChangesAsync();
+    }
+}

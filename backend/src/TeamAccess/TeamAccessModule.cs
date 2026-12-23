@@ -3,6 +3,7 @@ using ApiKeyManagement.SharedWeb;
 using ApiKeyManagement.TeamAccess.AssignScopeOwner;
 using ApiKeyManagement.TeamAccess.ChangeAdmins;
 using ApiKeyManagement.TeamAccess.Domain;
+using ApiKeyManagement.TeamAccess.Queries;
 using ApiKeyManagement.TeamAccess.RegisterScope;
 using ApiKeyManagement.TeamAccess.RegisterTeam;
 using Microsoft.AspNetCore.Builder;
@@ -34,6 +35,7 @@ public static class TeamAccessModule
         services.AddScoped<IChangeAdminsHandler, ChangeAdminsHandler>();
         services.AddScoped<IRegisterScopeHandler, RegisterScopeHandler>();
         services.AddScoped<IAssignScopeOwnerHandler, AssignScopeOwnerHandler>();
+        services.AddScoped<ITeamQueryHandler, TeamQueryHandler>();
         return services;
     }
 
@@ -43,6 +45,7 @@ public static class TeamAccessModule
         ChangeAdminsEndpoint.Map(app);
         RegisterScopeEndpoint.Map(app);
         AssignScopeOwnerEndpoint.Map(app);
+        TeamQueryEndpoints.Map(app);
         return app;
     }
 }

@@ -1,8 +1,13 @@
+using ApiKeyManagement.SharedKernel.Application;
+
 namespace ApiKeyManagement.TeamAccess.Domain;
 
 public interface ITeamRepository
 {
     void Add(Team team);
+
+    /// <summary>Untracked, newest first.</summary>
+    Task<PageSlice<Team>> ListAsync(string tenantId, PageRequest<Guid> page, CancellationToken cancel = default);
 
     /// <summary>Across tenants, for platform operations only. Tracked.</summary>
     Task<Team?> FindAsync(Guid teamId, CancellationToken cancel = default);

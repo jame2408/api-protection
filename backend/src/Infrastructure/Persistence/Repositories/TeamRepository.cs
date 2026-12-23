@@ -1,3 +1,4 @@
+using ApiKeyManagement.SharedKernel.Application;
 using ApiKeyManagement.TeamAccess.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,6 +19,26 @@ public class TeamRepository(AppDbContext db) : ITeamRepository
 
     public Task<Team?> FindAsync(Guid teamId, CancellationToken cancel = default)
         => db.Teams.FirstOrDefaultAsync(t => t.Id == teamId, cancel);
+
+    public async Task<PageSlice<Team>> ListAsync(
+        string tenantId, PageRequest<Guid> page, CancellationToken cancel = default)
+    {
+        var matching = db.Teams.AsNoTracking().Where(t => t.TenantId == tenantId);
+        var total = await matching.CountAsync(cancel);
+        if (page.After is { } after)
+        {
+            var at = after.At.ToUniversalTime();
+            var id = after.Id;
+            matching = matching.Where(t => EF.Functions.LessThan(
+                ValueTuple.Create(t.CreatedAt, t.Id), ValueTuple.Create(at, id)));
+        }
+
+        var items = await matching.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
+            .Take(page.Take)
+            .ToListAsync(cancel);
+
+        return new PageSlice<Team>(items, total);
+    }
 
     public Task SaveChangesAsync(CancellationToken cancel = default) => db.SaveChangesAsync(cancel);
 }

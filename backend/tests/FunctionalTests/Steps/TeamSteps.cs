@@ -125,6 +125,38 @@ public class TeamSteps(FunctionalTestContext ctx)
             $"/api/v1/admin/scopes/{scope}/owner", new AssignScopeOwnerEndpoint.Request(team.Id)));
     }
 
+    [When(@"操作者查詢團隊列表")]
+    public Task WhenListingTeams() => CaptureAsync(_ctx.Client.GetAsync(TeamsUrl));
+
+    [Then(@"列表中團隊 ""([^""]*)"" 只有 id 與名稱")]
+    public async Task ThenOnlyIdAndName(string name)
+    {
+        var team = await TeamNamedAsync(name);
+        var row = ListedTeam(name);
+        row.GetProperty("teamId").GetGuid().Should().Be(team.Id);
+        row.GetProperty("consumerId").ValueKind.Should().Be(JsonValueKind.Null);
+        row.GetProperty("adminSubjects").ValueKind.Should().Be(JsonValueKind.Null);
+        row.GetProperty("isAdmin").GetBoolean().Should().BeFalse();
+    }
+
+    [Then(@"列表中團隊 ""([^""]*)"" 的管理者為 ""([^""]*)""")]
+    public void ThenListedAdmins(string name, string admin)
+    {
+        var row = ListedTeam(name);
+        row.GetProperty("adminSubjects").EnumerateArray().Select(a => a.GetString()).Should().Equal(admin);
+        row.GetProperty("isAdmin").GetBoolean().Should().BeTrue();
+    }
+
+    private JsonElement ListedTeam(string name)
+    {
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK, _ctx.ResponseBody);
+        using var body = JsonDocument.Parse(_ctx.ResponseBody!);
+
+        return body.RootElement.GetProperty("data").EnumerateArray()
+            .Single(t => t.GetProperty("name").GetString() == name)
+            .Clone();
+    }
+
     [Then(@"團隊 ""([^""]*)"" 建立成功，管理者為 ""([^""]*)""")]
     public async Task ThenTeamCreated(string name, string admin)
     {

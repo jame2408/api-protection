@@ -19,6 +19,13 @@ public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
             entry.OwnerTeamId = ownerTeamId;
     }
 
+    public async Task<IReadOnlyList<string>> ListOwnedByAsync(Guid teamId, CancellationToken cancel = default)
+    {
+        var names = await registry.ListNamesByOwnerAsync(teamId, cancel);
+
+        return names.Order(StringComparer.Ordinal).ToList();
+    }
+
     public void Register(string name, Guid ownerTeamId)
         => registry.Add(new ScopeRegistryEntry(name) { OwnerTeamId = ownerTeamId });
 }

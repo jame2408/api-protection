@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 196 / 219  
-**下一個：** 24_ManageTeams.feature「Consumer 查詢團隊列表 — 看不到其他團隊的管理者名單」
+**已通過：** 197 / 219  
+**下一個：** 25_AccessGrants.feature「使用方團隊管理者申請存取 — 成功」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。
@@ -61,6 +61,9 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 | `21_Authorization.feature` | 13 | 授權邊界 | 11 | 全部 control-plane BC、SharedWeb | `TenantScopeFilter`、角色 policy（ADR-033） |
 | `22_Queries.feature` | 13 | 查詢端點 | 19 | 全部 control-plane BC、SharedWeb | 共用 keyset 分頁、`KeyLastFour` migration |
 | `23_AdminConsoleQueries.feature` | 16 | 管理介面查詢端點 | 13 | TenantManagement、KeyLifecycle | 共用 keyset 分頁、租戶隔離（ADR-034 §2） |
+| `24_ManageTeams.feature` | 17 | 管理團隊與 scope 歸屬 | 10 | TeamAccess、KeyLifecycle | `Teams` 表、`ScopeRegistry.OwnerTeamId` |
+| `25_AccessGrants.feature` | 17 | 跨團隊存取授權 | 13 | TeamAccess | `AccessGrants` 表 |
+| `26_GrantedKeys.feature` | 17 | 授權下的金鑰 | 9 | KeyLifecycle、TeamAccess | `ApiKeys.GrantId`、grant advisory lock |
 
 ---
 
