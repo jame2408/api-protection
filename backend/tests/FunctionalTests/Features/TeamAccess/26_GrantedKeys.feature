@@ -26,7 +26,6 @@ Feature: 授權下的金鑰
     When  "orders" 以該授權建立金鑰 "key-A"，scope 為 "payments:write"
     Then  回應為錯誤 422 SCOPE_NOT_GRANTED
 
-  @ignore
   Scenario: 授權尚未核准 — 拒絕建立
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Requested
     When  "orders" 以該授權建立金鑰 "key-A"，scope 為 "payments:read"

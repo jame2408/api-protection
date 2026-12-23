@@ -13,6 +13,9 @@ public class AccessGrantValidator(IAccessGrantRepository grants) : IAccessGrantV
         if (grant is null)
             return AccessGrantValidationResult.Invalid(AccessGrantValidationFailureCodes.GrantNotFound);
 
+        if (grant.Status != AccessGrantStatus.Active)
+            return AccessGrantValidationResult.Invalid(AccessGrantValidationFailureCodes.GrantNotActive);
+
         return requestedScopes.Except(grant.Scopes, StringComparer.Ordinal).Any()
             ? AccessGrantValidationResult.Invalid(AccessGrantValidationFailureCodes.ScopeNotGranted)
             : AccessGrantValidationResult.Valid();
