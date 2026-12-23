@@ -55,12 +55,21 @@ public static class GatewayApp
             return;
         }
 
-        var route = options.Routes.FirstOrDefault(r =>
-            r.Method == request.Method
-            && (path == r.PathPrefix || path.StartsWith(r.PathPrefix.TrimEnd('/') + "/", StringComparison.Ordinal)));
+        var route = Matches(options, request.Method, path, StringComparison.Ordinal)
+            .MaxBy(PrefixLength);
         if (route is null)
         {
             await RejectAsync(context, 404, "ROUTE_NOT_FOUND");
+            return;
+        }
+
+        // 上游不分大小寫時，/orders/EXPORT 實際打到 /orders/export；不能用較寬的 /orders 規則放行。
+        if (options.CaseInsensitiveUpstream
+            && Matches(options, request.Method, path, StringComparison.OrdinalIgnoreCase).Any(r =>
+                PrefixLength(r) > PrefixLength(route)
+                || (PrefixLength(r) == PrefixLength(route) && r.Scope != route.Scope)))
+        {
+            await RejectAsync(context, 400, "PATH_NOT_ALLOWED");
             return;
         }
 
@@ -184,12 +193,54 @@ public static class GatewayApp
         }
     }
 
-    /// <summary>上游可能解碼後再正規化路徑；那樣授權判斷的路徑與實際處理的路徑會不同，直接拒絕。</summary>
-    private static bool IsUnambiguousPath(string path) =>
-        path.StartsWith('/')
-        && !path.Contains('#')
-        && path.Split('/').Select(Uri.UnescapeDataString).All(segment =>
-            segment is not "." and not ".." && !segment.Contains('/') && !segment.Contains('\\'));
+    /// <summary>
+    /// 上游可能先解碼、正規化或截掉參數才路由；凡是讓授權判斷的路徑與實際處理的路徑可能不同的寫法一律拒絕。
+    /// </summary>
+    private static bool IsUnambiguousPath(string path)
+    {
+        if (!path.StartsWith('/') || path.Contains("//", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < path.Length; i++)
+        {
+            var c = path[i];
+            if (c == '%')
+            {
+                if (i + 2 >= path.Length
+                    || !char.IsAsciiHexDigitUpper(path[i + 1])
+                    || !char.IsAsciiHexDigitUpper(path[i + 2]))
+                {
+                    return false;
+                }
+
+                var decoded = (char)Convert.ToByte(path.Substring(i + 1, 2), 16);
+                // unreserved 字元不需要編碼；其餘這些解碼後會改變路徑結構或被再解碼一次。
+                if (char.IsAsciiLetterOrDigit(decoded) || "-._~/\\;%".Contains(decoded) || decoded is < ' ' or '\u007f')
+                {
+                    return false;
+                }
+
+                i += 2;
+            }
+            else if (c is <= ' ' or >= '\u007f' or ';' or '\\' or '#')
+            {
+                return false;
+            }
+        }
+
+        // 編碼過的點已在上面拒絕，原文比對即可。
+        return path.Split('/').All(segment => segment is not "." and not "..");
+    }
+
+    private static IEnumerable<GatewayRoute> Matches(
+        GatewayOptions options, string method, string path, StringComparison comparison) =>
+        options.Routes.Where(r =>
+            r.Method == method
+            && (path.Equals(r.PathPrefix, comparison) || path.StartsWith(r.PathPrefix.TrimEnd('/') + "/", comparison)));
+
+    private static int PrefixLength(GatewayRoute route) => route.PathPrefix.TrimEnd('/').Length;
 
     /// <summary>RFC 9421 §2.1：同名欄位多行時去頭尾空白後以「, 」串接；沒有則為 null。</summary>
     private static string? FieldValue(HttpRequest request, string name) =>

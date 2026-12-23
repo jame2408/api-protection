@@ -15,10 +15,13 @@ public sealed class GatewayOptions
 
     public int MaxBodyBytes { get; set; } = 1024 * 1024;
 
+    /// <summary>上游路由不分大小寫（ASP.NET Core、IIS 預設如此）時保持 true；只有確定區分大小寫才關閉。</summary>
+    public bool CaseInsensitiveUpstream { get; set; } = true;
+
     public List<GatewayRoute> Routes { get; set; } = [];
 }
 
-/// <summary>路徑需要哪個 scope；沒有對到任何一條就拒絕。</summary>
+/// <summary>路徑需要哪個 scope；多條符合時取最長前綴，沒有對到任何一條就拒絕。</summary>
 public sealed class GatewayRoute
 {
     public string Method { get; set; } = "";

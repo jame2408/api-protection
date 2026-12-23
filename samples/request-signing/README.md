@@ -64,7 +64,7 @@ bash samples/request-signing/verify.sh   # 需要 docker；用法與副作用見
 | `CONTENT_DIGEST_MISMATCH` | 簽章正確，但實際送到的內容與 `Content-Digest` 不同（壓縮、重新序列化、編碼轉換） |
 | `SIGNATURE_REQUIRED` | 用 Bearer 金鑰呼叫需要簽章的 scope |
 | `SIGNATURE_MISSING`（Gateway） | 沒帶 `Signature-Input`／`Signature`，或中途被代理移除 |
-| `PATH_NOT_ALLOWED`（Gateway） | 路徑含 `.`／`..` 區段，或編碼過的 `/`、`\` |
+| `PATH_NOT_ALLOWED`（Gateway） | 路徑含上游可能解讀成別的路徑的寫法，或大小寫與某條較嚴格的規則只差一點；見「路徑與 scope 的對應」 |
 | `CONTENT_ENCODING_NOT_SUPPORTED`（Gateway） | 帶了 `Content-Encoding`；它不在簽章範圍內，參考 Gateway 不收 |
 
 ## 重試必須重新簽章
@@ -98,7 +98,23 @@ nonce 只能用一次。逾時後照原樣重送會得到 `SIGNATURE_REPLAYED`�
 | `bodySha256` 自己算 | 邊收邊算，超過 `Gateway:MaxBodyBytes`（預設 1 MiB）回 413 |
 | 通過前不轉發 | `validate-key` 逾時或非 200 一律 503 |
 
-另外：路徑沒有對到 `Gateway:Routes` 就拒絕；轉發只帶簽到的內容與白名單標頭，身分標頭（`X-Tenant-Id` 等）由 Gateway 覆寫；簽章模式的驗證結果不快取。限流（回應的 `rateLimitConfig`）與 Bearer 金鑰不在範例範圍。前面還有負載平衡器時，`sourceIp` 要改由只信任已知代理的 `ForwardedHeaders` 取得。
+另外：路徑沒有對到 `Gateway:Routes` 就拒絕（404）；轉發只帶簽到的內容與白名單標頭，身分標頭（`X-Tenant-Id` 等）由 Gateway 覆寫；簽章模式的驗證結果不快取。限流（回應的 `rateLimitConfig`）與 Bearer 金鑰不在範例範圍。前面還有負載平衡器時，`sourceIp` 要改由只信任已知代理的 `ForwardedHeaders` 取得。
+
+### 路徑與 scope 的對應
+
+`requestedScope` 由 Gateway 依路徑決定。簽章只保證路徑沒被改過，不保證 Gateway 與上游把它讀成同一個資源：持有 `orders:read` 金鑰的人可以自己簽一個合法的 `/orders/%65xport`，Gateway 看成一般訂單、上游解碼後執行匯出。所以參考 Gateway 在呼叫驗證前就以 400 拒絕：
+
+| 拒絕 | 例子 | 上游可能讀成 |
+|:---|:---|:---|
+| 編碼 unreserved 字元（英數與 `-._~`） | `/orders/%65xport` | `/orders/export` |
+| 小寫或不完整的百分比編碼 | `%c3%a9`、`%zz` | 與大寫形式同一資源，或各家自行解讀 |
+| 編碼的 `/`、`\`、`%`、控制字元 | `%2F`、`%2565`、`%00` | 多一層路徑、二次解碼或截斷 |
+| `;`（原文或編碼） | `/orders/..;/admin` | `/admin`（先去掉路徑參數再正規化） |
+| `.`／`..` 區段、`//`、`\` | `/orders//export` | 合併或正規化後的另一條路徑 |
+
+多條規則符合時取最長的 `PathPrefix`，與設定順序無關。`Gateway:CaseInsensitiveUpstream`（預設 `true`）讓 `/orders/EXPORT` 不會因為只符合較寬的 `/orders` 而以 `orders:read` 放行：不分大小寫比對到更嚴格的規則時直接拒絕。只有確定上游區分大小寫時才設為 `false`。
+
+這份清單無法涵蓋所有上游的解讀方式（例如部分伺服器會忽略區段結尾的點或空白）。接上自己的上游前，確認它的正規化規則；能讓上游自行再檢查一次權限時更好。
 
 ### 反例：抄 header 不算雜湊
 
@@ -111,4 +127,4 @@ bodySha256 = request.Headers["Content-Digest"].ToString()["sha-256=:".Length..^1
 
 ## 跨語言注意
 
-`Uri`（.NET）與 `URL`（Node）對少數輸入的正規化不同，例如路徑中不必要的 percent-encoding（`%41`）。簽章與送出用的是同一個函式庫的結果，所以各自一致；自行拼接請求時，請送出與簽章完全相同的字串。
+`Uri`（.NET）與 `URL`（Node）對少數輸入的正規化不同，例如路徑中不必要的 percent-encoding（`%41`）。簽章與送出用的是同一個函式庫的結果，所以各自一致；自行拼接請求時，請送出與簽章完全相同的字串。參考 Gateway 不接受這類編碼（見「路徑與 scope 的對應」）。

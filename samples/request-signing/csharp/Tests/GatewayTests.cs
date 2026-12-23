@@ -25,6 +25,7 @@ public sealed class GatewayTests : IAsyncLifetime
     private WebApplication _backend = null!;
     private WebApplication _gateway = null!;
     private HttpClient _client = null!;
+    private string _backendUrl = "";
     private int _validateStatus = 200;
     private object _validateResult = new
     {
@@ -45,23 +46,44 @@ public sealed class GatewayTests : IAsyncLifetime
         await _backend.StartAsync();
         var backendUrl = _backend.Urls.First();
 
-        _gateway = GatewayApp.Create(
+        _backendUrl = backendUrl;
+        await StartGatewayAsync(
+        [
+            ("GET", "/orders", "orders:read"),
+            ("POST", "/orders", "orders:write"),
+            ("GET", "/orders/export", "orders:export"),
+        ]);
+    }
+
+    private async Task StartGatewayAsync((string Method, string Prefix, string Scope)[] routes, params string[] extra)
+    {
+        List<string> args =
         [
             "--urls=http://127.0.0.1:0",
-            $"--Gateway:ValidateKeyUrl={backendUrl}/api/internal/v1/validate-key",
+            $"--Gateway:ValidateKeyUrl={_backendUrl}/api/internal/v1/validate-key",
             "--Gateway:ServiceToken=service-token",
             $"--Gateway:PublicAuthority={PublicAuthority}",
-            $"--Gateway:Upstream={backendUrl}",
+            $"--Gateway:Upstream={_backendUrl}",
             "--Gateway:MaxBodyBytes=64",
-            "--Gateway:Routes:0:Method=GET",
-            "--Gateway:Routes:0:PathPrefix=/orders",
-            "--Gateway:Routes:0:Scope=orders:read",
-            "--Gateway:Routes:1:Method=POST",
-            "--Gateway:Routes:1:PathPrefix=/orders",
-            "--Gateway:Routes:1:Scope=orders:write",
-        ]);
+            .. extra,
+        ];
+        for (var i = 0; i < routes.Length; i++)
+        {
+            args.Add($"--Gateway:Routes:{i}:Method={routes[i].Method}");
+            args.Add($"--Gateway:Routes:{i}:PathPrefix={routes[i].Prefix}");
+            args.Add($"--Gateway:Routes:{i}:Scope={routes[i].Scope}");
+        }
+
+        _gateway = GatewayApp.Create([.. args]);
         await _gateway.StartAsync();
         _client = new HttpClient { BaseAddress = new Uri(_gateway.Urls.First()) };
+    }
+
+    private async Task RestartGatewayAsync((string Method, string Prefix, string Scope)[] routes, params string[] extra)
+    {
+        _client.Dispose();
+        await _gateway.DisposeAsync();
+        await StartGatewayAsync(routes, extra);
     }
 
     public async Task DisposeAsync()
@@ -194,10 +216,70 @@ public sealed class GatewayTests : IAsyncLifetime
     [Theory]
     [InlineData("/orders/%2e%2e/admin", HttpStatusCode.BadRequest)]
     [InlineData("/orders/a%2Fb", HttpStatusCode.BadRequest)]
-    [InlineData("/orders/..%5cadmin", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/..%5Cadmin", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/%65xport", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/%2D", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/a%c3%a9", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/a%zz", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/a%2", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/%2565xport", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/..;/admin", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/export;v=1", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/export%3Bv=1", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/export%00", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/export%0A", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/export%7F", HttpStatusCode.BadRequest)]
+    [InlineData("/orders//export", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/EXPORT", HttpStatusCode.BadRequest)]
+    [InlineData("/orders/Export/1", HttpStatusCode.BadRequest)]
+    [InlineData("/ORDERS/export", HttpStatusCode.NotFound)]
     [InlineData("/ordersevil", HttpStatusCode.NotFound)]
     [InlineData("/admin", HttpStatusCode.NotFound)]
     public async Task AmbiguousOrUnmappedPath_IsRejectedBeforeValidation(string path, HttpStatusCode expected)
+    {
+        using var response = await SendUnverifiedAsync(path);
+
+        response.StatusCode.Should().Be(expected);
+        _validations.Should().BeEmpty();
+        _forwarded.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, "/orders/export", "orders:export")]
+    [InlineData(false, "/orders/export/2026", "orders:export")]
+    [InlineData(false, "/orders/exports", "orders:read")]
+    [InlineData(false, "/orders/AbC", "orders:read")]
+    [InlineData(true, "/orders/export", "orders:export")]
+    [InlineData(true, "/orders/export/2026", "orders:export")]
+    [InlineData(true, "/orders/exports", "orders:read")]
+    public async Task RequiredScope_ComesFromTheLongestPrefixWhateverTheConfigurationOrder(
+        bool reversed, string path, string scope)
+    {
+        (string, string, string)[] routes =
+            [("GET", "/orders", "orders:read"), ("GET", "/orders/export", "orders:export")];
+        await RestartGatewayAsync(reversed ? [.. routes.Reverse()] : routes);
+
+        using var response = await SendUnverifiedAsync(path);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        _validations.Single().GetProperty("requestedScope").GetString().Should().Be(scope);
+    }
+
+    [Fact]
+    public async Task CaseSensitiveUpstream_TreatsDifferentlyCasedPathsAsDifferentResources()
+    {
+        await RestartGatewayAsync(
+            [("GET", "/orders", "orders:read"), ("GET", "/orders/export", "orders:export")],
+            "--Gateway:CaseInsensitiveUpstream=false");
+
+        using var response = await SendUnverifiedAsync("/orders/EXPORT");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        _validations.Single().GetProperty("requestedScope").GetString().Should().Be("orders:read");
+    }
+
+    /// <summary>路徑原樣送出；簽章只是佔位，驗章在本系統（這裡是替身）。</summary>
+    private async Task<HttpResponseMessage> SendUnverifiedAsync(string path)
     {
         var raw = new Uri(
             _client.BaseAddress + path[1..],
@@ -205,11 +287,7 @@ public sealed class GatewayTests : IAsyncLifetime
         using var request = new HttpRequestMessage(HttpMethod.Get, raw);
         request.Headers.Add("Signature-Input", "sig1=()");
         request.Headers.Add("Signature", "sig1=:AAAA:");
-
-        using var response = await _client.SendAsync(request);
-
-        response.StatusCode.Should().Be(expected);
-        _validations.Should().BeEmpty();
+        return await _client.SendAsync(request);
     }
 
     [Fact]
