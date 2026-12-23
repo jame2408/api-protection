@@ -13,8 +13,6 @@ public sealed record AlertDetails(string Metric, double Threshold, double Actual
 /// <summary>Tenant-scoped alert raised by the detection engine.</summary>
 public class SecurityAlert : AggregateRoot<Guid>
 {
-    public const int MaxResolutionLength = 1000;
-
     public string TenantId { get; private set; } = string.Empty;
 
     public Guid RuleId { get; private set; }
@@ -91,10 +89,8 @@ public class SecurityAlert : AggregateRoot<Guid>
 
         if (string.IsNullOrWhiteSpace(resolution))
             return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorResolutionRequired);
-        if (resolution.Length > InputLimits.MaxTextLength)
-            return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorResolutionTooLong);
 
-        if (resolution.Trim().Length > MaxResolutionLength)
+        if (resolution.Trim().Length > InputLimits.MaxTextLength)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorResolutionTooLong);
 
         Status = AlertStatus.Resolved;

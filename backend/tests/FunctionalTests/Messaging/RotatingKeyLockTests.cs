@@ -44,6 +44,8 @@ public class RotatingKeyLockTests(MessagingFixture fixture)
             RuleCondition.Create(new RuleConditionInput(
                 "AUTH_FAILURE_RATE", "PT5M", "GT", new ThresholdInput("static", 50, null, null))).Value,
             RuleAction.Lock, TimeSpan.FromMinutes(15), Now);
+        // 引擎會評估所有啟用中的規則；其他測試留下的規則會多送通知。
+        await db.DetectionRules.ExecuteDeleteAsync();
         db.DetectionRules.Add(rule);
         await db.SaveChangesAsync();
 

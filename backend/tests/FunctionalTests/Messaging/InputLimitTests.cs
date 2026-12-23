@@ -94,6 +94,30 @@ public class InputLimitTests(MessagingFixture fixture)
         (await SendAsync(HttpMethod.Post, url, Body(1000, 16 * 1024), system)).Status.Should().Be(HttpStatusCode.OK);
     }
 
+    [Theory]
+    [InlineData("ruleId")]
+    [InlineData("reason")]
+    [InlineData("evidence")]
+    public async Task Lock_WithoutARequiredField_IsRejected(string omitted)
+    {
+        var seed = await SeedAsync();
+        var body = new Dictionary<string, object>
+        {
+            ["tenantId"] = seed.TenantId,
+            ["ruleId"] = "rule-1",
+            ["severity"] = "HIGH",
+            ["reason"] = "anomaly",
+            ["detectedAt"] = DateTimeOffset.UtcNow,
+            ["evidence"] = new { }
+        };
+        body.Remove(omitted);
+
+        (await SendAsync(
+                HttpMethod.Post, $"/internal/keys/{seed.KeyId}/lock", body,
+                TestTokenFactory.CreateSystemToken("monitoring")))
+            .Should().Be((HttpStatusCode.BadRequest, "VALIDATION_ERROR:required_field_missing"));
+    }
+
     [Fact]
     public async Task ConsumerDescription_TakesAtMost1000Characters()
     {

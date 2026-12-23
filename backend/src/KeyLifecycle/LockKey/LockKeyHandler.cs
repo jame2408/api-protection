@@ -18,14 +18,18 @@ public class LockKeyHandler(
         if (apiKey is null)
             return FailureProvider.CreateFailure(LockKeyFailureCodes.KeyNotFound);
 
+        // 缺欄位時 JsonElement 是 Undefined，無法序列化進事件。
+        if (string.IsNullOrWhiteSpace(command.RuleId)
+            || string.IsNullOrWhiteSpace(command.Reason)
+            || command.Evidence.ValueKind == JsonValueKind.Undefined)
+        {
+            return FailureProvider.CreateFailure(LockKeyFailureCodes.ValidationErrorRequiredField);
+        }
+
         if (InputLimits.IsTooLong(command.Reason))
             return FailureProvider.CreateFailure(LockKeyFailureCodes.ValidationErrorReasonTooLong);
-        // 缺欄位時 JsonElement 是 Undefined，無法序列化。
-        if (command.Evidence.ValueKind != JsonValueKind.Undefined
-            && JsonSerializer.SerializeToUtf8Bytes(command.Evidence).Length > MaxEvidenceBytes)
-        {
+        if (JsonSerializer.SerializeToUtf8Bytes(command.Evidence).Length > MaxEvidenceBytes)
             return FailureProvider.CreateFailure(LockKeyFailureCodes.ValidationErrorEvidenceTooLarge);
-        }
 
         // 2. Guard: must be Active. A rotating key is reported on its own because it stays usable.
         if (apiKey.Status == ApiKeyStatus.Rotating)
