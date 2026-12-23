@@ -1,3 +1,4 @@
+using System.Net;
 using ApiKeyManagement.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -12,6 +13,8 @@ namespace ApiKeyManagement.Infrastructure;
 public static class RequiredConfiguration
 {
     private const int MinKeyBytes = 32;
+
+    private const string KnownNetworksKey = "ForwardedHeaders:KnownNetworks";
 
     private static readonly (string Key, string Expected, Func<string, bool> IsValid)[] Rules =
     [
@@ -32,6 +35,7 @@ public static class RequiredConfiguration
             .Select(rule => $"\"{rule.Key}\" (expected {rule.Expected})")
             .Concat(WebhookProblems(configuration))
             .Concat(ScopeProblems(configuration))
+            .Concat(KnownNetworkProblems(configuration))
             .ToList();
 
         if (problems.Count > 0)
@@ -65,6 +69,27 @@ public static class RequiredConfiguration
         {
             if (entry.Value?.Trim() is not { Length: > 0 and <= ScopeRegistryOptions.MaxNameLength })
                 yield return $"\"{entry.Path}\" (expected 1 to {ScopeRegistryOptions.MaxNameLength} characters)";
+        }
+    }
+
+    /// <summary>Networks whose X-Forwarded-For is trusted; empty means none. Call after <see cref="Validate"/>.</summary>
+    public static IReadOnlyList<IPNetwork> KnownProxyNetworks(IConfiguration configuration)
+        => configuration.GetSection(KnownNetworksKey).GetChildren()
+            .Select(entry => IPNetwork.Parse(entry.Value!))
+            .ToList();
+
+    private static IEnumerable<string> KnownNetworkProblems(IConfiguration configuration)
+    {
+        var section = configuration.GetSection(KnownNetworksKey);
+
+        // 同 ScopeRegistry：漏寫索引的單一字串會被忽略。
+        if (!string.IsNullOrWhiteSpace(section.Value))
+            yield return $"\"{section.Path}\" (expected a list)";
+
+        foreach (var entry in section.GetChildren())
+        {
+            if (!IPNetwork.TryParse(entry.Value, out _))
+                yield return $"\"{entry.Path}\" (expected a CIDR network such as 10.0.0.0/8)";
         }
     }
 

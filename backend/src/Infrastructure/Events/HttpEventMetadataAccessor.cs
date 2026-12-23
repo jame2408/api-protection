@@ -43,7 +43,7 @@ public sealed class HttpEventMetadataAccessor(IHttpContextAccessor httpContextAc
 
     private static EventContext ContextOf(HttpContext http)
     {
-        // 未設定可信代理，因此只信任連線端位址，不讀 X-Forwarded-For。
+        // X-Forwarded-For 只由 Host 的可信代理設定處理（ADR-034 §3），這裡一律讀連線端位址。
         IPAddress? address = http.Connection.RemoteIpAddress;
         if (address is { IsIPv4MappedToIPv6: true })
             address = address.MapToIPv4();

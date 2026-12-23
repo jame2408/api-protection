@@ -11,6 +11,20 @@ API、管理介面、migration 各是一個 image；PostgreSQL、RabbitMQ、Redi
 - `/health/live` 只代表行程存活；`/health/ready` 只檢查資料庫。RabbitMQ 或 Redis 故障時驗證仍能服務，
   所以不影響 ready。兩者匿名，回應只有狀態字樣。
 
+## 可信代理與反向代理
+
+管理介面的請求由它的伺服器轉送，API 看到的連線端是代理，稽核紀錄的 `sourceIp` 會是代理位址。
+
+- `ForwardedHeaders:KnownNetworks`（CIDR 陣列，環境變數 `ForwardedHeaders__KnownNetworks__0`、`__1`…）未設定時不讀任何
+  轉送標頭。
+- 設定後只處理 `X-Forwarded-For`，且只在直接連線來自這些網段時採用，最多回推兩跳（Ingress → 管理介面 → API），每一跳
+  都須在網段內。兩跳的位址（管理介面 Pod 網段與 Ingress 網段）都要列入。
+- 網段只列代理實際所在的範圍。範圍內的任何呼叫端都能自行指定來源位址；特別是直接呼叫 API 的內部服務若落在網段內，
+  它送的 `X-Forwarded-For` 會被採信。
+- 寫法須是網路位址加前綴長度（`10.1.0.0/16`，單一位址寫 `/32`），不合法時啟動失敗。
+- validate-key 的 IP 白名單比對請求 body 的 `sourceIp`，與此設定無關。
+- 放在管理介面前面的反向代理或 Ingress 必須保留原始 `Host` 標頭，否則狀態變更請求的 `Origin` 檢查會失敗。
+
 ## 啟動必要設定
 
 下列任一缺漏或格式錯誤，服務拒絕啟動，錯誤訊息只列鍵名、不含值。環境變數以 `__` 取代 `:`。
