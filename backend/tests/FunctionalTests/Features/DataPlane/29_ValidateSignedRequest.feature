@@ -67,7 +67,6 @@ Feature: 驗證簽章請求
     When  Gateway 轉送 "key-S" 簽署的請求
     Then  驗證通過，valid 為 true
 
-  @ignore
   Scenario: 來源 IP 不在白名單 — 拒絕
     Given "key-S" 的 IP 白名單為 ["198.51.100.0/24"]
     When  Gateway 轉送 "key-S" 簽署的請求
