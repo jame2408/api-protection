@@ -1,4 +1,5 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.KeyLifecycle.Signatures;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 
@@ -24,6 +25,9 @@ public class ValidateKeyHandler(
     public async Task<Result<ValidateKeyResponse, Failure>> HandleAsync(
         ValidateKeyCommand command, CancellationToken cancel = default)
     {
+        if (command.Signature is { } signed)
+            return await ValidateSignedAsync(signed, command, cancel);
+
         // Layer 1（格式檢查）置於方法最前面：漏斗層序即成本序（design-doc.md §6.2.1），
         // 前綴／長度／checksum 不需 I/O，能在雜湊運算與 DB 往返之前擋掉明顯不合法的輸入。
         if (command.ApiKey is null || !ApiKeyFormat.IsWellFormed(command.ApiKey))
@@ -52,6 +56,31 @@ public class ValidateKeyHandler(
 
         return result;
     }
+
+    /// <summary>The signature path (ADR-037 §5): nothing about the key is revealed until it verifies.</summary>
+    private async Task<Result<ValidateKeyResponse, Failure>> ValidateSignedAsync(
+        SignedRequestFacts facts, ValidateKeyCommand command, CancellationToken cancel)
+    {
+        if (!SignatureProfile.TryParse(facts, out var signature))
+            return SignatureRejected();
+
+        var apiKey = await keyRepository.FindForValidationAsync(signature!.KeyId, cancel);
+        if (apiKey is not { CredentialType: CredentialType.Signature, PublicKeySpki: { } publicKey })
+            return SignatureRejected();
+
+        var now = clock.GetUtcNow();
+        if (!SignaturePublicKey.Verify(publicKey, signature.SignatureBase, signature.Signature))
+            return SignatureRejected();
+
+        var result = await ValidateIdentifiedKeyAsync(apiKey, command, now, cancel);
+        telemetry.Record(new ValidationAttempt(
+            apiKey.Id, apiKey.TenantId, command.SourceIp, now, result.IsSuccess));
+
+        return result;
+    }
+
+    private static Failure SignatureRejected()
+        => FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureInvalid);
 
     private async Task<Result<ValidateKeyResponse, Failure>> ValidateIdentifiedKeyAsync(
         ApiKey apiKey, ValidateKeyCommand command, DateTimeOffset now, CancellationToken cancel)
@@ -107,6 +136,7 @@ public class ValidateKeyHandler(
             ConsumerId: apiKey.ConsumerId,
             Environment: apiKey.Environment,
             Scopes: apiKey.Scopes,
-            RateLimitConfig: policy.RateLimit);
+            RateLimitConfig: policy.RateLimit,
+            Cacheable: apiKey.CredentialType == CredentialType.Bearer);
     }
 }

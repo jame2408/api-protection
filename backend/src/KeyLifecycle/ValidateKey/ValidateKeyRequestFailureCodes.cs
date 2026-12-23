@@ -7,4 +7,7 @@ namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
 public static class ValidateKeyRequestFailureCodes
 {
     public const string ValidationErrorRequiredField = "VALIDATION_ERROR:required_field_missing";
+    public const string ValidationErrorCredentialAmbiguous = "VALIDATION_ERROR:credential_ambiguous";
+    public const string ValidationErrorBodyHashInvalid = "VALIDATION_ERROR:body_hash_invalid";
+    public const string ValidationErrorQueryInvalid = "VALIDATION_ERROR:query_invalid";
 }

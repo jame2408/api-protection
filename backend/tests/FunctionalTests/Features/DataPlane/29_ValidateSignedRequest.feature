@@ -4,7 +4,6 @@ Feature: 驗證簽章請求
   Background:
     Given 簽章金鑰 "key-S" 的 scope 為 "orders:write"
 
-  @ignore
   Scenario: 簽章請求通過驗證 — 結果不可快取
     When  Gateway 轉送 "key-S" 簽署的請求
     Then  驗證通過，valid 為 true

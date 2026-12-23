@@ -11,5 +11,7 @@ public record ValidateKeyResponse(
     string ConsumerId,
     string Environment,
     IReadOnlyList<string> Scopes,
-    RateLimitSettings RateLimitConfig
+    RateLimitSettings RateLimitConfig,
+    // 簽章請求的 nonce 只能用一次，Gateway 不得快取結果（ADR-037 §7）。
+    bool Cacheable
 );

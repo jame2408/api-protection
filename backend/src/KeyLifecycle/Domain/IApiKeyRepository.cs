@@ -61,4 +61,7 @@ public interface IApiKeyRepository
     // O(1) equality lookup; the caller still re-checks the match with
     // CryptographicOperations.FixedTimeEquals (Rule 6(b)) after retrieval.
     Task<ApiKey?> GetByKeyHashAsync(string keyHash, CancellationToken cancel = default);
+
+    /// <summary>Untracked and cross-tenant: a signed request names its key by id and nothing else.</summary>
+    Task<ApiKey?> FindForValidationAsync(Guid keyId, CancellationToken cancel = default);
 }

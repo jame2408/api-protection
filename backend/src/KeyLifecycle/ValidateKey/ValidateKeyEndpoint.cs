@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using ApiKeyManagement.KeyLifecycle.Signatures;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
@@ -17,7 +19,13 @@ public static class ValidateKeyEndpoint
 {
     public const string Route = "/api/internal/v1/validate-key";
 
-    public record Request(string ApiKey, string SourceIp, string RequestedScope, string? RequestId);
+    public record Request(
+        string? ApiKey, string SourceIp, string RequestedScope, string? RequestId, SignatureRequest? Signature = null);
+
+    /// <summary>What the gateway observed of the signed request (api-spec.md §4.1).</summary>
+    public record SignatureRequest(
+        string? Method, string? Authority, string? Path, string? Query, string? ContentType, string? ContentDigest,
+        string? BodySha256, string? SignatureInput, string? Signature);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -30,22 +38,11 @@ public static class ValidateKeyEndpoint
                 CancellationToken cancel) =>
             {
                 // 缺欄位是呼叫端（Gateway）的錯，不是對金鑰的判定，走一般錯誤信封。
-                if (string.IsNullOrWhiteSpace(request.ApiKey)
-                    || string.IsNullOrWhiteSpace(request.SourceIp)
-                    || string.IsNullOrWhiteSpace(request.RequestedScope))
-                {
-                    return ApiProblem.FromFailure(
-                        FailureProvider.CreateFailure(ValidateKeyRequestFailureCodes.ValidationErrorRequiredField),
-                        httpContext);
-                }
+                var command = ToCommand(request);
+                if (command.IsFailure)
+                    return ApiProblem.FromFailure(command.Error, httpContext);
 
-                var command = new ValidateKeyCommand(
-                    ApiKey: request.ApiKey,
-                    SourceIp: request.SourceIp,
-                    RequestedScope: request.RequestedScope,
-                    RequestId: request.RequestId);
-
-                var result = await handler.HandleAsync(command, cancel);
+                var result = await handler.HandleAsync(command.Value, cancel);
 
                 if (result.IsFailure)
                 {
@@ -71,4 +68,47 @@ public static class ValidateKeyEndpoint
             // 替代（ADR-024），鏡射 LockKeyEndpoint.Map 先例。
             .RequireAuthorization(policy => policy.RequireRole("System"));
     }
+
+    private static Result<ValidateKeyCommand, Failure> ToCommand(Request request)
+    {
+        var hasKey = !string.IsNullOrWhiteSpace(request.ApiKey);
+        if (string.IsNullOrWhiteSpace(request.SourceIp)
+            || string.IsNullOrWhiteSpace(request.RequestedScope)
+            || (!hasKey && request.Signature is null))
+        {
+            return Missing();
+        }
+
+        SignedRequestFacts? facts = null;
+        if (request.Signature is { } signature)
+        {
+            if (request.ApiKey is not null)
+                return FailureProvider.CreateFailure(ValidateKeyRequestFailureCodes.ValidationErrorCredentialAmbiguous);
+            if (signature is not
+                {
+                    Method: { } method, Authority: { } authority, BodySha256: { } bodySha256,
+                    SignatureInput: { } signatureInput, Signature: { } value
+                })
+            {
+                return Missing();
+            }
+
+            var hash = new byte[SHA256.HashSizeInBytes];
+            if (!Convert.TryFromBase64String(bodySha256, hash, out var written) || written != hash.Length)
+                return FailureProvider.CreateFailure(ValidateKeyRequestFailureCodes.ValidationErrorBodyHashInvalid);
+            // 沒有 ? 開頭代表 Gateway 組錯了欄位；替它補上只會掩蓋問題。
+            if (!string.IsNullOrEmpty(signature.Query) && signature.Query[0] != '?')
+                return FailureProvider.CreateFailure(ValidateKeyRequestFailureCodes.ValidationErrorQueryInvalid);
+
+            facts = new SignedRequestFacts(
+                method, authority, signature.Path, signature.Query, signature.ContentType, signature.ContentDigest,
+                hash, signatureInput, value);
+        }
+
+        return new ValidateKeyCommand(
+            hasKey ? request.ApiKey : null, request.SourceIp, request.RequestedScope, request.RequestId, facts);
+    }
+
+    private static Failure Missing()
+        => FailureProvider.CreateFailure(ValidateKeyRequestFailureCodes.ValidationErrorRequiredField);
 }
