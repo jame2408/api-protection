@@ -43,5 +43,23 @@ public class AuditExportJobRepository(AppDbContext db) : IAuditExportJobReposito
         return db.AuditExportJobs.SingleOrDefaultAsync(j => j.Id == id, cancel);
     }
 
+    public Task AppendChunkAsync(Guid id, int sequence, string content, CancellationToken cancel = default)
+        // 不進變更追蹤：否則整份檔案仍會留在記憶體。
+        => db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO "AuditExportChunks" ("JobId", "Sequence", "Content") VALUES ({id}, {sequence}, {content})
+            """,
+            cancel);
+
+    public Task DeleteChunksAsync(Guid id, CancellationToken cancel = default)
+        => db.AuditExportChunks.Where(c => c.JobId == id).ExecuteDeleteAsync(cancel);
+
+    public IAsyncEnumerable<string> ReadChunksAsync(Guid id)
+        => db.AuditExportChunks.AsNoTracking()
+            .Where(c => c.JobId == id)
+            .OrderBy(c => c.Sequence)
+            .Select(c => c.Content)
+            .AsAsyncEnumerable();
+
     public Task SaveChangesAsync(CancellationToken cancel = default) => db.SaveChangesAsync(cancel);
 }

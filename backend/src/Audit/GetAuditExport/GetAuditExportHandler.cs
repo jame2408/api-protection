@@ -19,7 +19,7 @@ public class GetAuditExportHandler(IAuditExportJobRepository repository) : IGetA
             job.Status,
             job.Format,
             job.CreatedAt + AuditExportIds.EstimatedDuration,
-            job.Content,
+            job.Status == AuditExportStatus.Completed ? repository.ReadChunksAsync(job.Id) : null,
             job.FailureReason);
     }
 }

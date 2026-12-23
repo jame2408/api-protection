@@ -38,7 +38,7 @@ public static class GetAuditExportEndpoint
                     });
                 }
 
-                if (export.Content is null)
+                if (export.Content is not { } content)
                 {
                     return Results.Ok(new
                     {
@@ -52,8 +52,14 @@ public static class GetAuditExportEndpoint
                     ? ("text/csv; charset=utf-8", "csv")
                     : ("application/json; charset=utf-8", "json");
 
-                return Results.File(
-                    Encoding.UTF8.GetBytes(export.Content), contentType, $"audit-{export.ExportId}.{extension}");
+                return Results.Stream(
+                    async body =>
+                    {
+                        await foreach (var chunk in content.WithCancellation(cancel))
+                            await body.WriteAsync(Encoding.UTF8.GetBytes(chunk), cancel);
+                    },
+                    contentType,
+                    $"audit-{export.ExportId}.{extension}");
             })
             .RequireAuthorization(policy => policy.RequireRole(AuditRoles.Readers));
     }

@@ -27,20 +27,30 @@ internal static class AuditExportFormatter
         ("snapshotAfter", e => e.SnapshotAfter),
     ];
 
-    public static string Format(AuditExportFormat format, IReadOnlyList<AuditEntry> entries) =>
-        format == AuditExportFormat.Csv
-            ? Csv(entries)
-            : JsonSerializer.Serialize(entries.Select(AuditEntryView.From), JsonSerializerOptions.Web);
+    // 檔案 = Begin + 各 Page + End。
+    public static string Begin(AuditExportFormat format) =>
+        format == AuditExportFormat.Csv ? string.Join(',', Columns.Select(c => c.Name)) + "\r\n" : "[";
 
-    private static string Csv(IReadOnlyList<AuditEntry> entries)
+    public static string Page(AuditExportFormat format, IReadOnlyList<AuditEntry> entries, bool isFirst)
     {
-        var csv = new StringBuilder();
-        csv.AppendJoin(',', Columns.Select(c => c.Name)).Append("\r\n");
+        var page = new StringBuilder();
         foreach (var entry in entries)
-            csv.AppendJoin(',', Columns.Select(c => Field(c.Value(entry)))).Append("\r\n");
+        {
+            if (format == AuditExportFormat.Csv)
+            {
+                page.AppendJoin(',', Columns.Select(c => Field(c.Value(entry)))).Append("\r\n");
+                continue;
+            }
 
-        return csv.ToString();
+            if (!isFirst || page.Length > 0)
+                page.Append(',');
+            page.Append(JsonSerializer.Serialize(AuditEntryView.From(entry), JsonSerializerOptions.Web));
+        }
+
+        return page.ToString();
     }
+
+    public static string End(AuditExportFormat format) => format == AuditExportFormat.Csv ? string.Empty : "]";
 
     private static string Field(string? value)
     {

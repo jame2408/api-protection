@@ -21,5 +21,13 @@ public interface IAuditExportJobRepository
     /// </summary>
     Task<AuditExportJob?> ReloadAsync(Guid id, CancellationToken cancel = default);
 
+    /// <summary>Stored at once, independent of <see cref="SaveChangesAsync"/>.</summary>
+    Task AppendChunkAsync(Guid id, int sequence, string content, CancellationToken cancel = default);
+
+    Task DeleteChunksAsync(Guid id, CancellationToken cancel = default);
+
+    /// <summary>The file piece by piece, never held as a whole.</summary>
+    IAsyncEnumerable<string> ReadChunksAsync(Guid id);
+
     Task SaveChangesAsync(CancellationToken cancel = default);
 }

@@ -152,6 +152,23 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditEntries", (string)null);
                 });
 
+            modelBuilder.Entity("ApiKeyManagement.Audit.Domain.AuditExportChunk", b =>
+                {
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("JobId", "Sequence");
+
+                    b.ToTable("AuditExportChunks", (string)null);
+                });
+
             modelBuilder.Entity("ApiKeyManagement.Audit.Domain.AuditExportJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -159,9 +176,6 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Content")
-                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -887,6 +901,15 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Tenants", (string)null);
+                });
+
+            modelBuilder.Entity("ApiKeyManagement.Audit.Domain.AuditExportChunk", b =>
+                {
+                    b.HasOne("ApiKeyManagement.Audit.Domain.AuditExportJob", null)
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

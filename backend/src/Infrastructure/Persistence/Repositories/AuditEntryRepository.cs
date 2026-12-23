@@ -33,13 +33,27 @@ public class AuditEntryRepository(AppDbContext db) : IAuditEntryRepository
         return new AuditSearchResult(entries, total);
     }
 
+    public Task<int> CountUpToAsync(AuditFilter filter, int limit, CancellationToken cancel = default)
+        => Matching(filter).Take(limit).CountAsync(cancel);
+
     public async Task<IReadOnlyList<AuditEntry>> ListAsync(
-        AuditFilter filter, int take, CancellationToken cancel = default)
-        => await Matching(filter)
+        AuditFilter filter, AuditCursor? after, int take, CancellationToken cancel = default)
+    {
+        var page = Matching(filter);
+        if (after is not null)
+        {
+            var occurredAt = after.OccurredAt.ToUniversalTime();
+            var eventId = after.EventId;
+            page = page.Where(e => EF.Functions.GreaterThan(
+                ValueTuple.Create(e.OccurredAt, e.EventId), ValueTuple.Create(occurredAt, eventId)));
+        }
+
+        return await page
             .OrderBy(e => e.OccurredAt)
             .ThenBy(e => e.EventId)
             .Take(take)
             .ToListAsync(cancel);
+    }
 
     private IQueryable<AuditEntry> Matching(AuditFilter filter)
     {

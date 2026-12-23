@@ -42,10 +42,10 @@ public sealed class DataRetention(AppDbContext db, TimeProvider clock, IOptions<
         var exportCutoff = clock.GetUtcNow().ToUniversalTime() - AuditExportJob.ContentRetention;
         await db.AuditExportJobs
             .Where(j => j.Status == AuditExportStatus.Completed && j.CompletedAt < exportCutoff)
-            .ExecuteUpdateAsync(
-                set => set
-                    .SetProperty(j => j.Status, AuditExportStatus.Expired)
-                    .SetProperty(j => j.Content, (string?)null),
-                cancel);
+            .ExecuteUpdateAsync(set => set.SetProperty(j => j.Status, AuditExportStatus.Expired), cancel);
+        // 先標記再刪：中途中斷時下一輪會補刪，不會出現標示完成卻沒有內容的檔案。
+        await db.AuditExportChunks
+            .Where(c => db.AuditExportJobs.Any(j => j.Id == c.JobId && j.Status == AuditExportStatus.Expired))
+            .ExecuteDeleteAsync(cancel);
     }
 }

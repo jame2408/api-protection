@@ -14,8 +14,14 @@ public class ProcessAuditExportsHandler(
 {
     public const int MaxAttempts = 3;
 
-    /// <summary>The file is built in memory and stored in one row, so a single export is bounded.</summary>
     public const int MaxEntries = 100_000;
+
+    /// <summary>
+    /// Entries held in memory at a time. The job shares its process, and its CPU quota, with key validation.
+    /// </summary>
+    public const int PageSize = 500;
+
+    private static readonly TimeSpan PauseBetweenPages = TimeSpan.FromMilliseconds(20);
 
     public async Task<Result<ProcessAuditExportsResponse, Failure>> HandleAsync(CancellationToken cancel = default)
     {
@@ -52,9 +58,10 @@ public class ProcessAuditExportsHandler(
 
         try
         {
-            var matches = await entries.ListAsync(
-                new AuditFilter(job.TenantId, job.TimeFrom, job.TimeTo), MaxEntries + 1, cancel);
-            if (matches.Count > MaxEntries)
+            // 上一次嘗試可能中斷在一半。
+            await jobs.DeleteChunksAsync(id, cancel);
+            var filter = new AuditFilter(job.TenantId, job.TimeFrom, job.TimeTo);
+            if (await entries.CountUpToAsync(filter, MaxEntries + 1, cancel) > MaxEntries)
             {
                 job.Fail(
                     $"The export exceeds {MaxEntries.ToString(CultureInfo.InvariantCulture)} entries; "
@@ -63,7 +70,8 @@ public class ProcessAuditExportsHandler(
             }
             else
             {
-                job.Complete(AuditExportFormatter.Format(job.Format, matches), clock.GetUtcNow());
+                await WriteFileAsync(job, filter, cancel);
+                job.Complete(clock.GetUtcNow());
             }
 
             await jobs.SaveChangesAsync(cancel);
@@ -71,6 +79,7 @@ public class ProcessAuditExportsHandler(
         catch (Exception ex) when (!cancel.IsCancellationRequested)
         {
             // 單一工作的失敗不得擋住後面的工作；只記例外型別，訊息可能含內部細節。
+            await jobs.DeleteChunksAsync(id, cancel);
             job = await jobs.ReloadAsync(id, cancel);
             if (job is not { Status: AuditExportStatus.Processing })
                 return null;
@@ -81,6 +90,31 @@ public class ProcessAuditExportsHandler(
         }
 
         return job;
+    }
+
+    private async Task WriteFileAsync(AuditExportJob job, AuditFilter filter, CancellationToken cancel)
+    {
+        var sequence = 0;
+        await jobs.AppendChunkAsync(job.Id, sequence++, AuditExportFormatter.Begin(job.Format), cancel);
+
+        AuditCursor? after = null;
+        while (true)
+        {
+            var page = await entries.ListAsync(filter, after, PageSize, cancel);
+            if (page.Count > 0)
+            {
+                var content = AuditExportFormatter.Page(job.Format, page, isFirst: after is null);
+                await jobs.AppendChunkAsync(job.Id, sequence++, content, cancel);
+                after = new AuditCursor(page[^1].OccurredAt, page[^1].EventId);
+            }
+
+            if (page.Count < PageSize)
+                break;
+
+            await Task.Delay(PauseBetweenPages, cancel);
+        }
+
+        await jobs.AppendChunkAsync(job.Id, sequence, AuditExportFormatter.End(job.Format), cancel);
     }
 
     // 先存檔再通知：收到通知時一定下載得到。通知送不出去由 sender 記錄，不影響匯出。

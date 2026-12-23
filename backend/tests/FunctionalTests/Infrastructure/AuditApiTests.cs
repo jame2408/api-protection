@@ -114,6 +114,26 @@ public class AuditApiTests(MessagingFixture fixture)
             .And.Contain("\"'+1\"").And.Contain("\"'-1\"").And.Contain("\"'@cmd\"");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(ProcessAuditExportsHandler.PageSize)]
+    [InlineData((2 * ProcessAuditExportsHandler.PageSize) + 1)]
+    public async Task Export_OfAnyNumberOfPages_IsOneCompleteFileOldestFirst(int count)
+    {
+        string[] reasons = [.. Enumerable.Range(0, count).Select(i => $"r{i}")];
+
+        using var json = JsonDocument.Parse(await ExportAsync("JSON", reasons));
+        var csv = await ExportAsync("CSV", reasons);
+
+        json.RootElement.EnumerateArray().Select(e => e.GetProperty("reason").GetString())
+            .Should().Equal(reasons);
+        var lines = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        lines.Should().HaveCount(count + 1);
+        lines[0].Should().StartWith("eventId,");
+        lines.Skip(1).Zip(reasons).Should().NotContain(
+            pair => !pair.First.Contains($"\"{pair.Second}\"", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Export_Json_HasTheSearchEntryShape()
     {
@@ -199,14 +219,18 @@ public class AuditApiTests(MessagingFixture fixture)
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.AuditExportJobs.AddRange(old, recent);
+            db.AuditExportChunks.AddRange(
+                new AuditExportChunk { JobId = old.Id, Content = "[]" },
+                new AuditExportChunk { JobId = recent.Id, Content = "[]" });
             await db.SaveChangesAsync();
 
             await scope.ServiceProvider.GetRequiredService<DataRetention>().PurgeAsync();
 
             var stored = await db.AuditExportJobs.AsNoTracking().Where(j => j.TenantId == tenantId).ToListAsync();
-            stored.Single(j => j.Id == old.Id).Should().Match<AuditExportJob>(
-                j => j.Status == AuditExportStatus.Expired && j.Content == null);
-            stored.Single(j => j.Id == recent.Id).Content.Should().Be("[]");
+            stored.Single(j => j.Id == old.Id).Status.Should().Be(AuditExportStatus.Expired);
+            stored.Single(j => j.Id == recent.Id).Status.Should().Be(AuditExportStatus.Completed);
+            (await db.AuditExportChunks.Where(c => c.JobId == old.Id || c.JobId == recent.Id)
+                .Select(c => c.JobId).ToListAsync()).Should().Equal(recent.Id);
         }
 
         using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
@@ -220,7 +244,7 @@ public class AuditApiTests(MessagingFixture fixture)
     private static AuditExportJob Completed(string tenantId, DateTimeOffset at)
     {
         var job = new AuditExportJob { Id = Guid.NewGuid(), TenantId = tenantId, RequestedBy = "admin" };
-        job.Complete("[]", at);
+        job.Complete(at);
 
         return job;
     }

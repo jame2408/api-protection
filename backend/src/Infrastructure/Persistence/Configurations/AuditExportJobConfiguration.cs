@@ -20,9 +20,18 @@ public class AuditExportJobConfiguration : IEntityTypeConfiguration<AuditExportJ
         builder.Property(j => j.RequestedBy).IsRequired().HasMaxLength(200);
         builder.Property(j => j.CreatedAt);
         builder.Property(j => j.CompletedAt);
-        builder.Property(j => j.Content);
         builder.Property(j => j.FailedAttempts);
         builder.Property(j => j.FailureReason).HasMaxLength(500);
         builder.HasIndex(j => j.CreatedAt, "IX_AuditExportJobs_Pending").HasFilter("\"Status\" = 'Processing'");
+    }
+}
+
+public class AuditExportChunkConfiguration : IEntityTypeConfiguration<AuditExportChunk>
+{
+    public void Configure(EntityTypeBuilder<AuditExportChunk> builder)
+    {
+        builder.ToTable("AuditExportChunks");
+        builder.HasKey(c => new { c.JobId, c.Sequence });
+        builder.HasOne<AuditExportJob>().WithMany().HasForeignKey(c => c.JobId);
     }
 }

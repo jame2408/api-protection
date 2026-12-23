@@ -10,6 +10,7 @@ namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 public class AuditExportFailureTests
 {
     private readonly RecordingNotificationSender _notifications = new();
+    private readonly List<AuditExportChunk> _chunks = [];
 
     [Fact]
     public async Task AFailingJob_IsFailedAfterThreeAttempts_WithoutBlockingTheNext()
@@ -39,16 +40,14 @@ public class AuditExportFailureTests
     public async Task AJobOverTheEntryLimit_FailsAtOnceWithTheReason()
     {
         var job = Job("large");
-        var entry = new AuditEntry();
-        var handler = Handler(
-            [job], _ => [.. Enumerable.Repeat(entry, ProcessAuditExportsHandler.MaxEntries + 1)]);
+        var handler = Handler([job], _ => [], count: ProcessAuditExportsHandler.MaxEntries + 1);
 
         var result = await handler.HandleAsync();
 
         result.Value.Should().Be(new ProcessAuditExportsResponse(0, 1));
         job.Status.Should().Be(AuditExportStatus.Failed);
         job.FailureReason.Should().Contain("100000");
-        job.Content.Should().BeNull();
+        _chunks.Should().BeEmpty();
     }
 
     [Fact]
@@ -67,12 +66,12 @@ public class AuditExportFailureTests
     }
 
     private ProcessAuditExportsHandler Handler(
-        List<AuditExportJob> jobs, Func<string, IReadOnlyList<AuditEntry>> list)
-        => new(new FakeJobs(jobs), new FakeEntries(list), _notifications, TimeProvider.System);
+        List<AuditExportJob> jobs, Func<string, IReadOnlyList<AuditEntry>> list, int count = 0)
+        => new(new FakeJobs(jobs, _chunks), new FakeEntries(list, count), _notifications, TimeProvider.System);
 
     private static AuditExportJob Job(string tenantId) => new() { Id = Guid.NewGuid(), TenantId = tenantId };
 
-    private sealed class FakeJobs(List<AuditExportJob> jobs) : IAuditExportJobRepository
+    private sealed class FakeJobs(List<AuditExportJob> jobs, List<AuditExportChunk> chunks) : IAuditExportJobRepository
     {
         public Task<bool> TryAddAsync(
             AuditExportJob job, int maxProcessing, CancellationToken cancel = default)
@@ -89,10 +88,24 @@ public class AuditExportFailureTests
         public Task<AuditExportJob?> ReloadAsync(Guid id, CancellationToken cancel = default)
             => Task.FromResult(jobs.SingleOrDefault(j => j.Id == id));
 
+        public Task AppendChunkAsync(Guid id, int sequence, string content, CancellationToken cancel = default)
+        {
+            chunks.Add(new AuditExportChunk { JobId = id, Sequence = sequence, Content = content });
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteChunksAsync(Guid id, CancellationToken cancel = default)
+        {
+            chunks.RemoveAll(c => c.JobId == id);
+            return Task.CompletedTask;
+        }
+
+        public IAsyncEnumerable<string> ReadChunksAsync(Guid id) => throw new NotSupportedException();
+
         public Task SaveChangesAsync(CancellationToken cancel = default) => Task.CompletedTask;
     }
 
-    private sealed class FakeEntries(Func<string, IReadOnlyList<AuditEntry>> list) : IAuditEntryRepository
+    private sealed class FakeEntries(Func<string, IReadOnlyList<AuditEntry>> list, int count) : IAuditEntryRepository
     {
         public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancel = default)
             => Task.FromResult(false);
@@ -101,8 +114,11 @@ public class AuditExportFailureTests
             AuditSearchCriteria criteria, CancellationToken cancel = default)
             => Task.FromResult(new AuditSearchResult([], 0));
 
+        public Task<int> CountUpToAsync(AuditFilter filter, int limit, CancellationToken cancel = default)
+            => Task.FromResult(count);
+
         public Task<IReadOnlyList<AuditEntry>> ListAsync(
-            AuditFilter filter, int take, CancellationToken cancel = default)
+            AuditFilter filter, AuditCursor? after, int take, CancellationToken cancel = default)
             => Task.FromResult(list(filter.TenantId));
 
         public Task<bool> AppendAsync(AuditEntry entry, CancellationToken cancel = default)

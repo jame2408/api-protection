@@ -14,7 +14,15 @@ public enum AuditExportFormat
     Csv
 }
 
-/// <summary>An asynchronous export request and, once processed, its file.</summary>
+/// <summary>One piece of an export's file; the pieces in order are the file.</summary>
+public sealed class AuditExportChunk
+{
+    public Guid JobId { get; init; }
+    public int Sequence { get; init; }
+    public string Content { get; init; } = string.Empty;
+}
+
+/// <summary>An asynchronous export request; its file is stored as <see cref="AuditExportChunk"/>s.</summary>
 public sealed class AuditExportJob
 {
     /// <summary>Unfinished jobs one tenant may hold at a time.</summary>
@@ -32,7 +40,6 @@ public sealed class AuditExportJob
     public DateTimeOffset CreatedAt { get; init; }
     public AuditExportStatus Status { get; private set; } = AuditExportStatus.Processing;
     public DateTimeOffset? CompletedAt { get; private set; }
-    public string? Content { get; private set; }
 
     public int FailedAttempts { get; private set; }
 
@@ -54,9 +61,8 @@ public sealed class AuditExportJob
             Fail(reason, now);
     }
 
-    public void Complete(string content, DateTimeOffset now)
+    public void Complete(DateTimeOffset now)
     {
-        Content = content;
         CompletedAt = now;
         Status = AuditExportStatus.Completed;
     }
