@@ -21,7 +21,6 @@ Feature: 跨團隊存取授權
     When  操作者代表團隊 "orders" 向 "payments" 申請 scope "legacy:read"
     Then  回應為錯誤 422 SCOPE_NOT_OWNED_BY_PROVIDER
 
-  @ignore
   Scenario: 同一對團隊已有待審申請 — 拒絕重複申請
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Requested
     And   操作者為團隊管理者 "bob"

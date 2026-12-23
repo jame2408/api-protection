@@ -50,6 +50,9 @@ public class RequestAccessHandler(
         if (scopes.Value.Except(owned, StringComparer.Ordinal).Any())
             return FailureProvider.CreateFailure(AccessGrantFailureCodes.ScopeNotOwnedByProvider);
 
+        if (await grants.ExistsOpenAsync(provider.Id, consumer.Id, cancel))
+            return FailureProvider.CreateFailure(AccessGrantFailureCodes.AlreadyExists);
+
         var grant = AccessGrant.Request(provider, consumer, scopes.Value, justification.Value, clock.GetUtcNow());
         grants.Add(grant);
         await grants.SaveChangesAsync(cancel);

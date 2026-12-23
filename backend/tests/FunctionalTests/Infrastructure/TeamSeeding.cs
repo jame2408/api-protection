@@ -19,4 +19,18 @@ public static class TeamSeeding
 
         return team;
     }
+
+    /// <summary>Seeds a grant already in <paramref name="status"/>; callers own SaveChangesAsync.</summary>
+    public static AccessGrant AddSeedGrant(
+        this FunctionalTestContext ctx, Team provider, Team consumer, string scope, AccessGrantStatus status)
+    {
+        var db = ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+        var grant = AccessGrant.Request(provider, consumer, [scope], "seed", DateTimeOffset.UtcNow);
+        grant.ClearDomainEvents();
+        db.AccessGrants.Add(grant);
+        db.Entry(grant).Property(g => g.Status).CurrentValue = status;
+        ctx.CurrentGrantId = grant.Id;
+
+        return grant;
+    }
 }

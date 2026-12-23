@@ -27,6 +27,7 @@ public static class TeamAccessModule
         [TeamFailureCodes.NameDuplicate] = new(StatusCodes.Status409Conflict, "Team Name Duplicate"),
         [TeamFailureCodes.ConsumerAlreadyLinked] =
             new(StatusCodes.Status409Conflict, "Team Consumer Already Linked"),
+        [AccessGrantFailureCodes.AlreadyExists] = new(StatusCodes.Status409Conflict, "Access Grant Already Exists"),
         [AccessGrantFailureCodes.ScopeNotOwnedByProvider] =
             new(StatusCodes.Status422UnprocessableEntity, "Scope Not Owned By Provider"),
     });

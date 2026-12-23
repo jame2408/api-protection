@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 199 / 219  
-**下一個：** 25_AccessGrants.feature「同一對團隊已有待審申請 — 拒絕重複申請」
+**已通過：** 200 / 219  
+**下一個：** 25_AccessGrants.feature「非使用方團隊管理者代為申請 — 拒絕」
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。

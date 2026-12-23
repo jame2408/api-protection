@@ -45,6 +45,13 @@ public class AccessGrantSteps(FunctionalTestContext ctx)
         await Db.SaveChangesAsync();
     }
 
+    [Given(@"""([^""]*)"" 向 ""([^""]*)"" 申請 scope ""([^""]*)"" 的授權狀態為 (Requested|Active)")]
+    public async Task GivenGrant(string consumer, string provider, string scope, AccessGrantStatus status)
+    {
+        _ctx.AddSeedGrant(await TeamNamedAsync(provider), await TeamNamedAsync(consumer), scope, status);
+        await Db.SaveChangesAsync();
+    }
+
     [When(@"操作者代表團隊 ""([^""]*)"" 向 ""([^""]*)"" 申請 scope ""([^""]*)""")]
     public async Task WhenRequestingAccess(string consumer, string provider, string scopes)
     {
