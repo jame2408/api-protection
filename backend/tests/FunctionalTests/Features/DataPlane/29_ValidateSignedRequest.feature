@@ -48,7 +48,6 @@ Feature: 驗證簽章請求
     When  Gateway 原樣再送一次
     Then  驗證失敗，errorCode 為 "SIGNATURE_REPLAYED"，httpStatusHint 為 401
 
-  @ignore
   Scenario: keyid 不存在 — 拒絕
     When  Gateway 轉送以不存在的 keyid 簽署的請求
     Then  驗證失敗，errorCode 為 "SIGNATURE_INVALID"，httpStatusHint 為 401
