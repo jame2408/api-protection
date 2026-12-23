@@ -121,7 +121,6 @@ Feature: 查詢端點
     When  操作者查詢偵測規則列表，條件為 ""
     Then  呼叫被拒絕，回應為 403 FORBIDDEN
 
-  @ignore
   Scenario: TenantAdmin 建立偵測規則 — 拒絕
     Given 操作者為租戶 "tenant-A" 的 TenantAdmin
     When  操作者建立一條偵測規則
