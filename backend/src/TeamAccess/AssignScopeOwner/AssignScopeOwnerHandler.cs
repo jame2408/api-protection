@@ -7,9 +7,12 @@ namespace ApiKeyManagement.TeamAccess.AssignScopeOwner;
 
 public record AssignScopeOwnerCommand(string Scope, Guid? TeamId);
 
+/// <summary>Either the new ownership, or what the change would break and nothing was changed.</summary>
+public record AssignScopeOwnerResponse(ScopeOwnerResponse? Assigned, ScopeKeyImpact? InUse);
+
 public interface IAssignScopeOwnerHandler
 {
-    Task<Result<ScopeOwnerResponse, Failure>> HandleAsync(
+    Task<Result<AssignScopeOwnerResponse, Failure>> HandleAsync(
         AssignScopeOwnerCommand command, CancellationToken cancel = default);
 }
 
@@ -19,7 +22,7 @@ public class AssignScopeOwnerHandler(
     TimeProvider clock
 ) : IAssignScopeOwnerHandler
 {
-    public async Task<Result<ScopeOwnerResponse, Failure>> HandleAsync(
+    public async Task<Result<AssignScopeOwnerResponse, Failure>> HandleAsync(
         AssignScopeOwnerCommand command, CancellationToken cancel = default)
     {
         var scope = await scopes.FindAsync(command.Scope, cancel);
@@ -28,11 +31,20 @@ public class AssignScopeOwnerHandler(
         if (scope.Status == ScopeStatus.Pending)
             return FailureProvider.CreateFailure(TeamFailureCodes.ScopeAwaitingReview);
         if (scope.OwnerTeamId == command.TeamId)
-            return new ScopeOwnerResponse(scope.Name, scope.OwnerTeamId, scope.Status);
+            return new AssignScopeOwnerResponse(
+                new ScopeOwnerResponse(scope.Name, scope.OwnerTeamId, scope.Status), InUse: null);
 
         var newOwner = command.TeamId is { } teamId ? await teams.FindAsync(teamId, cancel) : null;
         if (command.TeamId is not null && newOwner is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
+
+        if (newOwner is not null)
+        {
+            var impact = await scopes.CountKeysOfOthersAsync(
+                scope.Name, newOwner.TenantId, newOwner.ConsumerId, cancel);
+            if (impact.Keys > 0)
+                return new AssignScopeOwnerResponse(Assigned: null, impact);
+        }
 
         // 平台級事件歸屬擁有團隊的租戶；收回為無主時歸原擁有者。
         var auditTeam = newOwner
@@ -44,6 +56,7 @@ public class AssignScopeOwnerHandler(
         auditTeam.RecordScopeOwnerChanged(scope.Name, scope.OwnerTeamId, newOwner?.Id, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);
 
-        return new ScopeOwnerResponse(scope.Name, newOwner?.Id, scope.Status);
+        return new AssignScopeOwnerResponse(
+            new ScopeOwnerResponse(scope.Name, newOwner?.Id, scope.Status), InUse: null);
     }
 }

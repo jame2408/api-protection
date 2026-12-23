@@ -28,20 +28,25 @@ public static class ApiProblem
 
     /// <summary>Builds the RFC 9457 response for a failure. <c>errorCode</c> carries the stable
     /// <see cref="Failure.Code"/>; <c>traceId</c> ties the response to server logs.</summary>
-    public static IResult FromFailure(Failure failure, HttpContext http)
+    /// <param name="details">Extra members the caller needs to act on the failure (ADR-004 §4 keeps
+    /// them off <see cref="Failure"/>).</param>
+    public static IResult FromFailure(
+        Failure failure, HttpContext http, IReadOnlyDictionary<string, object?>? details = null)
     {
         var code = failure.Code;
         var (status, title) = Resolve(code, http.RequestServices.GetRequiredService<FailureStatusRegistry>());
+
+        var extensions = new Dictionary<string, object?>(details ?? new Dictionary<string, object?>())
+        {
+            ["errorCode"] = code,
+            ["traceId"] = http.TraceIdentifier,
+        };
 
         return Results.Problem(
             type: TypeBaseUri + ToKebab(code),
             title: title,
             statusCode: status,
-            extensions: new Dictionary<string, object?>
-            {
-                ["errorCode"] = code,
-                ["traceId"] = http.TraceIdentifier,
-            });
+            extensions: extensions);
     }
 
     private static FailureStatus Resolve(string code, FailureStatusRegistry registry)

@@ -12,6 +12,9 @@ public enum ScopeStatus
 /// <param name="OwnerTeamId">Null when no team owns the scope.</param>
 public record ScopeOwnership(string Name, Guid? OwnerTeamId, ScopeStatus Status);
 
+/// <summary>How many non-terminal keys, and tenants holding them, a change of owner would affect.</summary>
+public record ScopeKeyImpact(int Keys, int Tenants);
+
 public record TeamScope(string Name, ScopeStatus Status);
 
 /// <param name="CreatedAt">Null for scopes registered through configuration.</param>
@@ -48,6 +51,13 @@ public interface IScopeCatalog
     /// <summary>Every scope of the platform, by name.</summary>
     Task<PageSlice<ScopeRegistration>> ListAsync(
         ScopeRegistrationFilter filter, PageRequest<string> page, CancellationToken cancel = default);
+
+    /// <summary>
+    /// Keys holding the scope that belong to anyone but this consumer: once it owns the scope they cannot be
+    /// rotated without a grant.
+    /// </summary>
+    Task<ScopeKeyImpact> CountKeysOfOthersAsync(
+        string name, string tenantId, string consumerId, CancellationToken cancel = default);
 
     void Register(string name, Guid ownerTeamId, DateTimeOffset now);
 }

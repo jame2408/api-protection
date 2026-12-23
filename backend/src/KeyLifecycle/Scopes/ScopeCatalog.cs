@@ -4,7 +4,7 @@ using ApiKeyManagement.SharedKernel.Contracts;
 
 namespace ApiKeyManagement.KeyLifecycle.Scopes;
 
-public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
+public class ScopeCatalog(IScopeRegistry registry, IApiKeyRepository keys) : IScopeCatalog
 {
     public async Task<ScopeOwnership?> FindAsync(string name, CancellationToken cancel = default)
     {
@@ -57,6 +57,14 @@ public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
             .ToList();
 
         return new PageSlice<ScopeRegistration>(items, slice.TotalCount);
+    }
+
+    public async Task<ScopeKeyImpact> CountKeysOfOthersAsync(
+        string name, string tenantId, string consumerId, CancellationToken cancel = default)
+    {
+        var tenants = await keys.ListTenantsOfOtherHoldersAsync(name, tenantId, consumerId, cancel);
+
+        return new ScopeKeyImpact(tenants.Count, tenants.Distinct(StringComparer.Ordinal).Count());
     }
 
     public void Register(string name, Guid ownerTeamId, DateTimeOffset now)

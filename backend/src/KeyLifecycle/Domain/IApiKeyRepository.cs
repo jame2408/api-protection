@@ -21,6 +21,13 @@ public interface IApiKeyRepository
     Task<IReadOnlyList<ApiKey>> GetNonTerminalByGrantAsync(
         Guid grantId, string tenantId, CancellationToken cancel = default);
 
+    /// <summary>
+    /// The tenant of each non-terminal key that holds the scope and is not this consumer's own.
+    /// Cross-tenant on purpose: scope names are global.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListTenantsOfOtherHoldersAsync(
+        string scope, string tenantId, string consumerId, CancellationToken cancel = default);
+
     Task<int> CountActiveAsync(string consumerId, string environment, string tenantId, CancellationToken cancel = default);
     Task<bool> ExistsNameAsync(string name, string consumerId, string environment, string tenantId, CancellationToken cancel = default);
     Task<bool> ExistsRotatingAsync(string consumerId, string environment, string tenantId, CancellationToken cancel = default);

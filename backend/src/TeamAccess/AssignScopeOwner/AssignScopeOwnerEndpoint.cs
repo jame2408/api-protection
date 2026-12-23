@@ -1,5 +1,8 @@
 using System.Text.Json.Serialization;
+using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
+using ApiKeyManagement.TeamAccess.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -24,10 +27,22 @@ public static class AssignScopeOwnerEndpoint
             {
                 var result = await handler.HandleAsync(new AssignScopeOwnerCommand(scope, request.TeamId), cancel);
 
-                return result.IsFailure
-                    ? ApiProblem.FromFailure(result.Error, httpContext)
-                    : Results.Ok(result.Value);
+                if (result.IsFailure)
+                    return ApiProblem.FromFailure(result.Error, httpContext);
+
+                return result.Value.InUse is { } impact
+                    ? InUse(impact, httpContext)
+                    : Results.Ok(result.Value.Assigned);
             })
             .RequireAuthorization(policy => policy.RequireRole("PlatformAdmin"));
     }
+
+    private static IResult InUse(ScopeKeyImpact impact, HttpContext httpContext)
+        => ApiProblem.FromFailure(
+            FailureProvider.CreateFailure(TeamFailureCodes.ScopeInUse), httpContext,
+            new Dictionary<string, object?>
+            {
+                ["affectedKeys"] = impact.Keys,
+                ["affectedTenants"] = impact.Tenants,
+            });
 }

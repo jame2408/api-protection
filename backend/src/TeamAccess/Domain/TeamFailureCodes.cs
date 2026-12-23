@@ -13,6 +13,7 @@ public static class TeamFailureCodes
     public const string ScopeNotFound = "NOT_FOUND";
     public const string ScopeNotPending = "INVALID_STATE_TRANSITION";
     public const string ScopeAwaitingReview = "INVALID_STATE_TRANSITION";
+    public const string ScopeInUse = "SCOPE_IN_USE";
     public const string NameDuplicate = "TEAM_NAME_DUPLICATE";
     public const string ConsumerAlreadyLinked = "TEAM_CONSUMER_ALREADY_LINKED";
 }

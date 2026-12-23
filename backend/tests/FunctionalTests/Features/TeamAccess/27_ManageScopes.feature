@@ -89,7 +89,6 @@ Feature: scope 核可與歸屬變更
     Then  scope "payments:read" 沒有擁有者
     And   團隊 "payments" 產生 scope 事件 ScopeOwnerChanged
 
-  @ignore
   Scenario: 指派擁有者會使他人金鑰無法輪替 — 要求確認
     Given Scope Registry 有無擁有者的 scope "legacy:read"
     And   "orders" 持有無授權的金鑰 "key-A"，scope 為 "legacy:read"
