@@ -8,7 +8,7 @@ public sealed record ApiKeyWithUsage(ApiKey Key, DateTimeOffset? LastUsedAt);
 /// <param name="Name">Case-insensitive substring of the name.</param>
 public sealed record KeyListFilter(
     string TenantId, string? ConsumerId, string? Environment, ApiKeyStatus? Status,
-    string? Name = null);
+    string? Name = null, DateTimeOffset? ExpiresBefore = null);
 
 /// <summary>Untracked reads for the query endpoints.</summary>
 public interface IApiKeyReadRepository

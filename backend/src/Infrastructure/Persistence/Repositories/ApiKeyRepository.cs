@@ -49,6 +49,13 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
             query = query.Where(k => EF.Functions.ILike(k.Name, pattern, LikePattern.EscapeCharacter));
         }
 
+        if (filter.ExpiresBefore is { } expiresBefore)
+        {
+            // timestamptz 參數只收 UTC offset。
+            var limit = expiresBefore.ToUniversalTime();
+            query = query.Where(k => k.ExpiresAt < limit);
+        }
+
         return query;
     }
 

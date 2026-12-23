@@ -18,13 +18,15 @@ public static class SearchKeysEndpoint
                 string? environment,
                 string? consumerId,
                 string? name,
+                DateTimeOffset? expiresBefore,
                 int? pageSize,
                 string? cursor,
                 ISearchKeysHandler handler,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
-                var filter = new KeyListFilter(tenantId, consumerId, environment, status, name);
+                var filter = new KeyListFilter(
+                    tenantId, consumerId, environment, status, name, expiresBefore);
                 var result = await handler.HandleAsync(new SearchKeysQuery(filter, pageSize, cursor), cancel);
 
                 return result.IsFailure

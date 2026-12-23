@@ -71,7 +71,6 @@ Feature: 管理介面查詢端點
     When  操作者搜尋 "tenant-A" 的金鑰，條件為 "status=Active&environment=Production&consumerId=consumer-1&name=ORDER"
     Then  金鑰搜尋結果依序為 "order-api"
 
-  @ignore
   Scenario: 金鑰搜尋 — 依到期時間篩選
     Given 系統有下列金鑰
       | name  | tenantId | consumerId | environment | status | createdAt  | expiresAt  | lastUsedAt |
