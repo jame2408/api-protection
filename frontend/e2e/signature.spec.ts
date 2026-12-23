@@ -63,10 +63,37 @@ async function downloadPrivateKey(page: Page) {
   expect(download.suggestedFilename()).toMatch(/\.pem$/)
   const pem = await readFile(await download.path(), 'utf8')
   expect(pem).toMatch(/^-----BEGIN PRIVATE KEY-----\n/)
-  // 只能下載一次。
   await expect(form.getByRole('button', { name: '下載私鑰' })).toHaveCount(0)
   await expect(form).toContainText('私鑰已下載')
   return pem
+}
+
+async function redownload(page: Page) {
+  const waiting = page.waitForEvent('download')
+  await page.getByRole('dialog').getByRole('button', { name: '重新下載' }).click()
+  return readFile(await (await waiting).path(), 'utf8')
+}
+
+const confirmSaved = (page: Page) => page.getByRole('dialog').getByRole('checkbox', { name: '我已妥善保存私鑰檔' }).click()
+
+/** 記下 blob URL 的建立與釋放：私鑰檔的 URL 不能一直掛著。 */
+async function recordBlobUrls(page: Page) {
+  await page.addInitScript(() => {
+    const urls = { created: [] as string[], revoked: [] as string[] }
+    const create = URL.createObjectURL.bind(URL)
+    const revoke = URL.revokeObjectURL.bind(URL)
+    URL.createObjectURL = (blob) => {
+      const url = create(blob)
+      urls.created.push(url)
+      return url
+    }
+    URL.revokeObjectURL = (url) => {
+      urls.revoked.push(url)
+      revoke(url)
+    }
+    Object.assign(window, { blobUrls: urls })
+  })
+  return () => page.evaluate(() => (window as unknown as { blobUrls: { created: string[], revoked: string[] } }).blobUrls)
 }
 
 const row = (page: Page, name: string) => page.getByTestId('key-row').filter({ hasText: name })
@@ -86,6 +113,14 @@ test('瀏覽器產生金鑰對建立簽章金鑰，私鑰不出現在任何請�
   await expect(form.getByRole('alert')).toContainText('下載私鑰')
 
   const privatePem = await downloadPrivateKey(page)
+  // 下載不代表存妥：沒勾選不能送出。
+  await form.getByRole('button', { name: '建立', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('妥善保存')
+  expect(sent.filter(r => r.includes('signed-generated'))).toEqual([])
+  // 送出前可重新下載同一把；私鑰仍不進頁面、儲存或請求。
+  expect(await redownload(page)).toBe(privatePem)
+  await expectAbsent(page, sent, secretsOf(privatePem))
+  await confirmSaved(page)
   const posted = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/keys'))
   await form.getByRole('button', { name: '建立', exact: true }).click()
   const body = (await posted).postDataJSON()
@@ -105,6 +140,44 @@ test('瀏覽器產生金鑰對建立簽章金鑰，私鑰不出現在任何請�
   await expect(row(page, 'signed-generated')).toContainText('簽章金鑰')
   expect(sent.some(r => r.includes('BEGIN PUBLIC KEY')), '沒有攔到建立請求').toBe(true)
   await expectAbsent(page, sent, secretsOf(privatePem))
+
+  // 送出成功即清除：重開表單拿不回上一把。
+  await page.getByRole('button', { name: '建立金鑰' }).click()
+  await expect(form.getByRole('button', { name: '產生金鑰對' })).toBeVisible()
+  await expect(form.getByRole('button', { name: '重新下載' })).toHaveCount(0)
+})
+
+test('私鑰檔 URL 延遲釋放；重新產生、關閉即清除', async ({ page, context }) => {
+  const sent = recordRequests(context)
+  const blobUrls = await recordBlobUrls(page)
+  await page.clock.install()
+  await login(page, tenantAdmin)
+  const form = await openCreate(page, 'signed-discarded', 'pii:read')
+
+  const first = await downloadPrivateKey(page)
+  // 立刻釋放會讓較慢的瀏覽器下載失敗。
+  await page.clock.runFor(50_000)
+  expect((await blobUrls()).revoked).toEqual([])
+  await page.clock.runFor(11_000)
+  expect((await blobUrls()).revoked).toEqual((await blobUrls()).created)
+
+  await confirmSaved(page)
+  await form.getByRole('button', { name: '重新產生' }).click()
+  await expect(form.getByRole('button', { name: '重新下載' })).toHaveCount(0)
+  await expect(form.getByRole('checkbox', { name: '我已妥善保存私鑰檔' })).toHaveCount(0)
+  await form.getByRole('button', { name: '建立', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('下載私鑰')
+
+  const second = await downloadPrivateKey(page)
+  expect(second).not.toBe(first)
+  await form.getByRole('button', { name: '取消' }).click()
+  await expect(form).toBeHidden()
+  // 關閉時不等計時器。
+  await expect.poll(async () => (await blobUrls()).revoked.length).toBe((await blobUrls()).created.length)
+
+  await page.getByRole('button', { name: '建立金鑰' }).click()
+  await expect(form.getByRole('button', { name: '重新下載' })).toHaveCount(0)
+  await expectAbsent(page, sent, [...secretsOf(first), ...secretsOf(second)])
 })
 
 test('貼上私鑰就地擋下；公鑰可建立、詳情、篩選與輪替', async ({ page, context }) => {
@@ -145,6 +218,9 @@ test('貼上私鑰就地擋下；公鑰可建立、詳情、篩選與輪替', as
   await expect(rotate.getByRole('alert')).toContainText('這把公鑰已經登記過')
   await rotate.getByRole('radio', { name: '在瀏覽器產生' }).click()
   const rotatedPem = await downloadPrivateKey(page)
+  await rotate.getByRole('button', { name: '確認輪替' }).click()
+  await expect(rotate.getByRole('alert')).toContainText('妥善保存')
+  await confirmSaved(page)
   await rotate.getByRole('button', { name: '確認輪替' }).click()
   await page.getByTestId('signature-dialog').getByRole('button', { name: '關閉' }).click()
 

@@ -2,7 +2,7 @@
 import { canGenerateSigningKey, generateSigningKey, looksLikePrivateKey } from '~~/shared/utils/signing-key'
 
 defineProps<{ label: string }>()
-/** 只放公鑰：產生模式在私鑰下載後才填入，貼上模式遇到私鑰一律清掉。 */
+/** 只放公鑰：產生模式在私鑰下載並確認已保存後才填入，貼上模式遇到私鑰一律清掉。 */
 const publicKey = defineModel<string>({ required: true })
 
 const supported = canGenerateSigningKey()
@@ -16,7 +16,7 @@ const MESSAGES = {
   idle: '',
   generating: '',
   generated: '已產生，請下載私鑰後再送出。',
-  downloaded: '私鑰已下載，瀏覽器內已清除。請妥善保管下載的檔案。',
+  downloaded: '私鑰已下載。確認檔案存妥後勾選下方選項；送出前可重新下載。',
   failed: '這個瀏覽器無法產生金鑰，請改用貼上公鑰。',
 }
 const state = ref<keyof typeof MESSAGES>('idle')
@@ -24,6 +24,15 @@ const state = ref<keyof typeof MESSAGES>('idle')
 let pair: { publicKey: string, privateKey: string } | null = null
 // 切換方式或關閉後，還在產生中的結果作廢。
 let round = 0
+
+// 立刻釋放 URL 會讓較慢的瀏覽器下載失敗。
+const REVOKE_DELAY = 60_000
+const urls = new Map<string, ReturnType<typeof setTimeout>>()
+function revoke(url: string) {
+  clearTimeout(urls.get(url))
+  urls.delete(url)
+  URL.revokeObjectURL(url)
+}
 
 const blocked = ref(false)
 // 換 key 重建輸入框，確保畫面上的私鑰一定被清掉。
@@ -37,9 +46,11 @@ function reset() {
   publicKey.value = ''
 }
 watch(method, reset)
+// 送出成功與關閉對話框都會卸載本元件。
 onBeforeUnmount(() => {
   round++
   pair = null
+  for (const url of [...urls.keys()]) revoke(url)
 })
 
 async function generate() {
@@ -61,11 +72,13 @@ function download() {
   if (!pair) return
   const url = URL.createObjectURL(new Blob([pair.privateKey], { type: 'application/x-pem-file' }))
   Object.assign(document.createElement('a'), { href: url, download: 'api-signing-private-key.pem' }).click()
-  setTimeout(() => URL.revokeObjectURL(url))
-
-  publicKey.value = pair.publicKey
-  pair = null
+  urls.set(url, setTimeout(() => revoke(url), REVOKE_DELAY))
   state.value = 'downloaded'
+}
+
+/** 公鑰到這一步才交給表單：沒確認保存就送出，弄丟檔案的金鑰無法使用。 */
+function confirmSaved(value: boolean) {
+  publicKey.value = value && pair ? pair.publicKey : ''
 }
 
 function paste(value: string) {
@@ -99,7 +112,7 @@ function paste(value: string) {
       class="space-y-2"
     >
       <p class="text-sm text-neutral-600">
-        金鑰對在這個瀏覽器內產生，只有公鑰會送出。私鑰只能下載一次，系統沒有副本。
+        金鑰對在這個瀏覽器內產生，只有公鑰會送出。私鑰只在送出或關閉前可以下載，系統沒有副本。
       </p>
       <div class="flex flex-wrap gap-2">
         <UButton
@@ -112,12 +125,13 @@ function paste(value: string) {
           {{ state === 'idle' || state === 'generating' ? '產生金鑰對' : '重新產生' }}
         </UButton>
         <UButton
-          v-if="state === 'generated'"
+          v-if="state === 'generated' || state === 'downloaded'"
           color="neutral"
+          :variant="state === 'downloaded' ? 'outline' : 'solid'"
           icon="i-lucide-download"
           @click="download"
         >
-          下載私鑰
+          {{ state === 'downloaded' ? '重新下載' : '下載私鑰' }}
         </UButton>
       </div>
       <p
@@ -126,6 +140,12 @@ function paste(value: string) {
       >
         {{ MESSAGES[state] }}
       </p>
+      <UCheckbox
+        v-if="state === 'downloaded'"
+        :model-value="publicKey !== ''"
+        label="我已妥善保存私鑰檔"
+        @update:model-value="confirmSaved($event === true)"
+      />
     </div>
 
     <div

@@ -37,7 +37,7 @@ export function parsePublicKey(text: string): string | null {
 }
 
 export function checkPublicKey(text: string): string | null {
-  if (!text.trim()) return '請產生金鑰對並下載私鑰，或貼上公鑰。'
+  if (!text.trim()) return '請產生金鑰對、下載私鑰並勾選已妥善保存，或貼上公鑰。'
   return parsePublicKey(text) ? null : '公鑰必須是 P-256 的 SPKI PEM（-----BEGIN PUBLIC KEY-----）。'
 }
 

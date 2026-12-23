@@ -174,6 +174,7 @@ test('團隊：核可 scope、申請、核准、授權下建立簽章金鑰、�
   const download = page.waitForEvent('download')
   await form.getByRole('button', { name: '下載私鑰' }).click()
   await (await download).delete()
+  await form.getByRole('checkbox', { name: '我已妥善保存私鑰檔' }).click()
   await form.getByRole('button', { name: '建立', exact: true }).click()
   const created = page.getByTestId('signature-dialog')
   await expect(created).toContainText('ecdsa-p256-sha256')
