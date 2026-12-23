@@ -132,6 +132,28 @@ public class AuditEventRulesTests
         entries.Should().ContainSingle().Which.Action.Should().Be(action);
     }
 
+    [Theory]
+    [InlineData("ScopeApproved", "SCOPE_APPROVED", """{"status":"Pending"}""", """{"status":"Approved"}""", null)]
+    [InlineData("ScopeRejected", "SCOPE_REJECTED", """{"status":"Pending"}""", null, "why")]
+    [InlineData(
+        "ScopeOwnerChanged", "SCOPE_OWNER_CHANGED",
+        """{"ownerTeamId":null}""", """{"ownerTeamId":"22222222-2222-2222-2222-222222222222"}""", null)]
+    public async Task ScopeEvents_AreRecordedAgainstTheScope(
+        string eventType, string action, string before, string? after, string? reason)
+    {
+        var (_, entries) = await RecordAsync(
+            eventType,
+            new { scope = "orders:read", reason = "why", previousOwnerTeamId = (Guid?)null, ownerTeamId = Other });
+
+        var entry = entries.Should().ContainSingle().Subject;
+        entry.Action.Should().Be(action);
+        entry.ResourceType.Should().Be("Scope");
+        entry.ResourceId.Should().Be("orders:read");
+        SameJson(entry.SnapshotBefore, before);
+        SameJson(entry.SnapshotAfter, after);
+        entry.Reason.Should().Be(reason);
+    }
+
     [Fact]
     public async Task ImpossibleTravel_KeepsTheWholePayloadAgainstTheKey()
     {

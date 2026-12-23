@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
@@ -86,6 +87,66 @@ public class TeamAccessApiTests(MessagingFixture fixture)
         (await Assign(scope, Guid.NewGuid())).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Assign(scope, teamId)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await Assign(scope, teamId)).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task ReviewingAScope_AcceptsOnlyPendingOnes()
+    {
+        var (tenantId, teamId) = await SeedTeamAsync();
+        using var platform = Client(TestTokenFactory.CreatePlatformAdminToken());
+        var approved = $"approved:{tenantId}";
+        var pending = $"pending:{tenantId}";
+        await SeedScopeAsync(approved, teamId);
+        await SeedScopeAsync(pending, teamId, ScopeStatus.Pending);
+
+        foreach (var (verb, name, expected) in new[]
+                 {
+                     ("approve", "no:such", HttpStatusCode.NotFound),
+                     ("reject", "no:such", HttpStatusCode.NotFound),
+                     ("reject", approved, HttpStatusCode.Conflict),
+                 })
+        {
+            var response = await platform.PostAsJsonAsync($"/api/v1/admin/scopes/{name}/{verb}", new { reason = "x" });
+            response.StatusCode.Should().Be(expected, "{0} {1}", verb, name);
+        }
+
+        var owner = await platform.PutAsJsonAsync(
+            $"/api/v1/admin/scopes/{pending}/owner", new { teamId = (Guid?)null });
+        owner.StatusCode.Should().Be(HttpStatusCode.Conflict, "a pending scope is approved or rejected, not moved");
+    }
+
+    [Fact]
+    public async Task ChangingAnOwner_NeedsTheTeamIdSpelledOut()
+    {
+        var (tenantId, teamId) = await SeedTeamAsync();
+        using var platform = Client(TestTokenFactory.CreatePlatformAdminToken());
+        var scope = $"kept:{tenantId}";
+        await SeedScopeAsync(scope, teamId);
+
+        var response = await platform.PutAsJsonAsync($"/api/v1/admin/scopes/{scope}/owner", new { force = true });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task ScopeRegistrations_ArePagedByName_AndFilteredByPartOfIt()
+    {
+        var (tenantId, _) = await SeedTeamAsync();
+        using var platform = Client(TestTokenFactory.CreatePlatformAdminToken());
+        foreach (var name in new[] { "c", "a", "b" })
+            await SeedScopeAsync($"{name}:page-{tenantId}");
+        var url = $"/api/v1/admin/scopes?name=PAGE-{tenantId}&pageSize=2";
+
+        using var first = await GetAsync(platform, url);
+        var cursor = first.RootElement.GetProperty("pagination").GetProperty("nextCursor").GetString();
+        using var second = await GetAsync(platform, $"{url}&cursor={cursor}");
+
+        first.RootElement.GetProperty("pagination").GetProperty("totalCount").GetInt32().Should().Be(3);
+        new[] { first, second }
+            .SelectMany(page => page.RootElement.GetProperty("data").EnumerateArray())
+            .Select(s => s.GetProperty("name").GetString())
+            .Should().Equal($"a:page-{tenantId}", $"b:page-{tenantId}", $"c:page-{tenantId}");
+        (await platform.GetAsync("/api/v1/admin/scopes?pageSize=0")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Theory]
@@ -182,11 +243,12 @@ public class TeamAccessApiTests(MessagingFixture fixture)
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
     }
 
-    private async Task SeedScopeAsync(string name, Guid? ownerTeamId = null)
+    private async Task SeedScopeAsync(
+        string name, Guid? ownerTeamId = null, ScopeStatus status = ScopeStatus.Approved)
     {
         using var scope = fixture.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.ScopeRegistryEntries.Add(new(name) { OwnerTeamId = ownerTeamId });
+        db.ScopeRegistryEntries.Add(new(name) { OwnerTeamId = ownerTeamId, Status = status });
         await db.SaveChangesAsync();
     }
 }
