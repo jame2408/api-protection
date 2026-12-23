@@ -1,0 +1,11 @@
+*
+!global.json
+!backend
+backend/tests
+!samples/request-signing/csharp/Client/SignatureProfile.cs
+!perf/tool
+**/bin
+**/obj
+**/.env*
+**/appsettings.Development.json
+**/appsettings.*.local.json

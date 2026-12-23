@@ -73,3 +73,6 @@ node_modules/
 .data/
 playwright-report/
 test-results/
+
+# 壓力與負載測試輸出（docs/performance.md）
+perf/results/
