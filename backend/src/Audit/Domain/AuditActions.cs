@@ -20,6 +20,7 @@ public static class AuditActions
     public const string ScopeApproved = "SCOPE_APPROVED";
     public const string ScopeRejected = "SCOPE_REJECTED";
     public const string ScopeOwnerChanged = "SCOPE_OWNER_CHANGED";
+    public const string ScopeSignatureRequirementChanged = "SCOPE_SIGNATURE_REQUIREMENT_CHANGED";
     public const string AccessRequested = "ACCESS_REQUESTED";
     public const string AccessApproved = "ACCESS_APPROVED";
     public const string AccessRejected = "ACCESS_REJECTED";
@@ -36,7 +37,7 @@ public static class AuditActions
         KeyUnlocked, KeySuspended, KeyResumed, PolicyCreated, PolicyUpdated, AnomalyDetected,
         ImpossibleTravelDetected, TeamRegistered, TeamAdminsChanged,
         TeamScopeRegistered, ScopeApproved, ScopeRejected, ScopeOwnerChanged,
-        AccessRequested,
+        AccessRequested, ScopeSignatureRequirementChanged,
         AccessApproved, AccessRejected,
         AccessGrantAmendmentRequested, AccessGrantAmended,
         AccessGrantAmendmentRejected, AccessGrantRevoked,

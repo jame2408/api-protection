@@ -97,6 +97,12 @@ internal static class AuditEventRules
                 After = payload => Owner(payload.GetProperty("ownerTeamId")),
                 PayloadResource = Scope,
             },
+            ["ScopeSignatureRequirementChanged"] = new(AuditActions.ScopeSignatureRequirementChanged)
+            {
+                Before = payload => Requirement(!payload.GetProperty("required").GetBoolean()),
+                After = payload => Requirement(payload.GetProperty("required").GetBoolean()),
+                PayloadResource = Scope,
+            },
             ["AccessRequested"] = new(AuditActions.AccessRequested) { After = payload => Pick(payload, GrantAttributes) },
             ["AccessApproved"] = new(AuditActions.AccessApproved)
             {
@@ -146,6 +152,8 @@ internal static class AuditEventRules
     private static JsonObject Admins(JsonElement subjects) => new() { ["adminSubjects"] = Copy(subjects) };
 
     private static JsonObject Owner(JsonElement teamId) => new() { ["ownerTeamId"] = Copy(teamId) };
+
+    private static JsonObject Requirement(bool required) => new() { ["requiresSignature"] = required };
 
     private static JsonObject Status(string? status) => new() { ["status"] = status };
 

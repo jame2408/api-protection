@@ -119,7 +119,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
         foreach (var entry in entries)
         {
-            var aggregateId = entry.Property("Id").CurrentValue?.ToString() ?? string.Empty;
+            // scope 以名稱為主鍵，沒有 Id 屬性。
+            var key = entry.Metadata.FindPrimaryKey()!.Properties[0].Name;
+            var aggregateId = entry.Property(key).CurrentValue?.ToString() ?? string.Empty;
             var tenantId = entry.Metadata.FindProperty("TenantId") is null
                 ? null
                 : entry.Property("TenantId").CurrentValue?.ToString();
@@ -133,7 +135,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                     EventType = domainEvent.GetType().Name,
                     AggregateId = aggregateId,
                     AggregateType = entry.Metadata.ClrType.Name,
-                    TenantId = tenantId,
+                    TenantId = (domainEvent as ITenantScopedEvent)?.TenantId ?? tenantId,
                     Actor = actor,
                     CorrelationId = correlationId,
                     CausationId = metadata.CausationId,

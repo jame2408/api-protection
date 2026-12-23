@@ -10,7 +10,7 @@ public enum ScopeStatus
 }
 
 /// <param name="OwnerTeamId">Null when no team owns the scope.</param>
-public record ScopeOwnership(string Name, Guid? OwnerTeamId, ScopeStatus Status);
+public record ScopeOwnership(string Name, Guid? OwnerTeamId, ScopeStatus Status, bool RequiresSignature);
 
 /// <summary>How many non-terminal keys, and tenants holding them, a change of owner would affect.</summary>
 public record ScopeKeyImpact(int Keys, int Tenants);
@@ -60,4 +60,11 @@ public interface IScopeCatalog
         string name, string tenantId, string consumerId, CancellationToken cancel = default);
 
     void Register(string name, Guid ownerTeamId, DateTimeOffset now);
+
+    /// <summary>Non-terminal bearer keys holding the scope: requiring signatures would stop them.</summary>
+    Task<ScopeKeyImpact> CountBearerKeysAsync(string name, CancellationToken cancel = default);
+
+    /// <param name="auditTenantId">The tenant the change is recorded under.</param>
+    Task SetSignatureRequirementAsync(
+        string name, bool required, string auditTenantId, DateTimeOffset now, CancellationToken cancel = default);
 }

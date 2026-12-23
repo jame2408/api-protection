@@ -12,6 +12,7 @@ public class ScopeRegistryEntryConfiguration : IEntityTypeConfiguration<ScopeReg
     {
         builder.ToTable("ScopeRegistry");
         builder.HasKey(s => s.ScopeName);
+        builder.Ignore(s => s.DomainEvents);
         builder.Property(s => s.ScopeName).HasMaxLength(ScopeRegistryOptions.MaxNameLength);
         builder.Property(s => s.OwnerTeamId).IsConcurrencyToken();
         // 直接 INSERT 的設定檔 scope 與既有列靠資料庫預設值成為 Approved。

@@ -10,7 +10,7 @@ public class ScopeCatalog(IScopeRegistry registry, IApiKeyRepository keys) : ISc
     {
         var entry = await registry.FindAsync(name, cancel);
 
-        return entry is null ? null : new ScopeOwnership(entry.ScopeName, entry.OwnerTeamId, entry.Status);
+        return entry is null ? null : new ScopeOwnership(entry.ScopeName, entry.OwnerTeamId, entry.Status, entry.RequiresSignature);
     }
 
     public async Task ApproveAsync(string name, bool requiresSignature, CancellationToken cancel = default)
@@ -68,6 +68,20 @@ public class ScopeCatalog(IScopeRegistry registry, IApiKeyRepository keys) : ISc
         var tenants = await keys.ListTenantsOfOtherHoldersAsync(name, tenantId, consumerId, cancel);
 
         return new ScopeKeyImpact(tenants.Count, tenants.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    public async Task<ScopeKeyImpact> CountBearerKeysAsync(string name, CancellationToken cancel = default)
+    {
+        var tenants = await keys.ListTenantsOfBearerHoldersAsync(name, cancel);
+
+        return new ScopeKeyImpact(tenants.Count, tenants.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    public async Task SetSignatureRequirementAsync(
+        string name, bool required, string auditTenantId, DateTimeOffset now, CancellationToken cancel = default)
+    {
+        var entry = await registry.FindAsync(name, cancel);
+        entry?.ChangeSignatureRequirement(required, auditTenantId, now);
     }
 
     public void Register(string name, Guid ownerTeamId, DateTimeOffset now)

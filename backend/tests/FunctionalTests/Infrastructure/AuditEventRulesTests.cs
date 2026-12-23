@@ -138,12 +138,22 @@ public class AuditEventRulesTests
     [InlineData(
         "ScopeOwnerChanged", "SCOPE_OWNER_CHANGED",
         """{"ownerTeamId":null}""", """{"ownerTeamId":"22222222-2222-2222-2222-222222222222"}""", null)]
+    [InlineData(
+        "ScopeSignatureRequirementChanged", "SCOPE_SIGNATURE_REQUIREMENT_CHANGED",
+        """{"requiresSignature":false}""", """{"requiresSignature":true}""", null)]
     public async Task ScopeEvents_AreRecordedAgainstTheScope(
         string eventType, string action, string before, string? after, string? reason)
     {
         var (_, entries) = await RecordAsync(
             eventType,
-            new { scope = "orders:read", reason = "why", previousOwnerTeamId = (Guid?)null, ownerTeamId = Other });
+            new
+            {
+                scope = "orders:read",
+                reason = "why",
+                previousOwnerTeamId = (Guid?)null,
+                ownerTeamId = Other,
+                required = true,
+            });
 
         var entry = entries.Should().ContainSingle().Subject;
         entry.Action.Should().Be(action);

@@ -72,7 +72,6 @@ Feature: 簽章金鑰
       | 未指定 | 需要   |
       | 不需要 | 不需要 |
 
-  @ignore
   Scenario: 開啟 scope 的簽章要求 — 有 Bearer 金鑰受影響時須確認
     Given Bearer 金鑰 "key-B" 的 scope 為 "orders:read"
     And   操作者為 Platform Admin
