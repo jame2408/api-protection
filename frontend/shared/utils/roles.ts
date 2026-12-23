@@ -30,6 +30,12 @@ const PERMISSIONS = {
   handleAlerts: ['PlatformAdmin', 'SecurityAdmin'],
   manageRules: ['PlatformAdmin', 'SecurityAdmin'],
   viewAudit: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],
+  viewTeams: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin', 'Consumer'],
+  manageTeams: ['PlatformAdmin', 'TenantAdmin'],
+  // 需要同時是團隊管理者的操作；SecurityAdmin 只能看與收回。
+  actForTeam: ['PlatformAdmin', 'TenantAdmin', 'Consumer'],
+  revokeAnyGrant: ['PlatformAdmin', 'SecurityAdmin'],
+  assignScopeOwner: ['PlatformAdmin'],
 } satisfies Record<string, Role[]>
 
 export type Permission = keyof typeof PERMISSIONS

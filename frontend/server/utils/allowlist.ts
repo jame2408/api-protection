@@ -1,4 +1,5 @@
 // BFF 只轉發這裡列出的「方法＋路徑樣式＋查詢參數」。內部端點（/api/internal、/internal）一律不在清單內。
+import { checkScopeName } from '../../shared/utils/validation'
 
 interface Route {
   method: 'GET' | 'POST' | 'PUT'
@@ -14,6 +15,8 @@ const put = (pattern: string): Route => ({ method: 'PUT', pattern, query: [] })
 
 const TENANT = '/tenants/:tenantId'
 const KEY = `${TENANT}/keys/:keyId`
+const TEAM = `${TENANT}/teams/:teamId`
+const GRANT = `${TENANT}/access-grants/:grantId`
 
 export const ALLOWED_ROUTES: readonly Route[] = [
   get('/admin/tenants', ['status', 'name', ...PAGING]),
@@ -40,6 +43,23 @@ export const ALLOWED_ROUTES: readonly Route[] = [
   put(`${KEY}/policy/ip-allowlist`),
   put(`${KEY}/policy/rate-limit`),
   get('/scopes'),
+  put('/admin/scopes/:scope/owner'),
+
+  get(`${TENANT}/teams`, PAGING),
+  post(`${TENANT}/teams`),
+  get(TEAM),
+  put(`${TEAM}/admins`),
+  get(`${TEAM}/scopes`),
+  post(`${TEAM}/scopes`),
+  post(`${TEAM}/access-requests`),
+  get(`${TENANT}/access-grants`, ['providerTeamId', 'consumerTeamId', 'status', ...PAGING]),
+  get(GRANT),
+  post(`${GRANT}/approve`),
+  post(`${GRANT}/reject`),
+  post(`${GRANT}/amend`),
+  post(`${GRANT}/approve-amendment`),
+  post(`${GRANT}/reject-amendment`),
+  post(`${GRANT}/revoke`),
 
   get(`${TENANT}/alerts`, ['status', 'severity', 'keyId', ...PAGING]),
   post(`${TENANT}/alerts/:alertId/acknowledge`),
@@ -58,6 +78,18 @@ export const ALLOWED_ROUTES: readonly Route[] = [
 // 識別碼只收英數、底線與連字號：句點、斜線與百分號編碼全部擋掉。
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/
 
+// scope 名稱含冒號與句點，是唯一需要先解碼再比對的參數；必有冒號，因此不會是 . 或 ..。
+function scopeName(segment: string): string | null {
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(segment)
+  }
+  catch {
+    return null
+  }
+  return checkScopeName(decoded) === null ? decoded : null
+}
+
 export interface UpstreamTarget {
   /** 相對於 API base 的路徑與查詢字串，已編碼。 */
   path: string
@@ -70,7 +102,12 @@ function matchPath(pattern: string, segments: string[]): string[] | null {
   const resolved: string[] = []
   for (const [index, part] of parts.entries()) {
     const segment = segments[index]!
-    if (part.startsWith(':')) {
+    if (part === ':scope') {
+      const scope = scopeName(segment)
+      if (scope === null) return null
+      resolved.push(encodeURIComponent(scope))
+    }
+    else if (part.startsWith(':')) {
       if (!IDENTIFIER.test(segment)) return null
       resolved.push(encodeURIComponent(segment))
     }

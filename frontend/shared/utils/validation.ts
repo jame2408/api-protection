@@ -25,6 +25,30 @@ export function checkExpiresAt(value: string, now: Date = new Date()): string | 
   return time <= now.getTime() ? '到期時間必須晚於現在。' : null
 }
 
+export function checkJustification(value: string): string | null {
+  if (!value.trim()) return '請填寫申請理由。'
+  return value.length > 1000 ? '申請理由最多 1000 字元。' : null
+}
+
+/** 管理者名單一行一個；識別碼可能含空格或符號，只修剪前後空白。 */
+export function parseSubjects(text: string): string[] {
+  return [...new Set(text.split('\n').map(s => s.trim()).filter(Boolean))]
+}
+
+export function checkSubjects(subjects: readonly string[]): string | null {
+  if (subjects.length === 0) return '至少要有一位管理者。'
+  if (subjects.length > 50) return '管理者最多 50 人。'
+  return subjects.some(s => s.length > 200) ? '管理者識別碼最多 200 字元。' : null
+}
+
+export const SCOPE_NAME = /^[a-z0-9._-]+:[a-z0-9._-]+$/
+
+export function checkScopeName(value: string): string | null {
+  return value.length <= 200 && SCOPE_NAME.test(value)
+    ? null
+    : 'scope 名稱必須是 resource:action，只能用小寫英數、-、_、.，最多 200 字元。'
+}
+
 export function parseCidrList(text: string): string[] {
   return text.split(/[\s,]+/).filter(Boolean)
 }

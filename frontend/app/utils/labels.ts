@@ -1,3 +1,4 @@
+import type { GrantStatus } from '~~/shared/utils/grant'
 import type { KeyStatus, Role } from '~~/shared/utils/roles'
 
 export type BadgeColor = 'success' | 'info' | 'warning' | 'error' | 'neutral'
@@ -19,6 +20,13 @@ export const KEY_STATUS: Record<KeyStatus, Label> = {
 export const TENANT_STATUS: Record<string, Label> = {
   Active: { text: '啟用中', color: 'success' },
   Suspended: { text: '已暫停', color: 'warning' },
+}
+
+export const GRANT_STATUS: Record<GrantStatus, Label> = {
+  Requested: { text: '待審核', color: 'warning' },
+  Active: { text: '生效中', color: 'success' },
+  Rejected: { text: '已拒絕', color: 'neutral' },
+  Revoked: { text: '已收回', color: 'neutral' },
 }
 
 export const ALERT_STATUS: Record<string, Label> = {
@@ -62,12 +70,24 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   POLICY_UPDATED: '更新存取策略',
   ANOMALY_DETECTED: '偵測到異常',
   IMPOSSIBLE_TRAVEL_DETECTED: '偵測到異地存取',
+  TEAM_REGISTERED: '註冊團隊',
+  TEAM_ADMINS_CHANGED: '變更團隊管理者',
+  TEAM_SCOPE_REGISTERED: '登錄團隊 scope',
+  ACCESS_REQUESTED: '申請存取授權',
+  ACCESS_APPROVED: '核准存取授權',
+  ACCESS_REJECTED: '拒絕存取授權',
+  ACCESS_GRANT_AMENDMENT_REQUESTED: '申請修改授權',
+  ACCESS_GRANT_AMENDED: '核准授權修改',
+  ACCESS_GRANT_AMENDMENT_REJECTED: '拒絕授權修改',
+  ACCESS_GRANT_REVOKED: '收回存取授權',
 }
 
 export const RESOURCE_TYPES: Record<string, string> = {
   ApiKey: 'API 金鑰',
   AccessPolicy: '存取策略',
   SecurityAlert: '安全警報',
+  Team: '團隊',
+  AccessGrant: '存取授權',
 }
 
 export function options<T extends string>(map: Record<T, string | Label>): { label: string, value: T }[] {
