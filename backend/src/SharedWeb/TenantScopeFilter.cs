@@ -13,12 +13,13 @@ public sealed class TenantScopedMetadata
 }
 
 /// <summary>
-/// Rejects tenant-bound actors reaching outside their own tenant (api-spec.md §2.1, ADR-033 §2).
+/// Rejects every actor without a platform role reaching outside their own tenant (api-spec.md §2.1, ADR-033 §2).
 /// Runs before any handler, so the 403 says nothing about whether the resource exists.
 /// </summary>
 public sealed class TenantScopeFilter : IEndpointFilter
 {
-    private static readonly string[] TenantBoundRoles = ["TenantAdmin", "Consumer"];
+    // design-doc §8.1：跨租戶只限平台級角色。反向列舉，新角色忘了登記時預設受限。
+    private static readonly string[] PlatformRoles = ["PlatformAdmin", "SecurityAdmin", "System"];
 
     public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
@@ -32,13 +33,22 @@ public sealed class TenantScopeFilter : IEndpointFilter
 
     private static bool IsWithinScope(ClaimsPrincipal user, RouteValueDictionary route)
     {
-        if (!TenantBoundRoles.Any(user.IsInRole))
+        if (IsPlatformOnly(user))
         {
             return true;
         }
 
         return MatchesClaim(user, route, "tenantId")
                && (!user.IsInRole("Consumer") || MatchesClaim(user, route, "consumerId"));
+    }
+
+    // 混有其他角色時不放行。
+    private static bool IsPlatformOnly(ClaimsPrincipal user)
+    {
+        var roles = user.Identities.SelectMany(i => i.FindAll(i.RoleClaimType)).ToList();
+
+        return roles.Count > 0
+               && roles.TrueForAll(role => PlatformRoles.Contains(role.Value, StringComparer.Ordinal));
     }
 
     // 路由沒有該參數就無從比對；有參數而缺 claim 一律拒絕。

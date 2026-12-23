@@ -73,7 +73,7 @@ JWT Claims：
 **授權判定規則（ADR-033 §2）：**
 
 1. 角色以各端點的 Authorization 列為準，上表僅為概覽；PlatformAdmin 另可存取所有 `/tenants/*`。
-2. 路徑含 `{tenantId}` 時，TenantAdmin 與 Consumer 的 `tenantId` claim 必須相符，否則 403 `FORBIDDEN`。
+2. 路徑含 `{tenantId}` 時，除平台級角色（PlatformAdmin、SecurityAdmin、System）外，任何角色的 `tenantId` claim 都必須相符，否則 403 `FORBIDDEN`。
 3. Consumer 限自身：路徑含 `{consumerId}` 時比對 `consumerId` claim；路徑只有 `{keyId}` 時比對金鑰擁有者。缺少 claim 一律拒絕。
 
 **System actor（內部自動化）：**
