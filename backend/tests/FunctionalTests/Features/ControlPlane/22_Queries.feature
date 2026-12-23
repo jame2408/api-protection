@@ -22,7 +22,6 @@ Feature: 查詢端點
     When  操作者以每頁 2 筆逐頁查詢 Consumer 列表
     Then  共 2 頁取得 "tenant-A" 的 3 個 Consumer，totalCount 為 3
 
-  @ignore
   Scenario: Consumer 查詢 Consumer 列表 — 拒絕
     Given Consumer "consumer-1" 存在且屬於 "tenant-A"
     And   操作者為租戶 "tenant-A" 的 Consumer "consumer-1"
