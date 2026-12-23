@@ -25,17 +25,19 @@ public class AssignScopeOwnerHandler(
         var scope = await scopes.FindAsync(command.Scope, cancel);
         if (scope is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.ScopeNotFound);
-        if (scope.OwnerTeamId is not null)
-            return FailureProvider.CreateFailure(TeamFailureCodes.ScopeAlreadyOwned);
+        if (scope.Status == ScopeStatus.Pending)
+            return FailureProvider.CreateFailure(TeamFailureCodes.ScopeAwaitingReview);
+        if (scope.OwnerTeamId == command.TeamId)
+            return new ScopeOwnerResponse(scope.Name, scope.OwnerTeamId, scope.Status);
 
         var team = await teams.FindAsync(command.TeamId, cancel);
         if (team is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
 
-        await scopes.AssignOwnerAsync(command.Scope, team.Id, cancel);
-        team.RecordScopeRegistered(command.Scope, clock.GetUtcNow());
+        await scopes.SetOwnerAsync(scope.Name, team.Id, cancel);
+        team.RecordScopeOwnerChanged(scope.Name, scope.OwnerTeamId, team.Id, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);
 
-        return new ScopeOwnerResponse(command.Scope, team.Id, scope.Status);
+        return new ScopeOwnerResponse(scope.Name, team.Id, scope.Status);
     }
 }

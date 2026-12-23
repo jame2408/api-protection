@@ -27,7 +27,7 @@ public class ScopeCatalog(IScopeRegistry registry) : IScopeCatalog
             registry.Remove(entry);
     }
 
-    public async Task AssignOwnerAsync(string name, Guid ownerTeamId, CancellationToken cancel = default)
+    public async Task SetOwnerAsync(string name, Guid ownerTeamId, CancellationToken cancel = default)
     {
         var entry = await registry.FindAsync(name, cancel);
         if (entry is not null)

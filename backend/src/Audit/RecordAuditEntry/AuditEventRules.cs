@@ -91,6 +91,12 @@ internal static class AuditEventRules
                 HasReason = true,
                 PayloadResource = Scope,
             },
+            ["ScopeOwnerChanged"] = new(AuditActions.ScopeOwnerChanged)
+            {
+                Before = payload => Owner(payload.GetProperty("previousOwnerTeamId")),
+                After = payload => Owner(payload.GetProperty("ownerTeamId")),
+                PayloadResource = Scope,
+            },
             ["AccessRequested"] = new(AuditActions.AccessRequested) { After = payload => Pick(payload, GrantAttributes) },
             ["AccessApproved"] = new(AuditActions.AccessApproved)
             {
@@ -138,6 +144,8 @@ internal static class AuditEventRules
     private static JsonNode? Copy(JsonElement element) => JsonNode.Parse(element.GetRawText());
 
     private static JsonObject Admins(JsonElement subjects) => new() { ["adminSubjects"] = Copy(subjects) };
+
+    private static JsonObject Owner(JsonElement teamId) => new() { ["ownerTeamId"] = Copy(teamId) };
 
     private static JsonObject Status(string? status) => new() { ["status"] = status };
 

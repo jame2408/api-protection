@@ -73,7 +73,7 @@ public class TeamAccessApiTests(MessagingFixture fixture)
     }
 
     [Fact]
-    public async Task AssigningAnOwner_RejectsUnknownScopesOwnedScopesAndUnknownTeams()
+    public async Task AssigningAnOwner_RejectsUnknownScopesAndTeams_AndRepeatingItChangesNothing()
     {
         var (tenantId, teamId) = await SeedTeamAsync();
         using var client = Client(TestTokenFactory.CreatePlatformAdminToken());
@@ -85,7 +85,7 @@ public class TeamAccessApiTests(MessagingFixture fixture)
         (await Assign("no:such", teamId)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Assign(scope, Guid.NewGuid())).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await Assign(scope, teamId)).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await Assign(scope, teamId)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await Assign(scope, teamId)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Theory]

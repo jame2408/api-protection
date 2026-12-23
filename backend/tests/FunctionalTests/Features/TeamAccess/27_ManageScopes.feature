@@ -75,7 +75,6 @@ Feature: scope 核可與歸屬變更
     When  操作者核可 scope "legacy:read"
     Then  回應為錯誤 403 FORBIDDEN
 
-  @ignore
   Scenario: PlatformAdmin 轉移 scope 擁有者 — 成功
     Given 團隊 "payments" 擁有 scope "payments:read"
     And   操作者為 Platform Admin
