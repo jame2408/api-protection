@@ -40,7 +40,6 @@ Feature: 管理團隊與 scope 歸屬
     Then  scope "payments:read" 屬於團隊 "payments"
     And   團隊 "payments" 產生 TeamScopeRegistered 事件
 
-  @ignore
   Scenario: 非該團隊管理者註冊 scope — 拒絕
     Given 租戶 "tenant-A" 有下列團隊
       | team     | consumer     | admin |

@@ -27,6 +27,9 @@ public class RegisterScopeHandler(
         if (team is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
 
+        if (!team.IsAdmin(command.Actor.Id))
+            return FailureProvider.CreateFailure(TeamFailureCodes.Forbidden);
+
         scopes.Register(command.Name, team.Id);
         team.RecordScopeRegistered(command.Name, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);
