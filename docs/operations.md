@@ -66,6 +66,18 @@ SET "DeadLetteredAt" = now(), "LastError" = NULL
 WHERE "EventId" = '<event id>' AND "ProcessedAt" IS NULL;
 ```
 
+## 套用 migration
+
+`dotnet ef` 只需要 `ConnectionStrings:Default`，不需要 Redis、RabbitMQ、金鑰等執行期設定。以擁有者帳號執行：
+
+```bash
+ConnectionStrings__Default="<擁有者連線字串>" \
+  dotnet ef database update --project backend/src/Infrastructure --startup-project backend/src/Host
+```
+
+來源與 Host 相同：`appsettings.json`、`appsettings.<環境>.json`、user-secrets（僅 Development）、環境變數。
+注意 `dotnet ef` 在未設 `ASPNETCORE_ENVIRONMENT` 時視為 Development；正式環境請明確設定，或如上直接給環境變數。
+
 ## 資料庫帳號
 
 審計記錄的不可竄改靠 `AuditEntries` 上的 trigger（擋 `UPDATE`、`DELETE`、`TRUNCATE`）。資料表擁有者可以停用或
