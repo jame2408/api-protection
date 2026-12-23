@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ options: string[] }>()
+defineProps<{ options: string[], signed?: string[] }>()
 const selected = defineModel<string[]>({ required: true })
 
 function toggle(scope: string, on: boolean) {
@@ -13,6 +13,7 @@ function toggle(scope: string, on: boolean) {
       v-for="scope in options"
       :key="scope"
       :label="scope"
+      :description="signed?.includes(scope) ? '需要簽章' : undefined"
       :model-value="selected.includes(scope)"
       :ui="{ label: 'break-all' }"
       @update:model-value="toggle(scope, $event === true)"

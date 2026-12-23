@@ -1,5 +1,5 @@
 // e2e 用的假 API（外形依 api-spec.md §3 與 ADR-034 §2）。資料全是假值。
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 
 const port = Number(process.env.MOCK_API_PORT ?? 4010)
@@ -29,6 +29,7 @@ const makeKey = (index, name, lifecycleStatus, extra = {}) => ({
   policyId: '55555555-5555-4555-8555-555555555555',
   createdAt: iso(-60 * day), expiresAt: iso(20 * day), lastUsedAt: iso(-day),
   successorKeyId: null, predecessorKeyId: null, graceDeadline: null, grantId: null,
+  credentialType: 'Bearer', algorithm: null, publicKeyThumbprint: null,
   ...extra,
 })
 const keys = [
@@ -37,6 +38,7 @@ const keys = [
   makeKey(3, 'legacy-integration', 'Suspended'),
   makeKey(4, 'rotation-candidate', 'Active'),
   makeKey(5, 'legacy-payments', 'Active', { scopes: ['payments:read'] }),
+  makeKey(6, 'legacy-billing', 'Active', { scopes: ['billing:read'], consumerId: reportConsumerId }),
 ]
 const alerts = [{
   alertId: '66666666-6666-4666-8666-666666666666', tenantId, ruleId: 'r1', ruleName: 'High Frequency Auth Failure',
@@ -71,6 +73,7 @@ const fail = (response, status, errorCode) => send(response, status, { status, e
 
 const filterKeys = query => keys.filter(k =>
   (!query.get('status') || k.lifecycleStatus === query.get('status'))
+  && (!query.get('credentialType') || k.credentialType === query.get('credentialType'))
   && (!query.get('environment') || k.environment === query.get('environment'))
   && (!query.get('name') || k.name.includes(query.get('name')))
   && (!query.get('expiresBefore') || k.expiresAt < query.get('expiresBefore'))
@@ -83,14 +86,36 @@ const teams = [{
 }]
 const grants = []
 const registry = new Map()
-const register = (name, status, ownerTeamId = null) => registry.set(name, { name, status, ownerTeamId, createdAt: iso(0) })
+const register = (name, status, ownerTeamId = null, requiresSignature = false) =>
+  registry.set(name, { name, status, ownerTeamId, requiresSignature, createdAt: iso(0) })
 register('orders:read', 'Approved')
 register('orders:write', 'Approved')
+register('billing:read', 'Approved')
+register('pii:read', 'Approved', null, true)
 register('payments:read', 'Approved', teams[0].teamId)
 register('payments:refund', 'Approved', teams[0].teamId)
 const byName = (a, b) => (a.name < b.name ? -1 : 1)
 const ownerOf = name => registry.get(name)?.ownerTeamId ?? null
-const assignable = () => [...registry.values()].filter(s => s.status === 'Approved').map(s => s.name).sort()
+const assignable = () => [...registry.values()].filter(s => s.status === 'Approved').sort(byName)
+  .map(({ name, requiresSignature }) => ({ name, requiresSignature }))
+const needsSignature = scopes => scopes.some(s => registry.get(s)?.requiresSignature)
+
+/** 簽章金鑰的欄位（w20 契約）；指紋只需唯一，不必是真的 RFC 7638。 */
+function signatureFields(publicKey) {
+  if (!publicKey?.startsWith('-----BEGIN PUBLIC KEY-----') || publicKey.includes('PRIVATE')) {
+    return { status: 400, errorCode: 'VALIDATION_ERROR:public_key_invalid' }
+  }
+  const publicKeyThumbprint = createHash('sha256').update(publicKey).digest('base64url')
+  if (keys.some(k => k.publicKeyThumbprint === publicKeyThumbprint)) {
+    return { status: 409, errorCode: 'PUBLIC_KEY_ALREADY_REGISTERED' }
+  }
+  return {
+    fields: {
+      credentialType: 'Signature', algorithm: 'ecdsa-p256-sha256', publicKeyThumbprint,
+      keyPrefix: null, truncatedKey: null,
+    },
+  }
+}
 
 function adminScope(scope) {
   const owner = teams.find(t => t.teamId === scope.ownerTeamId)
@@ -147,7 +172,7 @@ function teamAccess(response, method, path, query, body, claims) {
       && (!owned || String(s.ownerTeamId !== null) === owned)
       && (!query.get('name') || s.name.includes(query.get('name')))).sort(byName).map(adminScope)))
   }
-  if ((match = path.match(/^\/admin\/scopes\/([^/]+)\/(owner|approve|reject)$/))) {
+  if ((match = path.match(/^\/admin\/scopes\/([^/]+)\/(owner|approve|reject|signature-requirement)$/))) {
     const scope = registry.get(decodeURIComponent(match[1]))
     if (!scope) return refuse(404, 'NOT_FOUND')
     if (match[2] === 'owner') {
@@ -155,9 +180,22 @@ function teamAccess(response, method, path, query, body, claims) {
       if (problem) return reply(409, { status: 409, traceId: 'fake-trace-id', ...problem })
       return reply(200, adminScope(scope))
     }
+    if (match[2] === 'signature-requirement') {
+      const affected = keys.filter(k => !['Revoked', 'Expired'].includes(k.lifecycleStatus)
+        && k.credentialType === 'Bearer' && k.scopes.includes(scope.name))
+      if (body.required && affected.length > 0 && !body.force) {
+        return reply(409, {
+          status: 409, traceId: 'fake-trace-id', errorCode: 'SCOPE_IN_USE',
+          affectedKeys: affected.length, affectedTenants: 1,
+        })
+      }
+      scope.requiresSignature = body.required
+      return reply(200, adminScope(scope))
+    }
     if (scope.status !== 'Pending') return refuse(409, 'INVALID_STATE_TRANSITION')
     if (match[2] === 'approve') {
       scope.status = 'Approved'
+      scope.requiresSignature = body.requiresSignature ?? true
       return reply(200, adminScope(scope))
     }
     if (!body.reason) return refuse(400, 'VALIDATION_ERROR:reason_empty')
@@ -184,10 +222,10 @@ function teamAccess(response, method, path, query, body, claims) {
     if (match[2] === 'scopes') {
       if (method === 'GET') {
         const own = [...registry.values()].filter(s => s.ownerTeamId === team.teamId).sort(byName)
-        return reply(200, { data: own.map(({ name, status }) => ({ name, status })) })
+        return reply(200, { data: own.map(({ name, status, requiresSignature }) => ({ name, status, requiresSignature })) })
       }
       if (registry.has(body.name)) return refuse(409, 'SCOPE_NAME_DUPLICATE')
-      register(body.name, 'Pending', team.teamId)
+      register(body.name, 'Pending', team.teamId, true)
       return reply(201, { name: body.name, ownerTeamId: team.teamId, status: 'Pending' })
     }
     const grant = {
@@ -274,11 +312,16 @@ createServer(async (request, response) => {
     const refused = checkGrant(body.grantId, path.split('/')[4], body.scopes)
     if (refused) return fail(response, 422, refused)
     if (keys.some(k => k.name === body.name)) return fail(response, 409, 'KEY_NAME_DUPLICATE')
+    const signed = body.credentialType === 'Signature'
+    if (!signed && needsSignature(body.scopes)) return fail(response, 422, 'SIGNATURE_REQUIRED_BY_SCOPE')
+    const signature = signed ? signatureFields(body.publicKey) : { fields: {} }
+    if (signature.errorCode) return fail(response, signature.status, signature.errorCode)
     const key = makeKey(keys.length + 1, body.name, 'Active', {
       scopes: body.scopes, environment: body.environment, grantId: body.grantId ?? null,
+      consumerId: path.split('/')[4], ...signature.fields,
     })
     keys.push(key)
-    return send(response, 201, { ...key, rawKey: 'apk_fake_sandbox_000000000000000000000000NOTAREALKEY_0000' })
+    return send(response, 201, signed ? key : { ...key, rawKey: 'apk_fake_sandbox_000000000000000000000000NOTAREALKEY_0000' })
   }
   if ((match = path.match(/\/keys\/([^/]+)(?:\/(.+))?$/))) {
     const key = keys.find(k => k.keyId === match[1])
@@ -295,10 +338,17 @@ createServer(async (request, response) => {
       const grantId = body.grantId ?? key.grantId
       const refused = checkGrant(grantId, key.consumerId, key.scopes)
       if (refused) return fail(response, 422, refused)
+      const signed = key.credentialType === 'Signature'
+      if (!signed && needsSignature(key.scopes)) return fail(response, 422, 'SIGNATURE_REQUIRED_BY_SCOPE')
+      const signature = signed ? signatureFields(body.publicKey) : { fields: {} }
+      if (signature.errorCode) return fail(response, signature.status, signature.errorCode)
       key.lifecycleStatus = 'Rotating'
-      const next = makeKey(keys.length + 1, key.name, 'Active', { scopes: key.scopes, grantId })
+      const next = makeKey(keys.length + 1, key.name, 'Active', {
+        scopes: key.scopes, grantId, consumerId: key.consumerId, ...signature.fields,
+      })
       keys.push(next)
-      return send(response, 200, { oldKey: key, newKey: { ...next, rawKey: 'apk_fake_rotated_0000000000NOTAREALKEY_0000' } })
+      const newKey = signed ? next : { ...next, rawKey: 'apk_fake_rotated_0000000000NOTAREALKEY_0000' }
+      return send(response, 200, { oldKey: key, newKey })
     }
     return fail(response, 409, 'INVALID_STATE_TRANSITION')
   }

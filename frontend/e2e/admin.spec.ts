@@ -49,6 +49,7 @@ test('建立金鑰：完整金鑰只顯示一次，關閉後頁面不再含有�
   await page.getByRole('option', { name: 'Order Service' }).click()
   await form.getByRole('textbox', { name: '名稱' }).fill('e2e-key')
   await form.getByRole('checkbox', { name: 'orders:read' }).click()
+  await form.getByRole('radio', { name: 'Bearer 金鑰' }).click()
   await form.getByRole('button', { name: '建立', exact: true }).click()
 
   const secret = page.getByTestId('secret-dialog')

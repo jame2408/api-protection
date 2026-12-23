@@ -2,7 +2,8 @@
 import { checkGraceHours, checkReason, toHourDuration } from '~~/shared/utils/validation'
 import { keyActions, type KeyAction, type KeyStatus } from '~~/shared/utils/roles'
 import { usableGrants } from '~~/shared/utils/grant'
-import type { IssuedKey } from '~/utils/models'
+import { checkPublicKey, parsePublicKey } from '~~/shared/utils/signing-key'
+import type { CredentialType, IssuedKey } from '~/utils/models'
 
 const props = defineProps<{
   keyId: string
@@ -11,6 +12,7 @@ const props = defineProps<{
   consumerId: string
   scopes: string[]
   grantId: string | null
+  credentialType: CredentialType
 }>()
 const emit = defineEmits<{ changed: [], rotated: [key: IssuedKey] }>()
 
@@ -33,6 +35,8 @@ const reason = ref('')
 const confirmed = ref(false)
 const graceHours = ref(24)
 const grant = ref('keep')
+const publicKey = ref('')
+const needsPublicKey = computed(() => props.credentialType === 'Signature')
 
 // 輪替沿用原 scope，只有全數涵蓋的授權能換上。
 const grants = useKeyGrants()
@@ -49,6 +53,7 @@ function start(action: KeyAction) {
   confirmed.value = false
   graceHours.value = 24
   grant.value = 'keep'
+  publicKey.value = ''
   if (action === 'rotate') grants.reload()
   active.value = action
 }
@@ -60,13 +65,18 @@ const open = computed({
 
 function checkInput(action: KeyAction): string | null {
   if (META[action].needsReason) return checkReason(reason.value)
-  return action === 'rotate' ? checkGraceHours(graceHours.value) : null
+  if (action !== 'rotate') return null
+  return checkGraceHours(graceHours.value) ?? (needsPublicKey.value ? checkPublicKey(publicKey.value) : null)
 }
 
 function requestBody(action: KeyAction) {
   if (META[action].needsReason) return { reason: reason.value.trim() }
   if (action !== 'rotate') return undefined
-  return { gracePeriod: toHourDuration(graceHours.value), ...(grant.value === 'keep' ? {} : { grantId: grant.value }) }
+  return {
+    gracePeriod: toHourDuration(graceHours.value),
+    ...(grant.value === 'keep' ? {} : { grantId: grant.value }),
+    ...(needsPublicKey.value && { publicKey: parsePublicKey(publicKey.value) }),
+  }
 }
 
 async function run() {
@@ -137,6 +147,11 @@ async function run() {
           class="w-full"
         />
       </UFormField>
+      <PublicKeyField
+        v-if="active === 'rotate' && needsPublicKey"
+        v-model="publicKey"
+        label="新公鑰（不能沿用目前的）"
+      />
       <template v-if="active === 'rotate'">
         <ErrorAlert
           :error="grants.error.value"

@@ -16,6 +16,7 @@ const filter = reactive({
   name: '',
   status: queryText('status') || ALL,
   environment: ALL,
+  credentialType: ALL,
   consumerId: queryText('consumerId') || ALL,
   expiresWithin: queryText('expiresWithin'),
   unusedDays: queryText('unusedDays'),
@@ -30,13 +31,19 @@ const keys = usePaged(cursor => searchable
         status: chosen(filter.status),
         environment: chosen(filter.environment),
         consumerId: chosen(filter.consumerId),
+        credentialType: chosen(filter.credentialType),
         expiresBefore: Number(filter.expiresWithin) > 0 ? daysFromNow(Number(filter.expiresWithin)) : undefined,
         unusedSince: Number(filter.unusedDays) > 0 ? daysFromNow(-Number(filter.unusedDays)) : undefined,
         cursor,
       },
     })
   : api<Paged<KeySummary>>(path(`/consumers/${ownConsumer}/keys`), {
-      query: { status: chosen(filter.status), environment: chosen(filter.environment), cursor },
+      query: {
+        status: chosen(filter.status),
+        environment: chosen(filter.environment),
+        credentialType: chosen(filter.credentialType),
+        cursor,
+      },
     }))
 
 const consumers = useResource(() => api<Paged<Consumer>>(path('/consumers'), { query: { pageSize: 100 } }))
@@ -55,15 +62,15 @@ onMounted(() => {
 })
 
 const creating = ref(false)
-const rawKey = ref<string | null>(null)
+const issued = ref<IssuedKey | null>(null)
 
-function show(issued: IssuedKey) {
-  rawKey.value = issued.rawKey
+function show(key: IssuedKey) {
+  issued.value = key
   keys.reload()
 }
 
-async function created(issued: IssuedKey) {
-  rawKey.value = issued.rawKey
+async function created(key: IssuedKey) {
+  issued.value = key
   await keys.search()
 }
 
@@ -109,6 +116,13 @@ const environments = [
       <USelect
         v-model="filter.environment"
         :items="environments"
+        class="w-full sm:w-36"
+      />
+    </UFormField>
+    <UFormField label="憑證類型">
+      <USelect
+        v-model="filter.credentialType"
+        :items="[{ label: '全部', value: ALL }, ...options(CREDENTIAL_TYPE)]"
         class="w-full sm:w-36"
       />
     </UFormField>
@@ -177,9 +191,16 @@ const environments = [
             >
               {{ key.environment }}
             </UBadge>
+            <UBadge
+              v-if="key.credentialType === 'Signature'"
+              color="info"
+              variant="subtle"
+            >
+              {{ CREDENTIAL_TYPE.Signature }}
+            </UBadge>
           </p>
           <p class="break-all font-mono text-xs text-neutral-600">
-            {{ key.keyPrefix }} {{ key.truncatedKey }}
+            {{ key.credentialType === 'Signature' ? `公鑰指紋 ${key.publicKeyThumbprint}` : `${key.keyPrefix} ${key.truncatedKey}` }}
           </p>
           <p class="break-words text-sm text-neutral-600">
             {{ usage(key) }}
@@ -205,6 +226,7 @@ const environments = [
             :consumer-id="key.consumerId ?? user?.consumerId ?? ''"
             :scopes="key.scopes"
             :grant-id="key.grantId"
+            :credential-type="key.credentialType"
             @changed="keys.reload()"
             @rotated="show"
           />
@@ -228,8 +250,8 @@ const environments = [
     @created="created"
     @refresh="keys.reload()"
   />
-  <SecretModal
-    :raw-key="rawKey"
-    @close="rawKey = null"
+  <IssuedKeyModal
+    :issued="issued"
+    @close="issued = null"
   />
 </template>

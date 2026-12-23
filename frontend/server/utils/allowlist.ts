@@ -29,10 +29,10 @@ export const ALLOWED_ROUTES: readonly Route[] = [
   post(`${TENANT}/consumers`),
   get(`${TENANT}/consumers/:consumerId`),
   put(`${TENANT}/consumers/:consumerId`),
-  get(`${TENANT}/consumers/:consumerId/keys`, ['environment', 'status', ...PAGING]),
+  get(`${TENANT}/consumers/:consumerId/keys`, ['environment', 'status', 'credentialType', ...PAGING]),
   post(`${TENANT}/consumers/:consumerId/keys`),
 
-  get(`${TENANT}/keys`, ['status', 'environment', 'consumerId', 'name', 'expiresBefore', 'unusedSince', ...PAGING]),
+  get(`${TENANT}/keys`, ['status', 'environment', 'consumerId', 'name', 'expiresBefore', 'unusedSince', 'credentialType', ...PAGING]),
   get(KEY),
   post(`${KEY}/rotate`),
   post(`${KEY}/suspend`),
@@ -47,6 +47,7 @@ export const ALLOWED_ROUTES: readonly Route[] = [
   post('/admin/scopes/:scope/approve'),
   post('/admin/scopes/:scope/reject'),
   put('/admin/scopes/:scope/owner'),
+  put('/admin/scopes/:scope/signature-requirement'),
 
   get(`${TENANT}/teams`, PAGING),
   post(`${TENANT}/teams`),

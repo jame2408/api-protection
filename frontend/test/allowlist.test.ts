@@ -11,6 +11,14 @@ describe('BFF 允許清單', () => {
     expect(resolve('PUT', '/tenants/t1/keys/k1/policy/ip-allowlist')).toBe('/api/v1/tenants/t1/keys/k1/policy/ip-allowlist')
   })
 
+  it('轉發簽章相關的路徑與篩選', () => {
+    expect(resolve('PUT', '/admin/scopes/orders%3Aread/signature-requirement'))
+      .toBe('/api/v1/admin/scopes/orders%3Aread/signature-requirement')
+    expect(resolve('GET', '/tenants/t1/keys', 'credentialType=Signature')).toBe('/api/v1/tenants/t1/keys?credentialType=Signature')
+    expect(resolve('GET', '/tenants/t1/consumers/c1/keys', 'credentialType=Bearer'))
+      .toBe('/api/v1/tenants/t1/consumers/c1/keys?credentialType=Bearer')
+  })
+
   it('只帶清單內且有值的查詢參數，並重新編碼', () => {
     expect(resolve('GET', '/tenants/t1/keys', 'name=a%26b&status=&evil=1&pageSize=1'))
       .toBe('/api/v1/tenants/t1/keys?name=a%26b&pageSize=1')

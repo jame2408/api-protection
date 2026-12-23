@@ -1,4 +1,4 @@
-import type { ScopeStatus } from '~/utils/models'
+import type { CredentialType, ScopeStatus } from '~/utils/models'
 import type { GrantStatus } from '~~/shared/utils/grant'
 import type { KeyStatus, Role } from '~~/shared/utils/roles'
 
@@ -16,6 +16,11 @@ export const KEY_STATUS: Record<KeyStatus, Label> = {
   Suspended: { text: '已暫停', color: 'warning' },
   Expired: { text: '已過期', color: 'neutral' },
   Revoked: { text: '已撤銷', color: 'neutral' },
+}
+
+export const CREDENTIAL_TYPE: Record<CredentialType, string> = {
+  Signature: '簽章金鑰',
+  Bearer: 'Bearer 金鑰',
 }
 
 export const TENANT_STATUS: Record<string, Label> = {
@@ -82,6 +87,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   SCOPE_APPROVED: '核可 scope',
   SCOPE_REJECTED: '拒絕 scope',
   SCOPE_OWNER_CHANGED: '變更 scope 擁有者',
+  SCOPE_SIGNATURE_REQUIREMENT_CHANGED: '變更 scope 簽章要求',
   ACCESS_REQUESTED: '申請存取授權',
   ACCESS_APPROVED: '核准存取授權',
   ACCESS_REJECTED: '拒絕存取授權',

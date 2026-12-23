@@ -12,7 +12,7 @@ const base = () => path(`/keys/${encodeURIComponent(props.keyId)}`)
 const detail = useResource(() => api<KeyDetail>(base()))
 const policy = useResource(() => api<Policy>(`${base()}/policy`))
 
-const rawKey = ref<string | null>(null)
+const issued = ref<IssuedKey | null>(null)
 const saved = ref<string | null>(null)
 
 const allowlist = ref('')
@@ -41,10 +41,18 @@ function load() {
 }
 onMounted(load)
 
-function rotated(issued: IssuedKey) {
-  rawKey.value = issued.rawKey
+function rotated(key: IssuedKey) {
+  issued.value = key
   detail.reload()
 }
+
+const signatureKey = computed(() => detail.data.value?.credentialType === 'Signature')
+const credentialRows = computed<[string, string][]>(() => {
+  const key = detail.data.value!
+  return key.credentialType === 'Signature'
+    ? [['憑證類型', CREDENTIAL_TYPE.Signature], ['演算法', key.algorithm ?? '—'], ['公鑰指紋', key.publicKeyThumbprint ?? '—']]
+    : [['憑證類型', CREDENTIAL_TYPE.Bearer], ['識別', `${key.keyPrefix} ${key.truncatedKey ?? ''}`]]
+})
 
 const editable = computed(() => !['Expired', 'Revoked'].includes(detail.data.value?.lifecycleStatus ?? ''))
 
@@ -104,6 +112,7 @@ async function saveLimits() {
           :consumer-id="detail.data.value.consumerId"
           :scopes="detail.data.value.scopes"
           :grant-id="detail.data.value.grantId"
+          :credential-type="detail.data.value.credentialType"
           @changed="load"
           @rotated="rotated"
         />
@@ -112,7 +121,7 @@ async function saveLimits() {
       <DetailGrid
         :rows="[
             ['金鑰 ID', detail.data.value.keyId],
-            ['識別', `${detail.data.value.keyPrefix} ${detail.data.value.truncatedKey ?? ''}`],
+            ...credentialRows,
             ['環境', detail.data.value.environment],
             ['scope', detail.data.value.scopes.join('、')],
             ['Consumer', detail.data.value.consumerId],
@@ -127,6 +136,16 @@ async function saveLimits() {
       />
     </div>
   </ListState>
+
+  <section
+    v-if="signatureKey"
+    class="space-y-2 rounded-lg border border-neutral-200 bg-white p-4"
+  >
+    <h2 class="font-semibold">
+      請求簽章
+    </h2>
+    <SignatureNotes />
+  </section>
 
   <section
     v-if="detail.data.value"
@@ -250,8 +269,8 @@ async function saveLimits() {
     </ListState>
   </section>
 
-  <SecretModal
-    :raw-key="rawKey"
-    @close="rawKey = null"
+  <IssuedKeyModal
+    :issued="issued"
+    @close="issued = null"
   />
 </template>

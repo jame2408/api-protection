@@ -127,6 +127,8 @@ npx playwright install chromium   # 第一次
 npm run build && npm run test:e2e # e2e 用內建的假 API，不需要後端
 ```
 
+請求簽章（docs/adr/adr-037-http-message-signatures.md）：建立金鑰時依所選 scope 決定憑證類型，含需簽章的 scope 只能建立簽章金鑰。公鑰可貼上 P-256 SPKI PEM，或在瀏覽器內產生金鑰對（需 https 或 localhost）；私鑰只提供下載一次，不會送到本站或 API，貼上私鑰會就地清除。簽章金鑰輪替必須換新公鑰。「Scope」頁可在核可時決定是否需要簽章（預設需要），事後切換；開啟時若有 Bearer 金鑰受影響會要求再次確認。簽章用戶端範例見 `samples/request-signing/`。
+
 團隊與存取授權：「團隊」頁註冊團隊（管理者名單填 JWT `sub`，每個人的識別碼顯示在頁首、可複製）並登錄 scope；「存取授權」頁申請、審核與收回。建立金鑰時選授權，才能使用別隊的 scope。
 
 團隊登錄的 scope 為「待核可」，PlatformAdmin 在「Scope」頁核可後才能使用；同一頁可拒絕、指派無主 scope、轉移或收回擁有權（SecurityAdmin 唯讀）。轉移或收回會讓既有金鑰無法照原樣輪替時，畫面顯示受影響數量並要求再次確認；生效中授權包含該 scope 時則必須先修改或收回授權。

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { Consumer, IssuedKey } from '~/utils/models'
+import type { Consumer, CredentialType, IssuedKey, ScopeOption } from '~/utils/models'
 import { usableGrants } from '~~/shared/utils/grant'
+import { checkPublicKey, parsePublicKey } from '~~/shared/utils/signing-key'
 import { checkExpiresAt, checkName, checkScopes } from '~~/shared/utils/validation'
 
 defineProps<{ consumers: Consumer[] }>()
@@ -24,10 +25,12 @@ const draft = reactive({
   environment: 'Sandbox',
   scopes: [] as string[],
   grantId: 'none',
+  credentialType: 'Signature' as CredentialType,
+  publicKey: '',
   expiresAt: localValue(new Date(Date.now() + 90 * 86_400_000)),
 })
 
-const scopes = useResource(() => api<{ data: string[] }>('/scopes'))
+const scopes = useResource(() => api<{ data: ScopeOption[] }>('/scopes'))
 onMounted(scopes.reload)
 
 const grants = useKeyGrants()
@@ -35,7 +38,25 @@ onMounted(grants.reload)
 
 const usable = computed(() => usableGrants(grants.data.value ?? [], draft.consumerId))
 const grant = computed(() => usable.value.find(g => g.grantId === draft.grantId))
-const available = computed(() => grant.value?.scopes ?? scopes.data.value?.data ?? [])
+const available = computed(() => grant.value?.scopes ?? scopes.data.value?.data.map(s => s.name) ?? [])
+
+const signed = computed(() => scopes.data.value?.data.filter(s => s.requiresSignature).map(s => s.name) ?? [])
+const forcing = computed(() => draft.scopes.filter(s => signed.value.includes(s)))
+// 含需簽章的 scope 時固定為簽章；拿掉後回到使用者原本的選擇。
+const credentialType = computed<CredentialType>({
+  get: () => (forcing.value.length > 0 ? 'Signature' : draft.credentialType),
+  set: value => (draft.credentialType = value),
+})
+const credentialTypes = computed(() => [
+  { label: CREDENTIAL_TYPE.Signature, value: 'Signature' },
+  { label: CREDENTIAL_TYPE.Bearer, value: 'Bearer', disabled: forcing.value.length > 0 },
+])
+const credentialReason = computed(() => {
+  if (forcing.value.length > 0) return `${forcing.value.join('、')} 需要簽章，只能建立簽章金鑰。`
+  return credentialType.value === 'Signature'
+    ? '建議使用：私鑰不隨請求傳送，內容竄改與重送都會被拒絕。使用方需要實作簽章。'
+    : '完整金鑰隨每個請求送出，外洩即可被冒用。只適合低敏感且無法實作簽章的情境。'
+})
 
 // 換 Consumer 或授權後，先前勾的 scope 不一定還能用。
 watch(() => draft.consumerId, () => (draft.grantId = 'none'))
@@ -46,6 +67,7 @@ async function create() {
     ?? checkName(draft.name)
     ?? checkScopes(draft.scopes)
     ?? checkExpiresAt(draft.expiresAt)
+    ?? (credentialType.value === 'Signature' ? checkPublicKey(draft.publicKey) : null)
 
   let issued: IssuedKey | undefined
   const done = await form.submit(check, async () => {
@@ -57,6 +79,8 @@ async function create() {
         scopes: draft.scopes,
         expiresAt: toIso(draft.expiresAt),
         ...(grant.value ? { grantId: grant.value.grantId } : {}),
+        credentialType: credentialType.value,
+        ...(credentialType.value === 'Signature' && { publicKey: parsePublicKey(draft.publicKey) }),
       },
     })
   })
@@ -144,9 +168,27 @@ async function create() {
         <ScopeChecklist
           v-model="draft.scopes"
           :options="available"
+          :signed="signed"
         />
       </ListState>
     </fieldset>
+    <div class="space-y-1">
+      <URadioGroup
+        v-model="credentialType"
+        legend="憑證類型"
+        :items="credentialTypes"
+        orientation="horizontal"
+      />
+      <p class="text-sm text-neutral-600">
+        {{ credentialReason }}
+      </p>
+    </div>
+    <!-- v-show：切換類型時保留已下載私鑰所對應的公鑰；關閉對話框才清除。 -->
+    <PublicKeyField
+      v-show="credentialType === 'Signature'"
+      v-model="draft.publicKey"
+      label="公鑰"
+    />
     <UFormField
       label="到期時間"
       required

@@ -175,10 +175,13 @@ async function save() {
               class="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
             >
               <span class="min-w-0 break-all font-mono">{{ scope.name }}</span>
-              <StatusBadge
-                :label="SCOPE_STATUS[scope.status]"
-                :fallback="scope.status"
-              />
+              <span class="flex flex-wrap gap-2">
+                <SignatureBadge :required="scope.requiresSignature" />
+                <StatusBadge
+                  :label="SCOPE_STATUS[scope.status]"
+                  :fallback="scope.status"
+                />
+              </span>
             </li>
           </ul>
         </ListState>

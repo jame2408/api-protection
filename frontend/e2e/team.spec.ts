@@ -49,7 +49,8 @@ test('識別碼可查；註冊團隊、登錄 scope、改管理者', async ({ pa
   await expect(page.getByTestId('team-scopes').getByRole('listitem').filter({ hasText: 'orders:export' }))
     .toContainText('待核可')
   // 待核可的 scope 不能拿來建立金鑰。
-  expect((await (await page.request.get('/api/bff/scopes')).json()).data).not.toContain('orders:export')
+  const assignable = (await (await page.request.get('/api/bff/scopes')).json()).data
+  expect(assignable.map((s: { name: string }) => s.name)).not.toContain('orders:export')
 
   await page.getByRole('button', { name: '編輯管理者' }).click()
   await form.getByRole('textbox', { name: '管理者識別碼' }).fill('fake-user\nalice')
@@ -212,6 +213,7 @@ test('在授權下建立金鑰、輪替改授權、收回後金鑰撤銷', async
   // 選了授權後只能挑授權內的 scope，先前勾的也清掉。
   await expect(form.getByRole('checkbox', { name: 'orders:read' })).toHaveCount(0)
   await form.getByRole('checkbox', { name: 'payments:read' }).click()
+  await form.getByRole('radio', { name: 'Bearer 金鑰' }).click()
   await form.getByRole('button', { name: '建立', exact: true }).click()
   await page.getByTestId('secret-dialog').getByRole('button', { name: '我已保存，關閉' }).click()
 

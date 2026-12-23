@@ -67,6 +67,7 @@ test('登入到撤銷、稽核、登出', async ({ page }) => {
   await form.getByRole('textbox', { name: '名稱' }).fill(names.key)
   // 指名無主的 scope：清單裡可能有先前團隊流程留下、需要授權的 scope。
   await form.getByRole('checkbox', { name: 'orders:read' }).click()
+  await form.getByRole('radio', { name: 'Bearer 金鑰' }).click()
   await form.getByRole('button', { name: '建立', exact: true }).click()
 
   const secret = page.getByTestId('secret-dialog')
@@ -103,7 +104,7 @@ test('登入到撤銷、稽核、登出', async ({ page }) => {
   expect((await page.request.get('/api/bff/scopes')).status()).toBe(401)
 })
 
-test('團隊：核可 scope、申請、核准、授權下建立金鑰、收回即撤銷', async ({ page }) => {
+test('團隊：核可 scope、申請、核准、授權下建立簽章金鑰、收回即撤銷', async ({ page }) => {
   test.setTimeout(150_000)
   await login(page)
   const nav = page.getByRole('navigation', { name: '主選單' })
@@ -167,8 +168,16 @@ test('團隊：核可 scope、申請、核准、授權下建立金鑰、收回�
   await form.getByRole('combobox', { name: '授權' }).click()
   await page.getByRole('option', { name: new RegExp(team.provider) }).click()
   await form.getByRole('checkbox', { name: team.scope }).click()
+  await expect(form.getByRole('radio', { name: 'Bearer 金鑰' })).toBeDisabled()
+  await form.getByRole('button', { name: '產生金鑰對' }).click()
+  // 私鑰檔只在記憶體事件中，live 模式不讀也不留（preserveOutput: never）。
+  const download = page.waitForEvent('download')
+  await form.getByRole('button', { name: '下載私鑰' }).click()
+  await (await download).delete()
   await form.getByRole('button', { name: '建立', exact: true }).click()
-  await page.getByTestId('secret-dialog').getByRole('button', { name: '我已保存，關閉' }).click()
+  const created = page.getByTestId('signature-dialog')
+  await expect(created).toContainText('ecdsa-p256-sha256')
+  await created.getByRole('button', { name: '關閉' }).click()
 
   const row = page.getByTestId('key-row').filter({ hasText: team.key })
   await row.getByRole('link', { name: '詳情' }).click()

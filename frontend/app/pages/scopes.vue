@@ -45,10 +45,13 @@ watch(() => filter.view, () => scopes.search())
 const deciding = ref<{ scope: AdminScope, approve: boolean } | null>(null)
 const reason = ref('')
 const owning = ref<{ scope: AdminScope, action: OwnerAction } | null>(null)
+const signing = ref<AdminScope | null>(null)
+const requiresSignature = ref(true)
 
 function decide(scope: AdminScope, approve: boolean) {
   form.reset()
   reason.value = ''
+  requiresSignature.value = true
   deciding.value = { scope, approve }
 }
 
@@ -56,7 +59,7 @@ async function save() {
   const { scope, approve } = deciding.value!
   const url = `/admin/scopes/${encodeURIComponent(scope.name)}/${approve ? 'approve' : 'reject'}`
   const done = await form.submit(approve ? null : checkReason(reason.value), async () => {
-    await api(url, { method: 'POST', body: approve ? undefined : { reason: reason.value.trim() } })
+    await api(url, { method: 'POST', body: approve ? { requiresSignature: requiresSignature.value } : { reason: reason.value.trim() } })
   })
   if (!done) return
 
@@ -67,6 +70,7 @@ async function save() {
 
 async function changed() {
   owning.value = null
+  signing.value = null
   await scopes.search()
 }
 </script>
@@ -125,6 +129,10 @@ async function changed() {
                 :label="SCOPE_STATUS[scope.status]"
                 :fallback="scope.status"
               />
+              <SignatureBadge
+                v-if="scope.status === 'Approved'"
+                :required="scope.requiresSignature"
+              />
             </p>
             <p class="break-all text-sm text-neutral-600">
               {{ detail(scope) }}
@@ -153,7 +161,16 @@ async function changed() {
               </UButton>
             </template>
             <UButton
-              v-else-if="!scope.ownerTeamId"
+              v-if="scope.status === 'Approved'"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              @click="signing = scope"
+            >
+              {{ scope.requiresSignature ? '取消簽章要求' : '要求簽章' }}
+            </UButton>
+            <UButton
+              v-if="scope.status === 'Approved' && !scope.ownerTeamId"
               color="neutral"
               variant="outline"
               size="sm"
@@ -161,7 +178,7 @@ async function changed() {
             >
               指派
             </UButton>
-            <template v-else>
+            <template v-else-if="scope.status === 'Approved'">
               <UButton
                 color="neutral"
                 variant="outline"
@@ -208,8 +225,14 @@ async function changed() {
       @submit="save"
       @refresh="scopes.reload()"
     >
+      <UCheckbox
+        v-if="deciding.approve"
+        v-model="requiresSignature"
+        label="需要簽章"
+        description="使用這個 scope 的金鑰必須是簽章金鑰。含個資或對外的 API 請保持開啟。"
+      />
       <UFormField
-        v-if="!deciding.approve"
+        v-else
         label="原因"
         required
         help="會寫入稽核紀錄，最多 1000 字元。"
@@ -222,6 +245,12 @@ async function changed() {
       </UFormField>
     </FormModal>
 
+    <ScopeSignature
+      v-if="signing"
+      :scope="signing"
+      @close="signing = null"
+      @done="changed"
+    />
     <ScopeOwner
       v-if="owning"
       :scope="owning.scope"

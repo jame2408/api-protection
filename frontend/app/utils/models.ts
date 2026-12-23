@@ -27,7 +27,11 @@ export interface KeySummary {
   grantId: string | null
   consumerId?: string
   name: string
-  keyPrefix: string
+  credentialType: CredentialType
+  algorithm: string | null
+  publicKeyThumbprint: string | null
+  /** 簽章金鑰沒有 bearer 祕密，keyPrefix 與 truncatedKey 為 null。 */
+  keyPrefix: string | null
   truncatedKey: string | null
   environment: 'Sandbox' | 'Production'
   scopes: string[]
@@ -46,11 +50,21 @@ export interface KeyDetail extends KeySummary {
   graceDeadline: string | null
 }
 
-/** rawKey 只在建立與輪替回應出現一次。 */
+export type CredentialType = 'Bearer' | 'Signature'
+
+/** Bearer 回 rawKey（只在建立與輪替回應出現一次）；簽章金鑰回公鑰指紋。 */
 export interface IssuedKey {
   keyId: string
   name: string
-  rawKey: string
+  rawKey?: string
+  algorithm?: string
+  publicKeyThumbprint?: string
+}
+
+/** 可選用的 scope（GET /scopes）。 */
+export interface ScopeOption {
+  name: string
+  requiresSignature: boolean
 }
 
 export interface Policy {
@@ -124,6 +138,7 @@ export type ScopeStatus = 'Pending' | 'Approved'
 export interface TeamScope {
   name: string
   status: ScopeStatus
+  requiresSignature: boolean
 }
 
 /** 待核可的 scope 還不能用於授權。 */
