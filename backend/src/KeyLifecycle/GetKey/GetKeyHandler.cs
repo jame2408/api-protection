@@ -12,6 +12,9 @@ public class GetKeyHandler(IApiKeyReadRepository repository) : IGetKeyHandler
         if (row is null)
             return FailureProvider.CreateFailure(GetKeyFailureCodes.KeyNotFound);
 
+        if (query.ActorConsumerId is not null && query.ActorConsumerId != row.Key.ConsumerId)
+            return FailureProvider.CreateFailure(GetKeyFailureCodes.Forbidden);
+
         return KeyDetailView.From(row);
     }
 }

@@ -88,7 +88,6 @@ Feature: 查詢端點
     When  操作者查詢金鑰 "key-A"
     Then  查詢被拒絕，回應為 404 NOT_FOUND
 
-  @ignore
   Scenario: Consumer 查詢他人金鑰 — 拒絕
     Given 金鑰 "key-A" 狀態為 Active
     And   操作者為租戶 "tenant-A" 的 Consumer "consumer-2"
