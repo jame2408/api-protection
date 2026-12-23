@@ -58,6 +58,41 @@ kubectl -n apikeymgmt create secret generic apikeymgmt-api --from-env-file=<不�
 以及帶 `apikeymgmt/api-client: "true"` 的 Pod；呼叫 validate-key 的 Gateway 要加這個 label。Ingress 與憑證
 不在清單內。
 
+叢集的前提：
+
+- Kubernetes 1.30 以上。兩個 Deployment 以 `preStop.sleep` 等 Service 移除端點後才結束行程；沒有它，滾動更新期間會有
+  連線被拒。
+- CNI 要真的執行 NetworkPolicy，而且在 Pod 汰換期間不丟新連線。kind 內建的 kindnet 在實測中每次滾動更新都有少量
+  連線逾時（拿掉 NetworkPolicy 即消失），Calico 沒有。換 CNI 後用下面的「本機叢集驗證」作法量一次。
+- 使用 OIDC 登入時，管理介面與 API 都要能以 https 連到 IdP。API 沒有 egress 限制；管理介面的 base egress
+  只放行 API 與 DNS，要在 overlay 加 `components: [../../components/oidc]`（所需設定鍵列在該目錄的
+  `kustomization.yaml`）。
+
+  該 component 預設放行任何目的地的 443。收斂到 IdP 的實際網段（向 IdP 維運者取得；用網域解析出的位址可能
+  會變）：在 overlay 加下面的 patch。叢集內的 IdP 改用 `namespaceSelector`／`podSelector`，埠填 Pod 實際監聽的
+  埠而非 Service 埠。
+
+  ```yaml
+  apiVersion: networking.k8s.io/v1
+  kind: NetworkPolicy
+  metadata:
+    name: apikeymgmt-web-egress-idp
+  spec:
+    egress:
+      - to:
+          - ipBlock:
+              cidr: 203.0.113.0/24
+        ports:
+          - protocol: TCP
+            port: 443
+  ```
+
+PodDisruptionBudget 保留至少一個就緒副本；未就緒的 Pod（例如資料庫停機時）仍可驅逐，節點維護不會卡住。
+
+API 行程或節點異常終止（沒有收尾）時，RabbitMQ 要等心跳逾時才會把它手上未確認的事件交給其他副本，預設心跳
+60 秒時實測延遲約 3 到 4 分鐘（事件不遺失、不重複）。要縮短就在 `RabbitMq__Host` 加心跳秒數，例如
+`amqp://<帳號>:<密碼>@<主機>:5672/?heartbeat=10`。
+
 1. 準備 PostgreSQL、RabbitMQ、Redis，建立資料庫帳號（見「資料庫帳號」）。
 2. 建立 namespace 與上表的三個 Secret。
 3. 先跑 migration，成功後才部署其餘資源：
@@ -72,6 +107,26 @@ kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
 ```
 
 有設定 `ScopeRegistry:Scopes` 時，API 啟動需要資料庫已套用 migration，否則行程結束、由 K8s 重啟。
+
+## 本機叢集驗證
+
+`deploy/k8s/verify-local.sh` 建一個拋棄式 kind 叢集（1 個 control-plane、2 個 worker、Calico），以
+`deploy/k8s/overlays/local` 部署 base 加上叢集內的 PostgreSQL、RabbitMQ、Redis，跑完檢查後刪除叢集。機密每次隨機
+產生，只寫在暫存目錄。改了 `deploy/` 或 Dockerfile 後跑一次。
+
+需要 Docker（建議 8 GB 記憶體）、kubectl、openssl、python3，以及 [kind](https://github.com/kubernetes-sigs/kind/releases)
+（以 0.33.0 驗證；下載後核對同一頁的 sha256）。首次執行會下載節點與 Calico image。
+
+```bash
+KIND=/path/to/kind bash deploy/k8s/verify-local.sh
+```
+
+檢查項目：migration Job 完成且副本就緒；管理介面能登入並呼叫 API；執行期帳號不能改寫稽核紀錄或資料表結構；
+NetworkPolicy 放行與阻擋（含 OIDC component）；資料庫停機時 API 退出 Service、不重啟，恢復後回來；連續三次滾動更新期間請求零失敗；
+drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完成，稽核不重複。
+
+`KEEP=1` 保留叢集；之後以同一個 `WORKDIR` 傳步驟名稱（`check_rolling_update` 等）可單獨重跑，`delete_cluster` 刪除。
+腳本只用 `WORKDIR` 內的 kubeconfig，同名叢集已存在時直接停止。
 
 ## 升版與回滾
 
@@ -233,6 +288,8 @@ ConnectionStrings__Default="<擁有者連線字串>" \
 
 - 不應是任何資料表的擁有者。migration 用另一個擁有者帳號執行。
 - 不應具有 `TRUNCATE`、`TRIGGER` 權限，也不應是 superuser（superuser 可用 `session_replication_role` 繞過 trigger）。
+
+PostgreSQL 15 起一般帳號不能在 `public` schema 建表，migration 帳號應是資料庫的擁有者（`CREATE DATABASE … OWNER`）。
 
 以擁有者帳號授權（在第一次 migration 之前執行，之後新增的資料表會自動帶權限）：
 

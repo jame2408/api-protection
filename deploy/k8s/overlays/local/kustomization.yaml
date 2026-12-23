@@ -1,0 +1,27 @@
+# 僅供本機叢集驗證（deploy/k8s/verify-local.sh）：叢集內的相依服務、本機建置的 image。
+# 機密不在這裡，由腳本每次隨機產生。不要用在任何有真實資料的環境。
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: apikeymgmt
+resources:
+  - namespace.yaml
+  - ../../base
+  - postgres.yaml
+  - rabbitmq.yaml
+  - redis.yaml
+configMapGenerator:
+  - name: local-postgres-init
+    files:
+      - postgres-init.sh
+    options:
+      labels:
+        app.kubernetes.io/component: dependency
+images:
+  - name: apikeymgmt/api
+    newTag: local
+  - name: apikeymgmt/web
+    newTag: local
+  - name: apikeymgmt/migrations
+    newTag: local
+patches:
+  - path: api-configmap-patch.yaml
