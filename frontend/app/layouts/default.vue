@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import { can, type Permission } from '~~/shared/utils/roles'
+
+const { user, logout } = useAuth()
+const { restore } = useTenant()
+
+onMounted(restore)
+
+const links: { to: string, label: string, permission?: Permission }[] = [
+  { to: '/', label: '總覽' },
+  { to: '/tenants', label: '租戶', permission: 'manageTenants' },
+  { to: '/consumers', label: 'Consumer', permission: 'manageConsumers' },
+  { to: '/keys', label: '金鑰' },
+  { to: '/alerts', label: '警報', permission: 'viewAlerts' },
+  { to: '/rules', label: '偵測規則', permission: 'manageRules' },
+  { to: '/audit', label: '稽核', permission: 'viewAudit' },
+]
+
+const visible = computed(() => links.filter(l => !l.permission || can(user.value?.role, l.permission)))
+</script>
+
+<template>
+  <div class="min-h-dvh bg-neutral-50 text-neutral-900">
+    <header class="border-b border-neutral-200 bg-white">
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <p class="font-semibold">
+          API 金鑰管理
+        </p>
+        <div
+          v-if="user"
+          class="flex flex-wrap items-center gap-2 text-sm"
+        >
+          <span class="break-all">{{ user.name }}</span>
+          <UBadge
+            color="neutral"
+            variant="subtle"
+            data-testid="session-role"
+          >
+            {{ ROLE_NAMES[user.role] }}
+          </UBadge>
+          <span class="text-neutral-600">登入到 {{ formatTime(new Date(user.exp * 1000).toISOString()) }}</span>
+          <UButton
+            color="neutral"
+            variant="outline"
+            size="sm"
+            icon="i-lucide-log-out"
+            @click="logout"
+          >
+            登出
+          </UButton>
+        </div>
+      </div>
+      <nav
+        aria-label="主選單"
+        class="mx-auto flex max-w-6xl flex-wrap gap-1 px-4 pb-2"
+      >
+        <NuxtLink
+          v-for="link in visible"
+          :key="link.to"
+          :to="link.to"
+          class="rounded-md px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-100"
+          active-class="bg-neutral-900 text-white hover:bg-neutral-900"
+        >
+          {{ link.label }}
+        </NuxtLink>
+      </nav>
+    </header>
+    <main class="mx-auto max-w-6xl space-y-4 px-4 py-6">
+      <slot />
+    </main>
+  </div>
+</template>

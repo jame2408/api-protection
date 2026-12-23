@@ -1,0 +1,126 @@
+<script setup lang="ts">
+import { checkGraceHours, checkReason, toHourDuration } from '~~/shared/utils/validation'
+import { keyActions, type KeyAction, type KeyStatus } from '~~/shared/utils/roles'
+import type { IssuedKey } from '~/utils/models'
+
+const props = defineProps<{ keyId: string, name: string, status: KeyStatus }>()
+const emit = defineEmits<{ changed: [], rotated: [key: IssuedKey] }>()
+
+const META: Record<KeyAction, { label: string, description: string, needsReason?: boolean, danger?: boolean }> = {
+  rotate: { label: '輪替', description: '產生新金鑰；寬限期內新舊金鑰同時有效，期滿舊金鑰自動撤銷。' },
+  suspend: { label: '暫停', description: '暫停是可逆的，適合調查期間使用。', needsReason: true },
+  resume: { label: '恢復', description: '金鑰恢復啟用後立即可通過驗證。' },
+  unlock: { label: '解鎖', description: '請先確認異常已排除，再解除系統鎖定。' },
+  revoke: { label: '撤銷', description: '撤銷是永久的，使用這把金鑰的服務會立即失效。', needsReason: true, danger: true },
+}
+
+const { user } = useAuth()
+const { path } = useTenant()
+const api = useApi()
+const form = useSubmit()
+
+const actions = computed(() => keyActions(user.value?.role, props.status))
+const active = ref<KeyAction | null>(null)
+const reason = ref('')
+const confirmed = ref(false)
+const graceHours = ref(24)
+
+function start(action: KeyAction) {
+  form.reset()
+  reason.value = ''
+  confirmed.value = false
+  graceHours.value = 24
+  active.value = action
+}
+
+const open = computed({
+  get: () => active.value !== null,
+  set: (value) => { if (!value) active.value = null },
+})
+
+function checkInput(action: KeyAction): string | null {
+  if (META[action].needsReason) return checkReason(reason.value)
+  return action === 'rotate' ? checkGraceHours(graceHours.value) : null
+}
+
+function requestBody(action: KeyAction) {
+  if (META[action].needsReason) return { reason: reason.value.trim() }
+  return action === 'rotate' ? { gracePeriod: toHourDuration(graceHours.value) } : undefined
+}
+
+async function run() {
+  const action = active.value!
+
+  let issued: IssuedKey | undefined
+  const done = await form.submit(checkInput(action), async () => {
+    const result = await api<{ newKey?: IssuedKey }>(
+      path(`/keys/${encodeURIComponent(props.keyId)}/${action}`), { method: 'POST', body: requestBody(action) })
+    issued = result.newKey
+  })
+  if (!done) return
+
+  active.value = null
+  if (issued) emit('rotated', issued)
+  else emit('changed')
+}
+</script>
+
+<template>
+  <div class="flex flex-wrap gap-2">
+    <UButton
+      v-for="action in actions"
+      :key="action"
+      size="sm"
+      :color="META[action].danger ? 'error' : 'neutral'"
+      variant="outline"
+      @click="start(action)"
+    >
+      {{ META[action].label }}
+    </UButton>
+    <FormModal
+      v-if="active"
+      v-model:open="open"
+      :title="`${META[active].label}金鑰「${name}」`"
+      :description="META[active].description"
+      :confirm-label="`確認${META[active].label}`"
+      :danger="META[active].danger"
+      :disabled="active === 'revoke' && !confirmed"
+      :pending="form.pending.value"
+      :invalid="form.invalid.value"
+      :error="form.error.value"
+      @submit="run"
+      @refresh="emit('changed')"
+    >
+      <UFormField
+        v-if="META[active].needsReason"
+        label="原因"
+        required
+        help="會寫入稽核紀錄，最多 1000 字元。"
+      >
+        <UTextarea
+          v-model="reason"
+          class="w-full"
+          :maxlength="1000"
+        />
+      </UFormField>
+      <UFormField
+        v-if="active === 'rotate'"
+        label="寬限期（小時）"
+        help="預設 24 小時；7 天為 168 小時。"
+      >
+        <UInput
+          v-model.number="graceHours"
+          type="number"
+          :min="1"
+          :max="8760"
+          class="w-full"
+        />
+      </UFormField>
+      <UCheckbox
+        v-if="active === 'revoke'"
+        v-model="confirmed"
+        label="我了解撤銷無法復原"
+      />
+    </FormModal>
+  </div>
+</template>
