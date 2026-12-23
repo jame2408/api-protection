@@ -14,7 +14,7 @@ public static class RotateKeyEndpoint
     // gracePeriod is an ISO 8601 duration string (e.g. "PT24H") per api-spec.md §3.2.4 —
     // System.Text.Json has no built-in Duration converter, so it's parsed at the boundary via
     // XmlConvert.ToTimeSpan().
-    public record Request(string? GracePeriod);
+    public record Request(string? GracePeriod, Guid? GrantId = null);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -39,7 +39,8 @@ public static class RotateKeyEndpoint
                     TenantId: tenantId,
                     KeyId: keyId,
                     GracePeriod: gracePeriod,
-                    ActorConsumerId: httpContext.User.RestrictedConsumerId());
+                    ActorConsumerId: httpContext.User.RestrictedConsumerId(),
+                    GrantId: request.GrantId);
 
                 var result = await handler.HandleAsync(command, cancel);
 

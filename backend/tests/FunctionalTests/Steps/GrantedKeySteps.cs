@@ -4,6 +4,7 @@ using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.CreateApiKey;
+using ApiKeyManagement.KeyLifecycle.RotateKey;
 using ApiKeyManagement.TeamAccess.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -66,6 +67,31 @@ public class GrantedKeySteps(FunctionalTestContext ctx)
     [When(@"""([^""]*)"" 建立金鑰 ""([^""]*)""，scope 為 ""([^""]*)""，不帶授權")]
     public Task WhenCreatingWithoutGrant(string team, string keyAlias, string scope)
         => CreateKeyAsync(team, keyAlias, scope, null);
+
+    [Given(@"""([^""]*)"" 已以該授權持有金鑰 ""([^""]*)""，scope 為 ""([^""]*)""")]
+    public async Task GivenKeyUnderGrant(string team, string keyAlias, string scope)
+    {
+        await CreateKeyAsync(team, keyAlias, scope, _ctx.CurrentGrantId);
+        ThenKeyCreated();
+    }
+
+    [When(@"操作者輪替 ""([^""]*)""")]
+    public Task WhenRotating(string keyAlias)
+        => CaptureAsync(_ctx.Client.PostAsJsonAsync(
+            $"{TenantUrl}/keys/{_ctx.SeededKeys[keyAlias]}/rotate", new RotateKeyEndpoint.Request(null)));
+
+    [Then(@"輪替成功")]
+    public void ThenRotated()
+        => _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK, _ctx.ResponseBody);
+
+    [Then(@"後繼金鑰的 grantId 為該授權")]
+    public async Task ThenSuccessorCarriesGrant()
+    {
+        using var body = JsonDocument.Parse(_ctx.ResponseBody!);
+        var successor = body.RootElement.GetProperty("newKey").GetProperty("keyId").GetGuid();
+
+        (await GrantOfAsync(successor)).Should().Be(_ctx.CurrentGrantId);
+    }
 
     [Then(@"金鑰建立成功")]
     public void ThenKeyCreated()

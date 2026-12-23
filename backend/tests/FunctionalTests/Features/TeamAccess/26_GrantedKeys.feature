@@ -41,7 +41,6 @@ Feature: 授權下的金鑰
     When  "orders" 建立金鑰 "key-A"，scope 為 "orders:read"，不帶授權
     Then  金鑰建立成功
 
-  @ignore
   Scenario: 輪替授權下的金鑰 — 新金鑰沿用原授權
     Given "orders" 向 "payments" 申請 scope "payments:read" 的授權狀態為 Active
     And   "orders" 已以該授權持有金鑰 "key-A"，scope 為 "payments:read"

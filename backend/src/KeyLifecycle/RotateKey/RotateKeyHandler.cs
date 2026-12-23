@@ -88,7 +88,8 @@ public class RotateKeyHandler(
             keyA.ExpiresAt,
             policy.PolicyId!.Value,
             keyHasher,
-            keyBId);
+            keyBId,
+            command.GrantId ?? keyA.GrantId);
 
         // 8. Transition Key A → Rotating + link successor; link Key B's predecessor.
         keyA.InitiateRotation(keyB.Id, command.GracePeriod ?? DefaultGracePeriod, now);
