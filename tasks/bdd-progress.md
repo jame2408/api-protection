@@ -23,8 +23,8 @@ grep -rc "@ignore" backend/tests/FunctionalTests/Features/
 
 ## 目前進度
 
-**已通過：** 164 / 170  
-**下一個：** `22_Queries.feature`：Consumer 查詢他人金鑰的存取策略 — 拒絕
+**已通過：** 165 / 170  
+**下一個：** `22_Queries.feature`：查詢偵測規則列表 — 依啟用狀態篩選
 
 > Wave 9 實作順序：`08` → `09` → `10` → `07_ValidateKey.feature` 檔尾的 IP 白名單場景。
 > Wave 10（2026-12-23 依使用者委派晉升）實作順序：`11` → `12` → `13`。

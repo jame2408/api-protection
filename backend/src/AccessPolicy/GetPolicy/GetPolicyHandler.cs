@@ -14,6 +14,9 @@ public class GetPolicyHandler(IAccessPolicyRepository repository, IKeyStatusQuer
         if (policy is null || key is null)
             return FailureProvider.CreateFailure(PolicyFailureCodes.PolicyNotFound);
 
+        if (query.ActorConsumerId is not null && query.ActorConsumerId != key.ConsumerId)
+            return FailureProvider.CreateFailure(PolicyFailureCodes.Forbidden);
+
         return new GetPolicyResponse(
             policy.Id, policy.KeyId, policy.TenantId, policy.IpAllowlist, policy.RateLimitConfig);
     }

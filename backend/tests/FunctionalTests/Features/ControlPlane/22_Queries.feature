@@ -102,7 +102,6 @@ Feature: 查詢端點
     When  操作者查詢金鑰 "key-A" 的存取策略
     Then  回應為 "key-A" 的系統預設存取策略
 
-  @ignore
   Scenario: Consumer 查詢他人金鑰的存取策略 — 拒絕
     Given 金鑰 "key-A" 的 AccessPolicy 存在
     And   操作者為租戶 "tenant-A" 的 Consumer "consumer-2"
