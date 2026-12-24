@@ -89,6 +89,37 @@ const securityEvents = [
   securityEvent(4, 'ROLE_DENIED', 'overflow', { count: 340, sourceIp: null, method: null, route: null, userAgent: null }),
 ]
 
+const securityAlert = (index, type, severity, targetKind, target, extra) => ({
+  alertId: `cccccccc-0000-4000-8000-00000000000${index}`, type, severity, status: 'Open', targetKind, target,
+  tenantId: null, count: 60, threshold: 50, windowMinutes: 5,
+  firstSeenAt: iso(-index * 3600_000), lastSeenAt: iso(-index * 3600_000 + 60_000), raisedAt: iso(-index * 3600_000),
+  lastNotifiedAt: null, acknowledgedBy: null, acknowledgedAt: null, resolvedBy: null, resolvedAt: null, resolution: null,
+  ...extra,
+})
+const securityAlerts = [
+  securityAlert(1, 'KEY_GUESSING', 'High', 'SourceIp', '198.51.100.7', { count: 120, lastNotifiedAt: iso(-1800_000) }),
+  securityAlert(2, 'TOKEN_FORGERY', 'High', 'SourceIp', null, { threshold: 20 }),
+  securityAlert(3, 'CROSS_TENANT_ATTEMPT', 'High', 'Subject', 'fake-user', { count: 1, threshold: 1 }),
+  securityAlert(4, 'REVOKED_KEY_USED', 'Medium', 'Key', keys[0].keyId, { tenantId, threshold: 10, windowMinutes: 60 }),
+  securityAlert(5, 'KEY_GUESSING', 'High', 'SourceIp', '203.0.113.5', {
+    status: 'Acknowledged', acknowledgedBy: 'fake-admin', acknowledgedAt: iso(-3600_000),
+  }),
+  securityAlert(6, 'TOKEN_FORGERY', 'High', 'SourceIp', '192.0.2.44', {
+    status: 'Resolved', resolvedBy: 'fake-admin', resolvedAt: iso(-3600_000), resolution: '內部掃描',
+  }),
+]
+
+/** 清單已由新到舊。每頁三筆好測翻頁。 */
+function securityAlertPage(query) {
+  const matched = securityAlerts.filter(a => ['status', 'type'].every(name => !query.get(name) || a[name] === query.get(name)))
+  const start = Number(query.get('cursor') ?? 0)
+  const hasMore = start + 3 < matched.length
+  return {
+    data: matched.slice(start, start + 3),
+    pagination: { nextCursor: hasMore ? String(start + 3) : null, hasMore, totalCount: matched.length },
+  }
+}
+
 /** 每頁兩筆好測翻頁；和真 API 一樣不回總數。 */
 function securityPage(query) {
   // 時間篩選與排序依 firstSeenAt（清單已由新到舊）；tenantId 同時比對目標租戶。
@@ -334,6 +365,18 @@ createServer(async (request, response) => {
     return send(response, 200, settings)
   }
   if (path === '/admin/security-events') return send(response, 200, securityPage(url.searchParams))
+  if (path === '/admin/security-alerts') return send(response, 200, securityAlertPage(url.searchParams))
+  if ((match = path.match(/^\/admin\/security-alerts\/([^/]+)\/(acknowledge|resolve)$/))) {
+    const alert = securityAlerts.find(a => a.alertId === match[1])
+    if (!alert) return fail(response, 404, 'NOT_FOUND')
+    const resolving = match[2] === 'resolve'
+    if (resolving ? alert.status === 'Resolved' : alert.status !== 'Open') return fail(response, 409, 'INVALID_STATE_TRANSITION')
+    if (resolving && !body.resolution) return fail(response, 400, 'VALIDATION_ERROR:resolution_required')
+    Object.assign(alert, resolving
+      ? { status: 'Resolved', resolvedBy: claims.sub, resolvedAt: iso(0), resolution: body.resolution }
+      : { status: 'Acknowledged', acknowledgedBy: claims.sub, acknowledgedAt: iso(0) })
+    return send(response, 200, alert)
+  }
   if (teamAccess(response, method, path, url.searchParams, body, claims)) return
   if (path === '/admin/tenants' && method === 'POST') {
     const tenant = { tenantId: randomUUID(), name: body.name, status: 'Active', createdAt: iso(0) }

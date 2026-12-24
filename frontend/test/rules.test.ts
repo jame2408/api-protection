@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AUDIT_ACTIONS } from '../app/utils/labels'
 import { errorMessage, toApiError } from '../shared/utils/errors'
 import { can, keyActions } from '../shared/utils/roles'
 import { checkRuleDraft, durationMinutes, toRuleBody, type RuleDraft } from '../shared/utils/rule'
@@ -76,6 +77,17 @@ describe('表單前置檢查', () => {
 })
 
 describe('角色可見性', () => {
+  it('安全告警只給平台層級', () => {
+    for (const role of ['PlatformAdmin', 'SecurityAdmin'] as const) expect(can(role, 'viewSecurityAlerts'), role).toBe(true)
+    for (const role of ['TenantAdmin', 'Consumer'] as const) expect(can(role, 'viewSecurityAlerts'), role).toBe(false)
+  })
+
+  it('安全告警的稽核動作有中文名稱', () => {
+    for (const action of ['SECURITY_ALERT_SETTINGS_CHANGED', 'SECURITY_ALERT_ACKNOWLEDGED', 'SECURITY_ALERT_RESOLVED']) {
+      expect(AUDIT_ACTIONS[action], action).toContain('安全告警')
+    }
+  })
+
   it('資安層級的暫停，租戶管理員不能恢復', () => {
     expect(keyActions('TenantAdmin', 'Suspended', true)).toEqual(['revoke'])
     expect(keyActions('TenantAdmin', 'Suspended', false)).toEqual(['resume', 'revoke'])

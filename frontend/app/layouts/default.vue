@@ -18,6 +18,7 @@ const links: { to: string, label: string, permission?: Permission }[] = [
   { to: '/rules', label: '偵測規則', permission: 'manageRules' },
   { to: '/audit', label: '稽核', permission: 'viewAudit' },
   { to: '/security-events', label: '安全事件', permission: 'viewSecurityEvents' },
+  { to: '/security-alerts', label: '安全告警', permission: 'viewSecurityAlerts' },
   { to: '/settings', label: '平台設定', permission: 'viewSettings' },
 ]
 

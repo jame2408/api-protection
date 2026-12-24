@@ -139,6 +139,31 @@ export interface PlatformSettings {
   updatedBy: string | null
 }
 
+export type SecurityAlertAction = 'acknowledge' | 'resolve'
+
+export interface SecurityAlert {
+  alertId: string
+  type: string
+  severity: string
+  status: 'Open' | 'Acknowledged' | 'Resolved'
+  targetKind: 'SourceIp' | 'Subject' | 'Key'
+  /** null 代表來源過於分散或不明。 */
+  target: string | null
+  tenantId: string | null
+  count: number
+  threshold: number
+  windowMinutes: number
+  firstSeenAt: string
+  lastSeenAt: string
+  raisedAt: string
+  lastNotifiedAt: string | null
+  acknowledgedBy: string | null
+  acknowledgedAt: string | null
+  resolvedBy: string | null
+  resolvedAt: string | null
+  resolution: string | null
+}
+
 export interface SecurityEvent {
   eventId: string
   type: string

@@ -4,8 +4,20 @@ import type { CursorPage, SecurityEvent, Tenant } from '~/utils/models'
 definePageMeta({ permission: 'viewSecurityEvents' })
 
 const api = useApi()
+const route = useRoute()
 
-const filter = reactive({ type: ALL, subject: '', sourceIp: '', tenantId: ALL, from: '', to: '' })
+// 安全告警頁的連結用網址帶篩選條件。
+const queryText = (name: string) => (typeof route.query[name] === 'string' ? (route.query[name] as string) : '')
+const type = queryText('type')
+
+const filter = reactive({
+  type: Object.hasOwn(SECURITY_EVENT_TYPES, type) ? type : ALL,
+  subject: queryText('subject'),
+  sourceIp: queryText('sourceIp'),
+  tenantId: ALL,
+  from: '',
+  to: '',
+})
 const chosen = (value: string) => (value === ALL ? undefined : value)
 
 const events = usePaged(cursor => api<CursorPage<SecurityEvent>>('/admin/security-events', {

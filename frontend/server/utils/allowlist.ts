@@ -45,6 +45,9 @@ export const ALLOWED_ROUTES: readonly Route[] = [
   get('/admin/settings'),
   put('/admin/settings'),
   get('/admin/security-events', ['type', 'subject', 'sourceIp', 'tenantId', 'from', 'to', ...PAGING]),
+  get('/admin/security-alerts', ['status', 'type', ...PAGING]),
+  post('/admin/security-alerts/:alertId/acknowledge'),
+  post('/admin/security-alerts/:alertId/resolve'),
 
   get('/scopes'),
   get('/admin/scopes', ['status', 'owned', 'name', ...PAGING]),

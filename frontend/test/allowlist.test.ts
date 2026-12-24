@@ -26,6 +26,14 @@ describe('BFF 允許清單', () => {
     expect(resolve('GET', '/admin/security-events', `${query}&evil=1`)).toBe(`/api/v1/admin/security-events?${query}`)
   })
 
+  it('轉發安全告警，查詢參數逐一列出', () => {
+    const query = 'status=Open&type=KEY_GUESSING&pageSize=20&cursor=c'
+    expect(resolve('GET', '/admin/security-alerts', `${query}&evil=1`)).toBe(`/api/v1/admin/security-alerts?${query}`)
+    expect(resolve('POST', '/admin/security-alerts/a1/acknowledge')).toBe('/api/v1/admin/security-alerts/a1/acknowledge')
+    expect(resolve('POST', '/admin/security-alerts/a1/resolve')).toBe('/api/v1/admin/security-alerts/a1/resolve')
+    expect(resolve('GET', '/admin/security-alerts/a1/resolve')).toBeNull()
+  })
+
   it('只帶清單內且有值的查詢參數，並重新編碼', () => {
     expect(resolve('GET', '/tenants/t1/keys', 'name=a%26b&status=&evil=1&pageSize=1'))
       .toBe('/api/v1/tenants/t1/keys?name=a%26b&pageSize=1')
