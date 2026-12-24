@@ -94,3 +94,10 @@ export function toHourDuration(hours: number): string {
 export function checkPositive(value: number, label: string): string | null {
   return Number.isFinite(value) && value > 0 ? null : `${label}必須大於 0。`
 }
+
+/** 範圍與平台設定 API 一致。 */
+export function checkSettings(input: { maxGracePeriodDays: number, securityEventRetentionDays: number }): string | null {
+  const within = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max
+  if (!within(input.maxGracePeriodDays, 1, 365)) return '寬限期上限須為 1 到 365 之間的整數天。'
+  return within(input.securityEventRetentionDays, 7, 365) ? null : '安全事件保留天數須為 7 到 365 之間的整數。'
+}

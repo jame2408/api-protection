@@ -63,6 +63,11 @@ const policy = {
   rateLimitConfig: { quotaLimit: 10000, quotaPeriod: 'PT1H', rateLimit: 100, burstLimit: 150 },
 }
 
+let settings = {
+  maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90,
+  version: '1', updatedAt: null, updatedBy: null,
+}
+
 const page = items => ({ data: items, pagination: { nextCursor: null, hasMore: false, totalCount: items.length } })
 
 function send(response, status, body) {
@@ -285,6 +290,13 @@ createServer(async (request, response) => {
     }))
   }
   const claims = JSON.parse(Buffer.from(request.headers.authorization.split('.')[1], 'base64url'))
+  if (path === '/admin/settings') {
+    if (method === 'PUT') {
+      if (body.version !== settings.version) return fail(response, 409, 'CONFLICT')
+      settings = { ...settings, ...body, version: String(Number(settings.version) + 1), updatedAt: iso(0), updatedBy: claims.sub }
+    }
+    return send(response, 200, settings)
+  }
   if (teamAccess(response, method, path, url.searchParams, body, claims)) return
   if (path === '/admin/tenants' && method === 'POST') {
     const tenant = { tenantId: randomUUID(), name: body.name, status: 'Active', createdAt: iso(0) }

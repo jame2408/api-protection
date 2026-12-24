@@ -29,6 +29,7 @@ const MESSAGES: Record<string, string> = {
   'VALIDATION_ERROR:reason_empty': '請填寫原因。',
   'VALIDATION_ERROR:reason_too_long': '原因最多 1000 字元。',
   'VALIDATION_ERROR:required_field_missing': '缺少必填欄位。',
+  'VALIDATION_ERROR:settings_invalid': '設定缺少欄位或超出允許範圍。',
   'VALIDATION_ERROR:resolution_required': '請填寫解決說明。',
   'VALIDATION_ERROR:resolution_too_long': '解決說明最多 1000 字元。',
   'VALIDATION_ERROR:scopes_empty': '至少選擇一個 scope。',

@@ -17,6 +17,7 @@ const links: { to: string, label: string, permission?: Permission }[] = [
   { to: '/alerts', label: '警報', permission: 'viewAlerts' },
   { to: '/rules', label: '偵測規則', permission: 'manageRules' },
   { to: '/audit', label: '稽核', permission: 'viewAudit' },
+  { to: '/settings', label: '平台設定', permission: 'viewSettings' },
 ]
 
 const visible = computed(() => links.filter(l => !l.permission || can(user.value?.role, l.permission)))

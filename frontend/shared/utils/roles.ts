@@ -37,6 +37,8 @@ const PERMISSIONS = {
   revokeAnyGrant: ['PlatformAdmin', 'SecurityAdmin'],
   viewScopes: ['PlatformAdmin', 'SecurityAdmin'],
   manageScopes: ['PlatformAdmin'],
+  viewSettings: ['PlatformAdmin', 'SecurityAdmin'],
+  manageSettings: ['PlatformAdmin'],
 } satisfies Record<string, Role[]>
 
 export type Permission = keyof typeof PERMISSIONS

@@ -1,0 +1,180 @@
+<script setup lang="ts">
+import type { PlatformSettings } from '~/utils/models'
+import { checkSettings } from '~~/shared/utils/validation'
+
+definePageMeta({ permission: 'viewSettings' })
+
+const api = useApi()
+const { allows } = useAuth()
+const form = useSubmit()
+
+const settings = useResource(() => api<PlatformSettings>('/admin/settings'))
+const draft = reactive({ maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90 })
+const invalid = ref<string | null>(null)
+const confirming = ref(false)
+const saved = ref(false)
+
+watch(() => settings.data.value, (value) => {
+  if (!value) return
+  draft.maxGracePeriodDays = value.maxGracePeriodDays
+  draft.suspendedTenantBlocksKeys = value.suspendedTenantBlocksKeys
+  draft.securityEventRetentionDays = value.securityEventRetentionDays
+})
+onMounted(settings.reload)
+
+const LABELS = {
+  maxGracePeriodDays: '輪替寬限期上限（天）',
+  suspendedTenantBlocksKeys: '暫停租戶即停用金鑰',
+  securityEventRetentionDays: '安全事件保留天數',
+}
+
+const show = (value: number | boolean) => (typeof value === 'boolean' ? (value ? '開啟' : '關閉') : String(value))
+const changes = computed(() => {
+  const current = settings.data.value
+  if (!current) return []
+  return (Object.keys(LABELS) as (keyof typeof LABELS)[])
+    .filter(name => draft[name] !== current[name])
+    .map(name => `${LABELS[name]}：${show(current[name])} → ${show(draft[name])}`)
+})
+
+const warnings = computed(() => {
+  const current = settings.data.value
+  if (!current) return []
+  const list: string[] = []
+  if (current.suspendedTenantBlocksKeys && !draft.suspendedTenantBlocksKeys) {
+    list.push('關閉後，已暫停租戶的金鑰仍會通過驗證，包括目前已經暫停的租戶。')
+  }
+  if (draft.securityEventRetentionDays < current.securityEventRetentionDays) {
+    list.push('超過新保留天數的安全事件會被刪除，無法復原。')
+  }
+  return list
+})
+
+function review() {
+  saved.value = false
+  form.reset()
+  invalid.value = checkSettings(draft) ?? (changes.value.length === 0 ? '沒有任何變更。' : null)
+  confirming.value = invalid.value === null
+}
+
+async function save() {
+  if (!await form.submit(null, async () => {
+    await api('/admin/settings', { method: 'PUT', body: { ...draft, version: settings.data.value!.version } })
+  })) return
+
+  confirming.value = false
+  saved.value = true
+  await settings.reload()
+}
+
+async function refresh() {
+  invalid.value = null
+  await settings.reload()
+}
+</script>
+
+<template>
+  <div class="space-y-4">
+    <h1 class="text-xl font-semibold">
+      平台設定
+    </h1>
+    <UAlert
+      v-if="saved"
+      role="status"
+      color="success"
+      variant="subtle"
+      title="平台設定已更新。"
+    />
+    <ListState
+      :loading="settings.loading.value && !settings.data.value"
+      :error="settings.error.value"
+      :empty="!settings.data.value"
+      @retry="settings.reload()"
+    >
+      <form
+        class="space-y-4 rounded-lg border border-neutral-200 bg-white p-4"
+        novalidate
+        @submit.prevent="review"
+      >
+        <UFormField
+          :label="LABELS.maxGracePeriodDays"
+          help="輪替時舊金鑰最多還能使用幾天；調整不影響已經在輪替中的金鑰。"
+        >
+          <UInput
+            v-model.number="draft.maxGracePeriodDays"
+            type="number"
+            :min="1"
+            :max="365"
+            :disabled="!allows('manageSettings')"
+            class="w-40"
+          />
+        </UFormField>
+        <UCheckbox
+          v-model="draft.suspendedTenantBlocksKeys"
+          :label="LABELS.suspendedTenantBlocksKeys"
+          description="開啟時，租戶暫停期間它的金鑰一律驗證失敗；重新啟用租戶後立即可用。"
+          :disabled="!allows('manageSettings')"
+        />
+        <UFormField
+          :label="LABELS.securityEventRetentionDays"
+          help="超過天數的安全事件會被刪除，之後查不到；稽核紀錄不受影響。"
+        >
+          <UInput
+            v-model.number="draft.securityEventRetentionDays"
+            type="number"
+            :min="7"
+            :max="365"
+            :disabled="!allows('manageSettings')"
+            class="w-40"
+          />
+        </UFormField>
+        <p
+          v-if="settings.data.value?.updatedAt"
+          class="break-all text-sm text-neutral-600"
+        >
+          最後修改：{{ formatTime(settings.data.value.updatedAt) }}，{{ settings.data.value.updatedBy }}
+        </p>
+        <ErrorAlert :message="invalid" :error="null" />
+        <UButton
+          v-if="allows('manageSettings')"
+          type="submit"
+          color="neutral"
+        >
+          儲存
+        </UButton>
+      </form>
+    </ListState>
+
+    <FormModal
+      v-if="confirming"
+      :open="true"
+      title="儲存平台設定"
+      description="設定套用到整個平台。"
+      confirm-label="確認儲存"
+      :danger="warnings.length > 0"
+      :pending="form.pending.value"
+      :invalid="null"
+      :error="form.error.value"
+      @update:open="confirming = false"
+      @submit="save"
+      @refresh="refresh"
+    >
+      <ul class="list-disc pl-5 text-sm">
+        <li
+          v-for="change in changes"
+          :key="change"
+        >
+          {{ change }}
+        </li>
+      </ul>
+      <UAlert
+        v-for="warning in warnings"
+        :key="warning"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-triangle-alert"
+        :title="warning"
+      />
+    </FormModal>
+  </div>
+</template>

@@ -122,6 +122,16 @@ export interface AuditExport {
   failureReason?: string
 }
 
+export interface PlatformSettings {
+  maxGracePeriodDays: number
+  suspendedTenantBlocksKeys: boolean
+  securityEventRetentionDays: number
+  /** 並行控制用；儲存時原樣帶回。 */
+  version: string
+  updatedAt: string | null
+  updatedBy: string | null
+}
+
 /** 看不到的欄位為 null（team-access.md §6）。 */
 export interface Team {
   teamId: string

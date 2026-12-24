@@ -12,7 +12,7 @@ if (live && (!liveUrl || !process.env.E2E_ADMIN_TOKEN)) {
 }
 export default defineConfig({
   testDir: './e2e',
-  testMatch: live ? 'live.spec.ts' : ['admin.spec.ts', 'security.spec.ts', 'signature.spec.ts', 'team.spec.ts'],
+  testMatch: live ? 'live.spec.ts' : ['admin.spec.ts', 'platform.spec.ts', 'security.spec.ts', 'signature.spec.ts', 'team.spec.ts'],
   // 失敗時的頁面快照可能含金鑰，live 模式不留任何輸出檔。
   preserveOutput: live ? 'never' : 'always',
   fullyParallel: false,
