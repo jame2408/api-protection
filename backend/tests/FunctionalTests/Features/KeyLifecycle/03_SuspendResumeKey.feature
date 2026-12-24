@@ -57,7 +57,6 @@ Feature: 暫停與恢復金鑰
     When  操作者恢復 "key-A"
     Then  恢復失敗，錯誤原因為「須由資安管理員恢復」
 
-  @ignore
   Scenario: 資安管理員可以恢復
     Given 金鑰 "key-A" 已由資安管理員暫停
     And   操作者具備恢復權限
