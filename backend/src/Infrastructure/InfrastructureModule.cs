@@ -11,6 +11,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -75,6 +76,13 @@ public static class InfrastructureModule
         services.AddScoped<IAccessGrantRepository, AccessGrantRepository>();
         services.AddScoped<IAuditEntryRepository, AuditEntryRepository>();
         services.AddScoped<IAuditExportJobRepository, AuditExportJobRepository>();
+        services.AddScoped<ISecurityEventRepository, SecurityEventRepository>();
+        services.AddMetrics();
+        services.AddSingleton<SecurityEventChannel>();
+        services.AddSingleton<ISecurityEventRecorder>(sp => sp.GetRequiredService<SecurityEventChannel>());
+        services.AddSingleton<SecurityEventGroupLimit>();
+        services.AddScoped<SecurityEventWriter>();
+        services.AddScoped<IPlatformSettingsReader, DefaultPlatformSettingsReader>(); // 由 w24-n 取代
         services.AddScoped<IDetectionRuleRepository, DetectionRuleRepository>();
         services.AddScoped<IDetectionRuleReadRepository, DetectionRuleRepository>();
         services.AddScoped<ISecurityAlertRepository, SecurityAlertRepository>();

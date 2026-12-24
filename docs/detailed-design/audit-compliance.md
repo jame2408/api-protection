@@ -216,7 +216,18 @@ on DomainEvent(envelope):
 
 ---
 
-## 7. 設計模式
+## 7. 安全事件紀錄
+
+不是 AuditEntry：來源是被拒絕的請求（沒有領域事件），量可被攻擊者放大，因此允許合併、丟棄與到期刪除。契約見 [API Spec §3.7](../design/api-spec.md)。
+
+- 記錄點經 `ISecurityEventRecorder`（SharedKernel/Contracts）：同步、不丟例外、不阻塞；驗證成功路徑不做任何事。
+- 行程內有界佇列，背景每 5 秒批次寫入 `SecurityEvents`；主鍵由分鐘與各維度雜湊而得，多副本以 upsert 累加，依主鍵排序寫入。
+- 查詢以 `(FirstSeenAt, EventId)` 游標；索引支援時間、`subject`、`sourceIp`。
+- `DataRetention` 依 `IPlatformSettingsReader` 的保留天數分批刪除。
+
+---
+
+## 8. 設計模式
 
 | Pattern | 用途 | 說明 |
 |:--------|:-----|:-----|
@@ -226,6 +237,6 @@ on DomainEvent(envelope):
 
 ---
 
-## 8. 上層文件回饋
+## 9. 上層文件回饋
 
 1. **Design Doc §4.4 AuditEntry 缺少 resourceType 和 correlationId**：目前 AuditEntry 屬性表中沒有 resourceType（無法區分是 ApiKey 還是 AccessPolicy 的操作）和 correlationId（無法追蹤同一業務流程的多筆記錄）。建議補充這兩個欄位。

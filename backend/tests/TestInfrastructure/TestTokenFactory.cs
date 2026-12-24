@@ -55,8 +55,23 @@ public static class TestTokenFactory
         string sub = "monitoring-service", string? name = null) =>
         CreateToken(sub, role: "System", tenantId: null, consumerId: null, name);
 
+    /// <summary>A SecurityAdmin token that expired an hour ago.</summary>
+    public static string CreateExpiredToken()
+        => CreateToken(
+            "security-admin-1", role: "SecurityAdmin", tenantId: null, consumerId: null, name: null,
+            expires: DateTime.UtcNow.AddHours(-1));
+
+    /// <summary>A well-formed SecurityAdmin token signed with a key the host does not know.</summary>
+    public static string CreateTokenSignedWithAnotherKey()
+        => CreateToken(
+            "security-admin-1", role: "SecurityAdmin", tenantId: null, consumerId: null, name: null,
+            credentials: new SigningCredentials(
+                new SymmetricSecurityKey("another-functional-test-key-32b!"u8.ToArray()),
+                SecurityAlgorithms.HmacSha256));
+
     private static string CreateToken(
-        string sub, string role, string? tenantId, string? consumerId, string? name)
+        string sub, string role, string? tenantId, string? consumerId, string? name,
+        DateTime? expires = null, SigningCredentials? credentials = null)
     {
         var claims = new Dictionary<string, object>
         {
@@ -82,8 +97,10 @@ public static class TestTokenFactory
         var descriptor = new SecurityTokenDescriptor
         {
             Claims = claims,
-            Expires = DateTime.UtcNow.AddHours(1),
-            SigningCredentials = Credentials
+            IssuedAt = (expires ?? DateTime.UtcNow).AddHours(-1),
+            NotBefore = (expires ?? DateTime.UtcNow).AddHours(-1),
+            Expires = expires ?? DateTime.UtcNow.AddHours(1),
+            SigningCredentials = credentials ?? Credentials
         };
 
         return Handler.CreateToken(descriptor);
