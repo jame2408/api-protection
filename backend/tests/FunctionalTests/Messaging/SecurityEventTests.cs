@@ -319,6 +319,7 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
         await new SecurityEventWriter(
             channel, new SecurityEventGroupLimit(), scope.ServiceProvider.GetRequiredService<AppDbContext>(),
             NullLogger<SecurityEventWriter>.Instance).FlushAsync();
+        listener.RecordObservableInstruments();
 
         dropped.Should().Be(3);
     }

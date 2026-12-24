@@ -9,10 +9,13 @@ public sealed partial class LogNotificationSender(ILogger<LogNotificationSender>
 {
     public Task<bool> SendAsync(Notification notification, CancellationToken cancel = default)
     {
-        // 沒有其他通道時，Critical 通知要能被 Error 告警抓到。
-        var level = notification.Data.GetValueOrDefault("severity") == nameof(Severity.Critical)
-            ? LogLevel.Error
-            : LogLevel.Information;
+        // 沒有其他通道時，只能從日誌等級看出嚴重度；Critical 要能被 Error 告警抓到。
+        var level = notification.Data.GetValueOrDefault("severity") switch
+        {
+            nameof(Severity.Critical) => LogLevel.Error,
+            nameof(Severity.High) => LogLevel.Warning,
+            _ => LogLevel.Information,
+        };
         LogNotification(logger, level, notification.TenantId, notification.Subject, notification.Message);
 
         return Task.FromResult(true);
