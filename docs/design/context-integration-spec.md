@@ -54,6 +54,7 @@
 | I7 | Key Lifecycle + Access Policy | Validation Model | 事件投影 | 非同步 Domain Event | 高 |
 | I8 | Validation Layer（外部） | Monitoring & Detection | 資料流 | 非同步 Telemetry | 極高 |
 | I9 | Monitoring & Detection | Audit & Compliance | Pub-Sub | 非同步 Domain Event | 低 |
+| I10 | Audit & Compliance（安全事件） | Monitoring & Detection | 查詢埠（Monitoring 定義、Infrastructure 實作） | 同步彙總查詢 | 低（背景每 30 秒） |
 
 ### 2.2 通訊流向圖
 
@@ -442,6 +443,8 @@ KL 端的 LockKey 天然冪等——金鑰已為 Locked 時回傳 KEY_ALREADY_LO
 |:------|:---------|:-----------|
 | AnomalyDetected | 偵測到流量異常 | 記錄異常偵測事件，含觸發規則與證據 |
 | ImpossibleTravelDetected | 偵測到不可能的地理存取 | 記錄異常偵測事件，含地理位置證據 |
+| SecurityEventAlertAcknowledged／Resolved | 管理者處理安全事件告警（api-spec §3.9） | 記錄操作者與前後狀態 |
+| SecurityAlertSettingsChanged | 告警設定變更 | 記錄前後的冷卻時間與規則 |
 
 #### 失敗處理
 
@@ -450,6 +453,12 @@ KL 端的 LockKey 天然冪等——金鑰已為 Locked 時回傳 KEY_ALREADY_LO
 #### 資料一致性
 
 最終一致。
+
+---
+
+### 4.9 I10: 安全事件彙總 → Monitoring（查詢埠）
+
+Monitoring 不參照 Audit：它定義 `ISecurityEventStatistics`，由 Infrastructure 以同一資料庫實作。只做彙總（依目標的次數與起訖時間），不把事件列載入應用程式。告警規格見 api-spec §3.9。
 
 ---
 
