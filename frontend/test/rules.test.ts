@@ -76,6 +76,17 @@ describe('表單前置檢查', () => {
 })
 
 describe('角色可見性', () => {
+  it('資安層級的暫停，租戶管理員不能恢復', () => {
+    expect(keyActions('TenantAdmin', 'Suspended', true)).toEqual(['revoke'])
+    expect(keyActions('TenantAdmin', 'Suspended', false)).toEqual(['resume', 'revoke'])
+    for (const role of ['SecurityAdmin', 'PlatformAdmin'] as const) {
+      expect(keyActions(role, 'Suspended', true), role).toEqual(['resume', 'revoke'])
+      // 租戶自己暫停的可以再按暫停，升級為資安層級。
+      expect(keyActions(role, 'Suspended', false), role).toEqual(['suspend', 'resume', 'revoke'])
+    }
+    expect(errorMessage('RESUME_REQUIRES_SECURITY_ADMIN', 403)).toContain('資安管理員')
+  })
+
   it('依狀態與角色列出金鑰操作', () => {
     expect(keyActions('TenantAdmin', 'Active')).toEqual(['rotate', 'suspend', 'revoke'])
     expect(keyActions('Consumer', 'Active')).toEqual(['rotate'])

@@ -159,3 +159,56 @@ test('輪替中的金鑰可以暫停，恢復後回到輪替中', async ({ page 
   await dialog.getByRole('button', { name: '確認恢復' }).click()
   await expect(row).toContainText('輪替中')
 })
+
+test('資安層級的暫停：租戶管理員不能恢復，資安管理員可以把租戶的暫停升級', async ({ page }) => {
+  const row = page.getByTestId('key-row').filter({ hasText: 'pause-me' }).filter({ hasText: /輪替中|已暫停/ })
+  const dialog = page.getByRole('dialog')
+  const openKeys = async (role: string) => {
+    await login(page, { role })
+    await menu(page).getByRole('link', { name: '金鑰', exact: true }).click()
+    if (role !== 'TenantAdmin') {
+      await page.getByRole('combobox', { name: '租戶' }).click()
+      await page.getByRole('option', { name: '示範租戶 Acme' }).click()
+    }
+  }
+  const suspend = async () => {
+    await row.getByRole('button', { name: '暫停' }).click()
+    await dialog.getByRole('textbox', { name: '原因' }).fill('調查中')
+    await dialog.getByRole('button', { name: '確認暫停' }).click()
+    await expect(dialog).toBeHidden()
+  }
+  const logout = () => page.getByRole('button', { name: '登出' }).click()
+
+  await openKeys('TenantAdmin')
+  await suspend()
+  await expect(row).toContainText('已暫停')
+  // 畫面過期時按到恢復，仍要看得懂為什麼被拒。
+  await page.route('**/resume', route => route.fulfill({ status: 403, json: { errorCode: 'RESUME_REQUIRES_SECURITY_ADMIN' } }))
+  await row.getByRole('button', { name: '恢復' }).click()
+  await dialog.getByRole('button', { name: '確認恢復' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('需由資安管理員恢復')
+  await page.keyboard.press('Escape')
+  await page.unroute('**/resume')
+  await logout()
+
+  await openKeys('SecurityAdmin')
+  await row.getByRole('button', { name: '暫停' }).click()
+  await expect(dialog).toContainText('改由資安層級暫停後，租戶管理員不能自行恢復')
+  await page.keyboard.press('Escape')
+  await suspend()
+  await expect(row.getByRole('button', { name: '暫停' })).toHaveCount(0)
+  await logout()
+
+  await openKeys('TenantAdmin')
+  await expect(row.getByRole('button', { name: '撤銷' })).toBeVisible()
+  await expect(row.getByRole('button', { name: '恢復' })).toHaveCount(0)
+  await row.getByRole('link', { name: '詳情' }).click()
+  await expect(page.getByText('由資安管理員暫停，需由資安管理員恢復')).toBeVisible()
+  await expect(page.getByRole('button', { name: '恢復' })).toHaveCount(0)
+  await logout()
+
+  await openKeys('SecurityAdmin')
+  await row.getByRole('button', { name: '恢復' }).click()
+  await dialog.getByRole('button', { name: '確認恢復' }).click()
+  await expect(row).toContainText('輪替中')
+})

@@ -53,6 +53,7 @@ const MESSAGES: Record<string, string> = {
   'TENANT_SUSPENDED': '租戶已暫停，無法執行這個操作。',
   'INVALID_STATE_TRANSITION': '目前的狀態不允許這個操作，請重新整理後確認。',
   'KEY_LIMIT_EXCEEDED': '啟用中的金鑰數量已達上限。',
+  'RESUME_REQUIRES_SECURITY_ADMIN': '這把金鑰由資安管理員暫停，需由資安管理員恢復。',
   'PUBLIC_KEY_ALREADY_REGISTERED': '這把公鑰已經登記過。請產生新的金鑰對；輪替也必須使用新的公鑰。',
   'SIGNATURE_REQUIRED_BY_SCOPE': '選取的 scope 需要簽章，Bearer 金鑰不能使用。請改建立簽章金鑰。',
   'SCOPE_NOT_FOUND': '選取的 scope 不存在於登錄表。',

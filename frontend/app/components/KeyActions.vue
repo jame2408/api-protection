@@ -9,6 +9,7 @@ const props = defineProps<{
   keyId: string
   name: string
   status: KeyStatus
+  suspendedBySecurity: boolean
   consumerId: string
   scopes: string[]
   grantId: string | null
@@ -29,7 +30,7 @@ const { path } = useTenant()
 const api = useApi()
 const form = useSubmit()
 
-const actions = computed(() => keyActions(user.value?.role, props.status))
+const actions = computed(() => keyActions(user.value?.role, props.status, props.suspendedBySecurity))
 const active = ref<KeyAction | null>(null)
 const reason = ref('')
 const confirmed = ref(false)
@@ -56,6 +57,9 @@ const graceHelp = computed(() => maxGraceDays.value
 
 const description = computed(() => {
   if (!active.value) return ''
+  if (active.value === 'suspend' && props.status === 'Suspended') {
+    return '改由資安層級暫停後，租戶管理員不能自行恢復。'
+  }
   if (active.value === 'suspend' && props.status === 'Rotating') {
     return '暫停期間這把金鑰無法通過驗證；恢復後回到輪替中，寬限期截止時間不變，期滿仍會撤銷。'
   }

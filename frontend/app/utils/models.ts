@@ -41,6 +41,8 @@ export interface KeySummary {
   environment: 'Sandbox' | 'Production'
   scopes: string[]
   lifecycleStatus: KeyStatus
+  /** 只在 Suspended 時可能為 true。 */
+  suspendedBySecurity: boolean
   createdAt: string
   expiresAt: string
   lastUsedAt: string | null

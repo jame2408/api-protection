@@ -29,7 +29,7 @@ const makeKey = (index, name, lifecycleStatus, extra = {}) => ({
   policyId: '55555555-5555-4555-8555-555555555555',
   createdAt: iso(-60 * day), expiresAt: iso(20 * day), lastUsedAt: iso(-day),
   successorKeyId: null, predecessorKeyId: null, graceDeadline: null, grantId: null,
-  credentialType: 'Bearer', algorithm: null, publicKeyThumbprint: null,
+  credentialType: 'Bearer', algorithm: null, publicKeyThumbprint: null, suspendedBySecurity: false,
   ...extra,
 })
 const keys = [
@@ -384,18 +384,25 @@ createServer(async (request, response) => {
     if (match[2].startsWith('policy')) return send(response, 200, { ...policy, keyId: key.keyId, ...body })
     if (match[2] === 'revoke') {
       if (!body.reason) return fail(response, 400, 'VALIDATION_ERROR:reason_empty')
-      key.lifecycleStatus = 'Revoked'
+      Object.assign(key, { lifecycleStatus: 'Revoked', suspendedBySecurity: false })
       audit.unshift({ ...audit[0], eventId: randomUUID(), action: 'KEY_REVOKED', resourceId: key.keyId, reason: body.reason, occurredAt: iso(0) })
       return send(response, 200, { keyId: key.keyId, lifecycleStatus: 'Revoked' })
     }
+    const bySecurity = ['PlatformAdmin', 'SecurityAdmin'].includes(claims.role)
     if (match[2] === 'suspend' && key.lifecycleStatus === 'Rotating') {
       key.statusBeforeSuspension = key.lifecycleStatus
-      key.lifecycleStatus = 'Suspended'
+      Object.assign(key, { lifecycleStatus: 'Suspended', suspendedBySecurity: bySecurity })
+      return send(response, 200, key)
+    }
+    // 資安層級把租戶下的暫停升級。
+    if (match[2] === 'suspend' && key.lifecycleStatus === 'Suspended' && bySecurity && !key.suspendedBySecurity) {
+      key.suspendedBySecurity = true
       return send(response, 200, key)
     }
     // 只恢復在這裡暫停的金鑰：預先放好的 Suspended 金鑰用來測 API 錯誤的顯示。
     if (match[2] === 'resume' && key.statusBeforeSuspension) {
-      key.lifecycleStatus = key.statusBeforeSuspension
+      if (key.suspendedBySecurity && !bySecurity) return fail(response, 403, 'RESUME_REQUIRES_SECURITY_ADMIN')
+      Object.assign(key, { lifecycleStatus: key.statusBeforeSuspension, suspendedBySecurity: false })
       return send(response, 200, key)
     }
     if (match[2] === 'rotate') {
