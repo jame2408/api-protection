@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { toApiError } from '~~/shared/utils/errors'
+import { errorMessage, parseRetryAfter, toApiError } from '~~/shared/utils/errors'
 
 definePageMeta({ layout: 'plain' })
 
@@ -14,7 +14,9 @@ const OIDC_ERRORS: Record<string, string> = {
   size: '登入資訊太大，無法建立工作階段。請管理員減少 token 內的宣告（例如群組清單）後再登入。',
   unavailable: '身分提供者或 API 暫時無法使用，請稍後再試。',
 }
-const oidcError = computed(() => OIDC_ERRORS[String(route.query.error ?? '')])
+const oidcError = computed(() => route.query.error === 'busy'
+  ? errorMessage('RATE_LIMITED', 429, parseRetryAfter(route.query.retryAfter))
+  : OIDC_ERRORS[String(route.query.error ?? '')])
 const oidcLogin = computed(() => {
   const returnTo = typeof route.query.returnTo === 'string' ? route.query.returnTo : '/'
   return `/api/auth/oidc/login?${new URLSearchParams({ returnTo })}`

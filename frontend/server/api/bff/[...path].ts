@@ -3,7 +3,7 @@ import { resolveUpstream } from '../../utils/allowlist'
 import { readLimitedBody } from '../../utils/body'
 import { clientGone, relayResponse } from '../../utils/relay'
 import { endSession, problem, readSession } from '../../utils/session'
-import { callUpstream } from '../../utils/upstream'
+import { callUpstream, passRetryAfter } from '../../utils/upstream'
 
 const PASSED_HEADERS = ['content-type', 'content-disposition']
 
@@ -30,5 +30,6 @@ export default defineEventHandler(async (event) => {
     const value = response.headers.get(name)
     if (value) setResponseHeader(event, name, value)
   }
+  passRetryAfter(event, response)
   return relayResponse(event, response)
 })

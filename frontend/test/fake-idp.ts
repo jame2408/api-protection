@@ -21,6 +21,8 @@ export async function startFakeIdp() {
     apiStatus: 200, tokenRequests: 0, issuer: '', nonceOverride: '',
     /** 登入紀錄端點：null 時跟著 apiStatus（200 視為 204）。 */
     sessionStatus: null as number | null,
+    /** 只在 429 與 503 附上。 */
+    retryAfter: null as string | null,
     records: [] as { token: string | null, failure: string | null }[],
   }
 
@@ -38,7 +40,10 @@ export async function startFakeIdp() {
     request.on('data', chunk => (body += chunk))
     request.on('end', () => {
       const reply = (status: number, value: unknown) => {
-        response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+        const retryAfter = (status === 429 || status === 503) && state.retryAfter
+        response.writeHead(status, {
+          'content-type': 'application/json', ...(retryAfter && { 'retry-after': retryAfter }),
+        }).end(JSON.stringify(value))
       }
       if (request.url === '/.well-known/openid-configuration') {
         return reply(200, {

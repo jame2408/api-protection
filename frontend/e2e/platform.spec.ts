@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { fakeToken } from '../test/fake-token'
 import { login, tenantId } from './login'
 
 const menu = (page: Page) => page.getByRole('navigation', { name: '主選單' })
@@ -6,10 +7,10 @@ const menu = (page: Page) => page.getByRole('navigation', { name: '主選單' })
 /** 用同一個工作階段在介面之外改設定，模擬別的管理員。 */
 async function putSettings(page: Page, change: Record<string, unknown>) {
   const current = await (await page.request.get('/api/bff/admin/settings')).json()
-  const { maxGracePeriodDays, suspendedTenantBlocksKeys, securityEventRetentionDays, version } = current
+  const { updatedAt: _at, updatedBy: _by, ...editable } = current
   const response = await page.request.put('/api/bff/admin/settings', {
     headers: { origin: new URL(page.url()).origin },
-    data: { maxGracePeriodDays, suspendedTenantBlocksKeys, securityEventRetentionDays, version, ...change },
+    data: { ...editable, ...change },
   })
   expect(response.status()).toBe(200)
 }
@@ -53,6 +54,78 @@ test('PlatformAdmin 修改平台設定：儲存前確認並講明後果，版本
   await expect(page.getByRole('spinbutton', { name: '安全事件保留天數' })).toHaveValue('30')
 
   await putSettings(page, { maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90 })
+})
+
+test('管理 API 限速：範圍檢查、確認視窗列出變更、儲存後帶回', async ({ page }) => {
+  await login(page, { role: 'PlatformAdmin' })
+  await menu(page).getByRole('link', { name: '平台設定' }).click()
+
+  const general = page.getByRole('spinbutton', { name: '每位登入者的請求上限（每分鐘）' })
+  const heavy = page.getByRole('spinbutton', { name: '每位登入者的較重操作上限（每分鐘）' })
+  const anonymous = page.getByRole('spinbutton', { name: '每個未登入來源的請求上限（每分鐘）' })
+  await expect(general).toHaveValue('300')
+  await expect(heavy).toHaveValue('30')
+  await expect(anonymous).toHaveValue('60')
+  await expect(page.getByText('不是 API 金鑰的限流')).toBeVisible()
+
+  const save = page.getByRole('button', { name: '儲存', exact: true })
+  await heavy.fill('4')
+  await save.click()
+  await expect(page.getByRole('alert')).toContainText('較重操作上限須為 5 到 1000')
+
+  await general.fill('600')
+  await heavy.fill('10')
+  await anonymous.fill('20')
+  await save.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('每位登入者的請求上限（每分鐘）：300 → 600')
+  await expect(dialog).toContainText('每位登入者的較重操作上限（每分鐘）：30 → 10')
+  await expect(dialog).toContainText('每個未登入來源的請求上限（每分鐘）：60 → 20')
+  await dialog.getByRole('button', { name: '確認儲存' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(general).toHaveValue('600')
+
+  await putSettings(page, {
+    managementRequestsPerMinute: 300, heavyOperationsPerMinute: 30, anonymousRequestsPerMinute: 60,
+  })
+})
+
+test('查詢被限速：顯示要等幾秒，仍維持登入', async ({ page }) => {
+  await login(page, { role: 'PlatformAdmin', sub: 'fake-throttled' })
+  await menu(page).getByRole('link', { name: '平台設定' }).click()
+
+  const alert = page.getByRole('alert').filter({ hasText: 'RATE_LIMITED' }).first()
+  await expect(alert).toContainText('請求太頻繁，請在 12 秒後再試。')
+  await expect(page.getByTestId('session-role')).toBeVisible()
+})
+
+test('登入被限速：顯示要等幾秒，不說成權杖錯誤', async ({ page }) => {
+  await page.goto('/login')
+  await page.getByRole('textbox', { name: 'JWT' }).fill(fakeToken({ sub: 'fake-throttled-login' }))
+  await page.getByRole('button', { name: '登入' }).click()
+
+  await expect(page.getByRole('alert')).toContainText('請求太頻繁，請在 12 秒後再試。')
+  await expect(page).toHaveURL(/\/login$/)
+})
+
+test('安全事件的限速類型與原因有中文', async ({ page }) => {
+  await login(page, { role: 'PlatformAdmin' })
+  await page.route('**/api/bff/admin/security-events**', route => route.fulfill({
+    json: {
+      data: ['user', 'heavy', 'anonymous'].map(reason => ({
+        eventId: reason, type: 'RATE_LIMITED', reason, count: 1,
+        firstSeenAt: '2026-01-01T00:00:00Z', lastSeenAt: '2026-01-01T00:00:00Z',
+      })),
+      pagination: { nextCursor: null, hasMore: false },
+    },
+  }))
+  await menu(page).getByRole('link', { name: '安全事件' }).click()
+
+  const events = page.getByTestId('security-event')
+  await expect(events).toHaveCount(3)
+  await expect(events.nth(0)).toContainText('請求遭限速')
+  await expect(events.nth(1)).toContainText('較重操作上限')
+  await expect(events.nth(2)).toContainText('未登入來源')
 })
 
 test('SecurityAdmin 只能看平台設定；租戶角色沒有入口', async ({ page }) => {

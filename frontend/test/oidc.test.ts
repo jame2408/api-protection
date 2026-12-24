@@ -44,6 +44,7 @@ beforeEach(() => {
   idp.state.apiStatus = 200
   idp.state.nonceOverride = ''
   idp.state.sessionStatus = null
+  idp.state.retryAfter = null
   idp.state.records.length = 0
   Object.assign(config.oidc, { roleClaim: 'role', tenantIdClaim: 'tenantId', consumerIdClaim: 'consumerId' })
 })
@@ -349,7 +350,7 @@ describe('登入紀錄', () => {
       const response = await client.request('/api/auth/login', {
         method: 'POST', body: JSON.stringify({ token }), headers: { 'content-type': 'application/json' },
       })
-      return { client, status: response.status, body: await response.json() as { data?: { errorCode: string } } }
+      return { client, status: response.status, retryAfter: response.headers.get('retry-after'), body: await response.json() as { data?: { errorCode: string } } }
     }
     finally {
       config.oidc.issuer = issuer()
@@ -387,6 +388,26 @@ describe('登入紀錄', () => {
     const unknown = await paste(fakeToken())
     expect(unknown.status).toBe(502)
     expect(unknown.client.jar.size).toBe(0)
+  })
+
+  it('API 限速時回 429 與 Retry-After，不說成 token 錯誤、不建立工作階段', async () => {
+    idp.state.apiStatus = 429
+    idp.state.retryAfter = '12'
+    const { status, body, retryAfter, client } = await paste(fakeToken())
+
+    expect(status).toBe(429)
+    expect(body.data?.errorCode).toBe('RATE_LIMITED')
+    expect(retryAfter).toBe('12')
+    expect(client.jar.size).toBe(0)
+  })
+
+  it('OIDC 登入時 API 限速：導回登入頁帶等待秒數', async () => {
+    idp.state.apiStatus = 429
+    idp.state.retryAfter = '12'
+    const { location, client } = await login()
+
+    expect(location).toBe('/login?error=busy&retryAfter=12')
+    expect((await user(client)).user).toBeNull()
   })
 
   it.each(['not-a-jwt', 'a.b.c'])('格式不合的 token %s 也送去讓 API 記錄', async (token) => {

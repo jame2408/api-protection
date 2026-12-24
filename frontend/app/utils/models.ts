@@ -133,6 +133,10 @@ export interface PlatformSettings {
   maxGracePeriodDays: number
   suspendedTenantBlocksKeys: boolean
   securityEventRetentionDays: number
+  /** 管理 API 限速：每分鐘次數，各 API 副本分開計數。 */
+  managementRequestsPerMinute: number
+  heavyOperationsPerMinute: number
+  anonymousRequestsPerMinute: number
   /** 並行控制用；儲存時原樣帶回。 */
   version: string
   updatedAt: string | null
