@@ -22,10 +22,10 @@
 - **Wave 16**（ADR-034）：`frontend/` Nuxt 4 管理介面（BFF，token 不進瀏覽器腳本）、三個補充查詢端點、SecurityAdmin 唯讀檢視、可信代理、健康檢查、容器 image、`deploy/k8s/`、compose `app` profile。
 - **Wave 17–19**：Team Access（ADR-035：團隊、申請與核准、scope 平台核可與轉移、收回即撤銷）與其介面；OIDC 單一登入（ADR-036）；kind 叢集實測（`deploy/k8s/verify-local.sh`）；第三輪獨立審查 8 項修正。
 - **Wave 20–21**：請求簽章（ADR-037，RFC 9421、P-256、只存公鑰），由 scope 的 `requiresSignature` 決定是否強制且預設需要；介面可在瀏覽器產生金鑰；`samples/request-signing/` 為獨立實作的用戶端、參考 Gateway 與端到端腳本；第四輪獨立審查 8 項修正。
-- **Wave 22**（2026-12-24，ADR-038）：壓力與負載測試（`perf/`、`docs/performance.md`）並修正 13 項問題，第五輪獨立審查另修 14 項。單一副本（1 CPU）Bearer 可持續 1,037 → 4,578 RPS、簽章 816 → 1,953；超載快速回 503；另修正多副本遙測死結、稽核匯出耗盡記憶體、LOH 配置、停機日誌暴增。含 migration `StoreAuditExportsInChunks`。
+- **Wave 22**（2026-12-24，ADR-038）：壓力與負載測試（`perf/`、`docs/performance.md`）並修正 13 項問題，第五輪獨立審查另修 14 項。單一副本（1 CPU）Bearer 可持續 1,037 → 4,578 RPS、簽章 816 → 1,953；超載快速回 503；另修正多副本遙測死結、稽核匯出耗盡記憶體、LOH 配置、停機日誌暴增。叢集實測另修正當機副本的連線與鎖約兩小時不釋放（`cf69061`）。含 migration `StoreAuditExportsInChunks`。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
-**驗收證據**：full gate 綠（功能測試 657 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
+**驗收證據**：full gate 綠（功能測試 865 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
 
 ## 待驗證
 
