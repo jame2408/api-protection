@@ -9,6 +9,7 @@
 Accepted (2026-12-23)
 
 - 修訂 `docs/adr/adr-027-team-access-bc-and-sharedkernel-contract.md` §5 與 Implementation Rule 4 的適用範圍（見 §3）；其餘不變。
+- 2026-12-24 由 ADR-039 取代兩點：收回 scope 擁有權改為停用（§6）；租戶暫停期間其金鑰驗證失敗（§5）。
 - 2026-12-23 修訂：新增 §6（scope 需核可、擁有者可轉移與收回），取代 §3「只有 PlatformAdmin 能指派擁有者」的單向指派與 §5 中對應的範圍。
 - 依 `docs/adr/adr-030-discovery-freeze-scoped-lift.md` §4 解除 Team Access 場景凍結；場景須能指回 discovery 事實 R1–R13、裁決 H1–H6 或本 ADR。
 

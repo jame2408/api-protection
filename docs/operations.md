@@ -23,6 +23,9 @@ docker build -t <registry>/apikeymgmt/web:<版本> frontend
 
 全部以非 root 執行、可用唯讀根檔案系統（需可寫的 `/tmp`）。API 聽 8080，管理介面聽 3000（健康檢查
 `/api/health`）。base image 版本寫死在各 Dockerfile，安全性更新要改版號重建。
+`.github/workflows/security-scan.yml` 每週檢查套件與三個 image 的已知弱點，失敗時升級對應的套件或 base image。
+
+正式環境以 digest 指定 image（`deploy/k8s/overlays/example/kustomization.yaml` 有寫法）：tag 可以被改指到別的內容。
 
 本機試跑整套（開發用密碼與金鑰）：`docker compose --profile app up -d --build`，管理介面在
 `http://localhost:3000`，API 在 `http://localhost:8080`。
@@ -48,7 +51,12 @@ docker build -t <registry>/apikeymgmt/web:<版本> frontend
 kubectl -n apikeymgmt create secret generic apikeymgmt-api --from-env-file=<不入版控的檔案>
 ```
 
-- **`ApiKeyHashing__Pepper` 不可更換**：更換後所有已發出的金鑰都驗證不過。要另外備份。
+- **`ApiKeyHashing__Pepper` 不可更換**：更換後所有已發出的金鑰都驗證不過。要另外備份，而且不要和資料庫備份放在
+  一起：pepper 的作用就是讓只拿到資料庫的人無法驗證猜到的金鑰。
+- `Jwt__SigningKey` 以 `openssl rand -base64 32` 產生。持有它的人可以簽出任何角色的 token，正式環境建議改接 IdP，
+  API 就只需要 IdP 的公開金鑰。
+- 版本庫裡的開發用機密是公開的，非 Development 環境用到它們時，API 與管理介面都拒絕啟動。
+  `Security__AllowDevelopmentSecrets`、`NUXT_ALLOW_DEVELOPMENT_SECRETS` 只供本機 compose 放行，部署環境不要設。
 - 更換 `Jwt__SigningKey` 會讓既有 token 失效；更換 `NUXT_SESSION_PASSWORD` 會讓使用者重新登入。
 - Secret 改值後要 `kubectl rollout restart deployment/<名稱>` 才會生效。
 
@@ -140,7 +148,19 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 回滾：
 
 - 只退程式：把版本號改回舊版再 `kubectl apply -k`（或 `kubectl rollout undo`）。前提是舊版能在新 schema 上運作。
+- 已有停用的 scope（ADR-039）時不要退回較舊的版本：舊版讀不懂 `Disabled` 狀態。
 - 已建立簽章金鑰後不要退回不支援 ADR-037 的版本：舊版讀不了沒有 `KeyHash` 的列，也不會強制 scope 的簽章要求。`AddRequestSignatures` 的 down migration 在有簽章金鑰時會失敗。`ScopeThumbprintToTenant` 的 down migration 在兩個租戶登記過同一公鑰時會失敗。
+- 升到含 ADR-039 的版本前，先確認下列行為改變：
+  - 已暫停的租戶，其金鑰立刻驗證失敗（`TENANT_SUSPENDED`）。Gateway 要能處理這個錯誤碼。
+  - 找不到租戶的金鑰一律拒絕。升級前先查，結果應為空：
+
+    ```sql
+    SELECT k."Id", k."TenantId" FROM "ApiKeys" k
+    LEFT JOIN "Tenants" t ON t."Id" = k."TenantId" WHERE t."Id" IS NULL;
+    ```
+  - 寬限期上限由 365 天改為 7 天，超過的自動化輪替會回 400；已在寬限期內的金鑰不受影響。
+  - 之前收回過擁有權的 scope 仍開放給所有租戶，不會自動停用，要逐一檢查。
+  - 沿用版本庫開發用機密的環境會啟動失敗。換掉 pepper 會使已發出的金鑰全部失效。
 - 升到含 ADR-038 的版本後，失敗次數與失敗率規則只計入新版寫下的紀錄，最長一個規則窗口後才完整。
 - 修改熱路徑資料表（`ApiKeys`、`AccessPolicies`、`ScopeRegistry`）的欄位型別時，既有連線上已備妥的敘述會各失敗一次（SQLSTATE `0A000`）後恢復；在低流量時段執行或先重啟舊副本。
 - `StoreAuditExportsInChunks` 移除 `AuditExportJobs.Content`：滾動更新期間，舊版副本的稽核匯出（申請、查詢、下載）會失敗，其餘不受影響。
@@ -163,6 +183,65 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 - 寫法須是網路位址加前綴長度（`10.1.0.0/16`，單一位址寫 `/32`），不合法時啟動失敗。
 - validate-key 的 IP 白名單比對請求 body 的 `sourceIp`，與此設定無關。
 - 放在管理介面前面的反向代理或 Ingress 必須保留原始 `Host` 標頭，否則狀態變更請求的 `Origin` 檢查會失敗。
+
+## 正式環境的安全設定
+
+**連線加密**。應用程式接受未加密的連線（本機開發需要），啟動時各記一筆 Warning。正式環境要在連線字串指定：
+
+| 對象 | 設定 |
+|:-----|:-----|
+| PostgreSQL | `SSL Mode=VerifyFull;Root Certificate=<CA 路徑>`。`Require` 只加密、不驗證對方身分 |
+| Redis | `ssl=true` |
+| RabbitMQ | `amqps://` |
+
+**對外入口**
+
+- Ingress 只收 HTTPS，HTTP 一律轉址。管理介面在 cookie 設為 secure 時會送 HSTS；TLS 在 Ingress 終止，憑證由它管理。
+- `/api/internal/*`、`/internal/*`、`/health/*` 不對外。
+- `NetworkPolicy` 只決定連不連得到。能在叢集建立 Pod 的人都能加上 `apikeymgmt/api-client` label，所以 `System` 角色的
+  token 只發給 Gateway 與內部自動化。
+
+**權限**
+
+- RabbitMQ：API 的帳號要能建立 exchange 與佇列並讀寫。Gateway 等訂閱者用另外的帳號，只給自己佇列的設定與讀取，
+  不給事件 exchange 的寫入：能寫入的人可以偽造領域事件，包括稽核紀錄的來源。
+- namespace 加上 Pod Security 標籤 `pod-security.kubernetes.io/enforce: restricted`，本專案的 Pod 都符合。
+- 稽核紀錄擋得住執行期帳號的竄改，擋不住資料庫的擁有者與 superuser。需要更強的保證時，定期匯出到另一個不可改寫的儲存。
+
+**登入時間**。登出會清掉瀏覽器的 cookie，但已被複製走的 cookie 在 access token 到期前仍可使用。IdP 的 access token
+效期建議 15 到 30 分鐘。
+
+## 平台設定
+
+管理介面「平台設定」頁（`/settings`），或 `PUT /api/v1/admin/settings`。只有 PlatformAdmin 能改，SecurityAdmin 可讀。
+變更立即生效，每次都進稽核：在「稽核」頁把紀錄範圍切到「平台」查看。
+
+| 設定 | 預設 | 說明 |
+|:-----|:-----|:-----|
+| 寬限期上限 | 7 天 | 輪替後舊金鑰最長還能用多久（1–365）。只影響之後的輪替 |
+| 暫停租戶時停用其金鑰 | 是 | 關閉後，暫停的租戶不能建立金鑰，但既有金鑰照常可用 |
+| 安全事件保留天數 | 90 天 | 7–365，到期由背景工作刪除 |
+
+## 安全事件
+
+管理介面「安全事件」頁（`/security-events`），PlatformAdmin 與 SecurityAdmin 可查。它記錄被拒絕的嘗試與管理介面登入；
+誰改了什麼看稽核紀錄。目前只記錄，不主動通知。
+
+| 類型 | 何時記錄 | 留意 |
+|:-----|:---------|:-----|
+| `TOKEN_REJECTED` | 登入權杖缺少、過期、驗章失敗或內容不合 | `reason` 為 `invalid_signature` 且次數高：有人在偽造 |
+| `ROLE_DENIED` | 角色不足 | 同一人反覆出現 |
+| `CROSS_TENANT_DENIED` | 存取別的租戶被拒 | 正常使用不會發生，出現就查 |
+| `CROSS_TENANT_ACCESS` | 平台角色存取租戶資料 | 核對是否有對應的工作 |
+| `API_KEY_REJECTED` | API 金鑰驗證失敗 | 同一來源大量 `INVALID_KEY`：有人在猜金鑰 |
+| `SIGNATURE_REJECTED` | 請求簽章未通過 | 新接入者多半是整合錯誤 |
+| `CONSOLE_LOGIN_SUCCEEDED` | 管理介面登入成功 | 不尋常的時間或來源 |
+
+- 同一分鐘內相同的事件合併成一列，看「次數」。每個副本每分鐘每種類型最多 500 種組合，其餘併入 `overflow`；看到它代表
+  來源非常分散，要到 Gateway 的存取紀錄看細節。
+- **使用者打錯密碼不在這裡**。接 IdP 後，密碼由 IdP 檢查，要看 IdP 的登入紀錄。
+- 來源 IP 要正確，須先設定「可信代理與反向代理」。API 金鑰的來源 IP 是 Gateway 在請求內容送來的 `sourceIp`。
+- 指標 `apikeymgmt.security_events.dropped` 增加，代表寫入跟不上而有事件遺失。
 
 ## Ingress 需求
 
@@ -229,7 +308,7 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
    post-logout redirect URI `<管理介面 origin>/login`。client id 不可與 API 的 audience 相同，否則 ID token 也會被 API 收下。
 3. access token 帶角色、`tenantId`、`consumerId` claim（名稱可對應）。這三者只能由管理者指派，使用者不得自行修改。
 4. Gateway 等系統呼叫者另建 client credentials 的 client，指派 `System` 角色，audience 同上。
-5. access token 效期就是管理介面的登入時間（上限 8 小時，不使用 refresh token），依需要設定。
+5. access token 效期就是管理介面的登入時間（上限 8 小時，不使用 refresh token），建議 15 到 30 分鐘。
 
 ### 設定
 
@@ -249,6 +328,8 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 
 - API 與管理介面都要能連到 IdP。`deploy/k8s/base/networkpolicy.yaml` 把管理介面的 egress 限在 API 與 DNS，
   接 IdP 時要在 overlay 另加一條放行 IdP 的 `NetworkPolicy`。
+- 管理介面等 API 的回應標頭最多 30 秒；下載期間 60 秒沒有進展就中斷，使用者會看到不完整的檔案（日誌
+  `[bff] stream idle timeout`）。
 - 使用者看到的網址必須等於 `NUXT_APP_ORIGIN`，換一個主機名稱開啟會在 callback 失敗。
 - session cookie 的大小限制見「Ingress 需求」。
 
@@ -278,11 +359,12 @@ docker compose --profile oidc down -v
 
 - 每項去空白後須為 1 至 200 字元，否則拒絕啟動，訊息指出索引。寫成單一字串（漏寫索引）同樣拒絕啟動。
 - 有設定項目時，資料庫須可連線且已套用 migration，否則啟動失敗。
-- 只新增不刪除：從設定移除不會影響資料表與既有金鑰。要停用某個 scope 需直接處理 `ScopeRegistry` 資料表，之後新金鑰才無法選用它。
+- 只新增不刪除：從設定移除不會影響資料表與既有金鑰。要停用某個 scope，用 `PUT /api/v1/admin/scopes/{scope}/owner` 帶
+  `{"teamId": null}`，之後不能再用它建立或輪替金鑰，既有金鑰仍有效。同步不會把停用的 scope 改回可用。
 - 設定檔的 scope 是平台核可、無擁有者的。團隊自行註冊的 scope 要經 PlatformAdmin 核可才能使用（ADR-035 §6）。
 - 設定檔的名稱已被團隊擁有或待核可時，啟動記一筆 Error 指出名稱，資料不變、服務照常啟動。處理方式：待核可者在
   管理介面（或 `POST /api/v1/admin/scopes/{scope}/reject`）拒絕；已擁有者確認是否誤註冊，要收回就用
-  `PUT /api/v1/admin/scopes/{scope}/owner` 帶 `{"teamId": null}`。
+  `PUT /api/v1/admin/scopes/{scope}/owner` 帶 `{"teamId": null}`（狀態變為停用），再以 `approve` 端點開放給所有租戶。
 - 未設定且資料表為空時，啟動記一筆 Warning，此時無法建立任何金鑰。
 
 ## 請求簽章（ADR-037）

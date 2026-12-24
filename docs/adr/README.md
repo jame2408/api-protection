@@ -44,3 +44,4 @@
 | [036](adr-036-oidc-identity-provider.md) | 2026-12-23 | 外部身分提供者：API 以 OIDC 金鑰驗章，管理介面走授權碼流程 |
 | [037](adr-037-http-message-signatures.md) | 2026-12-23 | 請求簽章：RFC 9421 非對稱簽章金鑰，由 scope 決定是否強制 |
 | [038](adr-038-hotpath-capacity-and-overload.md) | 2026-12-24 | 驗證熱路徑的容量與超載行為 |
+| [039](adr-039-security-hardening-and-platform-settings.md) | 2026-12-24 | 資安測試後的收斂：輪替、暫停與收回的語意，平台設定，安全事件 |
