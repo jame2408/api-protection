@@ -197,11 +197,11 @@ Transaction {
 
 #### 輪替時的策略處理
 
-新金鑰 Key B 建立時，建立**全新的 AccessPolicy**（預設值），不自動繼承 Key A 的策略配置。
+新金鑰 Key B 建立時，建立新的 AccessPolicy，IP 白名單與速率限制**複製自 Key A**（同一交易，經 SharedKernel 的 `IAccessPolicyService.CopyPolicyAsync`）。
 
-理由：自動繼承可能導致安全問題——Key A 的 IP 白名單可能不適用於 Key B 的部署環境。強制重新設定是 Design Doc 設計原則 #4「體驗即安全」的體現。
+理由：輪替只更換憑證。若給預設值（不限 IP、系統預設限流），每次輪替都會靜默放寬限制。
 
-> **開放討論**：是否提供可選的 `copyPolicyFrom` 參數讓 Consumer 主動選擇繼承？留待 Step 4 的 Command 設計時決定。
+Key A 查無 policy 時拒絕輪替（`POLICY_NOT_FOUND`），不以預設值代替。
 
 #### 失敗處理
 

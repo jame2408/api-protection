@@ -66,7 +66,8 @@ Side Effect:
   2. 設定 Key B.predecessorKeyId = Key A.id
   3. 設定 Key A.graceDeadline = now + gracePeriod（或系統預設值）
   4. ApiKeyFactory 產生 Key B 的金鑰材料
-  5. 同一交易內為 Key B 建立 AccessPolicy（I2: Partnership）
+  5. 同一交易內為 Key B 建立 AccessPolicy，複製 Key A 的 IP 白名單與速率限制（I2: Partnership）
+     Key A 查無 policy → POLICY_NOT_FOUND
   6. 回傳 Key B 明文（Display Once）
 ```
 

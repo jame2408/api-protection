@@ -736,6 +736,8 @@ JWT Claims：
 
 > ⚠️ **Display Once**：`newKey.rawKey` 僅在此回應中出現一次。
 
+新金鑰的 IP 白名單與速率限制複製自原金鑰。
+
 **Errors：**
 
 | errorCode | HTTP | 條件 |
@@ -745,6 +747,7 @@ JWT Claims：
 | INVALID_STATE_TRANSITION | 409 | 金鑰狀態非 Active |
 | ROTATION_IN_PROGRESS | 409 | 同 Consumer + Environment 下已有 Rotating 金鑰（INV-4） |
 | KEY_ALREADY_EXPIRED | 409 | 金鑰已到期，無法輪替 |
+| POLICY_NOT_FOUND | 409 | 原金鑰查無存取策略（資料異常） |
 | VALIDATION_ERROR | 400 | `gracePeriod` 格式錯誤、非正值或超過 365 天 |
 
 ---

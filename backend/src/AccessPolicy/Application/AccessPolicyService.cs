@@ -20,4 +20,18 @@ public class AccessPolicyService(IAccessPolicyRepository repository, TimeProvide
         repository.Add(policy);
         return CreatePolicyResult.Created(policy.Id);
     }
+
+    public async Task<CreatePolicyResult> CopyPolicyAsync(
+        Guid sourceKeyId, Guid keyId, string tenantId, CancellationToken cancel = default)
+    {
+        var source = await repository.ReadByKeyIdAsync(sourceKeyId, tenantId, cancel);
+        if (source is null)
+        {
+            return CreatePolicyResult.Rejected(AccessPolicyFailureCodes.SourcePolicyNotFound);
+        }
+
+        var policy = AccessPolicyEntity.CreateCopy(source, keyId, clock.GetUtcNow());
+        repository.Add(policy);
+        return CreatePolicyResult.Created(policy.Id);
+    }
 }

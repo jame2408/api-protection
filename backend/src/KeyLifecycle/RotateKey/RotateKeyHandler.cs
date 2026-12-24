@@ -84,12 +84,10 @@ public class RotateKeyHandler(
         if (credential.IsFailure)
             return credential.Error;
 
-        // 6. Create AccessPolicy (I2) for Key B — gets policyId before creating the key, same
-        //    call-time sequencing as CreateApiKeyHandler (same DI scope / DbContext = same
-        //    transaction).
+        // 6. Create AccessPolicy (I2) for Key B — same allowlist and rate limit as Key A, committed
+        //    with Key B (same DI scope / DbContext = same transaction).
         var keyBId = Guid.NewGuid();
-        var policy = await accessPolicyService.CreateDefaultPolicyAsync(
-            keyBId, command.TenantId, cancel);
+        var policy = await accessPolicyService.CopyPolicyAsync(keyA.Id, keyBId, command.TenantId, cancel);
         if (policy.ErrorCode is not null)
             return FailureProvider.CreateFailure(policy.ErrorCode);
 

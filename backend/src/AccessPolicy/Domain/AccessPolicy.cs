@@ -16,6 +16,15 @@ public class AccessPolicy : AggregateRoot<Guid>
     private AccessPolicy() { }
 
     public static AccessPolicy CreateDefault(Guid keyId, string tenantId, DateTimeOffset now)
+        => New(keyId, tenantId, [], RateLimitConfig.SystemDefault(), now);
+
+    public static AccessPolicy CreateCopy(AccessPolicy source, Guid keyId, DateTimeOffset now)
+        // record 複本：EF 不允許兩個 entity 共用同一個 complex value。
+        => New(keyId, source.TenantId, [.. source.IpAllowlist], source.RateLimitConfig with { }, now);
+
+    private static AccessPolicy New(
+        Guid keyId, string tenantId, IReadOnlyList<string> ipAllowlist, RateLimitConfig rateLimit,
+        DateTimeOffset now)
     {
         var policy = new AccessPolicy
         {
@@ -23,7 +32,8 @@ public class AccessPolicy : AggregateRoot<Guid>
             KeyId = keyId,
             TenantId = tenantId,
             CreatedAt = now,
-            RateLimitConfig = RateLimitConfig.SystemDefault(),
+            IpAllowlist = ipAllowlist,
+            RateLimitConfig = rateLimit,
         };
 
         policy.AddDomainEvent(new PolicyCreated(
