@@ -1,0 +1,450 @@
+using ApiKeyManagement.FunctionalTests.Infrastructure;
+using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.Monitoring.EvaluateSecurityAlerts;
+using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.TestInfrastructure;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ApiKeyManagement.FunctionalTests.Messaging;
+
+/// <summary>When repeated security events become an alert, and when somebody is told.</summary>
+[Collection(MessagingTestGroup.Name)]
+public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAsyncLifetime
+{
+    private const string Ip = "203.0.113.5";
+    private static readonly string KeyId = "33333333-3333-3333-3333-333333333333";
+
+    private readonly ManualTimeProvider _clock = new();
+    private int _alreadySent;
+
+    private RecordingNotificationSender Sender
+        => (RecordingNotificationSender)fixture.Factory.Services.GetRequiredService<INotificationSender>();
+
+    private Notification[] Sent => Sender.Sent.Skip(_alreadySent).ToArray();
+
+    public async Task InitializeAsync()
+    {
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        _alreadySent = Sender.Sent.Count;
+        await ClearAsync();
+    }
+
+    public Task DisposeAsync() => ClearAsync();
+
+    [Theory]
+    [InlineData("KEY_GUESSING", "API_KEY_REJECTED", "KEY_NOT_FOUND", 50, "High", "SourceIp")]
+    [InlineData("KEY_GUESSING", "API_KEY_REJECTED", "KEY_FORMAT_INVALID", 50, "High", "SourceIp")]
+    [InlineData("TOKEN_FORGERY", "TOKEN_REJECTED", "invalid_signature", 20, "High", "SourceIp")]
+    [InlineData("TOKEN_FORGERY", "TOKEN_REJECTED", "invalid_claims", 20, "High", "SourceIp")]
+    [InlineData("TOKEN_FORGERY", "TOKEN_REJECTED", "invalid", 20, "High", "SourceIp")]
+    [InlineData("CROSS_TENANT_ATTEMPT", "CROSS_TENANT_DENIED", "tenant", 1, "High", "Subject")]
+    [InlineData("REVOKED_KEY_USED", "API_KEY_REJECTED", "KEY_REVOKED", 10, "Medium", "Key")]
+    public async Task ARule_FiresAtItsThresholdAndNotOneBefore(
+        string type, string eventType, string reason, int threshold, string severity, string targetKind)
+    {
+        if (threshold > 1)
+            await RecordAsync(eventType, reason, threshold - 1);
+
+        await EvaluateAsync();
+
+        (await AlertsAsync()).Should().BeEmpty();
+
+        await RecordAsync(eventType, reason, 1);
+        await EvaluateAsync();
+
+        var alert = (await AlertsAsync()).Should().ContainSingle().Subject;
+        var expected = targetKind switch { "SourceIp" => Ip, "Subject" => "intruder", _ => KeyId };
+        (alert.Type, alert.Target, alert.Count, alert.Status, alert.Threshold)
+            .Should().Be((type, expected, threshold, AlertStatus.Open, threshold));
+        alert.TenantId.Should().Be(targetKind == "SourceIp" ? null : "tenant-a");
+        alert.LastNotifiedAt.Should().Be(_clock.GetUtcNow());
+        var notification = Sent.Should().ContainSingle().Subject;
+        notification.TenantId.Should().Be("platform");
+        notification.Data.Should().Contain(new Dictionary<string, string>
+        {
+            ["type"] = type,
+            ["severity"] = severity,
+            ["alertCount"] = "1",
+            ["recipientRole"] = "SecurityAdmin",
+            ["alertId"] = alert.Id.ToString(),
+            ["target"] = expected,
+            ["count"] = $"{threshold}",
+        });
+        notification.Message.Should().Contain(expected).And.Contain($"{threshold} 次").And.Contain("UTC");
+    }
+
+    [Theory]
+    [InlineData("API_KEY_REJECTED", "KEY_EXPIRED")]
+    [InlineData("API_KEY_REJECTED", "SCOPE_INSUFFICIENT")]
+    [InlineData("TOKEN_REJECTED", "expired")]
+    [InlineData("TOKEN_REJECTED", "missing")]
+    [InlineData("TOKEN_REJECTED", "KEY_NOT_FOUND")]
+    [InlineData("CROSS_TENANT_DENIED", "consumer")]
+    [InlineData("CROSS_TENANT_ACCESS", "tenant")]
+    [InlineData("SIGNATURE_REJECTED", "KEY_REVOKED")]
+    public async Task OtherEvents_DoNotCount(string eventType, string reason)
+    {
+        await RecordAsync(eventType, reason, 1000);
+
+        await EvaluateAsync();
+
+        (await AlertsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task EventsBeforeTheWindow_DoNotCount()
+    {
+        await RecordAsync("API_KEY_REJECTED", "KEY_NOT_FOUND", 10, ago: TimeSpan.FromMinutes(6));
+        await RecordAsync("API_KEY_REJECTED", "KEY_NOT_FOUND", 49);
+
+        await EvaluateAsync();
+
+        (await AlertsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TheCount_AccumulatesEveryEventExactlyOnce()
+    {
+        var row = await GuessAsync(50);
+        await EvaluateAsync();
+        await EvaluateAsync();
+        await CountShouldBeAsync(50);
+
+        await GrowAsync(row, 5);
+        await EvaluateAsync();
+        await CountShouldBeAsync(55);
+
+        // 下一分鐘才寫進上一分鐘那一列（寫入端的批次延遲），仍要算到。
+        _clock.Advance(TimeSpan.FromSeconds(40));
+        await GrowAsync(row, 1);
+        await GuessAsync(7);
+        await EvaluateAsync();
+        await EvaluateAsync();
+        await CountShouldBeAsync(63);
+
+        for (var minute = 0; minute < 10; minute++)
+        {
+            _clock.Advance(TimeSpan.FromMinutes(1));
+            await EvaluateAsync();
+        }
+
+        await CountShouldBeAsync(63);
+
+        // 未達門檻的量也屬於同一波攻擊。
+        await GuessAsync(3);
+        await EvaluateAsync();
+        await CountShouldBeAsync(66);
+        (await AlertsAsync()).Single().LastSeenAt.Should().Be(_clock.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task AWindowOfOneMinute_LosesNothingBetweenRounds()
+    {
+        await ConfigureAsync("KEY_GUESSING", threshold: 1, windowMinutes: 1);
+        await GuessAsync(1);
+        await EvaluateAsync();
+
+        for (var round = 0; round < 6; round++)
+        {
+            await GuessAsync(1);
+            _clock.Advance(TimeSpan.FromSeconds(30));
+            await EvaluateAsync();
+        }
+
+        await CountShouldBeAsync(7);
+    }
+
+    [Fact]
+    public async Task AContinuingAttack_IsAnnouncedAgainOnlyAfterTheCooldown()
+    {
+        await GuessAsync(50);
+        await EvaluateAsync();
+
+        _clock.Advance(TimeSpan.FromMinutes(30));
+        await GuessAsync(50);
+        await EvaluateAsync();
+        Sent.Should().ContainSingle();
+
+        _clock.Advance(TimeSpan.FromMinutes(31));
+        await GuessAsync(50);
+        await EvaluateAsync();
+
+        Sent.Should().HaveCount(2);
+        Sent[^1].Data["count"].Should().Be("150");
+    }
+
+    [Fact]
+    public async Task NothingNewSinceTheLastNotification_IsNotAnnouncedAgain()
+    {
+        await ConfigureAsync("REVOKED_KEY_USED", threshold: 10, windowMinutes: 60, cooldownMinutes: 5);
+        await RecordAsync("API_KEY_REJECTED", "KEY_REVOKED", 10);
+        await EvaluateAsync();
+
+        _clock.Advance(TimeSpan.FromMinutes(6));
+        await EvaluateAsync();
+
+        Sent.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task AnAcknowledgedAlert_KeepsCountingInSilence()
+    {
+        await GuessAsync(50);
+        await EvaluateAsync();
+        await ChangeAsync(alert => alert.Acknowledge("admin", _clock.GetUtcNow()));
+
+        _clock.Advance(TimeSpan.FromMinutes(61));
+        await GuessAsync(50);
+        await EvaluateAsync();
+
+        Sent.Should().ContainSingle();
+        await CountShouldBeAsync(100);
+    }
+
+    [Fact]
+    public async Task AResolvedAlert_IsReplacedOnlyByEventsAfterTheResolution()
+    {
+        await GuessAsync(50);
+        await EvaluateAsync();
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        await ChangeAsync(alert => alert.Resolve("admin", "blocked", _clock.GetUtcNow()));
+
+        await EvaluateAsync();
+        (await AlertsAsync()).Should().ContainSingle();
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await GuessAsync(49);
+        await EvaluateAsync();
+        (await AlertsAsync()).Should().ContainSingle();
+
+        await GuessAsync(1);
+        await EvaluateAsync();
+
+        var alerts = await AlertsAsync();
+        alerts.Should().HaveCount(2);
+        alerts.Single(a => a.Status == AlertStatus.Open).Count.Should().Be(50);
+        alerts.Single(a => a.Status == AlertStatus.Resolved).Count.Should().Be(50);
+
+        // 開新告警後的累計也不得把舊事件算回來。
+        _clock.Advance(TimeSpan.FromMinutes(2));
+        await EvaluateAsync();
+        (await AlertsAsync()).Single(a => a.Status == AlertStatus.Open).Count.Should().Be(50);
+    }
+
+    [Fact]
+    public async Task EventsWithoutATarget_StillRaiseAnAlert()
+    {
+        await RecordAsync("API_KEY_REJECTED", "overflow", 50, sourceIp: string.Empty);
+
+        await EvaluateAsync();
+
+        var alert = (await AlertsAsync()).Should().ContainSingle().Subject;
+        alert.Target.Should().BeEmpty();
+        var notification = Sent.Should().ContainSingle().Subject;
+        notification.Data.Should().NotContainKey("target");
+        notification.Message.Should().Contain("來源分散或不明");
+    }
+
+    [Fact]
+    public async Task ANotificationThatFails_IsSentOnALaterRound()
+    {
+        await GuessAsync(50);
+        await RecordAsync("CROSS_TENANT_DENIED", "tenant", 1);
+        using (Sender.FailWhen(n => n.Data.GetValueOrDefault("type") == "KEY_GUESSING"))
+            await EvaluateAsync();
+
+        Sent.Should().ContainSingle().Which.Data["type"].Should().Be("CROSS_TENANT_ATTEMPT");
+        (await AlertsAsync()).Single(a => a.Type == "KEY_GUESSING").LastNotifiedAt.Should().BeNull();
+
+        await EvaluateAsync();
+
+        Sent.Should().HaveCount(2);
+        (await AlertsAsync()).Single(a => a.Type == "KEY_GUESSING").LastNotifiedAt.Should().Be(_clock.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task OneRule_SendsAtMostOneMessageEveryFiveMinutes()
+    {
+        await GuessAsync(60, "192.0.2.1");
+        await GuessAsync(50, "192.0.2.2");
+        await EvaluateAsync();
+
+        var merged = Sent.Should().ContainSingle().Subject;
+        merged.Data["alertCount"].Should().Be("2");
+        merged.Data.Should().NotContainKeys("alertId", "target", "count");
+        merged.Message.Should().Contain("192.0.2.1").And.Contain("192.0.2.2").And.Contain("110 次");
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await GuessAsync(50, "192.0.2.3");
+        await EvaluateAsync();
+        Sent.Should().ContainSingle();
+
+        _clock.Advance(TimeSpan.FromMinutes(4));
+        await EvaluateAsync();
+
+        Sent.Should().HaveCount(2);
+        Sent[^1].Data["target"].Should().Be("192.0.2.3");
+    }
+
+    [Fact]
+    public async Task OnlyTheBusiestTargetsAreListed_AndTheRestAreTakenOnLaterRounds()
+    {
+        for (var i = 1; i <= 101; i++)
+            await RecordAsync("CROSS_TENANT_DENIED", "tenant", 200 - i, subject: $"user-{i:000}");
+
+        await EvaluateAsync();
+
+        (await AlertsAsync()).Should().HaveCount(100).And.NotContain(a => a.Target == "user-101");
+        var message = Sent.Should().ContainSingle().Subject.Message;
+        message.Should().Contain("user-010").And.NotContain("user-011").And.Contain("另有 90 個");
+
+        await EvaluateAsync();
+
+        (await AlertsAsync()).Should().HaveCount(101);
+    }
+
+    [Fact]
+    public async Task ADisabledRule_IsNotEvaluated()
+    {
+        await ConfigureAsync("KEY_GUESSING", enabled: false);
+        await GuessAsync(1000);
+
+        await EvaluateAsync();
+
+        (await AlertsAsync()).Should().BeEmpty();
+        Sent.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ARuleThatFails_DoesNotStopTheOthers()
+    {
+        await GuessAsync(50);
+        await RecordAsync("CROSS_TENANT_DENIED", "tenant", 1);
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var statistics = new FailingFor(
+            "KEY_GUESSING", scope.ServiceProvider.GetRequiredService<ISecurityEventStatistics>());
+
+        var result = await ActivatorUtilities
+            .CreateInstance<EvaluateSecurityAlertsHandler>(scope.ServiceProvider, _clock, statistics)
+            .HandleAsync();
+
+        result.Value.Errors.Should().ContainSingle();
+        (await AlertsAsync()).Should().ContainSingle().Which.Type.Should().Be("CROSS_TENANT_ATTEMPT");
+    }
+
+    private Task<Guid> GuessAsync(long count, string sourceIp = Ip)
+        => RecordAsync("API_KEY_REJECTED", "KEY_NOT_FOUND", count, sourceIp: sourceIp);
+
+    private async Task<Guid> RecordAsync(
+        string type, string reason, long count, TimeSpan ago = default, string sourceIp = Ip,
+        string subject = "intruder")
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var at = _clock.GetUtcNow() - ago;
+        var id = Guid.NewGuid();
+        db.SecurityEvents.Add(new()
+        {
+            EventId = id,
+            Type = type,
+            Reason = reason,
+            SourceIp = sourceIp,
+            Subject = subject,
+            TenantId = "tenant-a",
+            KeyId = Guid.Parse(KeyId),
+            Count = count,
+            FirstSeenAt = at,
+            LastSeenAt = at,
+        });
+        await db.SaveChangesAsync();
+
+        return id;
+    }
+
+    private async Task GrowAsync(Guid eventId, long by)
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().SecurityEvents
+            .Where(e => e.EventId == eventId)
+            .ExecuteUpdateAsync(set => set.SetProperty(e => e.Count, e => e.Count + by));
+    }
+
+    private async Task EvaluateAsync()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+
+        var result = await ActivatorUtilities
+            .CreateInstance<EvaluateSecurityAlertsHandler>(scope.ServiceProvider, _clock)
+            .HandleAsync();
+
+        result.Value.Errors.Should().BeEmpty();
+    }
+
+    private async Task ConfigureAsync(
+        string type, bool enabled = true, int? threshold = null, int? windowMinutes = null, int cooldownMinutes = 60)
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var settings = SecurityAlertSettings.CreateDefault();
+        var rules = settings.Rules
+            .Select(r => r.Type == type
+                ? r with
+                {
+                    Enabled = enabled,
+                    Threshold = threshold ?? r.Threshold,
+                    WindowMinutes = windowMinutes ?? r.WindowMinutes,
+                }
+                : r)
+            .ToList();
+        settings.Change(cooldownMinutes, rules, new Actor(ActorType.User, "root", "root"), _clock.GetUtcNow());
+        db.SecurityAlertSettings.Add(settings);
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<List<SecurityEventAlert>> AlertsAsync()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().SecurityEventAlerts
+            .AsNoTracking().ToListAsync();
+    }
+
+    private async Task ChangeAsync(Func<SecurityEventAlert, Result<SecurityEventAlert, Failure>> change)
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        change(await db.SecurityEventAlerts.SingleAsync()).IsSuccess.Should().BeTrue();
+        await db.SaveChangesAsync();
+    }
+
+    private async Task CountShouldBeAsync(long expected)
+        => (await AlertsAsync()).Should().ContainSingle().Which.Count.Should().Be(expected);
+
+    private async Task ClearAsync()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.SecurityEvents.ExecuteDeleteAsync();
+        await db.SecurityEventAlerts.ExecuteDeleteAsync();
+        await db.SecurityAlertSettings.ExecuteDeleteAsync();
+    }
+
+    private sealed class FailingFor(string type, ISecurityEventStatistics inner) : ISecurityEventStatistics
+    {
+        public Task<IReadOnlyList<string>> OffendingTargetsAsync(
+            SecurityAlertDefinition definition, DateTimeOffset since, long threshold, int take,
+            CancellationToken cancel = default)
+            => definition.Type == type
+                ? Task.FromException<IReadOnlyList<string>>(new TimeoutException("unavailable"))
+                : inner.OffendingTargetsAsync(definition, since, threshold, take, cancel);
+
+        public Task<IReadOnlyList<TargetActivity>> ActivityAsync(
+            SecurityAlertDefinition definition, IReadOnlyCollection<string> targets, DateTimeOffset from,
+            DateTimeOffset boundary, DateTimeOffset windowStart, CancellationToken cancel = default)
+            => inner.ActivityAsync(definition, targets, from, boundary, windowStart, cancel);
+    }
+}

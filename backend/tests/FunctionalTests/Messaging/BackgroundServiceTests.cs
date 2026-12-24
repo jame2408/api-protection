@@ -6,6 +6,7 @@ using ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
 using ApiKeyManagement.KeyLifecycle.ExpireKey;
 using ApiKeyManagement.Monitoring.CalculateUsageBaselines;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
+using ApiKeyManagement.Monitoring.EvaluateSecurityAlerts;
 using ApiKeyManagement.Monitoring.RetryLockDeadLetters;
 using ApiKeyManagement.SharedKernel.Domain;
 using FluentAssertions;
@@ -31,6 +32,7 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         KeyLifecycleInterval = TimeSpan.FromMilliseconds(20),
         AuditExportInterval = TimeSpan.FromMilliseconds(20),
         DetectionInterval = TimeSpan.FromMilliseconds(20),
+        SecurityAlertInterval = TimeSpan.FromMilliseconds(20),
         BaselineCalculationInterval = TimeSpan.FromMilliseconds(20),
         DeadLetterRetryInterval = TimeSpan.FromMilliseconds(20)
     });
@@ -188,8 +190,24 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
     }
 
+    [Fact]
+    public async Task SecurityAlertJob_EvaluatesEveryRound()
+    {
+        var alerts = new FakeSecurityAlerts();
+        await using var services = new ServiceCollection()
+            .AddSingleton<IEvaluateSecurityAlertsHandler>(alerts)
+            .BuildServiceProvider();
+        using var job = new SecurityAlertBackgroundService(
+            services.GetRequiredService<IServiceScopeFactory>(), FastJobs,
+            NullLogger<SecurityAlertBackgroundService>.Instance);
+
+        await job.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => Task.FromResult(alerts.Runs >= 2));
+        await job.StopAsync(CancellationToken.None).WaitAsync(Timeout);
+    }
+
     [Theory]
-    [InlineData(null, 10)]
+    [InlineData(null, 11)]
     [InlineData("false", 0)]
     public void AddBackgroundJobs_IsEnabledUnlessConfiguredOff(string? enabled, int hostedServices)
     {
@@ -233,6 +251,20 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         {
             DateTime.UtcNow.Should().BeBefore(deadline, "the background service should have acted by now");
             await Task.Delay(20);
+        }
+    }
+
+    private sealed class FakeSecurityAlerts : IEvaluateSecurityAlertsHandler
+    {
+        private int _runs;
+
+        public int Runs => Volatile.Read(ref _runs);
+
+        public Task<Result<EvaluateSecurityAlertsResponse, Failure>> HandleAsync(CancellationToken cancel = default)
+        {
+            Interlocked.Increment(ref _runs);
+            var response = new EvaluateSecurityAlertsResponse(0) { Errors = [new TimeoutException("rule")] };
+            return Task.FromResult<Result<EvaluateSecurityAlertsResponse, Failure>>(response);
         }
     }
 

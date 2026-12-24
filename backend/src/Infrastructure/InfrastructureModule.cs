@@ -89,6 +89,8 @@ public static class InfrastructureModule
         services.AddScoped<ISecurityAlertRepository, SecurityAlertRepository>();
         services.AddScoped<ISecurityAlertReadRepository, SecurityAlertRepository>();
         services.AddScoped<ISecurityAlertSettingsRepository, SecurityAlertSettingsRepository>();
+        services.AddScoped<ISecurityEventAlertRepository, SecurityEventAlertRepository>();
+        services.AddScoped<ISecurityEventStatistics, SecurityEventStatistics>();
         services.AddScoped<IUsageBaselineRepository, UsageBaselineRepository>();
         services.AddScoped<ILockRequestDeadLetterRepository, LockRequestDeadLetterRepository>();
         services.AddOptions<DetectionOptions>().Bind(configuration.GetSection(DetectionOptions.SectionName));

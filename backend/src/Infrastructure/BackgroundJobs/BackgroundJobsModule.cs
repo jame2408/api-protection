@@ -15,6 +15,7 @@ public sealed class BackgroundJobOptions
     public TimeSpan TelemetryFlushInterval { get; set; } = TimeSpan.FromSeconds(1);
     public TimeSpan SecurityEventFlushInterval { get; set; } = TimeSpan.FromSeconds(1);
     public TimeSpan DetectionInterval { get; set; } = TimeSpan.FromSeconds(10);
+    public TimeSpan SecurityAlertInterval { get; set; } = TimeSpan.FromSeconds(30);
     public TimeSpan BaselineCalculationInterval { get; set; } = TimeSpan.FromHours(1);
     public TimeSpan RetentionInterval { get; set; } = TimeSpan.FromDays(1);
     public TimeSpan SignatureNonceCleanupInterval { get; set; } = TimeSpan.FromMinutes(1);
@@ -46,6 +47,7 @@ public static class BackgroundJobsModule
         services.AddHostedService<ValidationTelemetryBackgroundService>();
         services.AddHostedService<SecurityEventBackgroundService>();
         services.AddHostedService<DetectionBackgroundService>();
+        services.AddHostedService<SecurityAlertBackgroundService>();
         services.AddHostedService<UsageBaselineBackgroundService>();
         services.AddHostedService<RetentionBackgroundService>();
         services.AddHostedService<SignatureNonceCleanupBackgroundService>();
