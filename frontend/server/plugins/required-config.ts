@@ -1,3 +1,4 @@
+import { developmentSecretCheck } from '../utils/development-secrets'
 import { oidcProblems } from '../utils/oidc-config'
 
 // 缺設定就拒絕啟動，而不是等到第一次登入才壞。
@@ -8,7 +9,9 @@ export default defineNitroPlugin(() => {
   const problems: string[] = []
   if (!/^https?:\/\/.+/.test(config.apiBaseUrl)) problems.push('NUXT_API_BASE_URL 必須是 http(s) URL')
   if (config.sessionPassword.length < 32) problems.push('NUXT_SESSION_PASSWORD 至少 32 字元')
-  problems.push(...oidcProblems(config))
+  const secrets = developmentSecretCheck(config)
+  problems.push(...oidcProblems(config), ...secrets.problems)
+  for (const warning of secrets.warnings) console.warn(`[config] ${warning}`)
 
   if (problems.length > 0) {
     console.error(`[config] ${problems.join('；')}`)

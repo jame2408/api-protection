@@ -33,6 +33,8 @@ x-api: &api
 x-web-environment: &web-environment
   NUXT_API_BASE_URL: "http://api:8080"
   NUXT_SESSION_PASSWORD: "dev-only-session-password-at-least-32-chars"
+  # 上面是公開值，正式模式預設拒絕啟動；部署環境不要設。
+  NUXT_ALLOW_DEVELOPMENT_SECRETS: "true"
   # 本機走 HTTP；部署環境不要設。
   NUXT_COOKIE_SECURE: "false"
 

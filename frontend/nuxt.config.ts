@@ -21,6 +21,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     apiBaseUrl: '',
     sessionPassword: '',
+    // NUXT_ALLOW_DEVELOPMENT_SECRETS=true：本機 compose 用公開的開發值啟動。
+    allowDevelopmentSecrets: '',
     cookieSecure: !import.meta.dev,
     // NUXT_APP_ORIGIN：OIDC 模式必填，redirect_uri 由它組出。
     appOrigin: '',
