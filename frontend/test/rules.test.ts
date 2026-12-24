@@ -115,7 +115,7 @@ describe('角色可見性', () => {
       // 租戶自己暫停的可以再按暫停，升級為資安層級。
       expect(keyActions(role, 'Suspended', false), role).toEqual(['suspend', 'resume', 'revoke'])
     }
-    expect(errorMessage('RESUME_REQUIRES_SECURITY_ADMIN', 403)).toContain('資安管理員')
+    expect(errorMessage('RESUME_REQUIRES_SECURITY_ADMIN', 403)).toContain('安全管理員')
   })
 
   it('依狀態與角色列出金鑰操作', () => {

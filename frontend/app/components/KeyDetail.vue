@@ -124,7 +124,7 @@ async function saveLimits() {
         color="warning"
         variant="subtle"
         icon="i-lucide-shield-alert"
-        title="由資安管理員暫停，需由資安管理員恢復"
+        title="由安全管理員暫停，需由安全管理員恢復"
       />
 
       <DetailGrid

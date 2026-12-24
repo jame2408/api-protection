@@ -594,6 +594,8 @@ ValidationAttempt {
   keyId:       UUID
   suspendedBy: Actor              — 暫停操作者
   reason:      String             — 暫停原因
+  previousStatus: String?         — 暫停前的狀態；接手租戶的暫停時為 Suspended
+  bySecurity:  Boolean?           — 資安層級下的暫停，租戶管理員不能恢復（ADR-040）；升版前的事件沒有
 }
 ```
 

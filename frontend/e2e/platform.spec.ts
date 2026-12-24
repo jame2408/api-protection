@@ -160,7 +160,7 @@ test('輪替中的金鑰可以暫停，恢復後回到輪替中', async ({ page 
   await expect(row).toContainText('輪替中')
 })
 
-test('資安層級的暫停：租戶管理員不能恢復，資安管理員可以把租戶的暫停升級', async ({ page }) => {
+test('資安層級的暫停：租戶管理員不能恢復，安全管理員可以把租戶的暫停升級', async ({ page }) => {
   const row = page.getByTestId('key-row').filter({ hasText: 'pause-me' }).filter({ hasText: /輪替中|已暫停/ })
   const dialog = page.getByRole('dialog')
   const openKeys = async (role: string) => {
@@ -186,7 +186,7 @@ test('資安層級的暫停：租戶管理員不能恢復，資安管理員可�
   await page.route('**/resume', route => route.fulfill({ status: 403, json: { errorCode: 'RESUME_REQUIRES_SECURITY_ADMIN' } }))
   await row.getByRole('button', { name: '恢復' }).click()
   await dialog.getByRole('button', { name: '確認恢復' }).click()
-  await expect(dialog.getByRole('alert')).toContainText('需由資安管理員恢復')
+  await expect(dialog.getByRole('alert')).toContainText('需由安全管理員恢復')
   await page.keyboard.press('Escape')
   await page.unroute('**/resume')
   await logout()
@@ -203,7 +203,7 @@ test('資安層級的暫停：租戶管理員不能恢復，資安管理員可�
   await expect(row.getByRole('button', { name: '撤銷' })).toBeVisible()
   await expect(row.getByRole('button', { name: '恢復' })).toHaveCount(0)
   await row.getByRole('link', { name: '詳情' }).click()
-  await expect(page.getByText('由資安管理員暫停，需由資安管理員恢復')).toBeVisible()
+  await expect(page.getByText('由安全管理員暫停，需由安全管理員恢復')).toBeVisible()
   await expect(page.getByRole('button', { name: '恢復' })).toHaveCount(0)
   await logout()
 
