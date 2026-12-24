@@ -51,7 +51,6 @@ Feature: 暫停與恢復金鑰
     When  操作者恢復 "key-A"
     Then  恢復失敗，錯誤原因為「權限不足」
 
-  @ignore
   Scenario: 資安管理員暫停的金鑰，租戶管理員不能恢復
     Given 金鑰 "key-A" 已由資安管理員暫停
     And   操作者為租戶管理員

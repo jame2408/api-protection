@@ -8,4 +8,6 @@ public static class ResumeKeyFailureCodes
     // again in this BC's FailureStatusMap (ADR-031 §2).
     public const string KeyNotFound = "NOT_FOUND";
     public const string InvalidStateTransition = "INVALID_STATE_TRANSITION";
+
+    public const string RequiresSecurityAdmin = "RESUME_REQUIRES_SECURITY_ADMIN";
 }

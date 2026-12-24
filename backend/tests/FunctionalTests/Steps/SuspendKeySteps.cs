@@ -43,6 +43,27 @@ public class SuspendKeySteps(FunctionalTestContext ctx)
         _ctx.AuthenticateAs(TestTokenFactory.CreateConsumerToken(tenantId: _ctx.CurrentTenantId));
     }
 
+    [Given(@"金鑰 ""(.*)"" 已由資安管理員暫停")]
+    public async Task GivenKeyWasSuspendedBySecurityAdmin(string keyAlias)
+    {
+        _ctx.CurrentTenantId = "tenant-A";
+        var key = _ctx.AddSeedKey(keyAlias);
+        await Db.SaveChangesAsync();
+
+        // 走真正的暫停端點：是否為資安暫停由 production 決定，不由 seed 指定。
+        _ctx.AuthenticateAs(TestTokenFactory.CreateSecurityAdminToken());
+        var response = await _ctx.Client.PostAsJsonAsync(
+            $"/api/v1/tenants/{_ctx.CurrentTenantId}/keys/{key.Id}/suspend",
+            new SuspendKeyEndpoint.Request("疑似外洩"));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Given(@"操作者為租戶管理員")]
+    public void GivenOperatorIsTenantAdmin()
+    {
+        _ctx.AuthenticateAs(TestTokenFactory.CreateTenantAdminToken(tenantId: _ctx.CurrentTenantId));
+    }
+
     [Given(@"操作者具備恢復權限")]
     public void GivenOperatorHasResumePermission()
     {
@@ -246,6 +267,7 @@ public class SuspendKeySteps(FunctionalTestContext ctx)
             // re-states the strings so a constant value drift would surface as a test failure.
             ["金鑰狀態非 Suspended"] = (HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION"),
             ["權限不足"] = (HttpStatusCode.Forbidden, "FORBIDDEN"),
+            ["須由資安管理員恢復"] = (HttpStatusCode.Forbidden, "RESUME_REQUIRES_SECURITY_ADMIN"),
         };
 
         var entry = map.First(kv => reason.StartsWith(kv.Key, StringComparison.Ordinal));

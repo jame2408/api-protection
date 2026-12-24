@@ -28,7 +28,8 @@ public static class SuspendKeyEndpoint
                     TenantId: tenantId,
                     KeyId: keyId,
                     Reason: request.Reason,
-                    SuspendedBy: Actor.FromClaims(httpContext.User));
+                    SuspendedBy: Actor.FromClaims(httpContext.User),
+                    BySecurity: SecurityLevel.IsHeldBy(httpContext.User));
 
                 var result = await handler.HandleAsync(command, cancel);
 

@@ -31,7 +31,7 @@ public class SuspendKeyHandler(
             return FailureProvider.CreateFailure(SuspendKeyFailureCodes.InvalidStateTransition);
 
         // 5. Transition, persist
-        apiKey.Suspend(command.Reason, command.SuspendedBy);
+        apiKey.Suspend(command.Reason, command.SuspendedBy, command.BySecurity);
         await keyRepository.UpdateAsync(apiKey, cancel);
 
         return new SuspendKeyResponse(

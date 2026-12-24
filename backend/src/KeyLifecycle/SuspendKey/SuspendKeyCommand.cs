@@ -6,5 +6,6 @@ public record SuspendKeyCommand(
     string TenantId,
     Guid KeyId,
     string Reason,
-    Actor SuspendedBy
+    Actor SuspendedBy,
+    bool BySecurity
 );
