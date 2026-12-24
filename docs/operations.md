@@ -181,6 +181,14 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
     SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Active' AND "SuccessorKeyId" IS NOT NULL;
     ```
   - 沿用版本庫開發用機密的環境會啟動失敗。換掉 pepper 會使已發出的金鑰全部失效。
+- 升到含 ADR-040 的版本前後：
+  - 升版當下在暫停中的金鑰，一律視為資安層級的暫停，租戶管理員不能自行恢復；要由 SecurityAdmin 或 PlatformAdmin 恢復。
+  - 滾動更新完成前不要暫停或恢復金鑰：舊副本不檢查暫停層級，也不會記下是誰暫停的。
+  - 退回舊版後，租戶管理員又能恢復資安層級暫停的金鑰。退版前先查，要維持封鎖的改為撤銷：
+
+    ```sql
+    SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Suspended' AND "SuspendedBySecurity";
+    ```
 - 升到含 ADR-038 的版本後，失敗次數與失敗率規則只計入新版寫下的紀錄，最長一個規則窗口後才完整。
 - 修改熱路徑資料表（`ApiKeys`、`AccessPolicies`、`ScopeRegistry`）的欄位型別時，既有連線上已備妥的敘述會各失敗一次（SQLSTATE `0A000`）後恢復；在低流量時段執行或先重啟舊副本。
 - `StoreAuditExportsInChunks` 移除 `AuditExportJobs.Content`：滾動更新期間，舊版副本的稽核匯出（申請、查詢、下載）會失敗，其餘不受影響。
@@ -245,7 +253,7 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 ## 安全事件
 
 管理介面「安全事件」頁（`/security-events`），PlatformAdmin 與 SecurityAdmin 可查。它記錄被拒絕的嘗試與管理介面登入；
-誰改了什麼看稽核紀錄。目前只記錄，不主動通知。
+誰改了什麼看稽核紀錄。達到門檻時會主動通知，見「安全事件告警」。
 
 | 類型 | 何時記錄 | 留意 |
 |:-----|:---------|:-----|
@@ -263,6 +271,52 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 - 來源 IP 要正確，須先設定「可信代理與反向代理」。API 金鑰的來源 IP 是 Gateway 在請求內容送來的 `sourceIp`。
 - 指標 `apikeymgmt.security_events.dropped` 增加，代表寫入跟不上或資料庫有狀況，有事件遺失。
 - 持續受攻擊時，每個副本每天最多約 290 萬列。資料庫空間吃緊就把保留天數調低，每日的清理會刪掉舊的。
+
+## 安全事件告警
+
+系統每 30 秒檢查一次安全事件，達到門檻就成立告警，顯示在管理介面「安全告警」頁（`/security-alerts`），並送到
+`Notifications:WebhookUrl`。**沒設 webhook 就不會有人收到通知**，只寫進日誌。
+
+| 告警 | 預設條件 | 收到後先做什麼 |
+|:-----|:---------|:---------------|
+| 猜金鑰（`KEY_GUESSING`） | 同一來源 5 分鐘 50 次 | 確認來源是不是合作方設定錯誤；不是就在 Gateway 或防火牆封鎖 |
+| 偽造權杖（`TOKEN_FORGERY`） | 同一來源 5 分鐘 20 次 | 同上。剛換過 IdP 金鑰時，先檢查 IdP 設定 |
+| 跨租戶嘗試（`CROSS_TENANT_ATTEMPT`） | 同一使用者 5 分鐘 1 次 | 找本人確認；帳號可能被盜用時，在 IdP 停用 |
+| 已撤銷的金鑰仍被使用（`REVOKED_KEY_USED`） | 同一金鑰 60 分鐘 10 次 | 請使用方換掉舊金鑰；因外洩而撤銷的，代表有人正拿它嘗試 |
+
+- **調整**：「平台設定」頁的「安全事件告警」，只有 PlatformAdmin 能改。每種可停用、改門檻與時間範圍，變更進稽核。
+- **通知頻率**：同一件事在冷卻時間內（預設 60 分鐘）只通知一次，仍在發生就在期滿後再通知並附累計次數。同一類的多個
+  目標合併成一則，兩則之間至少隔 5 分鐘。
+- **確認**：之後不再通知，次數照常累計。**結案**：之後再達到門檻會開新的告警。
+- 目標顯示「來源分散或不明」，代表來源太多或 Gateway 沒有送來源 IP，要看 Gateway 的存取紀錄。
+- webhook 送失敗會每 30 秒重試，所以可能收到重複的通知。通知內容含來源 IP 或使用者識別碼，接收端要能存放這類資料。
+- 把次數壓在門檻以下的攻擊不會觸發，需要更敏感時調低門檻。
+- 已結案的告警依「安全事件保留天數」刪除，未結案的不刪。
+
+## 指標
+
+設定 `OTEL_EXPORTER_OTLP_ENDPOINT` 後，API 每 60 秒以 OTLP 推送指標；沒設定就不收集。放在 overlay 的 ConfigMap：
+
+```yaml
+# 直接送進 Prometheus 3（啟動參數加 --web.enable-otlp-receiver）
+OTEL_EXPORTER_OTLP_ENDPOINT: "http://prometheus.monitoring:9090/api/v1/otlp"
+OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
+# 或送到 OpenTelemetry Collector：http://otel-collector.monitoring:4317，不必設 PROTOCOL
+```
+
+其他設定（間隔、標頭、憑證）用 OpenTelemetry 的標準環境變數；含憑證的標頭放 Secret。網址格式錯誤時 API 拒絕啟動，
+接收端連不上則不影響服務。
+
+| 指標 | 增加代表 |
+|:-----|:---------|
+| `apikeymgmt.validation.shed` | 驗證請求超過處理上限而回 503，要加副本 |
+| `apikeymgmt.security_events.dropped` | 有安全事件沒寫進資料庫，告警可能漏判 |
+| `apikeymgmt.notifications.failed` | webhook 送不出去，資安告警沒有人收到 |
+| `apikeymgmt.signature.rejected`（`reason`） | 請求簽章未通過。第一次發生後才會出現 |
+| `http.server.request.duration` | 各端點的次數、延遲與狀態碼 |
+| `db.client.*`、`dotnet.*` | 資料庫連線池、.NET 執行階段 |
+
+告警規則範例在 `deploy/monitoring/prometheus-rules.yaml`，匯入後依環境調整門檻。
 
 ## Ingress 需求
 
@@ -290,7 +344,7 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 | `Jwt:SigningKey` | Base64，解碼後至少 32 bytes；與 `Jwt:Authority` 互斥 |
 | `Jwt:Authority`＋`Jwt:Audience` | issuer URL（非 Development 必須 https）與本 API 的 audience，見「身分提供者（OIDC）」 |
 
-`Notifications:WebhookUrl` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。未設定時啟動記一筆 Warning，通知只寫日誌，其中 Critical 以 Error 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
+`Notifications:WebhookUrl` 與 `OTEL_EXPORTER_OTLP_ENDPOINT` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。沒設 webhook 時啟動記一筆 Warning，通知只寫日誌，Critical 以 Error、High 以 Warning 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
 
 ## 容量與超載（ADR-038）
 

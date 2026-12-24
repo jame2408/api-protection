@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
+using ApiKeyManagement.Infrastructure.Observability;
 using ApiKeyManagement.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -47,7 +48,7 @@ public static class RequiredConfiguration
                            || !rule.IsValid(value))
             .Select(rule => $"\"{rule.Key}\" (expected {rule.Expected})")
             .Concat(JwtProblems(configuration, isDevelopment))
-            .Concat(WebhookProblems(configuration))
+            .Concat(UrlProblems(configuration))
             .Concat(ScopeProblems(configuration))
             .Concat(KnownNetworkProblems(configuration))
             .Concat(ForwardLimitProblems(configuration))
@@ -140,17 +141,13 @@ public static class RequiredConfiguration
             yield return "\"Jwt:Audience\" (required with \"Jwt:Authority\")";
     }
 
-    // 選填：沒設走 log；設了卻不能用，要在啟動時就知道。
-    private static IEnumerable<string> WebhookProblems(IConfiguration configuration)
-    {
-        const string key = "Notifications:WebhookUrl";
-        var value = configuration[key];
-        if (!string.IsNullOrWhiteSpace(value)
-            && !(Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"))
-        {
-            yield return $"\"{key}\" (expected an absolute http or https URL)";
-        }
-    }
+    // 選填；設了卻不能用，要在啟動時就知道。
+    private static IEnumerable<string> UrlProblems(IConfiguration configuration)
+        => new[] { "Notifications:WebhookUrl", MetricsModule.EndpointKey }
+            .Where(key => configuration[key] is { } value
+                          && !string.IsNullOrWhiteSpace(value)
+                          && !(Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"))
+            .Select(key => $"\"{key}\" (expected an absolute http or https URL)");
 
     private static IEnumerable<string> ScopeProblems(IConfiguration configuration)
     {

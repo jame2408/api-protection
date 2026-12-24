@@ -17,17 +17,19 @@ public sealed class SecurityEventChannel : ISecurityEventRecorder
 
     private readonly Channel<QueuedSecurityEvent> _channel = Channel.CreateBounded<QueuedSecurityEvent>(Capacity);
     private readonly TimeProvider _clock;
-    private readonly Counter<long> _dropped;
+    private long _dropped;
 
     public SecurityEventChannel(TimeProvider clock, IMeterFactory meterFactory)
     {
         _clock = clock;
-        _dropped = meterFactory.Create(MeterName).CreateCounter<long>("apikeymgmt.security_events.dropped");
+        // 觀察式計數器從啟動就有 0 值；一般計數器在第一次發生前不存在，告警規則會漏掉第一次。
+        meterFactory.Create(MeterName).CreateObservableCounter(
+            "apikeymgmt.security_events.dropped", () => Interlocked.Read(ref _dropped));
     }
 
     public ChannelReader<QueuedSecurityEvent> Reader => _channel.Reader;
 
-    public void CountDropped(long events) => _dropped.Add(events);
+    public void CountDropped(long events) => Interlocked.Add(ref _dropped, events);
 
     public void Record(SecurityEvent securityEvent)
     {
@@ -46,7 +48,7 @@ public sealed class SecurityEventChannel : ISecurityEventRecorder
         };
 
         if (!_channel.Writer.TryWrite(new QueuedSecurityEvent(cut, _clock.GetUtcNow())))
-            _dropped.Add(1);
+            CountDropped(1);
     }
 
     // 資料庫存不下 U+0000 與落單的代理字元；一筆寫不進去會讓整批遺失。

@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,7 @@ public static class NotificationsModule
         return services.AddSingleton<INotificationSender>(sp => new WebhookNotificationSender(
             sp.GetRequiredService<IHttpClientFactory>(),
             new Uri(url),
+            sp.GetRequiredService<IMeterFactory>(),
             sp.GetRequiredService<ILogger<WebhookNotificationSender>>()));
     }
 }

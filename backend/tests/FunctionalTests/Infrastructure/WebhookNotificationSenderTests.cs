@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using ApiKeyManagement.Infrastructure.Notifications;
 using ApiKeyManagement.SharedKernel.Contracts;
@@ -76,9 +77,29 @@ public class WebhookNotificationSenderTests
         log.Entries.Should().NotContain(e => e.Message.Contains("topsecret", StringComparison.Ordinal));
     }
 
-    private static WebhookNotificationSender Sender(StubHandler handler) => new(
-        new StubFactory(handler), new Uri("http://localhost/hook"),
-        NullLogger<WebhookNotificationSender>.Instance);
+    [Theory]
+    [InlineData("Critical", LogLevel.Error)]
+    [InlineData("High", LogLevel.Warning)]
+    [InlineData("Medium", LogLevel.Information)]
+    public async Task WithoutAWebhook_TheLogLevelShowsTheSeverity(string severity, LogLevel expected)
+    {
+        var log = new CapturingLoggerProvider();
+        using var loggers = LoggerFactory.Create(logging => logging.AddProvider(log));
+        var notification = Sample with { Data = new Dictionary<string, string> { ["severity"] = severity } };
+
+        await new LogNotificationSender(loggers.CreateLogger<LogNotificationSender>()).SendAsync(notification);
+
+        log.Entries.Should().ContainSingle().Which.Level.Should().Be(expected);
+    }
+
+    private static WebhookNotificationSender Sender(StubHandler handler)
+    {
+        var meters = new ServiceCollection().AddMetrics().BuildServiceProvider().GetRequiredService<IMeterFactory>();
+
+        return new(
+            new StubFactory(handler), new Uri("http://localhost/hook"), meters,
+            NullLogger<WebhookNotificationSender>.Instance);
+    }
 
     private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
     {

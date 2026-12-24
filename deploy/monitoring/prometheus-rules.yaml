@@ -1,0 +1,48 @@
+# Prometheus 告警規則範例；指標名稱是 OTLP 轉入 Prometheus 後的寫法（docs/operations.md「指標」）。
+# 檢查：promtool check rules deploy/monitoring/prometheus-rules.yaml
+groups:
+  - name: apikeymgmt
+    rules:
+      - alert: ApiKeyMgmtMetricsMissing
+        expr: absent(apikeymgmt_validation_shed_total)
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: 收不到 API 的指標，服務可能停擺或匯出設定錯誤
+
+      - alert: ApiKeyMgmtValidationShed
+        expr: sum(increase(apikeymgmt_validation_shed_total[5m])) > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: 驗證請求超過處理上限而被拒絕，需要加副本
+
+      - alert: ApiKeyMgmtValidationSlow
+        expr: >-
+          histogram_quantile(0.99, sum by (le) (rate(
+          http_server_request_duration_seconds_bucket{http_route="/api/internal/v1/validate-key"}[5m]))) > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: 金鑰驗證的 P99 超過 50 毫秒
+
+      - alert: ApiKeyMgmtServerErrors
+        expr: >-
+          sum(rate(http_server_request_duration_seconds_count{job="apikeymgmt-api",http_response_status_code=~"5.."}[5m]))
+          / sum(rate(http_server_request_duration_seconds_count{job="apikeymgmt-api"}[5m])) > 0.01
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: 超過 1% 的請求回應 5xx
+
+      - alert: ApiKeyMgmtSecurityEventsDropped
+        expr: sum(increase(apikeymgmt_security_events_dropped_total[10m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: 有安全事件沒寫進資料庫，告警可能漏判
+
+      - alert: ApiKeyMgmtNotificationsFailed
+        expr: sum(increase(apikeymgmt_notifications_failed_total[10m])) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: webhook 通知送不出去，資安告警沒有人收到

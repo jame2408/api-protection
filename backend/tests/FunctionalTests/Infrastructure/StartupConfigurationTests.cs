@@ -51,6 +51,7 @@ public class StartupConfigurationTests
     [InlineData("Notifications:WebhookUrl", "secret-host/hook")]
     [InlineData("Notifications:WebhookUrl", "/secret/hook")]
     [InlineData("Notifications:WebhookUrl", "ftp://secret/hook")]
+    [InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", "secret-collector:4317")]
     public void MissingOrUnusableValue_NamesTheKeyOnly(string key, string? value)
     {
         var values = new Dictionary<string, string?>(Valid) { [key] = value };

@@ -28,7 +28,7 @@ public sealed class ValidationLoadShedding : IMiddleware, IDisposable
     private const string RetryAfterSeconds = "1";
 
     private readonly ConcurrencyLimiter _limiter;
-    private readonly Counter<long> _shed;
+    private long _shed;
 
     public ValidationLoadShedding(IOptions<ValidationLoadOptions> options, IMeterFactory meterFactory)
     {
@@ -37,7 +37,9 @@ public sealed class ValidationLoadShedding : IMiddleware, IDisposable
             PermitLimit = options.Value.MaxConcurrentRequests,
             QueueLimit = 0,
         });
-        _shed = meterFactory.Create(MeterName).CreateCounter<long>("apikeymgmt.validation.shed");
+        // 觀察式：從啟動就有 0 值，告警規則才不會漏掉第一次。
+        meterFactory.Create(MeterName).CreateObservableCounter(
+            "apikeymgmt.validation.shed", () => Interlocked.Read(ref _shed));
     }
 
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
@@ -57,7 +59,7 @@ public sealed class ValidationLoadShedding : IMiddleware, IDisposable
         }
 
         // 每個請求記一筆日誌會在超載時雪上加霜，只留計數。
-        _shed.Add(1);
+        Interlocked.Increment(ref _shed);
         context.Response.Headers.RetryAfter = RetryAfterSeconds;
         await ApiProblem.FromFailure(
                 FailureProvider.CreateFailure(HostMiddlewareFailureCodes.ServiceUnavailable), context)

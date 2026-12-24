@@ -10,3 +10,5 @@ data:
   # ForwardedHeaders__KnownNetworks__0: "10.244.0.0/16"
   # 管理介面前面有 Ingress 才設 "2"（預設 "1"）。
   # ForwardedHeaders__ForwardLimit: "2"
+  # 把指標送到 Prometheus 或 OpenTelemetry Collector（docs/operations.md「指標」）。
+  # OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.monitoring:4317"
