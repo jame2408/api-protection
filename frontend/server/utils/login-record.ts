@@ -10,7 +10,7 @@ const MAX_HEADER_TOKEN_LENGTH = 8000
 
 export type LoginFailure = 'state' | 'expired' | 'idp' | 'role' | 'size' | 'rejected'
 
-async function record(event: H3Event, options: { token?: string, failure?: LoginFailure }): Promise<number | null> {
+async function record(event: H3Event, options: { token?: string, failure?: LoginFailure }): Promise<Response | null> {
   try {
     const response = await callUpstream(event, PATH, {
       method: 'POST',
@@ -19,7 +19,7 @@ async function record(event: H3Event, options: { token?: string, failure?: Login
       signal: AbortSignal.timeout(RECORD_TIMEOUT_MS),
     })
     await response.body?.cancel()
-    return response.status
+    return response
   }
   catch {
     return null
@@ -41,21 +41,25 @@ export async function recordRejectedToken(event: H3Event, token: string, maxLeng
   await record(event, { failure: 'rejected', token: /^[\w.~+/=-]+$/.test(token) ? token : undefined })
 }
 
+/** 限速不代表 token 有問題，也不代表 API 壞了。 */
+function busy(event: H3Event, response: Response): never {
+  passRetryAfter(event, response)
+  throw problem(429, 'RATE_LIMITED')
+}
+
 /** 讓 API 驗證並記錄。false 代表 API 不接受；被限速時丟 429，其他無法確認的情況丟 502。 */
 export async function verifyAndRecordLogin(event: H3Event, token: string): Promise<boolean> {
   const recorded = await record(event, { token })
-  if (recorded === 204) return true
-  if (recorded === 401) return false
+  if (recorded?.status === 204) return true
+  if (recorded?.status === 401) return false
+  // 限速由呼叫端自己造成，不能當成記錄端點故障而放行：那會讓人刻意換到一次沒有紀錄的登入。
+  if (recorded?.status === 429) busy(event, recorded)
 
   // 記錄端點出了別的狀況：改用所有人為角色都能查的唯讀端點確認 token，登入結果不受記錄影響。
   const probe = await callUpstream(event, '/api/v1/scopes', { method: 'GET', token })
   await probe.body?.cancel()
   if (probe.status === 401) return false
-  // 限速不代表 token 有問題，也不代表 API 壞了。
-  if (probe.status === 429) {
-    passRetryAfter(event, probe)
-    throw problem(429, 'RATE_LIMITED')
-  }
+  if (probe.status === 429) busy(event, probe)
   if (!probe.ok) throw problem(502, 'UPSTREAM_UNAVAILABLE')
   return true
 }

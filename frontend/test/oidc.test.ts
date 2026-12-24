@@ -375,7 +375,7 @@ describe('登入紀錄', () => {
     expect(idp.state.records).toHaveLength(1)
   })
 
-  it.each([404, 429, 500])('記錄端點回 %i 時仍以唯讀端點確認 token', async (sessionStatus) => {
+  it.each([404, 500])('記錄端點回 %i 時仍以唯讀端點確認 token', async (sessionStatus) => {
     idp.state.sessionStatus = sessionStatus
     expect((await paste(fakeToken())).status).toBe(200)
 
@@ -388,6 +388,16 @@ describe('登入紀錄', () => {
     const unknown = await paste(fakeToken())
     expect(unknown.status).toBe(502)
     expect(unknown.client.jar.size).toBe(0)
+  })
+
+  it('記錄端點限速時不改走唯讀端點：不能有沒留紀錄的登入', async () => {
+    idp.state.sessionStatus = 429
+    idp.state.retryAfter = '3'
+    const { status, retryAfter, client } = await paste(fakeToken())
+
+    expect(status).toBe(429)
+    expect(retryAfter).toBe('3')
+    expect(client.jar.has('apikm_session')).toBe(false)
   })
 
   it('API 限速時回 429 與 Retry-After，不說成 token 錯誤、不建立工作階段', async () => {

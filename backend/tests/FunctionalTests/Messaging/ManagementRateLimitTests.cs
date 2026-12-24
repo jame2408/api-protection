@@ -20,6 +20,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
@@ -207,6 +208,7 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
             "POST /api/v1/tenants/{tenantId}/keys/{keyId}/rotate",
             "POST /api/v1/tenants/{tenantId}/audit-logs/export",
             "GET /api/v1/tenants/{tenantId}/audit-logs/exports/{exportId}",
+            "POST /api/v1/tenants/{tenantId}/consumers",
             "POST /api/v1/tenants/{tenantId}/teams",
             "POST /api/v1/tenants/{tenantId}/teams/{teamId:guid}/scopes",
             "POST /api/v1/tenants/{tenantId}/teams/{teamId:guid}/access-requests");
@@ -310,6 +312,16 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
         settings.Reads.Should().Be(2);
         statuses.Take(10).Should().AllBeEquivalentTo(HttpStatusCode.Unauthorized);
         statuses.Should().Contain(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task ValuesNobodyCouldHaveSaved_FallBackToTheDefaults()
+    {
+        var settings = new ManagementRateLimitSettings(TimeProvider.System, NullLogger<ManagementRateLimitSettings>.Instance);
+        await using var services = new ServiceCollection()
+            .AddSingleton<IPlatformSettingsReader>(new FakeSettings(management: 0)).BuildServiceProvider();
+
+        (await settings.CurrentAsync(services)).ManagementRequestsPerMinute.Should().Be(300);
     }
 
     [Fact]

@@ -11,19 +11,19 @@ namespace ApiKeyManagement.Infrastructure.Security;
 
 /// <summary>
 /// Lets one instance open at most <see cref="MaxGroups"/> rows per minute and type; the rest share an
-/// overflow row, so that a caller varying its address cannot fill the database. Events that name a key count
-/// separately: made-up keys cost nothing and must not hide what happens to a real one.
+/// overflow row, so that a caller varying its address cannot fill the database. Events that name a key or a
+/// verified user count separately: anonymous ones cost nothing and must not hide what an identified one does.
 /// </summary>
 public sealed class SecurityEventGroupLimit
 {
     public const int MaxGroups = 500;
 
     private readonly Lock _lock = new();
-    private readonly Dictionary<(DateTimeOffset Minute, string Type, bool KnownKey), HashSet<Guid>> _admitted = [];
+    private readonly Dictionary<(DateTimeOffset Minute, string Type, bool Identified), HashSet<Guid>> _admitted = [];
 
     public bool TryAdmit(DateTimeOffset minute, SecurityEvent securityEvent, Guid group)
     {
-        var budget = (minute, securityEvent.Type, securityEvent.KeyId is not null);
+        var budget = (minute, securityEvent.Type, securityEvent.KeyId is not null || securityEvent.Subject is not null);
         lock (_lock)
         {
             if (!_admitted.TryGetValue(budget, out var groups))

@@ -285,6 +285,22 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
     [Fact]
+    public async Task AFloodOfAnonymousEvents_DoesNotHideWhatASignedInUserDid()
+    {
+        await using var host = fixture.Factory.WithWebHostBuilder(_ => { });
+        var recorder = host.Services.GetRequiredService<ISecurityEventRecorder>();
+        for (var i = 0; i < 700; i++)
+            recorder.Record(new(SecurityEventTypes.RateLimited) { SourceIp = $"source-{i}", Reason = "anonymous" });
+        recorder.Record(new(SecurityEventTypes.RateLimited) { Subject = "stolen-account", Reason = "heavy" });
+
+        await using (var flushing = host.Services.CreateAsyncScope())
+            await flushing.ServiceProvider.GetRequiredService<SecurityEventWriter>().FlushAsync();
+
+        Text((await EventsAsync("?subject=stolen-account")).Should().ContainSingle().Subject, "reason")
+            .Should().Be("heavy");
+    }
+
+    [Fact]
     public async Task VaryingTheSource_FillsAtMost500RowsAMinute_TheRestShareOne()
     {
         // 上限的狀態在行程內、時鐘又是凍結的：用獨立的 host 才不會吃掉別的測試的額度。

@@ -24,6 +24,7 @@ public static class RateLimitClasses
         [("POST", RotateKeyEndpoint.Route)] = RateLimitClass.Heavy,
         [("POST", "/api/v1/tenants/{tenantId}/audit-logs/export")] = RateLimitClass.Heavy,
         [("GET", "/api/v1/tenants/{tenantId}/audit-logs/exports/{exportId}")] = RateLimitClass.Heavy,
+        [("POST", "/api/v1/tenants/{tenantId}/consumers")] = RateLimitClass.Heavy,
         [("POST", "/api/v1/tenants/{tenantId}/teams")] = RateLimitClass.Heavy,
         [("POST", "/api/v1/tenants/{tenantId}/teams/{teamId:guid}/scopes")] = RateLimitClass.Heavy,
         [("POST", "/api/v1/tenants/{tenantId}/teams/{teamId:guid}/access-requests")] = RateLimitClass.Heavy,

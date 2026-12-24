@@ -46,3 +46,9 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: webhook 通知送不出去，資安告警沒有人收到
+
+      - alert: ApiKeyMgmtUserRateLimited
+        expr: sum by (kind) (increase(apikeymgmt_management_rate_limited_total{kind=~"user|heavy"}[10m])) > 20
+        labels: { severity: warning }
+        annotations:
+          summary: 有登入者反覆超過管理 API 的限速，可能是程式寫錯或帳號被盜用（安全事件「請求遭限速」查是誰）

@@ -15,7 +15,7 @@ const draft = reactive({
 })
 const RATE_LIMIT_HELP = {
   managementRequestsPerMinute: '一位登入者每分鐘最多能呼叫管理 API 幾次，超過要等一下才能再操作。',
-  heavyOperationsPerMinute: '建立與輪替金鑰、稽核匯出與下載、註冊團隊、登錄 scope、申請存取授權另外算這一項，同時也計入上面的總數。',
+  heavyOperationsPerMinute: '建立與輪替金鑰、稽核匯出與下載、註冊 Consumer 與團隊、登錄 scope、申請存取授權另外算這一項，同時也計入上面的總數。',
   anonymousRequestsPerMinute: '沒有登入權杖或權杖無效的請求，依來源 IP 計算。',
 }
 const rateLimitFields = Object.keys(RATE_LIMIT_RANGES) as (keyof typeof RATE_LIMIT_RANGES)[]
@@ -59,6 +59,9 @@ const warnings = computed(() => {
   }
   if (draft.securityEventRetentionDays < current.securityEventRetentionDays) {
     list.push('超過新保留天數的安全事件會被刪除，無法復原。')
+  }
+  if (rateLimitFields.some(field => draft[field] < current[field])) {
+    list.push('調低限速後，正在執行的自動化程式可能被擋下，約 10 秒後生效。')
   }
   return list
 })
@@ -146,7 +149,7 @@ async function refresh() {
             管理 API 限速
           </legend>
           <p class="text-sm text-neutral-600">
-            限制的是本管理介面與管理 API 的呼叫次數，不是 API 金鑰的限流（那個在金鑰詳情頁設定，由 Gateway 執行）。每個 API 副本各自計算，多個副本時實際可用次數會更高。
+            限制的是本管理介面與管理 API 的呼叫次數，不是 API 金鑰的限流（那個在金鑰詳情頁設定，由 Gateway 執行）。每個 API 副本各自計算，多個副本時實際可用次數會更高；閒置後的第一分鐘最多可到兩倍。
           </p>
           <UFormField
             v-for="field in rateLimitFields"

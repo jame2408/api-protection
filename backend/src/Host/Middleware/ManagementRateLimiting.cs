@@ -96,7 +96,11 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
     private Task RefuseAsync(HttpContext context, Kind kind, TimeSpan wait)
     {
         Interlocked.Increment(ref _refused[(int)kind]);
-        _events.Record(HttpSecurityEvents.From(context, SecurityEventTypes.RateLimited, Reasons[(int)kind]));
+        var refused = HttpSecurityEvents.From(context, SecurityEventTypes.RateLimited, Reasons[(int)kind]);
+        // 與計數用同一個來源：逐一記下 /64 內的位址，一個人就能用掉整個類型的事件額度。
+        _events.Record(kind == Kind.Anonymous
+            ? refused with { SourceIp = Source(context.Connection.RemoteIpAddress) }
+            : refused);
         context.Response.Headers.RetryAfter =
             Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
 

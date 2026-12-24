@@ -1,5 +1,5 @@
 // 授權碼＋PKCE（ADR-036 §3）。code、state、token 不寫進日誌，也不回給瀏覽器腳本。
-import { getQuery, getRequestURL, getResponseHeader, type H3Event } from 'h3'
+import { getQuery, getRequestURL, getResponseHeader, removeResponseHeader, type H3Event } from 'h3'
 import * as client from 'openid-client'
 import { clearSealed, hasCookie, readSealed, writeSealed, type SealedCookie } from './cookies'
 import { recordLoginFailure, recordRejectedToken, verifyAndRecordLogin } from './login-record'
@@ -152,6 +152,8 @@ export async function completeLogin(event: H3Event): Promise<string> {
     log('API probe', error)
     if ((error as { statusCode?: number }).statusCode !== 429) return failed('unavailable')
     const retryAfter = getResponseHeader(event, 'retry-after')
+    // 秒數改放在網址；導向的回應不該再帶這個標頭。
+    removeResponseHeader(event, 'retry-after')
     return retryAfter ? `${failed('busy')}&retryAfter=${encodeURIComponent(String(retryAfter))}` : failed('busy')
   }
   startSession()

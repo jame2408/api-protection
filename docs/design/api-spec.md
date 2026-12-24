@@ -225,7 +225,7 @@ JWT Claims：
 | `anonymous` | 每個來源位址沒有權杖或權杖無效的請求 | anonymousRequestsPerMinute | 60 |
 
 - token bucket：容量為每分鐘次數，依同一速率連續補充。超過回 429 `RATE_LIMITED` 與 `Retry-After`。被 `heavy` 擋下的請求不計入 `user`。
-- 較重操作：建立金鑰、輪替金鑰、申請稽核匯出、下載稽核匯出、註冊團隊、登錄 scope、申請存取授權。
+- 較重操作：建立金鑰、輪替金鑰、申請稽核匯出、下載稽核匯出、註冊 Consumer、註冊團隊、登錄 scope、申請存取授權。
 - 不限速：`/api/internal/*`、`/internal/*`、`/health/*`。其他請求都計入，含對不到任何端點的路徑。
 - 來源位址：IPv6 以 /64 為一組；沒有來源位址的請求算同一組。管理介面或 Ingress 後方需設定 `ForwardedHeaders:KnownNetworks`，否則所有匿名請求共用代理的額度。
 - 設定值每個副本快取 10 秒，改變後不必重啟；讀不到時沿用上次的值，從未讀到則用預設值。
@@ -1804,7 +1804,7 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 | `CONSOLE_LOGIN_SUCCEEDED` | — | §3.8.2 |
 | `RATE_LIMITED` | `user`、`heavy`、`anonymous` | 429（§2.8）。帶 `sourceIp`、已驗證的 `subject`、`route`（對不到端點時為空） |
 
-同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。每個副本每分鐘每種 `type` 最多 500 個不同組合（已識別金鑰的事件另計 500），其餘併入 `reason`＝`overflow`、來源欄位為空的一列。`route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。保留天數由平台設定 `securityEventRetentionDays` 決定（預設 90）。
+同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。每個副本每分鐘每種 `type` 最多 500 個不同組合（已識別金鑰或已驗證使用者的事件另計 500），其餘併入 `reason`＝`overflow`、來源欄位為空的一列。`route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。保留天數由平台設定 `securityEventRetentionDays` 決定（預設 90）。
 
 #### 3.8.2 POST /console/sessions — 記錄管理介面登入
 
