@@ -60,6 +60,31 @@ export const ROLE_NAMES: Record<Role, string> = {
   Consumer: 'API 消費者',
 }
 
+export const SECURITY_EVENT_TYPES: Record<string, string> = {
+  TOKEN_REJECTED: '登入權杖遭拒',
+  ROLE_DENIED: '角色不足',
+  CROSS_TENANT_DENIED: '跨租戶存取遭拒',
+  CROSS_TENANT_ACCESS: '平台角色存取租戶資料',
+  API_KEY_REJECTED: 'API 金鑰驗證失敗',
+  SIGNATURE_REJECTED: '請求簽章遭拒',
+  CONSOLE_LOGIN_SUCCEEDED: '管理介面登入成功',
+}
+
+/** 沒列到的原因（多為錯誤碼）原樣顯示。 */
+export const SECURITY_EVENT_REASONS: Record<string, string> = {
+  missing: '未帶權杖',
+  expired: '已過期',
+  invalid_signature: '簽章不符',
+  invalid_claims: '宣告不合規定',
+  invalid: '格式不合',
+  login_state: '登入狀態不符',
+  login_expired: '登入流程逾時或重複使用',
+  login_idp: '身分提供者未完成登入',
+  login_role: '角色不能使用管理介面',
+  login_size: '登入資訊太大',
+  overflow: '超出每分鐘記錄上限，已合併',
+}
+
 export const METRICS: Record<string, string> = {
   AUTH_FAILURE_COUNT: '認證失敗次數',
   AUTH_FAILURE_RATE: '認證失敗率',

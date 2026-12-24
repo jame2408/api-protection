@@ -1,0 +1,166 @@
+<script setup lang="ts">
+import type { CursorPage, SecurityEvent, Tenant } from '~/utils/models'
+
+definePageMeta({ permission: 'viewSecurityEvents' })
+
+const api = useApi()
+
+const filter = reactive({ type: ALL, subject: '', sourceIp: '', tenantId: ALL, from: '', to: '' })
+const chosen = (value: string) => (value === ALL ? undefined : value)
+
+const events = usePaged(cursor => api<CursorPage<SecurityEvent>>('/admin/security-events', {
+  query: {
+    type: chosen(filter.type),
+    subject: filter.subject.trim() || undefined,
+    sourceIp: filter.sourceIp.trim() || undefined,
+    tenantId: chosen(filter.tenantId),
+    from: toIso(filter.from),
+    to: toIso(filter.to),
+    cursor,
+  },
+}))
+const tenants = useResource(() => fetchAll<Tenant>(api, '/admin/tenants'))
+const tenantName = (id: string) => tenants.data.value?.find(t => t.tenantId === id)?.name ?? id
+
+onMounted(() => {
+  events.reload()
+  tenants.reload()
+})
+
+// 在這裡組字串：分成多段樣板時，全形逗號前會多出空格。
+function actor(event: SecurityEvent): string {
+  return [
+    event.sourceIp && `來源 ${event.sourceIp}`,
+    event.subject && `使用者 ${event.subject}${event.role ? `（${ROLE_NAMES[event.role as keyof typeof ROLE_NAMES] ?? event.role}）` : ''}`,
+    event.tenantId && `租戶 ${tenantName(event.tenantId)}`,
+    event.targetTenantId && `目標租戶 ${tenantName(event.targetTenantId)}`,
+    event.keyId && `金鑰 ${event.keyId}`,
+  ].filter(Boolean).join('，')
+}
+</script>
+
+<template>
+  <div class="space-y-4">
+    <h1 class="text-xl font-semibold">
+      安全事件
+    </h1>
+    <p class="text-sm text-neutral-600">
+      同一分鐘內相同來源與原因的事件合併成一筆並累計次數，寫入約有數秒延遲。
+    </p>
+
+    <form
+      class="grid grid-cols-1 items-end gap-2 sm:grid-cols-3"
+      @submit.prevent="events.search()"
+    >
+      <UFormField label="類型">
+        <USelect
+          v-model="filter.type"
+          :items="[{ label: '全部', value: ALL }, ...options(SECURITY_EVENT_TYPES)]"
+          class="w-full"
+        />
+      </UFormField>
+      <UFormField label="使用者">
+        <UInput
+          v-model="filter.subject"
+          class="w-full"
+        />
+      </UFormField>
+      <UFormField label="來源 IP">
+        <UInput
+          v-model="filter.sourceIp"
+          class="w-full"
+        />
+      </UFormField>
+      <UFormField label="租戶">
+        <USelect
+          v-model="filter.tenantId"
+          :items="[{ label: '全部', value: ALL }, ...(tenants.data.value ?? []).map(t => ({ label: t.name, value: t.tenantId }))]"
+          class="w-full"
+        />
+      </UFormField>
+      <UFormField label="起始時間">
+        <UInput
+          v-model="filter.from"
+          type="datetime-local"
+          class="w-full"
+        />
+      </UFormField>
+      <UFormField label="結束時間">
+        <UInput
+          v-model="filter.to"
+          type="datetime-local"
+          class="w-full"
+        />
+      </UFormField>
+      <UButton
+        type="submit"
+        color="neutral"
+        variant="outline"
+        class="justify-center sm:w-24"
+      >
+        查詢
+      </UButton>
+    </form>
+
+    <ErrorAlert
+      :error="tenants.error.value"
+      @retry="tenants.reload()"
+    />
+    <ListState
+      :loading="events.loading.value"
+      :error="events.error.value"
+      :empty="events.items.value.length === 0"
+      empty-text="沒有符合條件的安全事件。"
+      @retry="events.reload()"
+    >
+      <ul class="divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-white">
+        <li
+          v-for="event in events.items.value"
+          :key="event.eventId"
+          class="space-y-1 p-3"
+          data-testid="security-event"
+        >
+          <p class="flex flex-wrap items-center gap-2 font-medium">
+            <span>{{ SECURITY_EVENT_TYPES[event.type] ?? event.type }}</span>
+            <span
+              v-if="event.reason"
+              class="break-all text-sm font-normal"
+            >{{ SECURITY_EVENT_REASONS[event.reason] ?? event.reason }}</span>
+            <UBadge
+              color="neutral"
+              variant="subtle"
+            >
+              {{ event.count }} 次
+            </UBadge>
+          </p>
+          <p class="text-sm text-neutral-600">
+            首次 {{ formatTime(event.firstSeenAt) }}，最近 {{ formatTime(event.lastSeenAt) }}
+          </p>
+          <p class="break-all text-sm text-neutral-600">
+            {{ actor(event) }}
+          </p>
+          <p
+            v-if="event.route"
+            class="break-all font-mono text-xs text-neutral-600"
+          >
+            {{ event.method }} {{ event.route }}
+          </p>
+          <p
+            v-if="event.userAgent"
+            class="break-all text-xs text-neutral-500"
+          >
+            {{ event.userAgent }}
+          </p>
+        </li>
+      </ul>
+    </ListState>
+    <PagerBar
+      :page="events.page.value"
+      :total="events.total.value"
+      :has-more="events.hasMore.value"
+      :loading="events.loading.value"
+      @previous="events.previous()"
+      @next="events.next()"
+    />
+  </div>
+</template>

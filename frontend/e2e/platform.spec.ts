@@ -68,3 +68,40 @@ test('SecurityAdmin 只能看平台設定；租戶角色沒有入口', async ({ 
   await page.goto('/settings')
   await expect(page).toHaveURL(/\/$/)
 })
+
+test('安全事件：依條件篩選，顯示次數與時間，不顯示總數', async ({ page }) => {
+  await login(page, { role: 'SecurityAdmin' })
+  await menu(page).getByRole('link', { name: '安全事件' }).click()
+
+  const rows = page.getByTestId('security-event')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('登入權杖遭拒')
+  await expect(rows.first()).toContainText('已過期')
+  await expect(rows.first()).toContainText('12 次')
+  await expect(rows.first()).toContainText('首次')
+  await expect(rows.first()).toContainText('最近')
+  await expect(page.getByText('第 1 頁')).toBeVisible()
+  await expect(page.getByText(/共 .* 筆/)).toHaveCount(0)
+
+  await page.getByRole('button', { name: '下一頁' }).click()
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('跨租戶存取遭拒')
+  await expect(rows.first()).toContainText('示範租戶 Acme')
+
+  await page.getByRole('combobox', { name: '類型' }).click()
+  await page.getByRole('option', { name: 'API 金鑰驗證失敗' }).click()
+  await page.getByRole('button', { name: '查詢' }).click()
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('198.51.100.7')
+
+  await page.getByRole('textbox', { name: '來源 IP' }).fill('203.0.113.250')
+  await page.getByRole('button', { name: '查詢' }).click()
+  await expect(page.getByText('沒有符合條件的安全事件。')).toBeVisible()
+})
+
+test('租戶管理員沒有安全事件入口', async ({ page }) => {
+  await login(page)
+  await expect(menu(page).getByRole('link', { name: '安全事件' })).toHaveCount(0)
+  await page.goto('/security-events')
+  await expect(page).toHaveURL(/\/$/)
+})

@@ -2,8 +2,13 @@
 import type { GrantStatus } from '~~/shared/utils/grant'
 import type { KeyStatus } from '~~/shared/utils/roles'
 
-export interface Paged<T> {
+export interface CursorPage<T> {
   data: T[]
+  pagination: { nextCursor: string | null, hasMore: boolean, totalCount?: number | null }
+}
+
+/** 大部分列表都帶總數；安全事件不算。 */
+export interface Paged<T> extends CursorPage<T> {
   pagination: { nextCursor: string | null, hasMore: boolean, totalCount: number }
 }
 
@@ -130,6 +135,24 @@ export interface PlatformSettings {
   version: string
   updatedAt: string | null
   updatedBy: string | null
+}
+
+export interface SecurityEvent {
+  eventId: string
+  type: string
+  reason: string | null
+  count: number
+  firstSeenAt: string
+  lastSeenAt: string
+  sourceIp: string | null
+  subject: string | null
+  role: string | null
+  tenantId: string | null
+  targetTenantId: string | null
+  keyId: string | null
+  method: string | null
+  route: string | null
+  userAgent: string | null
 }
 
 /** 看不到的欄位為 null（team-access.md §6）。 */

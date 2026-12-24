@@ -39,6 +39,7 @@ const PERMISSIONS = {
   manageScopes: ['PlatformAdmin'],
   viewSettings: ['PlatformAdmin', 'SecurityAdmin'],
   manageSettings: ['PlatformAdmin'],
+  viewSecurityEvents: ['PlatformAdmin', 'SecurityAdmin'],
 } satisfies Record<string, Role[]>
 
 export type Permission = keyof typeof PERMISSIONS

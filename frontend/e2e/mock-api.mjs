@@ -68,6 +68,29 @@ let settings = {
   version: '1', updatedAt: null, updatedBy: null,
 }
 
+const securityEvent = (index, type, reason, extra) => ({
+  eventId: `99999999-0000-4000-8000-00000000000${index}`, type, reason, count: 1,
+  firstSeenAt: iso(-index * 3600_000), lastSeenAt: iso(-index * 3600_000 + 30_000),
+  sourceIp: '203.0.113.9', subject: null, role: null, tenantId: null, targetTenantId: null, keyId: null,
+  method: 'GET', route: '/api/v1/tenants/{tenantId}/keys', userAgent: 'fake-agent', ...extra,
+})
+const securityEvents = [
+  securityEvent(1, 'TOKEN_REJECTED', 'expired', { count: 12 }),
+  securityEvent(2, 'API_KEY_REJECTED', 'KEY_REVOKED', { sourceIp: '198.51.100.7', tenantId, keyId: keys[0].keyId }),
+  securityEvent(3, 'CROSS_TENANT_DENIED', null, { subject: 'fake-user', role: 'TenantAdmin', targetTenantId: tenantId }),
+]
+
+/** 每頁兩筆好測翻頁；和真 API 一樣不回總數。 */
+function securityPage(query) {
+  const matched = securityEvents.filter(e =>
+    ['type', 'subject', 'sourceIp', 'tenantId'].every(name => !query.get(name) || e[name] === query.get(name))
+    && (!query.get('from') || e.lastSeenAt >= query.get('from'))
+    && (!query.get('to') || e.firstSeenAt <= query.get('to')))
+  const start = Number(query.get('cursor') ?? 0)
+  const hasMore = start + 2 < matched.length
+  return { data: matched.slice(start, start + 2), pagination: { nextCursor: hasMore ? String(start + 2) : null, hasMore } }
+}
+
 const page = items => ({ data: items, pagination: { nextCursor: null, hasMore: false, totalCount: items.length } })
 
 function send(response, status, body) {
@@ -297,6 +320,7 @@ createServer(async (request, response) => {
     }
     return send(response, 200, settings)
   }
+  if (path === '/admin/security-events') return send(response, 200, securityPage(url.searchParams))
   if (teamAccess(response, method, path, url.searchParams, body, claims)) return
   if (path === '/admin/tenants' && method === 'POST') {
     const tenant = { tenantId: randomUUID(), name: body.name, status: 'Active', createdAt: iso(0) }
