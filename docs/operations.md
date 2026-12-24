@@ -148,12 +148,16 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 回滾：
 
 - 只退程式：把版本號改回舊版再 `kubectl apply -k`（或 `kubectl rollout undo`）。前提是舊版能在新 schema 上運作。
-- 退回沒有 ADR-039 的版本前，下列兩個查詢都應為空。舊版讀不懂停用的 scope；輪替中被暫停的金鑰在舊版恢復後，舊憑證
-  會一直有效到金鑰到期。先處理（重新開放 scope；恢復或撤銷金鑰）再退：
+- 退回沒有 ADR-039 的版本前，下列三個查詢都應為空，先處理再退：
+  - 停用的 scope：舊版讀不懂這個狀態。指派給一個團隊即可；「重新開放」會讓所有租戶都能用。
+  - 輪替中被暫停的金鑰：在舊版恢復後，舊憑證會一直有效到金鑰到期。先恢復或撤銷。
+  - 暫停的租戶：舊版不看租戶狀態，**其金鑰會立刻恢復有效**。先逐把暫停或撤銷。
 
   ```sql
   SELECT "ScopeName" FROM "ScopeRegistry" WHERE "Status" = 'Disabled';
   SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Suspended' AND "SuccessorKeyId" IS NOT NULL;
+  SELECT k."Id", k."TenantId" FROM "ApiKeys" k JOIN "Tenants" t ON t."Id" = k."TenantId"
+  WHERE t."Status" = 'Suspended' AND k."Status" IN ('Active', 'Rotating');
   ```
 - 已建立簽章金鑰後不要退回不支援 ADR-037 的版本：舊版讀不了沒有 `KeyHash` 的列，也不會強制 scope 的簽章要求。`AddRequestSignatures` 的 down migration 在有簽章金鑰時會失敗。`ScopeThumbprintToTenant` 的 down migration 在兩個租戶登記過同一公鑰時會失敗。
 - 升到含 ADR-039 的版本前，先確認下列行為改變：
@@ -169,8 +173,13 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
   - 之前收回過擁有權的 scope 仍開放給所有租戶，不會自動停用，要逐一檢查。
   - 自簽 token（沒接 IdP）必須有 `sub`，1 到 200 字元。以前沒有 `sub` 也能用；**先確認 Gateway 的 token 有帶**，
     否則升級後所有驗證都回 401。
-  - 滾動更新期間不要暫停租戶、修改平台設定或偵測規則：舊副本不認得這些新事件，會把它們送進
-    `audit-domain-event_error`。完成後檢查該佇列，有訊息就依「死信」一節搬回。
+  - **滾動更新完成前不要做管理操作**，金鑰驗證不受影響。舊副本不認得新的稽核事件，會把它們送進
+    `audit-domain-event_error`；也讀不懂停用的 scope；由它恢復輪替中被暫停的金鑰時，舊憑證會脫離寬限期。
+    完成後檢查該佇列，有訊息就依「死信」一節搬回，並確認下列查詢為空（有結果就撤銷那些舊金鑰）：
+
+    ```sql
+    SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Active' AND "SuccessorKeyId" IS NOT NULL;
+    ```
   - 沿用版本庫開發用機密的環境會啟動失敗。換掉 pepper 會使已發出的金鑰全部失效。
 - 升到含 ADR-038 的版本後，失敗次數與失敗率規則只計入新版寫下的紀錄，最長一個規則窗口後才完整。
 - 修改熱路徑資料表（`ApiKeys`、`AccessPolicies`、`ScopeRegistry`）的欄位型別時，既有連線上已備妥的敘述會各失敗一次（SQLSTATE `0A000`）後恢復；在低流量時段執行或先重啟舊副本。
