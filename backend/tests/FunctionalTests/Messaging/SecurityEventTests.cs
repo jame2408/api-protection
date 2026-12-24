@@ -40,6 +40,8 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
             TestTokenFactory.CreateExpiredToken(),
             TestTokenFactory.CreateTokenSignedWithAnotherKey(),
             "not-a-token",
+            TestTokenFactory.CreateSecurityAdminToken(sub: ""),
+            TestTokenFactory.CreateSecurityAdminToken(sub: new string('a', 201)),
         ];
 
         foreach (var token in tokens)
@@ -50,7 +52,7 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
 
         var events = await EventsAsync("?type=TOKEN_REJECTED");
         events.Select(e => $"{Text(e, "reason")}:{e.GetProperty("count").GetInt32()}").Should().BeEquivalentTo(
-            "missing:1", "expired:1", "invalid_signature:1", "invalid:1");
+            "missing:1", "expired:1", "invalid_signature:1", "invalid:1", "invalid_claims:2");
         events.Should().OnlyContain(e => Text(e, "subject") == null && Text(e, "route") == TenantKeys
                                          && Text(e, "method") == "GET");
     }

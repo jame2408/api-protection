@@ -53,7 +53,7 @@ URL Path Versioning：`/api/v1/...`
 
 JWT Claims：
 
-- `sub` — 使用者 ID
+- `sub` — 使用者 ID（必填、非空白、不超過 200 字元，否則 401；兩種認證模式相同）
 - `tenantId` — 所屬租戶（PlatformAdmin 不含此欄位）
 - `role` — 角色
 - `consumerId` — 所屬 Consumer（僅 Consumer 角色）
@@ -1185,7 +1185,7 @@ JWT Claims：
 | `condition.operator` | String | 是 | `GT` / `GTE` |
 | `condition.threshold` | Object | 是 | 靜態 `{ "type": "static", "value": N }` 或基線 `{ "type": "baseline", "multiplier": N, "baseline": "P95" }` |
 | `action` | String | 是 | `Lock` / `Notify` |
-| `cooldown` | Duration | 是 | 冷卻時間，防止重複觸發，必須 > 0 |
+| `cooldown` | Duration | 是 | 冷卻時間，防止重複觸發，必須 > 0 且不超過 30 天 |
 
 **Response `201 Created`：**
 
@@ -1287,7 +1287,7 @@ JWT Claims：
 | errorCode | HTTP | 條件 |
 |:----------|:-----|:-----|
 | NOT_FOUND | 404 | Rule 不存在 |
-| VALIDATION_ERROR | 400 | 未提供任何欄位、condition 結構不合法、action 不支援、cooldown ≤ 0 |
+| VALIDATION_ERROR | 400 | 未提供任何欄位、condition 結構不合法、action 不支援、cooldown ≤ 0 或超過 30 天 |
 
 ---
 
