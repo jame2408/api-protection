@@ -20,7 +20,7 @@ public class ValidateKeyRequestTests(MessagingFixture fixture)
     {
         using var client = fixture.Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-            "Bearer", TestTokenFactory.CreateSystemToken("gateway"));
+            "Bearer", TestTokenFactory.CreateKeyValidatorToken("gateway"));
 
         using var response = await client.PostAsJsonAsync(
             "/api/internal/v1/validate-key", JsonSerializer.Deserialize<JsonElement>(body));

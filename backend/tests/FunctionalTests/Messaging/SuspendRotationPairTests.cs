@@ -271,7 +271,7 @@ public class SuspendRotationPairTests(MessagingFixture fixture)
         var body = await PostAsync(
             "/api/internal/v1/validate-key",
             new { apiKey = key.Raw, sourceIp = "203.0.113.9", requestedScope = seed.Scope },
-            TestTokenFactory.CreateSystemToken());
+            TestTokenFactory.CreateKeyValidatorToken());
 
         return body.GetProperty("valid").GetBoolean() ? null : body.GetProperty("errorCode").GetString();
     }

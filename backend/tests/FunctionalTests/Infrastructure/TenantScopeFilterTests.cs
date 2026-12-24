@@ -1,7 +1,10 @@
 using System.Security.Claims;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedWeb;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
@@ -13,6 +16,9 @@ public class TenantScopeFilterTests
     [InlineData("PlatformAdmin")]
     [InlineData("SecurityAdmin")]
     [InlineData("System")]
+    [InlineData("KeyValidator")]
+    [InlineData("LeakReporter")]
+    [InlineData("KeyLocker")]
     public async Task PlatformRole_ReachesAnyTenant(string role)
         => (await IsAllowedAsync([role], claimedTenant: null)).Should().BeTrue();
 
@@ -33,6 +39,39 @@ public class TenantScopeFilterTests
     [Fact]
     public async Task ActorWithoutRole_IsTenantBound()
         => (await IsAllowedAsync([], claimedTenant: null)).Should().BeFalse();
+
+    [Theory]
+    [InlineData("SecurityAdmin", 1)]
+    [InlineData("KeyValidator", 0)]
+    [InlineData("LeakReporter", 0)]
+    [InlineData("KeyLocker", 0)]
+    [InlineData("System", 0)]
+    public async Task OnlyPeople_AreRecordedAsReachingATenant(string role, int recorded)
+    {
+        var recorder = new Recorder();
+        await using var services = new ServiceCollection()
+            .AddSharedWeb().AddSingleton<ISecurityEventRecorder>(recorder).BuildServiceProvider();
+        var http = new DefaultHttpContext
+        {
+            RequestServices = services,
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("role", role)], "test", "sub", "role")),
+        };
+        http.Request.RouteValues["tenantId"] = "tenant-A";
+        http.SetEndpoint(new RouteEndpoint(
+            _ => Task.CompletedTask, RoutePatternFactory.Parse("/api/v1/tenants/{tenantId}/keys"), 0, null, null));
+
+        await new TenantScopeFilter().InvokeAsync(
+            EndpointFilterInvocationContext.Create(http), _ => ValueTask.FromResult<object?>(null));
+
+        recorder.Events.Should().HaveCount(recorded);
+    }
+
+    private sealed class Recorder : ISecurityEventRecorder
+    {
+        public List<SecurityEvent> Events { get; } = [];
+
+        public void Record(SecurityEvent securityEvent) => Events.Add(securityEvent);
+    }
 
     private static async Task<bool> IsAllowedAsync(string[] roles, string? claimedTenant)
     {

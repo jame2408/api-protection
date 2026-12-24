@@ -116,6 +116,8 @@ public sealed class OidcAuthenticationTests(MessagingFixture fixture) : IAsyncLi
 
     private static readonly string[] TwoRoles = ["TenantAdmin", "PlatformAdmin"];
     private static readonly string[] NoKnownRole = ["offline_access", "Auditor"];
+    private static readonly string[] TwoMachineRoles = ["KeyValidator", "LeakReporter"];
+    private static readonly string[] OldAndNewMachineRole = ["System", "KeyValidator"];
 
     public static TheoryData<object?> UnusableRoles => new()
     {
@@ -124,6 +126,8 @@ public sealed class OidcAuthenticationTests(MessagingFixture fixture) : IAsyncLi
         "tenantadmin",
         "",
         TwoRoles,
+        TwoMachineRoles,
+        OldAndNewMachineRole,
         NoKnownRole,
         Array.Empty<string>(),
         7,
@@ -158,17 +162,36 @@ public sealed class OidcAuthenticationTests(MessagingFixture fixture) : IAsyncLi
         (await StatusAsync(token, OtherTenant)).Should().Be(HttpStatusCode.Forbidden);
     }
 
-    [Fact]
-    public async Task ASystemToken_ReachesValidateKey()
+    [Theory]
+    [InlineData("KeyValidator")]
+    [InlineData("System")]
+    public async Task AMachineToken_ReachesValidateKey(string role)
     {
-        using var client = _factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", WithRole("System"));
-
-        var response = await client.PostAsJsonAsync(
-            "/api/internal/v1/validate-key",
-            new { apiKey = "NOTAREALKEY", sourceIp = "203.0.113.1", requestedScope = "orders:read" });
+        using var response = await ValidateAsync(_factory, WithRole(role));
 
         response.StatusCode.Should().Be(HttpStatusCode.OK, "WWW-Authenticate: {0}", response.Headers.WwwAuthenticate);
+    }
+
+    [Theory]
+    [InlineData("KeyValidator", HttpStatusCode.OK)]
+    [InlineData("System", HttpStatusCode.Unauthorized)]
+    public async Task WithTheLegacyRoleSwitchedOff_OnlySystemIsRefused(string role, HttpStatusCode expected)
+    {
+        await using var factory = OidcHost(builder => builder.UseSetting("Jwt:AcceptLegacySystemRole", "false"));
+
+        using var response = await ValidateAsync(factory, WithRole(role));
+
+        response.StatusCode.Should().Be(expected);
+    }
+
+    private static async Task<HttpResponseMessage> ValidateAsync(WebApplicationFactory<Program> factory, string token)
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        return await client.PostAsJsonAsync(
+            "/api/internal/v1/validate-key",
+            new { apiKey = "NOTAREALKEY", sourceIp = "203.0.113.1", requestedScope = "orders:read" });
     }
 
     [Fact]

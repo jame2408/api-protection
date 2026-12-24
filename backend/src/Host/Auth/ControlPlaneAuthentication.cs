@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ApiKeyManagement.Api.Health;
+using ApiKeyManagement.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
@@ -61,6 +62,13 @@ public static class ControlPlaneAuthentication
             ? app
             : app.UseMiddleware<OidcSigningKeysGate>();
 
+    // 兩種驗證模式的權杖都在驗證完成、claim 已是本系統名稱之後經過這裡。
+    private static void RefuseRetiredRole(TokenValidatedContext context)
+    {
+        if (!context.HttpContext.RequestServices.GetRequiredService<LegacySystemRole>().Admits(context.Principal!))
+            context.Fail("The System role is no longer accepted.");
+    }
+
     private static void UseSigningKey(JwtBearerOptions options, string signingKey)
     {
         options.TokenValidationParameters = new TokenValidationParameters
@@ -80,6 +88,8 @@ public static class ControlPlaneAuthentication
             {
                 if (!HasUsableSubject(context.Principal!))
                     context.Fail("The token does not carry a usable sub claim.");
+                else
+                    RefuseRetiredRole(context);
 
                 return Task.CompletedTask;
             }
@@ -115,9 +125,14 @@ public static class ControlPlaneAuthentication
             OnTokenValidated = context =>
             {
                 if (OidcClaims.Normalize(context.Principal!, names) is { } principal)
+                {
                     context.Principal = principal;
+                    RefuseRetiredRole(context);
+                }
                 else
+                {
                     context.Fail("The token does not carry a usable sub, role, tenantId or consumerId claim.");
+                }
 
                 return Task.CompletedTask;
             }

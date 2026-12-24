@@ -130,7 +130,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         using var impostor = new TestSigner();
         var keyId = await SeedSignatureKeyAsync(tenant, signer);
         using var admin = Admin();
-        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateKeyValidatorToken());
         var suspended = await admin.PostAsJsonAsync(
             $"/api/v1/admin/tenants/{tenant.Id}/suspend", new { reason = "unpaid" });
         suspended.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -225,7 +225,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         "VALIDATION_ERROR:query_invalid")]
     public async Task MalformedSignatureCalls_AreTheGatewaysError(string credential, string errorCode)
     {
-        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateKeyValidatorToken());
         var request = JsonSerializer.Deserialize<Dictionary<string, object>>(credential)!;
         request["sourceIp"] = "203.0.113.42";
         request["requestedScope"] = Scope;
@@ -244,7 +244,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         var keyId = await SeedSignatureKeyAsync(tenant, signer);
         await using var restricted = fixture.Factory.WithWebHostBuilder(
             builder => builder.UseSetting("SignatureValidation:AllowedAuthorities:0", "API.example.com:443"));
-        using var gateway = ClientFor(restricted, TestTokenFactory.CreateSystemToken());
+        using var gateway = ClientFor(restricted, TestTokenFactory.CreateKeyValidatorToken());
 
         (await VerdictAsync(gateway, Signed(keyId, signer))).Should().Be("valid");
         (await VerdictAsync(gateway, Signed(keyId, signer, authority: "other.example.com")))
@@ -297,7 +297,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         using var signer = new TestSigner();
         var keyId = await SeedSignatureKeyAsync(tenant, signer);
         await AllowOnlyAsync(keyId, "203.0.113.0/24");
-        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateKeyValidatorToken());
         for (var i = 0; i < 5; i++)
             (await VerdictAsync(gateway, Signed(keyId, signer))).Should().Be("valid");
         var rejected = Signed(keyId, signer, sourceIp: "198.51.100.7");
@@ -328,7 +328,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         }
 
         using var admin = Admin();
-        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateKeyValidatorToken());
         var request = new { apiKey = rawKey, sourceIp = "203.0.113.42", requestedScope = scopeName };
         await RequireAsync(true);
 
@@ -353,7 +353,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         var tenant = await SeedTenantAsync();
         using var signer = new TestSigner();
         var keyId = await SeedSignatureKeyAsync(tenant, signer);
-        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateKeyValidatorToken());
         var request = Signed(keyId, signer);
 
         var verdicts = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => VerdictAsync(gateway, request)));
@@ -369,7 +369,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         var tenant = await SeedTenantAsync();
         using var signer = new TestSigner();
         var keyId = await SeedSignatureKeyAsync(tenant, signer);
-        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateKeyValidatorToken());
         var created = Now + 60;
         (await VerdictAsync(gateway, Signed(keyId, signer, created))).Should().Be("valid");
 
@@ -453,7 +453,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         secondStatus.Should().Be(HttpStatusCode.Created, secondKey.ToString());
         var firstId = firstKey.GetProperty("keyId").GetGuid();
         var secondId = secondKey.GetProperty("keyId").GetGuid();
-        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateKeyValidatorToken());
 
         var request = JsonSerializer.Serialize(Signed(firstId, signer));
         var redirected = request.Replace(firstId.ToString(), secondId.ToString(), StringComparison.Ordinal);
@@ -470,7 +470,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         using var signer = new TestSigner();
         using var stranger = new TestSigner();
         var keyId = await SeedSignatureKeyAsync(tenant, signer);
-        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateKeyValidatorToken());
         var factory = fixture.Factory.Services.GetRequiredService<IMeterFactory>();
         var measurements = new List<string>();
         using var listener = new MeterListener();

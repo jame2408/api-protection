@@ -146,7 +146,7 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
     [When(@"Secret Scanner 對所有符合該 prefix 的非終態金鑰發出撤銷命令")]
     public async Task WhenSecretScannerRevokesLeakedKeys()
     {
-        _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken("secret-scanner"));
+        _ctx.AuthenticateAs(TestTokenFactory.CreateLeakReporterToken("secret-scanner"));
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             RevokeLeakedKeysEndpoint.Route,
             new RevokeLeakedKeysEndpoint.Request(_leakedPrefix!));
@@ -157,7 +157,7 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
     [When(@"Secret Scanner 以 ""(.*)"" 的完整金鑰發出撤銷命令")]
     public async Task WhenSecretScannerRevokesByFullKey(string keyAlias)
     {
-        _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken("secret-scanner"));
+        _ctx.AuthenticateAs(TestTokenFactory.CreateLeakReporterToken("secret-scanner"));
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             RevokeLeakedKeysEndpoint.Route,
             new { apiKey = _ctx.SeededRawKeys[keyAlias] });

@@ -38,7 +38,7 @@ public static class RevokeLeakedKeysEndpoint
                 return Results.Ok(result.Value);
             })
             // Internal service-to-service endpoint (api-spec.md §3.2.9): the scanner authenticates
-            // with a System token, the same stand-in for mTLS as LockKeyEndpoint (ADR-024).
-            .RequireAuthorization(policy => policy.RequireRole("System"));
+            // with a LeakReporter token, the same stand-in for mTLS as LockKeyEndpoint (ADR-024).
+            .RequireAuthorization(policy => policy.RequireRole(MachineRoles.LeakReporter, MachineRoles.LegacySystem));
     }
 }

@@ -47,13 +47,38 @@ public static class TestTokenFactory
         string? name = null) =>
         CreateToken(sub, role: "Consumer", tenantId, consumerId, name);
 
+    /// <summary>The gateway's machine role: validate-key only.</summary>
+    public static string CreateKeyValidatorToken(
+        string sub = "gateway", string? name = null) =>
+        CreateToken(sub, role: "KeyValidator", tenantId: null, consumerId: null, name);
+
+    /// <summary>The secret scanner's machine role: leaked-keys only.</summary>
+    public static string CreateLeakReporterToken(
+        string sub = "secret-scanner", string? name = null) =>
+        CreateToken(sub, role: "LeakReporter", tenantId: null, consumerId: null, name);
+
+    /// <summary>An external detector's machine role: lock only.</summary>
+    public static string CreateKeyLockerToken(
+        string sub = "monitoring-service", string? name = null) =>
+        CreateToken(sub, role: "KeyLocker", tenantId: null, consumerId: null, name);
+
     /// <summary>
-    /// System (non-human) actor token — ADR-024 §2: passes authentication; "human-only" business
-    /// guards (e.g. Suspend) reject it as a business Failure, not a 403.
+    /// The legacy System role, accepted while <c>Jwt:AcceptLegacySystemRole</c> is on. Passes
+    /// authentication; "human-only" business guards (e.g. Suspend) reject it as a business
+    /// Failure, not a 403 (ADR-024 §2).
     /// </summary>
     public static string CreateSystemToken(
         string sub = "monitoring-service", string? name = null) =>
         CreateToken(sub, role: "System", tenantId: null, consumerId: null, name);
+
+    /// <summary>The caller <paramref name="url"/> accepts: an internal endpoint's machine role, else PlatformAdmin.</summary>
+    public static string CreateTokenFor(string url) => url switch
+    {
+        _ when url.Contains("validate-key", StringComparison.Ordinal) => CreateKeyValidatorToken(),
+        _ when url.Contains("leaked-keys", StringComparison.Ordinal) => CreateLeakReporterToken(),
+        _ when url.StartsWith("/internal/keys", StringComparison.Ordinal) => CreateKeyLockerToken(),
+        _ => CreatePlatformAdminToken()
+    };
 
     /// <summary>A SecurityAdmin token that expired an hour ago.</summary>
     public static string CreateExpiredToken()

@@ -83,6 +83,7 @@ public static class InfrastructureModule
         services.AddSingleton<SecurityEventChannel>();
         services.AddSingleton<ISecurityEventRecorder>(sp => sp.GetRequiredService<SecurityEventChannel>());
         services.AddSingleton<SecurityEventGroupLimit>();
+        services.AddSingleton<LegacySystemRole>();
         services.AddScoped<SecurityEventWriter>();
         services.AddScoped<IDetectionRuleRepository, DetectionRuleRepository>();
         services.AddScoped<IDetectionRuleReadRepository, DetectionRuleRepository>();

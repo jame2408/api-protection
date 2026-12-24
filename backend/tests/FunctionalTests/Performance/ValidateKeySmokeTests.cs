@@ -68,7 +68,7 @@ public class ValidateKeySmokeTests(ITestOutputHelper output)
             var now = host.Services.GetRequiredService<TimeProvider>().GetUtcNow().ToUnixTimeSeconds();
             using var client = host.CreateClient();
             client.DefaultRequestHeaders.Authorization =
-                new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateSystemToken());
+                new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateKeyValidatorToken());
 
             ValidateKeyEndpoint.Request Bearer(string key, string scope) => new(key, "203.0.113.10", scope, null);
             var paths = new (string Name, Func<int, ValidateKeyEndpoint.Request> Request, string? ErrorCode)[]

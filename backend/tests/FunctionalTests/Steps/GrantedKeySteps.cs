@@ -124,7 +124,7 @@ public class GrantedKeySteps(FunctionalTestContext ctx)
     [Then(@"以 ""([^""]*)"" 的完整金鑰呼叫驗證會被拒絕")]
     public async Task ThenValidationIsRefused(string keyAlias)
     {
-        _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken());
+        _ctx.AuthenticateAs(TestTokenFactory.CreateKeyValidatorToken());
         var response = await _ctx.Client.PostAsJsonAsync(
             ValidateKeyEndpoint.Route,
             new ValidateKeyEndpoint.Request(_ctx.SeededRawKeys[keyAlias], "203.0.113.5", "payments:read", null));

@@ -45,10 +45,7 @@ public class NulCharacterTests(MessagingFixture fixture)
     [MemberData(nameof(Requests))]
     public async Task Nul_IsAValidationError(string method, string url, string? body)
     {
-        var token = url.StartsWith("/internal", StringComparison.Ordinal)
-            || url.StartsWith("/api/internal", StringComparison.Ordinal)
-                ? TestTokenFactory.CreateSystemToken()
-                : TestTokenFactory.CreatePlatformAdminToken();
+        var token = TestTokenFactory.CreateTokenFor(url);
 
         using var response = await SendAsync(method, url, body, token);
 

@@ -122,7 +122,7 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
     {
         // Gateway-as-caller (Data Plane, api-spec.md §4) authenticates as the System role —
         // same token-issuance precedent as LockKeySteps.WhenSystemLocksKey.
-        _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken());
+        _ctx.AuthenticateAs(TestTokenFactory.CreateKeyValidatorToken());
 
         var rawKey = _ctx.SeededRawKeys[keyAlias];
 
@@ -142,7 +142,7 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
     [When(@"Gateway 以該金鑰字串、來源 IP ""(.*)""、requestedScope ""(.*)"" 呼叫驗證")]
     public async Task WhenGatewayCallsValidateWithUnseededString(string sourceIp, string requestedScope)
     {
-        _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken());
+        _ctx.AuthenticateAs(TestTokenFactory.CreateKeyValidatorToken());
 
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             ValidateKeyEndpoint.Route,

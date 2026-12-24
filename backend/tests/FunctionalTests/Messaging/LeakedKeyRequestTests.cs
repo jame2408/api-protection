@@ -31,7 +31,7 @@ public class LeakedKeyRequestTests(MessagingFixture fixture)
     {
         using var client = fixture.Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-            "Bearer", TestTokenFactory.CreateSystemToken("secret-scanner"));
+            "Bearer", TestTokenFactory.CreateLeakReporterToken("secret-scanner"));
 
         return await client.PostAsJsonAsync("/internal/security/leaked-keys", body);
     }

@@ -202,6 +202,38 @@ public class StartupConfigurationTests
         RequiredConfiguration.ForwardLimit(Build(values)).Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("0")]
+    public void AnUnusableLegacyRoleSwitch_IsRejected(string value)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["Jwt:AcceptLegacySystemRole"] = value };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should()
+            .Contain("\"Jwt:AcceptLegacySystemRole\"");
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("True", true)]
+    [InlineData("false", false)]
+    [InlineData("FALSE", false)]
+    public void TheLegacyRole_IsWarnedAboutWhileAcceptedOutsideDevelopment(string? value, bool warned)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["Jwt:AcceptLegacySystemRole"] = value };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().NotThrow();
+        RequiredConfiguration.Warnings(Build(values), isDevelopment: false)
+            .Where(w => w.Contains("Jwt:AcceptLegacySystemRole", StringComparison.Ordinal))
+            .Should().HaveCount(warned ? 1 : 0);
+        RequiredConfiguration.Warnings(Build(values), isDevelopment: true).Should().BeEmpty();
+    }
+
     private static Dictionary<string, string?> Jwt(string? signingKey, string? authority, string? audience)
         => new(Valid)
         {
