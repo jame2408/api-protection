@@ -1,7 +1,7 @@
 // 每個端點各呼叫一次並檢查回應內容。
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-import { BASE, bearerKeys, invalidKeys, jwt, manifest, nextSigned, systemHeaders } from './lib.js';
+import { BASE, bearerKeys, invalidKeys, jwt, manifest, machineHeaders, nextSigned } from './lib.js';
 
 function auth(role, tenantId, sub) {
   return { Authorization: `Bearer ${jwt(role, tenantId, 7200, sub)}`, 'Content-Type': 'application/json' };
@@ -29,7 +29,7 @@ export function smoke() {
   call('health-ready', 'GET', '/health/ready', {});
 
   const validate = (name, body, content) =>
-    call(name, 'POST', '/api/internal/v1/validate-key', systemHeaders(), body, content);
+    call(name, 'POST', '/api/internal/v1/validate-key', machineHeaders(), body, content);
   const bearer = (apiKey, scope) => ({ apiKey, sourceIp: '203.0.113.10', requestedScope: scope });
   validate('validate-bearer', bearer(bearerKeys[0], 'orders:read'), has('valid', true));
   validate('validate-signature', JSON.parse(nextSigned()), has('valid', true));
@@ -115,7 +115,7 @@ export function smoke() {
     { quotaLimit: 1000, quotaPeriod: 'PT1H', rateLimit: 10, burstLimit: 20 });
   call('suspend-key', 'POST', `${key}/suspend`, admin, { reason: 'smoke' });
   call('resume-key', 'POST', `${key}/resume`, admin);
-  call('lock-key', 'POST', `/internal/keys/${keyId}/lock`, systemHeaders(), {
+  call('lock-key', 'POST', `/internal/keys/${keyId}/lock`, machineHeaders('KeyLocker'), {
     tenantId, ruleId: manifest.ruleId, severity: 'High', reason: 'smoke',
     detectedAt: new Date().toISOString(), evidence: {},
   });
@@ -123,7 +123,7 @@ export function smoke() {
   call('rotate-key', 'POST', `${key}/rotate`, admin, { gracePeriod: 'PT1H' });
   call('revoke-key', 'POST', `${key}/revoke`, admin, { reason: 'smoke' });
   const leaked = create('smoke-leaked').json('rawKey');
-  call('leaked-keys', 'POST', '/internal/security/leaked-keys', systemHeaders(), { apiKey: leaked });
+  call('leaked-keys', 'POST', '/internal/security/leaked-keys', machineHeaders('LeakReporter'), { apiKey: leaked });
 
   // 偵測規則與告警（告警由 seed 建在第一個租戶）。
   const condition = {

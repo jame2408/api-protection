@@ -206,7 +206,7 @@ seed() {
     raw=$(create_key long-lived 86400 | json rawKey)
     printf 'TENANT=%s\nCONSUMER=%s\n' "$TENANT" "$CONSUMER" > "$WORKDIR/state.env"
 
-    mint System | kc exec -i k-client -- sh -c 'cat > /tmp/token'
+    mint KeyValidator | kc exec -i k-client -- sh -c 'cat > /tmp/token'
     printf '{"apiKey":"%s","sourceIp":"203.0.113.42","requestedScope":"orders:read"}' "$raw" \
         | kc exec -i k-client -- sh -c 'cat > /tmp/body'
     kc exec -i k-client -- sh -c 'cat > /tmp/load-validate.sh' < "$OVERLAY/load-validate.sh"

@@ -2,7 +2,9 @@
 # dev-jwt.sh — 用 appsettings.Development.json 的 dev 簽章金鑰簽發一小時有效的 JWT。僅供本機開發。
 #
 #   bash scripts/dev-jwt.sh <role> [tenantId] [consumerId]
-#   role: PlatformAdmin | SecurityAdmin | TenantAdmin | Consumer | System
+#   role: PlatformAdmin | SecurityAdmin | TenantAdmin | Consumer
+#         KeyValidator | LeakReporter | KeyLocker（服務用，各只能呼叫一個內部端點）
+#         System（舊角色；API 設 Jwt__AcceptLegacySystemRole=false 後不再接受）
 set -euo pipefail
 
 role="${1:-}"
@@ -10,14 +12,14 @@ tenant_id="${2:-}"
 consumer_id="${3:-}"
 
 usage() {
-    echo "usage: dev-jwt.sh <PlatformAdmin|SecurityAdmin|System>" >&2
+    echo "usage: dev-jwt.sh <PlatformAdmin|SecurityAdmin|KeyValidator|LeakReporter|KeyLocker|System>" >&2
     echo "       dev-jwt.sh TenantAdmin <tenantId>" >&2
     echo "       dev-jwt.sh Consumer <tenantId> <consumerId>" >&2
     exit 2
 }
 
 case "$role" in
-    PlatformAdmin|SecurityAdmin|System) ;;
+    PlatformAdmin|SecurityAdmin|KeyValidator|LeakReporter|KeyLocker|System) ;;
     TenantAdmin) [[ -n "$tenant_id" ]] || usage ;;
     Consumer) [[ -n "$tenant_id" && -n "$consumer_id" ]] || usage ;;
     *) usage ;;

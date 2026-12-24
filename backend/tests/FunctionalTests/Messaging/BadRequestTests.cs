@@ -85,11 +85,10 @@ public class BadRequestTests(MessagingFixture fixture)
         HttpMethod method, string url, string body)
     {
         using var client = fixture.Factory.CreateClient();
-        // 內部端點只收 System；其餘用不受租戶限制的 PlatformAdmin。
-        var isInternal = url.Contains("internal", StringComparison.Ordinal);
+        // 內部端點只收各自的機器角色；其餘用不受租戶限制的 PlatformAdmin。
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            isInternal ? TestTokenFactory.CreateSystemToken() : TestTokenFactory.CreatePlatformAdminToken());
+            TestTokenFactory.CreateTokenFor(url));
         using var request = new HttpRequestMessage(method, url)
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json")

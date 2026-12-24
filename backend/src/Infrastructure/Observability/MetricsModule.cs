@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using ApiKeyManagement.Infrastructure.Security;
 using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,9 +38,10 @@ public static class MetricsModule
             .WithMetrics(metrics => metrics
                 .AddMeter(Meters)
                 .AddView(WithoutConnectionString)
-                // 這兩個物件平常到第一次使用才建立；提早建立，計數器才會從 0 開始送出。
+                // 這些物件平常到第一次使用才建立；提早建立，計數器才會從 0 開始送出。
                 .AddInstrumentation(sp => sp.GetRequiredService<ISecurityEventRecorder>())
                 .AddInstrumentation(sp => sp.GetRequiredService<INotificationSender>())
+                .AddInstrumentation(sp => sp.GetRequiredService<LegacySystemRole>())
                 .AddOtlpExporter());
 
         return services;

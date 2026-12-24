@@ -125,7 +125,7 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
         string sent, string? recorded)
     {
         (await SendAsync(
-            HttpMethod.Post, Validate, TestTokenFactory.CreateSystemToken(),
+            HttpMethod.Post, Validate, TestTokenFactory.CreateKeyValidatorToken(),
             new { apiKey = "NOTAKEY", sourceIp = sent, requestedScope = "orders:read" }))
             .StatusCode.Should().NotBe(HttpStatusCode.InternalServerError);
 
@@ -150,8 +150,8 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
     public async Task FailedValidations_NameTheKeyOnlyOnceItIsKnown()
     {
         var (tenantId, keyId, apiKey) = await CreateKeyAsync();
-        var system = TestTokenFactory.CreateSystemToken();
-        Task<HttpResponseMessage> ValidateAsync(object body) => SendAsync(HttpMethod.Post, Validate, system, body);
+        var gateway = TestTokenFactory.CreateKeyValidatorToken();
+        Task<HttpResponseMessage> ValidateAsync(object body) => SendAsync(HttpMethod.Post, Validate, gateway, body);
 
         await ValidateAsync(new { apiKey, sourceIp = "192.0.2.10", requestedScope = "orders:read" });
         (await EventsAsync("")).Should().BeEmpty("a successful validation is not an event");
@@ -200,7 +200,7 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
 
     [Fact]
     public async Task ConsoleLogin_IsNotForMachines()
-        => (await SendAsync(HttpMethod.Post, Sessions, TestTokenFactory.CreateSystemToken()))
+        => (await SendAsync(HttpMethod.Post, Sessions, TestTokenFactory.CreateKeyValidatorToken()))
             .StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
     [Theory]

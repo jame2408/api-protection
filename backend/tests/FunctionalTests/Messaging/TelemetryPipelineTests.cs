@@ -27,7 +27,7 @@ public class TelemetryPipelineTests(MessagingFixture fixture)
         var now = fixture.Factory.Services.GetRequiredService<TimeProvider>().GetUtcNow();
         using var client = fixture.Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateSystemToken());
+            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateKeyValidatorToken());
 
         await ValidateAsync(client, ctx.SeededRawKeys.Values.Single(), "seed:read");
         await ValidateAsync(client, ctx.SeededRawKeys.Values.Single(), "seed:write");
@@ -50,7 +50,7 @@ public class TelemetryPipelineTests(MessagingFixture fixture)
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
         using var client = fixture.Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateSystemToken());
+            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateKeyValidatorToken());
 
         using var operatorScope = fixture.Factory.Services.CreateScope();
         var repository = operatorScope.ServiceProvider.GetRequiredService<IApiKeyRepository>();

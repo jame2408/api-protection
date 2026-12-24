@@ -38,6 +38,19 @@ public class EndpointAuthorizationTests(MessagingFixture fixture)
         offenders.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("KeyValidator", "/api/internal/v1/validate-key")]
+    [InlineData("LeakReporter", "/internal/security/leaked-keys")]
+    [InlineData("KeyLocker", "/internal/keys/{keyId}/lock")]
+    public void A_Machine_Role_Is_Admitted_By_One_Endpoint_Only(string role, string route)
+        => ApiEndpoints()
+            .Where(e => e.Metadata.GetOrderedMetadata<AuthorizationPolicy>()
+                .SelectMany(p => p.Requirements)
+                .OfType<RolesAuthorizationRequirement>()
+                .All(r => r.AllowedRoles.Contains(role)))
+            .Select(e => e.RoutePattern.RawText)
+            .Should().Equal(route);
+
     [Fact]
     public void Every_Tenant_Route_Is_Tenant_Scoped()
     {

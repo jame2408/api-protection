@@ -40,7 +40,7 @@ public class LockKeySteps(FunctionalTestContext ctx)
         var keyId = _ctx.SeededKeys[keyAlias];
 
         // Same token-issuance precedent as SuspendKeySteps.WhenSystemSuspendsKey.
-        _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken());
+        _ctx.AuthenticateAs(TestTokenFactory.CreateKeyLockerToken());
 
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             $"/internal/keys/{keyId}/lock",
@@ -60,7 +60,7 @@ public class LockKeySteps(FunctionalTestContext ctx)
     {
         var keyId = _ctx.SeededKeys[keyAlias];
 
-        _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken());
+        _ctx.AuthenticateAs(TestTokenFactory.CreateKeyLockerToken());
 
         // Legitimate body + Suspended seed on purpose (mirrors SuspendKeySteps.WhenSystemSuspendsKey):
         // proves the rejection comes from the status guard, not from a malformed request.

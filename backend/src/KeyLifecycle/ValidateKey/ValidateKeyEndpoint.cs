@@ -64,9 +64,9 @@ public static class ValidateKeyEndpoint
                 return Results.Ok(result.Value);
             })
             // Internal Data Plane endpoint（Gateway → 系統）。api-spec.md §4 寫的是
-            // mTLS／Internal Service Token；本 repo 目前以 System role JWT 作為內部呼叫者的既有
+            // mTLS／Internal Service Token；本 repo 目前以機器角色 JWT 作為內部呼叫者的既有
             // 替代（ADR-024），鏡射 LockKeyEndpoint.Map 先例。
-            .RequireAuthorization(policy => policy.RequireRole("System"));
+            .RequireAuthorization(policy => policy.RequireRole(MachineRoles.KeyValidator, MachineRoles.LegacySystem));
     }
 
     private static Result<ValidateKeyCommand, Failure> ToCommand(Request request)

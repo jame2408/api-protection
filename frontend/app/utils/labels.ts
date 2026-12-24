@@ -61,6 +61,15 @@ export const ROLE_NAMES: Record<Role, string> = {
   Consumer: 'API 消費者',
 }
 
+/** 安全事件的角色欄另外會出現服務用的角色，它們不能登入介面。 */
+export const EVENT_ROLE_NAMES: Record<string, string> = {
+  ...ROLE_NAMES,
+  KeyValidator: '金鑰驗證服務',
+  LeakReporter: '洩漏通報服務',
+  KeyLocker: '金鑰鎖定服務',
+  System: '系統（舊）',
+}
+
 export const SECURITY_EVENT_TYPES: Record<string, string> = {
   TOKEN_REJECTED: '登入權杖遭拒',
   ROLE_DENIED: '角色不足',

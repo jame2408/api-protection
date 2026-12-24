@@ -26,6 +26,8 @@ public static class RequiredConfiguration
         ("ApiKeyHashing:Pepper", "2D466CA336E6E5249E0BBAE77BCECF1B1FB8A1697054110273844D0172AD60E8"),
     ];
 
+    private const string LegacySystemRoleKey = "Jwt:AcceptLegacySystemRole";
+
     private const string KnownNetworksKey = "ForwardedHeaders:KnownNetworks";
 
     private const string ForwardLimitKey = "ForwardedHeaders:ForwardLimit";
@@ -48,6 +50,7 @@ public static class RequiredConfiguration
                            || !rule.IsValid(value))
             .Select(rule => $"\"{rule.Key}\" (expected {rule.Expected})")
             .Concat(JwtProblems(configuration, isDevelopment))
+            .Concat(LegacySystemRoleProblems(configuration))
             .Concat(UrlProblems(configuration))
             .Concat(ScopeProblems(configuration))
             .Concat(KnownNetworkProblems(configuration))
@@ -76,6 +79,12 @@ public static class RequiredConfiguration
             warnings.Add(
                 $"\"{AllowDevelopmentSecretsKey}\" is set: the published development value of "
                 + string.Join(", ", published.Select(key => $"\"{key}\"")) + " is accepted");
+        }
+
+        if (AcceptsLegacySystemRole(configuration))
+        {
+            warnings.Add($"\"{LegacySystemRoleKey}\" is true: tokens with the System role, "
+                         + "which may call every internal endpoint, are still accepted");
         }
 
         if (configuration["ConnectionStrings:Default"] is { } postgres
@@ -139,6 +148,16 @@ public static class RequiredConfiguration
 
         if (!hasAudience)
             yield return "\"Jwt:Audience\" (required with \"Jwt:Authority\")";
+    }
+
+    /// <summary>Whether tokens with the former System role are still accepted; unset means yes.</summary>
+    public static bool AcceptsLegacySystemRole(IConfiguration configuration)
+        => configuration[LegacySystemRoleKey] is not { Length: > 0 } value || bool.Parse(value);
+
+    private static IEnumerable<string> LegacySystemRoleProblems(IConfiguration configuration)
+    {
+        if (configuration[LegacySystemRoleKey] is { Length: > 0 } value && !bool.TryParse(value, out _))
+            yield return $"\"{LegacySystemRoleKey}\" (expected true or false)";
     }
 
     // 選填；設了卻不能用，要在啟動時就知道。

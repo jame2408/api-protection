@@ -85,7 +85,7 @@ public class InputLimitTests(MessagingFixture fixture)
             // {"v":"…"} 的外框佔 8 bytes。
             evidence = new { v = Text(evidenceBytes - 8) }
         };
-        var system = TestTokenFactory.CreateSystemToken("monitoring");
+        var system = TestTokenFactory.CreateKeyLockerToken("monitoring");
 
         (await SendAsync(HttpMethod.Post, url, Body(1001, 100), system))
             .Should().Be((HttpStatusCode.BadRequest, "VALIDATION_ERROR:reason_too_long"));
@@ -114,7 +114,7 @@ public class InputLimitTests(MessagingFixture fixture)
 
         (await SendAsync(
                 HttpMethod.Post, $"/internal/keys/{seed.KeyId}/lock", body,
-                TestTokenFactory.CreateSystemToken("monitoring")))
+                TestTokenFactory.CreateKeyLockerToken("monitoring")))
             .Should().Be((HttpStatusCode.BadRequest, "VALIDATION_ERROR:required_field_missing"));
     }
 

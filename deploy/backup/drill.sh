@@ -54,7 +54,7 @@ call() { # <method> <path> [body]；token 由 $token 決定
     curl -sS -X "$1" -H "Authorization: Bearer $token" ${body[@]+"${body[@]}"} "$api$2"
 }
 validate() { # <raw key> [source ip]：回 true 或錯誤碼
-    local token="$system_token" answer
+    local token="$gateway_token" answer
     answer=$(call POST /api/internal/v1/validate-key \
         "{\"apiKey\":\"$1\",\"sourceIp\":\"${2:-192.0.2.10}\",\"requestedScope\":\"orders:read\",\"requestId\":\"drill\"}")
     if [[ "$(field valid <<<"$answer")" == true ]]; then echo true; else field errorCode <<<"$answer"; fi
@@ -98,7 +98,7 @@ compose run --rm -T migrate >>"$log" 2>&1
 compose up -d api >>"$log" 2>&1
 wait_api
 token=$(bash "$repo/scripts/dev-jwt.sh" PlatformAdmin)
-system_token=$(bash "$repo/scripts/dev-jwt.sh" System)
+gateway_token=$(bash "$repo/scripts/dev-jwt.sh" KeyValidator)
 expires_at=$(python3 -I -c 'import datetime as d; print((d.datetime.now(d.timezone.utc)+d.timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
 tenant_id=$(call POST /api/v1/admin/tenants '{"name":"drill"}' | field tenantId)
 tenant="/api/v1/tenants/$tenant_id"

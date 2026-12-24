@@ -37,7 +37,7 @@ public class LockKeyInputTests(MessagingFixture fixture)
     {
         var client = fixture.Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateSystemToken());
+            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateKeyLockerToken());
 
         var route = LockKeyEndpoint.Route.Replace("{keyId}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
 

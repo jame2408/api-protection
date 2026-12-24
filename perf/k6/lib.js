@@ -38,10 +38,11 @@ export function jwt(role, tenantId, ttlSeconds = 7200, sub = `perf-${role}`) {
   return `${body}.${crypto.hmac('sha256', key, body, 'base64rawurl')}`;
 }
 
-let systemToken;
-export function systemHeaders() {
-  systemToken = systemToken || jwt('System');
-  return { Authorization: `Bearer ${systemToken}`, 'Content-Type': 'application/json' };
+const machineTokens = {};
+/** 服務角色各只能呼叫一個內部端點；預設是 Gateway 用的那一個。 */
+export function machineHeaders(role = 'KeyValidator') {
+  machineTokens[role] = machineTokens[role] || jwt(role);
+  return { Authorization: `Bearer ${machineTokens[role]}`, 'Content-Type': 'application/json' };
 }
 
 const pickInt = (n) => Math.floor(Math.random() * n);
@@ -96,7 +97,7 @@ export function validate(mix) {
   if (item.body === null) return;
 
   const response = http.post(`${BASE}/api/internal/v1/validate-key`, item.body, {
-    headers: systemHeaders(),
+    headers: machineHeaders(),
     timeout: '5s',
     tags: { kind: 'validate', type: item.type, name: 'validate-key' },
   });

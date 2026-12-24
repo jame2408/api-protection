@@ -89,6 +89,8 @@ nonce 只能用一次。逾時後照原樣重送會得到 `SIGNATURE_REPLAYED`�
 
 ## Gateway 的義務
 
+Gateway 呼叫 `validate-key` 的權杖用 `KeyValidator` 角色（`Gateway:ServiceToken`），這個角色不能呼叫其他端點。
+
 `validate-key` 只能相信 Gateway 給的事實（ADR-037 §4）。參考 Gateway 的做法：
 
 | 義務 | 做法 |

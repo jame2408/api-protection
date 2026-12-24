@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.Api.Auth;
 
@@ -22,7 +23,7 @@ public sealed record OidcClaimNames(string Role, string TenantId, string Consume
 public static class OidcClaims
 {
     private static readonly string[] KnownRoles =
-        ["PlatformAdmin", "SecurityAdmin", "TenantAdmin", "Consumer", "System"];
+        ["PlatformAdmin", "SecurityAdmin", "TenantAdmin", "Consumer", .. MachineRoles.All];
 
     private static readonly string[] CanonicalNames = ["role", "tenantId", "consumerId"];
 

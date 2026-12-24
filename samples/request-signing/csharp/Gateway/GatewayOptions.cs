@@ -5,7 +5,7 @@ public sealed class GatewayOptions
     /// <summary>本系統的 validate-key 完整網址。</summary>
     public string ValidateKeyUrl { get; set; } = "";
 
-    /// <summary>System 角色的 token；用環境變數 Gateway__ServiceToken 給，不要寫進設定檔。</summary>
+    /// <summary>KeyValidator 角色的 token；用環境變數 Gateway__ServiceToken 給，不要寫進設定檔。</summary>
     public string ServiceToken { get; set; } = "";
 
     /// <summary>使用方看到並簽章的主機名稱（含非預設埠）。固定設定，不取自可偽造的 X-Forwarded-Host。</summary>

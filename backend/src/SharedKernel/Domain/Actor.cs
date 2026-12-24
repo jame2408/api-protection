@@ -14,13 +14,13 @@ public enum ActorType
 
 public record Actor(ActorType Type, string Id, string Name)
 {
-    // ADR-024 §2: role="System" identifies the internal System actor; every other role maps
+    // ADR-024 §2: a machine role identifies the internal System actor; every other role maps
     // to User. `name` claim is optional display name, falling back to `sub` when absent.
     public static Actor FromClaims(ClaimsPrincipal principal)
     {
         var id = principal.FindFirst("sub")?.Value ?? string.Empty;
         var role = principal.FindFirst("role")?.Value;
-        var type = role == "System" ? ActorType.System : ActorType.User;
+        var type = role is not null && MachineRoles.All.Contains(role) ? ActorType.System : ActorType.User;
         var name = principal.FindFirst("name")?.Value ?? id;
 
         return new Actor(type, id, name);

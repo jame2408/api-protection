@@ -151,7 +151,7 @@ public class KeyHardeningTests(MessagingFixture fixture)
         {
             await ShouldSucceedAsync(client.PostAsJsonAsync($"{tenantUrl}/suspend", new { reason = "unpaid" }));
 
-            using (var gateway = Client(TestTokenFactory.CreateSystemToken()))
+            using (var gateway = Client(TestTokenFactory.CreateKeyValidatorToken()))
             using (var refused = await ReadAsync(gateway.PostAsJsonAsync(
                        "/api/internal/v1/validate-key",
                        new { apiKey = key.Raw, sourceIp = "203.0.113.9", requestedScope = seed.Scope })))
@@ -333,7 +333,7 @@ public class KeyHardeningTests(MessagingFixture fixture)
     /// <returns>The error code, or null when the key is accepted.</returns>
     private async Task<string?> ValidateAsync(Seed seed, CreatedKey key)
     {
-        using var gateway = Client(TestTokenFactory.CreateSystemToken());
+        using var gateway = Client(TestTokenFactory.CreateKeyValidatorToken());
         using var body = await ReadAsync(gateway.PostAsJsonAsync(
             "/api/internal/v1/validate-key",
             new { apiKey = key.Raw, sourceIp = "203.0.113.9", requestedScope = seed.Scope }));

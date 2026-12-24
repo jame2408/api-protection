@@ -138,7 +138,7 @@ public class ConcurrencyTests(MessagingFixture fixture)
             $"SELECT 1 FROM \"ApiKeys\" WHERE \"Id\" = '{keyId}' FOR UPDATE",
             [
                 client => SendAsync(
-                    client, TestTokenFactory.CreateSystemToken(), $"/internal/keys/{keyId}/lock",
+                    client, TestTokenFactory.CreateKeyLockerToken(), $"/internal/keys/{keyId}/lock",
                     new
                     {
                         tenantId,

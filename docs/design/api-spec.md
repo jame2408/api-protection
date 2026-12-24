@@ -69,10 +69,10 @@ JWT Claims：
 兩者同時設定或都沒設定，服務拒絕啟動。OIDC 模式另有：
 
 - `Jwt:Claims:{Role,TenantId,ConsumerId}` 指定 IdP 使用的 claim 名稱（扁平名稱，不解析巢狀物件），預設同上；改名後原名稱的 claim 一律忽略。
-- 角色 claim 可為陣列；本系統認得的角色（`PlatformAdmin`、`SecurityAdmin`、`TenantAdmin`、`Consumer`、`System`，區分大小寫）必須恰好一個。
+- 角色 claim 可為陣列；本系統認得的角色（`PlatformAdmin`、`SecurityAdmin`、`TenantAdmin`、`Consumer`，以及下述機器角色 `KeyValidator`、`LeakReporter`、`KeyLocker`、`System`，區分大小寫）必須恰好一個。
 - `sub` 必填；`tenantId`、`consumerId` 若出現必須是單一字串。
 - 任一條件不符回 401。
-- Gateway 等系統呼叫者以 client credentials 取得帶 `System` 角色的 token。
+- Gateway 等系統呼叫者以 client credentials 取得帶機器角色的 token；一種用途一個 client（見下「機器角色」）。
 
 **角色與可存取範圍：**
 
@@ -88,18 +88,28 @@ JWT Claims：
 **授權判定規則（ADR-033 §2）：**
 
 1. 角色以各端點的 Authorization 列為準，上表僅為概覽；PlatformAdmin 另可存取所有 `/tenants/*`。
-2. 路徑含 `{tenantId}` 時，除平台級角色（PlatformAdmin、SecurityAdmin、System）外，任何角色的 `tenantId` claim 都必須相符，否則 403 `FORBIDDEN`。
+2. 路徑含 `{tenantId}` 時，除平台級角色（PlatformAdmin、SecurityAdmin）與機器角色外，任何角色的 `tenantId` claim 都必須相符，否則 403 `FORBIDDEN`。
 3. Consumer 限自身：路徑含 `{consumerId}` 時比對 `consumerId` claim；路徑只有 `{keyId}` 時比對金鑰擁有者。缺少 claim 一律拒絕。
 
-**System actor（內部自動化）：**
+**機器角色（服務對服務）：**
 
-- 非人為操作者（如 `monitoring-service`）以 `role=System` 的內部 JWT 呼叫 Control Plane；`sub` 為服務名稱（ADR-024）。
-- System token 僅解決「認證」；「僅限人為操作」類業務限制由 domain guard 以 Actor 型別拒絕（業務 Failure），不以 403 表達。
+| 角色 | 唯一可呼叫的端點 | 呼叫端 |
+|:-----|:-----------------|:-------|
+| `KeyValidator` | `POST /api/internal/v1/validate-key` | Gateway／Sidecar |
+| `LeakReporter` | `POST /internal/security/leaked-keys` | 洩漏掃描工具 |
+| `KeyLocker` | `POST /internal/keys/{keyId}/lock` | 外部偵測系統（內建偵測引擎在行程內鎖定，不經此端點） |
 
-**Data Plane（驗證 API）：**
+- 三者呼叫其他任何端點一律 403 `FORBIDDEN`。一個權杖只能有一個角色，所以同一個呼叫端不能在一個 client 上掛兩個。
+- 機器角色的 Actor 型別是 `System`，`sub` 為服務名稱（ADR-024）。權杖僅解決「認證」；「僅限人為操作」類業務限制由 domain guard 以 Actor 型別拒絕（業務 Failure），不以 403 表達。
+- 傳輸層的 mTLS 由部署環境提供。
 
-- 僅限內部服務（Gateway / Sidecar）呼叫
-- 目前以帶 `System` 角色的 JWT 認證（ADR-024）；傳輸層的 mTLS 由部署環境提供
+**舊角色 `System`：** 等於上述三者相加，過渡期仍接受（另外保留一項行為：呼叫 §3.2.5 暫停端點得 422 `HUMAN_ACTOR_REQUIRED`，新角色得 403）。
+
+| 項目 | 內容 |
+|:-----|:-----|
+| 設定 | `Jwt:AcceptLegacySystemRole`（環境變數 `Jwt__AcceptLegacySystemRole`），`true`／`false`，預設 `true`；其他值拒絕啟動 |
+| `false` | 帶 `System` 的權杖一律 401，安全事件記 `TOKEN_REJECTED`／`invalid_claims` |
+| `true` 時的可見性 | 指標 `apikeymgmt.auth.legacy_system_role`（從 0 起累加、不帶標籤）；每個副本對每個 `sub` 第一次出現時記一筆 Warning（最多 100 個 `sub`）；非 Development 啟動時記一筆 Warning |
 
 ### 2.2 Error Response
 
@@ -914,7 +924,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | 內部端點（Secret Scanner 服務對服務呼叫，不對外暴露）；JWT 認證＋System-only role policy（匿名 401、其他角色 403），mTLS／Internal Service Token 依 ADR-024 後置 |
+| Authorization | 內部端點（Secret Scanner 服務對服務呼叫，不對外暴露）；JWT 認證＋role policy 限 `LeakReporter`（過渡期含 `System`；匿名 401、其他角色 403），mTLS／Internal Service Token 依 ADR-024 後置 |
 | Command | C7: RevokeKey（逐鍵語意相同，批次觸發） |
 
 **Request Body：**
@@ -961,7 +971,7 @@ JWT Claims：
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | 內部端點（Monitoring 服務對服務呼叫 I6，不對外暴露）；現階段 JWT 認證＋System-only role policy，mTLS／Internal Service Token 依 ADR-024 後置 |
+| Authorization | 內部端點（Monitoring 服務對服務呼叫 I6，不對外暴露）；現階段 JWT 認證＋role policy 限 `KeyLocker`（過渡期含 `System`），mTLS／Internal Service Token 依 ADR-024 後置 |
 | Command | C3: LockKey（I6，系統唯一跨 BC 同步呼叫） |
 
 **Request Body：**（integration spec §4.6 I6 Input；keyId 走路徑參數）
@@ -1004,7 +1014,7 @@ JWT Claims：
 | `NOT_FOUND` | 404 | 金鑰不存在（tenantId＋keyId 定位失敗） |
 | `INVALID_STATE_TRANSITION` | 409 | 金鑰狀態非 Active（I6 §4.6 細分碼 KEY_IN_TERMINAL_STATE／KEY_ALREADY_LOCKED／KEY_ALREADY_SUSPENDED 收斂為單一碼，對齊場景語料；細分需求出現時再分化） |
 | `KEY_ROTATING` | 409 | 金鑰為 Rotating：不鎖定、狀態不變，舊金鑰在寬限期內仍有效，需人工撤銷 |
-| `FORBIDDEN` | 403 | 非 System 角色呼叫（endpoint role policy System-only；§2.2 通用碼，403 body 由 ProblemAuthorizationResultHandler 產生） |
+| `FORBIDDEN` | 403 | `KeyLocker`／`System` 以外的角色呼叫（endpoint role policy；§2.2 通用碼，403 body 由 ProblemAuthorizationResultHandler 產生） |
 
 ---
 
@@ -1777,7 +1787,7 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 
 | 項目 | 值 |
 |:-----|:---|
-| Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer（System 不可） |
+| Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer（機器角色不可） |
 
 無 body，回 `204`。管理介面登入時以使用者的 token 呼叫：成功記 `CONSOLE_LOGIN_SUCCEEDED`；token 無效走一般 401，記 `TOKEN_REJECTED`，`route` 即可看出是登入。沒有 token 可送的登入失敗，呼叫時不帶 `Authorization`、改帶 `X-Console-Login-Failure`（`state`、`expired`、`idp`、`role`、`size`、`rejected`），記為 `login_<值>`；其他值忽略。兩者可並存：管理介面自己拒絕的 token 帶 `rejected`，即使本 API 接受它也記為 `TOKEN_REJECTED`，不記成登入成功。
 
@@ -1862,7 +1872,7 @@ PUT 整份取代，body 為 `cooldownMinutes`（5–1440）、`rules`（四種�
 ## 4. Data Plane API（Internal）
 
 > **用途**：Gateway / Sidecar / SDK 在每次 API 請求時呼叫，執行金鑰驗證與存取控制。
-> **認證**：帶 `System` 角色的 JWT（ADR-024）。
+> **認證**：帶 `KeyValidator` 角色的 JWT（過渡期含 `System`，§2.1；ADR-024）。
 > **效能要求**：此 API 的延遲直接影響所有業務 API 的回應時間。目標 p99 < 5ms（含快取命中；設計目標，非驗收門檻。驗收門檻為 P99 < 50ms 且 ≥ 100 RPS，見 ADR-017 Implementation Rule 6）。
 >
 > **對照**：[Design Doc §4.7 Validation Read Model](./design-doc.md#47-validation-read-model)

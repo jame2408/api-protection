@@ -54,7 +54,7 @@ public class SignedRequestSteps(FunctionalTestContext ctx, SignatureState state)
 
     private async Task SendAsync(GatewayReport report, string requestedScope = "orders:write")
     {
-        _ctx.AuthenticateAs(TestTokenFactory.CreateSystemToken());
+        _ctx.AuthenticateAs(TestTokenFactory.CreateKeyValidatorToken());
         _sent = report;
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             "/api/internal/v1/validate-key",

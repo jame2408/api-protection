@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -51,11 +52,11 @@ public static class LockKeyEndpoint
             // Internal endpoint (Monitoring BC service-to-service call, I6) — not exposed
             // externally, unlike Scanner's AllowAnonymous precedent
             // (RevokeLeakedKeysEndpoint.Map). Decided 2026-07-12 ("非 System 角色嘗試鎖定"
-            // scenario): the System-only restriction is expressed as an endpoint-level role
+            // scenario): the machine-only restriction is expressed as an endpoint-level role
             // policy (403 FORBIDDEN via ProblemAuthorizationResultHandler), not a handler actor
             // guard — unlike SuspendKey, there is no in-handler "System rejected" contract this
             // endpoint needs to protect, so the rejection can live entirely at the auth layer.
             // mTLS / Internal Service Token hardening is tracked by ADR-024 and out of scope here.
-            .RequireAuthorization(policy => policy.RequireRole("System"));
+            .RequireAuthorization(policy => policy.RequireRole(MachineRoles.KeyLocker, MachineRoles.LegacySystem));
     }
 }

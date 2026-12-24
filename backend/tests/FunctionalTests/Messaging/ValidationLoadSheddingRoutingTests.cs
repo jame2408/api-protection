@@ -21,7 +21,7 @@ public class ValidationLoadSheddingRoutingTests(MessagingFixture fixture)
             builder => builder.UseSetting("ValidationLoad:MaxConcurrentRequests", "1"));
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateSystemToken());
+            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateKeyValidatorToken());
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => client.PostAsJsonAsync(
             ValidateKeyEndpoint.Route + suffix,
