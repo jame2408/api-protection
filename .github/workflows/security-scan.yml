@@ -1,0 +1,68 @@
+name: Security scan
+
+# Advisories are published after the code was merged, so a push-only gate misses them
+# (docs/adr/adr-039-security-hardening-and-platform-settings.md). A red run means: upgrade the package or base image.
+
+on:
+  schedule:
+    - cron: "17 1 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: frontend/.nvmrc
+
+      # The restore fails on known-vulnerable packages (NuGet audit, ADR-015).
+      - name: NuGet packages
+        run: dotnet restore backend/ApiKeyManagement.slnx --force
+
+      - name: npm packages
+        if: always()
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
+  images:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            build: -f backend/Dockerfile --target api .
+          - name: migrations
+            build: -f backend/Dockerfile --target migrations .
+          - name: web
+            build: frontend
+    env:
+      # v0.77.0
+      TRIVY: ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: docker build -t scan-target ${{ matrix.build }}
+
+      # The scanner reads an exported file: it gets neither the Docker socket nor the repository.
+      - name: Scan
+        run: |
+          mkdir "$RUNNER_TEMP/scan"
+          docker save scan-target -o "$RUNNER_TEMP/scan/image.tar"
+          docker run --rm -v "$RUNNER_TEMP/scan:/scan:ro" "$TRIVY" image --input /scan/image.tar \
+            --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1

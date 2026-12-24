@@ -10,6 +10,10 @@ resources:
 # components:
 #   - ../../components/oidc
 #   - ../../components/web-ingress
+# 正式環境建議把 newTag 換成 digest：tag 可以被改指到別的內容，digest 不行。
+#   - name: apikeymgmt/api
+#     newName: registry.example.com/apikeymgmt/api
+#     digest: sha256:<registry 回報的 digest>
 images:
   - name: apikeymgmt/api
     newName: registry.example.com/apikeymgmt/api
