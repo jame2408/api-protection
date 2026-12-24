@@ -264,9 +264,9 @@ def b64url(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
-def system_token():
+def gateway_token():
     head = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    body = b64url(json.dumps({"sub": "perf-cost", "role": "System", "exp": int(time.time()) + 3600}).encode())
+    body = b64url(json.dumps({"sub": "perf-cost", "role": "KeyValidator", "exp": int(time.time()) + 3600}).encode())
     key = base64.b64decode(os.environ["PERF_JWT_KEY"])
     return f"{head}.{body}." + b64url(hmac.new(key, f"{head}.{body}".encode(), hashlib.sha256).digest())
 
@@ -274,7 +274,7 @@ def system_token():
 class Client:
     def __init__(self):
         self.api = http.client.HTTPConnection("127.0.0.1", int(os.environ.get("PERF_LB_PORT", "18880")), timeout=30)
-        self.headers = {"Authorization": f"Bearer {system_token()}", "Content-Type": "application/json"}
+        self.headers = {"Authorization": f"Bearer {gateway_token()}", "Content-Type": "application/json"}
 
     def validate(self, body):
         self.api.request("POST", "/api/internal/v1/validate-key", body, self.headers)

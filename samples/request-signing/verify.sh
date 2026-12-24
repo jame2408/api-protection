@@ -114,7 +114,7 @@ fi
 wait_http "$api/api/v1/scopes"
 
 admin_token=$(bash "$repo/scripts/dev-jwt.sh" PlatformAdmin)
-system_token=$(bash "$repo/scripts/dev-jwt.sh" System)
+gateway_token=$(bash "$repo/scripts/dev-jwt.sh" KeyValidator)
 run="$(date +%s)"
 
 tenant_id=$(admin_api POST /api/v1/admin/tenants "{\"name\":\"reqsig-$run\"}" | json_field tenantId)
@@ -128,7 +128,7 @@ upstream_pid=$!
 
 ASPNETCORE_URLS="$gateway" \
 Gateway__ValidateKeyUrl="$api/api/internal/v1/validate-key" \
-Gateway__ServiceToken="$system_token" \
+Gateway__ServiceToken="$gateway_token" \
 Gateway__PublicAuthority="127.0.0.1:$gateway_port" \
 Gateway__Upstream="http://127.0.0.1:$upstream_port" \
 Gateway__Routes__0__Method=GET Gateway__Routes__0__PathPrefix=/orders Gateway__Routes__0__Scope=orders:read \

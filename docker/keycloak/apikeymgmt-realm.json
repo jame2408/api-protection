@@ -18,7 +18,13 @@
         "name": "Consumer"
       },
       {
-        "name": "System"
+        "name": "KeyValidator"
+      },
+      {
+        "name": "LeakReporter"
+      },
+      {
+        "name": "KeyLocker"
       }
     ]
   },
@@ -88,6 +94,68 @@
       "protocol": "openid-connect",
       "publicClient": false,
       "secret": "dev-only-gateway-client-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "included.custom.audience": "apikeymgmt-api"
+          }
+        },
+        {
+          "name": "role",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "claim.name": "role",
+            "multivalued": "true",
+            "jsonType.label": "String"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "apikeymgmt-leak-scanner",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "dev-only-leak-scanner-client-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "included.custom.audience": "apikeymgmt-api"
+          }
+        },
+        {
+          "name": "role",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "claim.name": "role",
+            "multivalued": "true",
+            "jsonType.label": "String"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "apikeymgmt-key-locker",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "dev-only-key-locker-client-secret",
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
@@ -208,7 +276,23 @@
       "enabled": true,
       "serviceAccountClientId": "apikeymgmt-gateway",
       "realmRoles": [
-        "System"
+        "KeyValidator"
+      ]
+    },
+    {
+      "username": "service-account-apikeymgmt-leak-scanner",
+      "enabled": true,
+      "serviceAccountClientId": "apikeymgmt-leak-scanner",
+      "realmRoles": [
+        "LeakReporter"
+      ]
+    },
+    {
+      "username": "service-account-apikeymgmt-key-locker",
+      "enabled": true,
+      "serviceAccountClientId": "apikeymgmt-key-locker",
+      "realmRoles": [
+        "KeyLocker"
       ]
     }
   ],

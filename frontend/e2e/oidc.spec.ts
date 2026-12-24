@@ -58,7 +58,7 @@ for (const [username, role] of [['security-admin', '安全管理員'], ['consume
   })
 }
 
-test('client credentials 的 System token 可呼叫 validate-key，但不能當人用', async ({ request }) => {
+test('client credentials 的 KeyValidator token 可呼叫 validate-key，但不能當人用', async ({ request }) => {
   const token = await request.post(`${idp.replace('idp.localhost', '127.0.0.1')}/realms/apikeymgmt/protocol/openid-connect/token`, {
     // KC_HOSTNAME 固定了 issuer：改打 127.0.0.1（Node 不一定解析得了 *.localhost）簽出的 iss 仍是 idp.localhost。
     form: {
@@ -77,7 +77,7 @@ test('client credentials 的 System token 可呼叫 validate-key，但不能當�
   expect(response.status()).toBe(200)
   expect(await response.json()).toMatchObject({ valid: false, errorCode: 'KEY_FORMAT_INVALID' })
 
-  // System token 不能當人用。
+  // 服務的 token 不能當人用。
   const scopes = await request.get(`${api}/api/v1/scopes`, { headers: { authorization: `Bearer ${access_token}` } })
   expect(scopes.status()).toBe(403)
 })
