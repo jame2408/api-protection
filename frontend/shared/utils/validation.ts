@@ -101,8 +101,15 @@ export function checkPositive(value: number, label: string): string | null {
 }
 
 /** 範圍與平台設定 API 一致。 */
+const within = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max
+
+export function checkAlertSettings(input: { cooldownMinutes: number, rules: { threshold: number, windowMinutes: number }[] }): string | null {
+  if (!within(input.cooldownMinutes, 5, 1440)) return '冷卻時間須為 5 到 1440 之間的整數分鐘。'
+  if (!input.rules.every(r => within(r.threshold, 1, 100000))) return '門檻須為 1 到 100000 之間的整數。'
+  return input.rules.every(r => within(r.windowMinutes, 1, 1440)) ? null : '時間範圍須為 1 到 1440 之間的整數分鐘。'
+}
+
 export function checkSettings(input: { maxGracePeriodDays: number, securityEventRetentionDays: number }): string | null {
-  const within = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max
   if (!within(input.maxGracePeriodDays, 1, 365)) return '寬限期上限須為 1 到 365 之間的整數天。'
   return within(input.securityEventRetentionDays, 7, 365) ? null : '安全事件保留天數須為 7 到 365 之間的整數。'
 }

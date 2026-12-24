@@ -109,6 +109,7 @@ async function saveLimits() {
           :key-id="detail.data.value.keyId"
           :name="detail.data.value.name"
           :status="detail.data.value.lifecycleStatus"
+          :suspended-by-security="detail.data.value.suspendedBySecurity"
           :consumer-id="detail.data.value.consumerId"
           :scopes="detail.data.value.scopes"
           :grant-id="detail.data.value.grantId"
@@ -117,6 +118,14 @@ async function saveLimits() {
           @rotated="rotated"
         />
       </div>
+
+      <UAlert
+        v-if="detail.data.value.suspendedBySecurity"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-shield-alert"
+        title="由資安管理員暫停，需由資安管理員恢復"
+      />
 
       <DetailGrid
         :rows="[

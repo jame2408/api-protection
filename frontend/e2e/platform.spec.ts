@@ -159,3 +159,231 @@ test('輪替中的金鑰可以暫停，恢復後回到輪替中', async ({ page 
   await dialog.getByRole('button', { name: '確認恢復' }).click()
   await expect(row).toContainText('輪替中')
 })
+
+test('資安層級的暫停：租戶管理員不能恢復，資安管理員可以把租戶的暫停升級', async ({ page }) => {
+  const row = page.getByTestId('key-row').filter({ hasText: 'pause-me' }).filter({ hasText: /輪替中|已暫停/ })
+  const dialog = page.getByRole('dialog')
+  const openKeys = async (role: string) => {
+    await login(page, { role })
+    await menu(page).getByRole('link', { name: '金鑰', exact: true }).click()
+    if (role !== 'TenantAdmin') {
+      await page.getByRole('combobox', { name: '租戶' }).click()
+      await page.getByRole('option', { name: '示範租戶 Acme' }).click()
+    }
+  }
+  const suspend = async () => {
+    await row.getByRole('button', { name: '暫停' }).click()
+    await dialog.getByRole('textbox', { name: '原因' }).fill('調查中')
+    await dialog.getByRole('button', { name: '確認暫停' }).click()
+    await expect(dialog).toBeHidden()
+  }
+  const logout = () => page.getByRole('button', { name: '登出' }).click()
+
+  await openKeys('TenantAdmin')
+  await suspend()
+  await expect(row).toContainText('已暫停')
+  // 畫面過期時按到恢復，仍要看得懂為什麼被拒。
+  await page.route('**/resume', route => route.fulfill({ status: 403, json: { errorCode: 'RESUME_REQUIRES_SECURITY_ADMIN' } }))
+  await row.getByRole('button', { name: '恢復' }).click()
+  await dialog.getByRole('button', { name: '確認恢復' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('需由資安管理員恢復')
+  await page.keyboard.press('Escape')
+  await page.unroute('**/resume')
+  await logout()
+
+  await openKeys('SecurityAdmin')
+  await row.getByRole('button', { name: '暫停' }).click()
+  await expect(dialog).toContainText('改由資安層級暫停後，租戶管理員不能自行恢復')
+  await page.keyboard.press('Escape')
+  await suspend()
+  await expect(row.getByRole('button', { name: '暫停' })).toHaveCount(0)
+  await logout()
+
+  await openKeys('TenantAdmin')
+  await expect(row.getByRole('button', { name: '撤銷' })).toBeVisible()
+  await expect(row.getByRole('button', { name: '恢復' })).toHaveCount(0)
+  await row.getByRole('link', { name: '詳情' }).click()
+  await expect(page.getByText('由資安管理員暫停，需由資安管理員恢復')).toBeVisible()
+  await expect(page.getByRole('button', { name: '恢復' })).toHaveCount(0)
+  await logout()
+
+  await openKeys('SecurityAdmin')
+  await row.getByRole('button', { name: '恢復' }).click()
+  await dialog.getByRole('button', { name: '確認恢復' }).click()
+  await expect(row).toContainText('輪替中')
+})
+
+test('安全事件：網址帶的篩選條件直接套用', async ({ page }) => {
+  await login(page, { role: 'SecurityAdmin' })
+  const rows = page.getByTestId('security-event')
+
+  await page.goto('/security-events?type=API_KEY_REJECTED&sourceIp=198.51.100.7')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('198.51.100.7')
+  await expect(page.getByRole('textbox', { name: '來源 IP' })).toHaveValue('198.51.100.7')
+  await expect(page.getByRole('combobox', { name: '類型' })).toContainText('API 金鑰驗證失敗')
+
+  await page.goto('/security-events?subject=fake-user')
+  await expect(rows).toHaveCount(1)
+  await expect(page.getByRole('textbox', { name: '使用者' })).toHaveValue('fake-user')
+
+  // 不認得的類型當作沒帶。
+  await page.goto('/security-events?type=NOPE')
+  await expect(rows).toHaveCount(2)
+  await expect(page.getByRole('combobox', { name: '類型' })).toContainText('全部')
+})
+
+test('安全告警：預設只看未結案，可確認、結案，並連到安全事件與金鑰', async ({ page }) => {
+  await login(page, { role: 'SecurityAdmin' })
+  await menu(page).getByRole('link', { name: '安全告警' }).click()
+
+  const open = page.getByRole('region', { name: '未處理' })
+  const acknowledged = page.getByRole('region', { name: '已確認' })
+  const rows = page.getByTestId('security-alert')
+  await expect(open.getByTestId('security-alert')).toHaveCount(3)
+  await expect(open).toContainText('共 4 筆')
+  await expect(acknowledged.getByTestId('security-alert')).toHaveCount(1)
+  await expect(rows.filter({ hasText: '已結案' })).toHaveCount(0)
+
+  const guessing = open.getByTestId('security-alert').filter({ hasText: '198.51.100.7' })
+  for (const text of ['猜測金鑰', '高', '未處理', '來源 IP', '累計 120 次', '首次', '最近', '最近通知']) {
+    await expect(guessing).toContainText(text)
+  }
+  await expect(open).toContainText('來源分散或不明')
+
+  await guessing.getByRole('button', { name: '確認' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('之後不再通知，仍會累計次數')
+  await dialog.getByRole('button', { name: '標記為已確認' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(acknowledged.getByTestId('security-alert')).toHaveCount(2)
+  const moved = acknowledged.getByTestId('security-alert').filter({ hasText: '198.51.100.7' })
+  await expect(moved).toContainText('確認：')
+  await expect(moved.getByRole('button', { name: '確認' })).toHaveCount(0)
+
+  await moved.getByRole('button', { name: '結案' }).click()
+  await expect(dialog).toContainText('之後再發生會開新的告警')
+  await dialog.getByRole('button', { name: '結案' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('請填寫結案說明')
+  await dialog.getByRole('textbox', { name: '結案說明' }).fill('已封鎖來源')
+  await dialog.getByRole('button', { name: '結案' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(rows.filter({ hasText: '198.51.100.7' })).toHaveCount(0)
+
+  await page.getByRole('combobox', { name: '狀態' }).click()
+  await page.getByRole('option', { name: '已結案' }).click()
+  await page.getByRole('button', { name: '查詢' }).click()
+  const closed = rows.filter({ hasText: '198.51.100.7' })
+  await expect(closed).toContainText('結案說明：已封鎖來源')
+  await expect(closed.getByRole('button', { name: '結案' })).toHaveCount(0)
+
+  await page.getByRole('combobox', { name: '狀態' }).click()
+  await page.getByRole('option', { name: '全部' }).click()
+  await page.getByRole('combobox', { name: '類型' }).click()
+  await page.getByRole('option', { name: '使用已撤銷的金鑰' }).click()
+  await page.getByRole('button', { name: '查詢' }).click()
+  await expect(rows).toHaveCount(1)
+  await rows.getByRole('button', { name: '查看金鑰' }).click()
+  await expect(page).toHaveURL(/\/keys\/44444444-4444-4444-8444-444444444441$/)
+  await expect(page.getByRole('heading', { name: /order-service-production-key/ })).toBeVisible()
+
+  await menu(page).getByRole('link', { name: '安全告警' }).click()
+  await rows.filter({ hasText: '嘗試跨租戶存取' }).getByRole('link', { name: '查看安全事件' }).click()
+  await expect(page).toHaveURL(/\/security-events\?type=CROSS_TENANT_DENIED&subject=fake-user/)
+  await expect(page.getByTestId('security-event')).toHaveCount(1)
+
+  await menu(page).getByRole('link', { name: '安全告警' }).click()
+  const stale = rows.filter({ hasText: '203.0.113.5' })
+  await stale.getByRole('button', { name: '確認' }).waitFor({ state: 'detached' })
+  // 別人先結案了：顯示狀態錯誤，重新整理後那一筆離開清單。
+  await stale.getByRole('button', { name: '結案' }).click()
+  const id = 'cccccccc-0000-4000-8000-000000000005'
+  expect((await page.request.post(`/api/bff/admin/security-alerts/${id}/resolve`, {
+    headers: { origin: new URL(page.url()).origin }, data: { resolution: '別人處理了' },
+  })).status()).toBe(200)
+  await dialog.getByRole('textbox', { name: '結案說明' }).fill('重複')
+  await dialog.getByRole('button', { name: '結案' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('目前的狀態不允許這個操作')
+  await dialog.getByRole('button', { name: '重新整理' }).click()
+  await expect(stale).toHaveCount(0)
+})
+
+test('租戶管理員沒有安全告警入口', async ({ page }) => {
+  await login(page)
+  await expect(menu(page).getByRole('link', { name: '安全告警' })).toHaveCount(0)
+  await page.goto('/security-alerts')
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('安全事件告警設定：確認變更與停用後果，版本過期時提示重新載入', async ({ page }) => {
+  await login(page, { role: 'PlatformAdmin' })
+  await menu(page).getByRole('link', { name: '平台設定' }).click()
+
+  const section = page.getByRole('region', { name: '安全事件告警' })
+  const cooldown = section.getByRole('spinbutton', { name: '冷卻時間（分鐘）' })
+  const guessing = section.getByRole('group', { name: '猜測金鑰' })
+  const threshold = guessing.getByRole('spinbutton', { name: '門檻（次）' })
+  const save = section.getByRole('button', { name: '儲存告警設定' })
+  await expect(section.getByRole('group')).toHaveCount(4)
+  await expect(cooldown).toHaveValue('60')
+  await expect(threshold).toHaveValue('50')
+  await expect(guessing.getByRole('spinbutton', { name: '時間範圍（分鐘）' })).toHaveValue('5')
+  await expect(guessing).toContainText('同一來源 IP')
+
+  await save.click()
+  await expect(section.getByRole('alert')).toContainText('沒有任何變更')
+  await threshold.fill('0')
+  await save.click()
+  await expect(section.getByRole('alert')).toContainText('門檻須為 1 到 100000')
+
+  await threshold.fill('30')
+  await cooldown.fill('120')
+  await guessing.getByRole('checkbox', { name: '啟用' }).click()
+  await save.click()
+  const dialog = page.getByRole('dialog')
+  for (const text of ['冷卻時間（分鐘）：60 → 120', '猜測金鑰門檻（次）：50 → 30', '猜測金鑰啟用：開啟 → 關閉', '停用後，這類攻擊不會通知任何人']) {
+    await expect(dialog).toContainText(text)
+  }
+  await dialog.getByRole('button', { name: '確認儲存' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('安全事件告警設定已更新。')).toBeVisible()
+  await expect(threshold).toHaveValue('30')
+  await expect(guessing.getByRole('checkbox', { name: '啟用' })).not.toBeChecked()
+
+  // 別的管理員先改了。
+  const current = await (await page.request.get('/api/bff/admin/security-alert-settings')).json()
+  expect((await page.request.put('/api/bff/admin/security-alert-settings', {
+    headers: { origin: new URL(page.url()).origin },
+    data: { cooldownMinutes: 15, rules: current.rules, version: current.version },
+  })).status()).toBe(200)
+  await threshold.fill('40')
+  await save.click()
+  await dialog.getByRole('button', { name: '確認儲存' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('資料已被其他人變更')
+  await dialog.getByRole('button', { name: '重新整理' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(cooldown).toHaveValue('15')
+  await expect(threshold).toHaveValue('30')
+})
+
+test('安全事件告警設定：SecurityAdmin 唯讀；兩塊設定各自載入', async ({ page }) => {
+  await login(page, { role: 'SecurityAdmin' })
+  await menu(page).getByRole('link', { name: '平台設定' }).click()
+  const section = page.getByRole('region', { name: '安全事件告警' })
+  await expect(section.getByRole('spinbutton', { name: '冷卻時間（分鐘）' })).toBeDisabled()
+  await expect(section.getByRole('checkbox').first()).toBeDisabled()
+  await expect(section.getByRole('button', { name: '儲存告警設定' })).toHaveCount(0)
+
+  const grace = page.getByRole('spinbutton', { name: '輪替寬限期上限（天）' })
+  const broken = { status: 500, json: { errorCode: 'INTERNAL_ERROR' } }
+  await page.route('**/api/bff/admin/security-alert-settings', route => route.fulfill(broken))
+  await page.reload()
+  await expect(section.getByRole('alert')).toContainText('伺服器發生內部錯誤')
+  await expect(grace).toBeVisible()
+
+  await page.unroute('**/api/bff/admin/security-alert-settings')
+  await page.route('**/api/bff/admin/settings', route => route.fulfill(broken))
+  await page.reload()
+  await expect(section.getByRole('group')).toHaveCount(4)
+  await expect(grace).toHaveCount(0)
+})

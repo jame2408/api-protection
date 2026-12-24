@@ -29,7 +29,7 @@ const makeKey = (index, name, lifecycleStatus, extra = {}) => ({
   policyId: '55555555-5555-4555-8555-555555555555',
   createdAt: iso(-60 * day), expiresAt: iso(20 * day), lastUsedAt: iso(-day),
   successorKeyId: null, predecessorKeyId: null, graceDeadline: null, grantId: null,
-  credentialType: 'Bearer', algorithm: null, publicKeyThumbprint: null,
+  credentialType: 'Bearer', algorithm: null, publicKeyThumbprint: null, suspendedBySecurity: false,
   ...extra,
 })
 const keys = [
@@ -75,6 +75,13 @@ let settings = {
   version: '1', updatedAt: null, updatedBy: null,
 }
 
+let alertSettings = {
+  cooldownMinutes: 60,
+  rules: [['KEY_GUESSING', 50, 5], ['TOKEN_FORGERY', 20, 5], ['CROSS_TENANT_ATTEMPT', 1, 5], ['REVOKED_KEY_USED', 10, 60]]
+    .map(([type, threshold, windowMinutes]) => ({ type, enabled: true, threshold, windowMinutes })),
+  version: '0', updatedAt: null, updatedBy: null,
+}
+
 const securityEvent = (index, type, reason, extra) => ({
   eventId: `99999999-0000-4000-8000-00000000000${index}`, type, reason, count: 1,
   firstSeenAt: iso(-index * 3600_000), lastSeenAt: iso(-index * 3600_000 + 30_000),
@@ -88,6 +95,37 @@ const securityEvents = [
   // 超出每分鐘組合上限的彙總列：來源欄位是空的。
   securityEvent(4, 'ROLE_DENIED', 'overflow', { count: 340, sourceIp: null, method: null, route: null, userAgent: null }),
 ]
+
+const securityAlert = (index, type, severity, targetKind, target, extra) => ({
+  alertId: `cccccccc-0000-4000-8000-00000000000${index}`, type, severity, status: 'Open', targetKind, target,
+  tenantId: null, count: 60, threshold: 50, windowMinutes: 5,
+  firstSeenAt: iso(-index * 3600_000), lastSeenAt: iso(-index * 3600_000 + 60_000), raisedAt: iso(-index * 3600_000),
+  lastNotifiedAt: null, acknowledgedBy: null, acknowledgedAt: null, resolvedBy: null, resolvedAt: null, resolution: null,
+  ...extra,
+})
+const securityAlerts = [
+  securityAlert(1, 'KEY_GUESSING', 'High', 'SourceIp', '198.51.100.7', { count: 120, lastNotifiedAt: iso(-1800_000) }),
+  securityAlert(2, 'TOKEN_FORGERY', 'High', 'SourceIp', null, { threshold: 20 }),
+  securityAlert(3, 'CROSS_TENANT_ATTEMPT', 'High', 'Subject', 'fake-user', { count: 1, threshold: 1 }),
+  securityAlert(4, 'REVOKED_KEY_USED', 'Medium', 'Key', keys[0].keyId, { tenantId, threshold: 10, windowMinutes: 60 }),
+  securityAlert(5, 'KEY_GUESSING', 'High', 'SourceIp', '203.0.113.5', {
+    status: 'Acknowledged', acknowledgedBy: 'fake-admin', acknowledgedAt: iso(-3600_000),
+  }),
+  securityAlert(6, 'TOKEN_FORGERY', 'High', 'SourceIp', '192.0.2.44', {
+    status: 'Resolved', resolvedBy: 'fake-admin', resolvedAt: iso(-3600_000), resolution: '內部掃描',
+  }),
+]
+
+/** 清單已由新到舊。每頁三筆好測翻頁。 */
+function securityAlertPage(query) {
+  const matched = securityAlerts.filter(a => ['status', 'type'].every(name => !query.get(name) || a[name] === query.get(name)))
+  const start = Number(query.get('cursor') ?? 0)
+  const hasMore = start + 3 < matched.length
+  return {
+    data: matched.slice(start, start + 3),
+    pagination: { nextCursor: hasMore ? String(start + 3) : null, hasMore, totalCount: matched.length },
+  }
+}
 
 /** 每頁兩筆好測翻頁；和真 API 一樣不回總數。 */
 function securityPage(query) {
@@ -333,7 +371,26 @@ createServer(async (request, response) => {
     }
     return send(response, 200, settings)
   }
+  if (path === '/admin/security-alert-settings') {
+    if (method === 'PUT') {
+      if (body.version !== alertSettings.version) return fail(response, 409, 'CONFLICT')
+      alertSettings = { ...alertSettings, ...body, version: String(Number(alertSettings.version) + 1), updatedAt: iso(0), updatedBy: claims.sub }
+    }
+    return send(response, 200, alertSettings)
+  }
   if (path === '/admin/security-events') return send(response, 200, securityPage(url.searchParams))
+  if (path === '/admin/security-alerts') return send(response, 200, securityAlertPage(url.searchParams))
+  if ((match = path.match(/^\/admin\/security-alerts\/([^/]+)\/(acknowledge|resolve)$/))) {
+    const alert = securityAlerts.find(a => a.alertId === match[1])
+    if (!alert) return fail(response, 404, 'NOT_FOUND')
+    const resolving = match[2] === 'resolve'
+    if (resolving ? alert.status === 'Resolved' : alert.status !== 'Open') return fail(response, 409, 'INVALID_STATE_TRANSITION')
+    if (resolving && !body.resolution) return fail(response, 400, 'VALIDATION_ERROR:resolution_required')
+    Object.assign(alert, resolving
+      ? { status: 'Resolved', resolvedBy: claims.sub, resolvedAt: iso(0), resolution: body.resolution }
+      : { status: 'Acknowledged', acknowledgedBy: claims.sub, acknowledgedAt: iso(0) })
+    return send(response, 200, alert)
+  }
   if (teamAccess(response, method, path, url.searchParams, body, claims)) return
   if (path === '/admin/tenants' && method === 'POST') {
     const tenant = { tenantId: randomUUID(), name: body.name, status: 'Active', createdAt: iso(0) }
@@ -384,18 +441,25 @@ createServer(async (request, response) => {
     if (match[2].startsWith('policy')) return send(response, 200, { ...policy, keyId: key.keyId, ...body })
     if (match[2] === 'revoke') {
       if (!body.reason) return fail(response, 400, 'VALIDATION_ERROR:reason_empty')
-      key.lifecycleStatus = 'Revoked'
+      Object.assign(key, { lifecycleStatus: 'Revoked', suspendedBySecurity: false })
       audit.unshift({ ...audit[0], eventId: randomUUID(), action: 'KEY_REVOKED', resourceId: key.keyId, reason: body.reason, occurredAt: iso(0) })
       return send(response, 200, { keyId: key.keyId, lifecycleStatus: 'Revoked' })
     }
+    const bySecurity = ['PlatformAdmin', 'SecurityAdmin'].includes(claims.role)
     if (match[2] === 'suspend' && key.lifecycleStatus === 'Rotating') {
       key.statusBeforeSuspension = key.lifecycleStatus
-      key.lifecycleStatus = 'Suspended'
+      Object.assign(key, { lifecycleStatus: 'Suspended', suspendedBySecurity: bySecurity })
+      return send(response, 200, key)
+    }
+    // 資安層級把租戶下的暫停升級。
+    if (match[2] === 'suspend' && key.lifecycleStatus === 'Suspended' && bySecurity && !key.suspendedBySecurity) {
+      key.suspendedBySecurity = true
       return send(response, 200, key)
     }
     // 只恢復在這裡暫停的金鑰：預先放好的 Suspended 金鑰用來測 API 錯誤的顯示。
     if (match[2] === 'resume' && key.statusBeforeSuspension) {
-      key.lifecycleStatus = key.statusBeforeSuspension
+      if (key.suspendedBySecurity && !bySecurity) return fail(response, 403, 'RESUME_REQUIRES_SECURITY_ADMIN')
+      Object.assign(key, { lifecycleStatus: key.statusBeforeSuspension, suspendedBySecurity: false })
       return send(response, 200, key)
     }
     if (match[2] === 'rotate') {

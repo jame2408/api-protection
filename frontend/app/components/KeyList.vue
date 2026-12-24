@@ -223,6 +223,7 @@ const environments = [
             :key-id="key.keyId"
             :name="key.name"
             :status="key.lifecycleStatus"
+            :suspended-by-security="key.suspendedBySecurity"
             :consumer-id="key.consumerId ?? user?.consumerId ?? ''"
             :scopes="key.scopes"
             :grant-id="key.grantId"

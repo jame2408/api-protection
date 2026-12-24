@@ -26,6 +26,8 @@ const PERMISSIONS = {
   suspendKey: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],
   revokeKey: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],
   unlockKey: ['PlatformAdmin', 'SecurityAdmin'],
+  // 資安層級的暫停，只有同層級能解除。
+  securitySuspendKey: ['PlatformAdmin', 'SecurityAdmin'],
   viewAlerts: ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin'],
   handleAlerts: ['PlatformAdmin', 'SecurityAdmin'],
   manageRules: ['PlatformAdmin', 'SecurityAdmin'],
@@ -40,6 +42,8 @@ const PERMISSIONS = {
   viewSettings: ['PlatformAdmin', 'SecurityAdmin'],
   manageSettings: ['PlatformAdmin'],
   viewSecurityEvents: ['PlatformAdmin', 'SecurityAdmin'],
+  // 看得到就能確認與結案。
+  viewSecurityAlerts: ['PlatformAdmin', 'SecurityAdmin'],
 } satisfies Record<string, Role[]>
 
 export type Permission = keyof typeof PERMISSIONS
@@ -59,9 +63,16 @@ const KEY_ACTIONS: Record<KeyAction, { permission: Permission, from: KeyStatus[]
   revoke: { permission: 'revokeKey', from: ['Active', 'Rotating', 'Locked', 'Suspended'] },
 }
 
-export function keyActions(role: Role | undefined, status: KeyStatus): KeyAction[] {
+export function keyActions(role: Role | undefined, status: KeyStatus, suspendedBySecurity = false): KeyAction[] {
+  const security = can(role, 'securitySuspendKey')
   return (Object.keys(KEY_ACTIONS) as KeyAction[]).filter((action) => {
     const rule = KEY_ACTIONS[action]
-    return rule.from.includes(status) && can(role, rule.permission)
+    if (!can(role, rule.permission)) return false
+    if (status === 'Suspended') {
+      // 租戶暫停的金鑰，資安層級可以再暫停一次來升級。
+      if (action === 'suspend') return security && !suspendedBySecurity
+      if (action === 'resume') return security || !suspendedBySecurity
+    }
+    return rule.from.includes(status)
   })
 }

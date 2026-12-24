@@ -41,6 +41,8 @@ export interface KeySummary {
   environment: 'Sandbox' | 'Production'
   scopes: string[]
   lifecycleStatus: KeyStatus
+  /** 只在 Suspended 時可能為 true。 */
+  suspendedBySecurity: boolean
   createdAt: string
   expiresAt: string
   lastUsedAt: string | null
@@ -132,6 +134,39 @@ export interface PlatformSettings {
   suspendedTenantBlocksKeys: boolean
   securityEventRetentionDays: number
   /** 並行控制用；儲存時原樣帶回。 */
+  version: string
+  updatedAt: string | null
+  updatedBy: string | null
+}
+
+export type SecurityAlertAction = 'acknowledge' | 'resolve'
+
+export interface SecurityAlert {
+  alertId: string
+  type: string
+  severity: string
+  status: 'Open' | 'Acknowledged' | 'Resolved'
+  targetKind: 'SourceIp' | 'Subject' | 'Key'
+  /** null 代表來源過於分散或不明。 */
+  target: string | null
+  tenantId: string | null
+  count: number
+  threshold: number
+  windowMinutes: number
+  firstSeenAt: string
+  lastSeenAt: string
+  raisedAt: string
+  lastNotifiedAt: string | null
+  acknowledgedBy: string | null
+  acknowledgedAt: string | null
+  resolvedBy: string | null
+  resolvedAt: string | null
+  resolution: string | null
+}
+
+export interface AlertSettings {
+  cooldownMinutes: number
+  rules: { type: string, enabled: boolean, threshold: number, windowMinutes: number }[]
   version: string
   updatedAt: string | null
   updatedBy: string | null

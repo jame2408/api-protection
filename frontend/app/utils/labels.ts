@@ -89,6 +89,37 @@ export const SECURITY_EVENT_REASONS: Record<string, string> = {
   overflow: '該分鐘的來源組合過多，已合併為一筆且不記來源',
 }
 
+export const SECURITY_ALERT_TYPES: Record<string, { name: string, eventType: string, description: string }> = {
+  KEY_GUESSING: {
+    name: '猜測金鑰', eventType: 'API_KEY_REJECTED',
+    description: '同一來源 IP 一直送出不存在或格式錯誤的金鑰。',
+  },
+  TOKEN_FORGERY: {
+    name: '偽造登入權杖', eventType: 'TOKEN_REJECTED',
+    description: '同一來源 IP 一直送出簽章或內容不合的登入權杖。',
+  },
+  CROSS_TENANT_ATTEMPT: {
+    name: '嘗試跨租戶存取', eventType: 'CROSS_TENANT_DENIED',
+    description: '同一使用者試圖存取其他租戶的資料。',
+  },
+  REVOKED_KEY_USED: {
+    name: '使用已撤銷的金鑰', eventType: 'API_KEY_REJECTED',
+    description: '同一把已撤銷的金鑰仍有人拿來呼叫。',
+  },
+}
+
+export const SECURITY_ALERT_STATUS: Record<string, Label> = {
+  Open: { text: '未處理', color: 'error' },
+  Acknowledged: { text: '已確認', color: 'warning' },
+  Resolved: { text: '已結案', color: 'success' },
+}
+
+export const SECURITY_ALERT_TARGETS: Record<string, string> = {
+  SourceIp: '來源 IP',
+  Subject: '使用者',
+  Key: '金鑰',
+}
+
 export const METRICS: Record<string, string> = {
   AUTH_FAILURE_COUNT: '認證失敗次數',
   AUTH_FAILURE_RATE: '認證失敗率',
@@ -137,6 +168,9 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   ALERT_RESOLVED: '解決警報',
   AUDIT_EXPORT_REQUESTED: '申請稽核匯出',
   PLATFORM_SETTINGS_CHANGED: '修改平台設定',
+  SECURITY_ALERT_SETTINGS_CHANGED: '修改安全告警設定',
+  SECURITY_ALERT_ACKNOWLEDGED: '確認安全告警',
+  SECURITY_ALERT_RESOLVED: '結案安全告警',
 }
 
 export const RESOURCE_TYPES: Record<string, string> = {
