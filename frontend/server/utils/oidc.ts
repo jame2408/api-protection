@@ -2,11 +2,11 @@
 import { getQuery, getRequestURL, type H3Event } from 'h3'
 import * as client from 'openid-client'
 import { clearSealed, hasCookie, readSealed, writeSealed, type SealedCookie } from './cookies'
+import { recordLoginFailure, recordRejectedToken, verifyAndRecordLogin } from './login-record'
 import { oidcEnabled } from './oidc-config'
 import { safeReturnPath } from './return-path'
-import { endSession, problem, readSession, startSession } from './session'
-import { readToken } from './token'
-import { callUpstream } from './upstream'
+import { endSession, prepareSession, problem, readSession } from './session'
+import { MAX_ISSUED_TOKEN_LENGTH, readToken } from './token'
 
 const CALLBACK_PATH = '/api/auth/oidc/callback'
 
@@ -68,6 +68,7 @@ export async function beginLogin(event: H3Event): Promise<string> {
   }
   catch (error) {
     log('discovery', error)
+    await recordLoginFailure(event, 'idp')
     return failed('unavailable')
   }
 
@@ -98,7 +99,10 @@ export async function completeLogin(event: H3Event): Promise<string> {
   // 不論成敗都只用一次。
   clearSealed(event, TRANSACTION)
   const { state, nonce, verifier, returnTo } = (transaction ?? {}) as Record<string, string | undefined>
-  if (!state || !nonce || !verifier) return failed('expired')
+  if (!state || !nonce || !verifier) {
+    await recordLoginFailure(event, 'expired')
+    return failed('expired')
+  }
 
   let tokens: client.TokenEndpointResponse
   try {
@@ -113,6 +117,7 @@ export async function completeLogin(event: H3Event): Promise<string> {
   }
   catch (error) {
     log('code exchange', error)
+    await recordLoginFailure(event, getRequestURL(event).searchParams.get('state') === state ? 'idp' : 'state')
     return failed('failed')
   }
 
@@ -125,24 +130,29 @@ export async function completeLogin(event: H3Event): Promise<string> {
     await endSession(event)
     // IdP 的工作階段還在，給使用者一條登出換帳號的路。
     await writeLogoutHint(event, tokens.id_token)
-    return failed(result.errorCode === 'UNSUPPORTED_ROLE' ? 'role' : 'failed')
+    if (result.errorCode === 'UNSUPPORTED_ROLE') {
+      await recordLoginFailure(event, 'role')
+      return failed('role')
+    }
+    await recordRejectedToken(event, tokens.access_token, MAX_ISSUED_TOKEN_LENGTH)
+    return failed('failed')
   }
 
+  const startSession = await prepareSession(event, tokens.access_token, result.user, tokens.id_token)
+  if (!startSession) {
+    await recordLoginFailure(event, 'size')
+    await writeLogoutHint(event, tokens.id_token)
+    return failed('size')
+  }
   try {
-    // 讓 API 驗一次簽章、issuer 與 audience。
-    const probe = await callUpstream(event, '/api/v1/scopes', { method: 'GET', token: tokens.access_token })
-    await probe.body?.cancel()
-    if (probe.status === 401) return failed('failed')
+    // 讓 API 驗一次簽章、issuer 與 audience，並留下登入紀錄。
+    if (!await verifyAndRecordLogin(event, tokens.access_token)) return failed('failed')
   }
   catch (error) {
     log('API probe', error)
     return failed('unavailable')
   }
-
-  if (!await startSession(event, tokens.access_token, result.user, tokens.id_token)) {
-    await writeLogoutHint(event, tokens.id_token)
-    return failed('size')
-  }
+  startSession()
   // 先前失敗留下的登出提示不能跟工作階段一起佔標頭。
   if (hasCookie(event, LOGOUT)) clearSealed(event, LOGOUT)
   return returnTo ?? '/'

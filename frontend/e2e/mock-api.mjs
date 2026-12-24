@@ -272,6 +272,10 @@ createServer(async (request, response) => {
   }
 
   let match
+  if (path === '/console/sessions' && method === 'POST') {
+    response.writeHead(204)
+    return response.end()
+  }
   if (path === '/scopes') {
     // 回帶收到的轉送鏈，讓 e2e 能檢查 BFF 送了什麼。
     response.setHeader('content-type', 'application/json')

@@ -36,6 +36,13 @@ function sessionConfig(event: H3Event, cookie: SealedCookie): SessionConfig & { 
 
 /** 超過 Cookie 長度上限時什麼都不寫，回 false。 */
 export async function writeSealed(event: H3Event, cookie: SealedCookie, data: object): Promise<boolean> {
+  const write = await prepareSealed(event, cookie, data)
+  write?.()
+  return Boolean(write)
+}
+
+/** 先確認放得下，回傳實際寫入的動作；放不下回 null。 */
+export async function prepareSealed(event: H3Event, cookie: SealedCookie, data: object): Promise<(() => void) | null> {
   const config = sessionConfig(event, cookie)
   // 一律建立新的內容：useSession 會沿用舊 cookie 的建立時間與效期。
   event.context.sessions = {
@@ -45,8 +52,12 @@ export async function writeSealed(event: H3Event, cookie: SealedCookie, data: ob
   const sealed = await sealSession(event, config)
   const parts = sealed.match(new RegExp(`.{1,${CHUNK_SIZE}}`, 'g'))!
   const length = parts.reduce((total, part, index) => total + `${partName(config.name, index)}=${part}; `.length, 0)
-  if (length > MAX_COOKIE_LENGTH) return false
+  if (length > MAX_COOKIE_LENGTH) return null
 
+  return () => writeParts(event, cookie, config, parts)
+}
+
+function writeParts(event: H3Event, cookie: SealedCookie, config: ReturnType<typeof sessionConfig>, parts: string[]): void {
   for (let index = 0; index < MAX_CHUNKS; index++) {
     const name = partName(config.name, index)
     const part = parts[index]
@@ -54,7 +65,6 @@ export async function writeSealed(event: H3Event, cookie: SealedCookie, data: ob
     // 上一份比較長時留下的分段。
     else if (getCookie(event, name) !== undefined) deleteCookie(event, name, config.cookie || undefined)
   }
-  return true
 }
 
 export function hasCookie(event: H3Event, cookie: SealedCookie): boolean {

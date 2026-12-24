@@ -17,7 +17,12 @@ interface Grant {
 export async function startFakeIdp() {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const grants = new Map<string, Grant>()
-  const state = { apiStatus: 200, tokenRequests: 0, issuer: '', nonceOverride: '' }
+  const state = {
+    apiStatus: 200, tokenRequests: 0, issuer: '', nonceOverride: '',
+    /** 登入紀錄端點：null 時跟著 apiStatus（200 視為 204）。 */
+    sessionStatus: null as number | null,
+    records: [] as { token: string | null, failure: string | null }[],
+  }
 
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
   const idToken = (nonce: string) => {
@@ -48,6 +53,14 @@ export async function startFakeIdp() {
         })
       }
       if (request.url === '/api/v1/scopes') return reply(state.apiStatus, [])
+      if (request.url === '/api/v1/console/sessions' && request.method === 'POST') {
+        state.records.push({
+          token: request.headers.authorization?.replace('Bearer ', '') ?? null,
+          failure: request.headers['x-console-login-failure'] as string ?? null,
+        })
+        const status = state.sessionStatus ?? (state.apiStatus === 200 ? 204 : state.apiStatus)
+        return status === 204 ? void response.writeHead(204).end() : reply(status, {})
+      }
       if (request.url !== '/token') return reply(404, {})
 
       state.tokenRequests++

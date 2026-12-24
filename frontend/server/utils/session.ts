@@ -1,6 +1,6 @@
 import { createError, type H3Event } from 'h3'
 import type { SessionUser } from '../../shared/utils/roles'
-import { clearSealed, hasCookie, readSealed, writeSealed, type SealedCookie } from './cookies'
+import { clearSealed, hasCookie, prepareSealed, readSealed, type SealedCookie } from './cookies'
 import { MAX_SESSION_SECONDS, sessionLifetime } from './token'
 
 export const SESSION_COOKIE = 'apikm_session'
@@ -15,15 +15,18 @@ export interface AdminSession {
 
 const cookie = (maxAge: number): SealedCookie => ({ name: SESSION_COOKIE, maxAge, sameSite: 'strict', path: '/' })
 
-/** 放不下時先捨棄 idToken；仍放不下回 false，且不留任何工作階段。 */
-export async function startSession(event: H3Event, token: string, user: SessionUser, idToken?: string): Promise<boolean> {
-  const write = (data: AdminSession) =>
-    writeSealed(event, cookie(sessionLifetime(user.exp, Date.now() / 1000)), data)
-  if (idToken !== undefined && await write({ token, user, idToken })) return true
-  if (await write({ token, user })) return true
-
-  await endSession(event)
-  return false
+/**
+ * 回傳寫入工作階段的動作，讓呼叫端在 API 接受 token 之後才寫。
+ * 放不下時先捨棄 idToken；仍放不下回 null，且不留任何工作階段。
+ */
+export async function prepareSession(
+  event: H3Event, token: string, user: SessionUser, idToken?: string,
+): Promise<(() => void) | null> {
+  const prepare = (data: AdminSession) =>
+    prepareSealed(event, cookie(sessionLifetime(user.exp, Date.now() / 1000)), data)
+  const write = (idToken !== undefined ? await prepare({ token, user, idToken }) : null) ?? await prepare({ token, user })
+  if (!write) await endSession(event)
+  return write
 }
 
 export async function endSession(event: H3Event): Promise<void> {

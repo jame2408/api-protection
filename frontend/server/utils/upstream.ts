@@ -8,10 +8,11 @@ const HEADER_TIMEOUT_MS = 30_000
 export async function callUpstream(
   event: H3Event,
   path: string,
-  options: { method: string, token: string, body?: string, signal?: AbortSignal },
+  options: { method: string, token?: string, headers?: Record<string, string>, body?: string, signal?: AbortSignal },
 ): Promise<Response> {
   const base = useRuntimeConfig(event).apiBaseUrl.replace(/\/+$/, '')
-  const headers: Record<string, string> = { authorization: `Bearer ${options.token}` }
+  const headers: Record<string, string> = { ...options.headers }
+  if (options.token !== undefined) headers.authorization = `Bearer ${options.token}`
   if (options.body !== undefined) headers['content-type'] = 'application/json'
   // 保留使用者的 User-Agent，稽核紀錄才看得出是誰的瀏覽器。
   const userAgent = getRequestHeader(event, 'user-agent')
