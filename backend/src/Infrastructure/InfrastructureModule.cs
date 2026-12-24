@@ -106,7 +106,8 @@ public static class InfrastructureModule
         builder.MaxPoolSize = Math.Min(
             builder.MaxPoolSize, configuration.GetValue<int?>(MaxPoolSizeKey) ?? DefaultMaxPoolSize);
         builder.MaxAutoPrepare = configuration.GetValue<int?>(MaxAutoPrepareKey) ?? DefaultMaxAutoPrepare;
-        // 沒有任何程式改動 session 層級的狀態（鎖都是交易級），歸還連線時不必重置；重置也會丟掉已備妥的敘述。
+        // 沒有任何程式改動 session 層級的狀態（鎖都是交易級，scripts/source-lint.sh 檢查），歸還連線時不必重置。
+        // 有已備妥的敘述時，驅動程式的重置是一串個別指令，每個請求都要付一次。
         if (builder.MaxAutoPrepare > 0)
             builder.NoResetOnClose = true;
 

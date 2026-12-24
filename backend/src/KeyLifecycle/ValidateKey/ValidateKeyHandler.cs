@@ -42,7 +42,7 @@ public class ValidateKeyHandler(
         // 效率」，FixedTimeEquals 負責「相符判定的字面滿足」與防禦深度（即使未來出現繞過索引
         // 查找的呼叫路徑，比對本身仍是恆定時間）。禁止任何地方用 string == 比對雜湊。
         var computedHash = hasher.ComputeHash(command.ApiKey);
-        var view = await reader.FindByHashAsync(computedHash, command.SourceIp, cancel);
+        var view = await reader.FindByHashAsync(computedHash, cancel);
 
         if (view is null || !view.Key.MatchesHash(computedHash))
         {
@@ -73,7 +73,7 @@ public class ValidateKeyHandler(
         if (!IsAllowedAuthority(facts.Authority))
             return SignatureRejected("authority_not_allowed");
 
-        var view = await reader.FindByIdAsync(signature!.KeyId, command.SourceIp, cancel);
+        var view = await reader.FindByIdAsync(signature!.KeyId, cancel);
         var apiKey = view?.Key;
         var publicKey = apiKey is { CredentialType: CredentialType.Signature } ? apiKey.PublicKeySpki : null;
         // 不論 keyid 是否存在、時間是否有效都驗一次章：否則回應時間會透露哪些 keyid 是簽章金鑰。
@@ -153,7 +153,7 @@ public class ValidateKeyHandler(
 
         // Layer 3（IP 白名單）。每把金鑰都應有 policy；查無屬資料異常，fail-closed 拒絕，
         // 不當成「無限制」放行。
-        if (view.Policy is not { SourceIpAllowed: true } policy)
+        if (view.Policy is not { } policy || !policy.AllowsSourceIp(command.SourceIp))
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.IpNotAllowed);
         }

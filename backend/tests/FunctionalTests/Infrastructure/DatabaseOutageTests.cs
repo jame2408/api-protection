@@ -41,6 +41,22 @@ public sealed class DatabaseOutageTests : IDisposable
     }
 
     [Fact]
+    public async Task DifferentFailuresAtTheSameTime_AreEachNamedOnce()
+    {
+        var deadlock = new PostgresException("deadlock detected", "ERROR", "ERROR", PostgresErrorCodes.DeadlockDetected);
+
+        var failures = new Queue<Exception>([Unreachable, deadlock, Unreachable, deadlock]);
+        var middleware = Middleware(() => failures.Dequeue());
+
+        while (failures.Count > 0)
+            await SendAsync(middleware);
+
+        _logs.Entries.Select(e => e.Message).Should().HaveCount(2)
+            .And.Contain(m => m.Contains(nameof(IOException)) && m.Contains("GET /probe"))
+            .And.Contain(m => m.Contains(PostgresErrorCodes.DeadlockDetected));
+    }
+
+    [Fact]
     public async Task AnyOtherFailure_IsStillA500LoggedEveryTime()
     {
         var middleware = Middleware(new InvalidOperationException("bug"));
@@ -58,16 +74,20 @@ public sealed class DatabaseOutageTests : IDisposable
         _logs.Dispose();
     }
 
-    private UnhandledExceptionMiddleware Middleware(Exception thrown)
+    private UnhandledExceptionMiddleware Middleware(Exception thrown) => Middleware(() => thrown);
+
+    private UnhandledExceptionMiddleware Middleware(Func<Exception> next)
     {
         var factory = LoggerFactory.Create(logging => logging.AddProvider(_logs));
 
-        return new(_ => Task.FromException(thrown), _clock, factory.CreateLogger<UnhandledExceptionMiddleware>());
+        return new(_ => Task.FromException(next()), _clock, factory.CreateLogger<UnhandledExceptionMiddleware>());
     }
 
     private async Task<HttpResponse> SendAsync(UnhandledExceptionMiddleware middleware)
     {
         var context = new DefaultHttpContext { RequestServices = _services };
+        context.Request.Method = "GET";
+        context.Request.Path = "/probe";
         await middleware.InvokeAsync(context);
 
         return context.Response;

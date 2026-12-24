@@ -4,6 +4,8 @@ using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.SharedWeb;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -50,6 +52,20 @@ public sealed class ValidationLoadSheddingTests : IDisposable
     }
 
     [Fact]
+    public async Task PathThatRoutesToTheSameEndpoint_IsLimitedToo()
+    {
+        var first = _shedding.InvokeAsync(Request(ValidateKeyEndpoint.Route), HoldAsync);
+        var second = Request(ValidateKeyEndpoint.Route);
+        second.Request.Path = ValidateKeyEndpoint.Route + "/";
+
+        await _shedding.InvokeAsync(second, HoldAsync);
+
+        second.Response.StatusCode.Should().Be(StatusCodes.Status503ServiceUnavailable);
+        _release.SetResult();
+        await first;
+    }
+
+    [Fact]
     public async Task OtherEndpoints_AreNotLimited()
     {
         var validation = _shedding.InvokeAsync(Request(ValidateKeyEndpoint.Route), HoldAsync);
@@ -70,10 +86,11 @@ public sealed class ValidationLoadSheddingTests : IDisposable
 
     private Task HoldAsync(HttpContext context) => _release.Task;
 
-    private DefaultHttpContext Request(string path)
+    private DefaultHttpContext Request(string route)
     {
         var context = new DefaultHttpContext { RequestServices = _services };
-        context.Request.Path = path;
+        context.Request.Path = route;
+        context.SetEndpoint(new RouteEndpointBuilder(_ => Task.CompletedTask, RoutePatternFactory.Parse(route), 0).Build());
 
         return context;
     }

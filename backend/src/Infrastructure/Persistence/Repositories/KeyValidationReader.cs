@@ -21,7 +21,7 @@ public class KeyValidationReader(AppDbContext db) : IKeyValidationReader
                  key,
                  policy,
                  context.ScopeRegistryEntries.Any(
-                     s => s.RequiresSignature && EF.Functions.JsonExists(key.Scopes, s.ScopeName))))
+                     s => s.RequiresSignature && JsonbFunctions.IsOneOf(s.ScopeName, key.Scopes))))
             .FirstOrDefault());
 
     private static readonly Func<AppDbContext, Guid, CancellationToken, Task<Row?>> ById =
@@ -35,22 +35,20 @@ public class KeyValidationReader(AppDbContext db) : IKeyValidationReader
                  key,
                  policy,
                  context.ScopeRegistryEntries.Any(
-                     s => s.RequiresSignature && EF.Functions.JsonExists(key.Scopes, s.ScopeName))))
+                     s => s.RequiresSignature && JsonbFunctions.IsOneOf(s.ScopeName, key.Scopes))))
             .FirstOrDefault());
 
-    public async Task<KeyValidationView?> FindByHashAsync(
-        string keyHash, string sourceIp, CancellationToken cancel = default)
-        => ToView(await ByHash(db, keyHash, cancel), sourceIp);
+    public async Task<KeyValidationView?> FindByHashAsync(string keyHash, CancellationToken cancel = default)
+        => ToView(await ByHash(db, keyHash, cancel));
 
-    public async Task<KeyValidationView?> FindByIdAsync(
-        Guid keyId, string sourceIp, CancellationToken cancel = default)
-        => ToView(await ById(db, keyId, cancel), sourceIp);
+    public async Task<KeyValidationView?> FindByIdAsync(Guid keyId, CancellationToken cancel = default)
+        => ToView(await ById(db, keyId, cancel));
 
-    private static KeyValidationView? ToView(Row? row, string sourceIp)
+    private static KeyValidationView? ToView(Row? row)
         => row is null
             ? null
             : new KeyValidationView(
                 row.Key,
-                row.Policy is null ? null : AccessPolicyDecisions.For(row.Policy, sourceIp),
+                row.Policy is null ? null : new AccessPolicyRules(row.Policy),
                 row.SignatureRequired);
 }

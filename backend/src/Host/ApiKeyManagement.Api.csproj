@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- 動態 PGO 的重新編譯會在啟動後數分鐘內與請求爭搶 CPU 配額，造成延遲突增（ADR-038 §7）。 -->
+    <TieredPGO>false</TieredPGO>
     <UserSecretsId>a0894028-08d9-4d76-ab07-5fa46898dde5</UserSecretsId>
   </PropertyGroup>
 

@@ -50,11 +50,11 @@ Accepted (2026-12-24)
 var view = await reader.FindByHashAsync(computedHash, command.SourceIp, cancel);
 ```
 
-跨 BC 的 join 只存在於 Infrastructure；IP 白名單的判定仍由 AccessPolicy 的 `AccessPolicyDecisions` 執行。
+跨 BC 的 join 只存在於 Infrastructure；IP 白名單的判定仍由 AccessPolicy 執行，而且在驗章之後才執行（`IAccessPolicyRules`），回應時間不透露 keyid 是否存在（ADR-037）。scope 的簽章要求以 registry 主鍵查詢，成本不隨登記的 scope 數成長。
 
 ### 2. 每個副本的資料庫連線有上限，常用敘述只規劃一次
 
-`Database:MaxPoolSize`（預設 30）與連線字串的 `Maximum Pool Size` 取較小者。`Database:MaxAutoPrepare`（預設 20）讓驅動程式自動備妥常用敘述，並停用歸還連線時的重置；重置會丟掉已備妥的敘述，而程式不使用 session 層級的狀態。
+`Database:MaxPoolSize`（預設 30）與連線字串的 `Maximum Pool Size` 取較小者。`Database:MaxAutoPrepare`（預設 20）讓驅動程式自動備妥常用敘述，並停用歸還連線時的重置：程式不使用 session 層級的狀態，而有已備妥的敘述時，重置是每次歸還都要送的一串指令。`Database:MaxPoolSize` 不得低於 20，每個背景工作同時用兩條連線。
 
 ### 3. 超過併發上限立即回 503
 
@@ -62,19 +62,24 @@ var view = await reader.FindByHashAsync(computedHash, command.SourceIp, cancel);
 
 ### 4. 偵測引擎只取次數，明細依規則保留
 
-失敗的嘗試另存一個 Sorted Set，次數類指標以 `ZCOUNT` 批次取得，不讀回明細。明細保留到啟用中規則的最長窗口再加 1 分鐘，介於 15 分鐘與 `Telemetry:Retention` 之間。`GEO_DISTANCE` 取決於先後與來源 IP，仍讀明細。
+失敗的嘗試另存一個 Sorted Set，次數類指標以 `ZCOUNT` 批次取得，不讀回明細。明細保留到啟用中規則的最長窗口再加 1 分鐘（每 30 秒重讀一次規則），介於 15 分鐘與 `Telemetry:Retention` 之間。金鑰的明細達筆數上限時，失敗數從留下的最舊一筆起算，失敗率不因裁切而偏高。`GEO_DISTANCE` 取決於先後與來源 IP，仍讀明細。
 
 ### 5. 日誌量不隨流量成長
 
-`Microsoft.EntityFrameworkCore.Database.Command` 設為 `Warning`，失敗的敘述仍會記錄。資料庫無法連線時回 503，每個副本每 10 秒最多記一筆，附上未記錄的筆數。
+`Microsoft.EntityFrameworkCore.Database.Command` 設為 `Warning`，失敗的敘述仍會記錄。資料庫暫時性錯誤（連線失敗、逾時、死結等）回 503，每個副本對每種錯誤每 10 秒最多記一筆，附上 SQLSTATE、端點與未記錄的筆數。
 
 ### 6. 背景工作分批、不進大型物件堆積（LOH），多副本以固定順序寫入
 
 背景工作與驗證共用行程：LOH 配置（單一物件 ≥ 85,000 bytes）會觸發 gen2 GC。隨資料量成長的結果一律串流或分頁讀取：
 
-- 稽核匯出每次讀 500 筆、頁間暫停，內容切成最多 24,000 字元一段（`AuditExportChunks`），下載時逐段轉碼送出。
+- 稽核匯出每次讀 500 筆、頁間暫停，內容切成最多 24,000 字元一段（`AuditExportChunks`）。每次嘗試寫自己的檔案，完成時工作記下檔案與段數，同時執行或中斷的嘗試不會混在一起。
+- 下載時每段一次短查詢，送出期間不占用資料庫連線；缺段時中斷連線，不送出看似完整的檔案。
 - 活躍金鑰以 `ZSCAN`、嘗試明細以分頁讀取；基線計算只保留有流量的分鐘。
 - 多列 upsert 一律依主鍵排序。
+
+### 7. 以啟動後與日常的延遲穩定優先於極限吞吐
+
+映像檔以 ReadyToRun 預先編譯，並關閉動態 PGO（`TieredPGO=false`）。動態 PGO 在啟動後數分鐘內重新編譯熱點方法，與請求爭搶 1 CPU 的配額：啟動後 20–50 秒、1,900 RPS 的 P99 由 33.5ms 降為 14.7ms，簽章容量增加 25%；代價是接近 Bearer 極限（4,578 RPS）時 P99 較高、P50 多約 0.05ms。
 
 ---
 
@@ -123,7 +128,7 @@ Rejected. 撤銷會延後生效，多副本間也不一致；目前容量不需�
 
 ### Alternative B: 用 ASP.NET Core RateLimiter middleware 設定端點政策
 
-Rejected. 它在路由後依端點執行，要排在認證之前會牽動整條 pipeline 的順序；這裡只需要對一條路徑套一個 `ConcurrencyLimiter`。
+Rejected. 拒絕時要輸出本專案的錯誤信封與指標，仍得自寫回呼；對單一端點套一個 `ConcurrencyLimiter` 更直接。
 
 ### Alternative C: 只加大連線池與 CPU
 
@@ -142,7 +147,7 @@ Rejected. 工作量本身是不必要的，移走只是換地方花費；多一�
 3. 每個副本的連線上限乘以最大副本數（含滾動更新多出的副本），須小於 PostgreSQL 的 `max_connections`。
 4. 超過併發上限的請求在認證之前拒絕，不寫日誌、不消耗 nonce。
 5. 偵測引擎的次數類指標不得讀回明細。
-6. 程式不得改動資料庫 session 層級的狀態（`SET`、session 級 advisory lock、`LISTEN`、暫存表）；需要時用交易級。
+6. 程式不得改動資料庫 session 層級的狀態（`SET`、session 級 advisory lock、`LISTEN`、暫存表）；需要時用交易級（`scripts/source-lint.sh` 檢查）。
 7. 背景工作不得把筆數隨資料量成長的結果整份放在記憶體；多列 upsert 依主鍵排序後寫入。
    `perf/run.sh allocations` 的報告中，本專案的程式不得出現 LOH 配置（唯一例外：管理 API 收到超過 85,000 bytes 的 request body，上限 1 MiB）。
 8. 變更熱路徑時以 `perf/run.sh` 與 `perf/compare.sh` 前後各量三次，差異不大於離散程度即不採用。

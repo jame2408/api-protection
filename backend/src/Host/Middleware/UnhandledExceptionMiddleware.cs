@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Domain.Exceptions;
 using ApiKeyManagement.SharedKernel.Domain;
@@ -10,8 +11,8 @@ namespace ApiKeyManagement.Api.Middleware;
 
 /// <summary>
 /// The HTTP boundary of unexpected exceptions, as RFC 9457 (api-spec.md §2.2). Write conflicts are
-/// the caller's to retry, so they surface as 409 instead of 500 (ADR-033 §3). An unreachable database
-/// is a 503 and is logged once per <see cref="OutageLogInterval"/>, not once per request.
+/// the caller's to retry, so they surface as 409 instead of 500 (ADR-033 §3). A passing database failure
+/// is a 503; each kind of it is logged once per <see cref="OutageLogInterval"/>, not once per request.
 /// </summary>
 public partial class UnhandledExceptionMiddleware(
     RequestDelegate next,
@@ -22,8 +23,7 @@ public partial class UnhandledExceptionMiddleware(
 
     private const string RetryAfterSeconds = "1";
 
-    private long _nextOutageLogAt;
-    private long _unloggedOutageFailures;
+    private readonly ConcurrentDictionary<string, OutageLog> _outages = new(StringComparer.Ordinal);
 
     public async Task InvokeAsync(HttpContext context)
     {
@@ -52,7 +52,7 @@ public partial class UnhandledExceptionMiddleware(
             else if (code == HostMiddlewareFailureCodes.ServiceUnavailable)
             {
                 context.Response.Headers.RetryAfter = RetryAfterSeconds;
-                RecordOutage(ex);
+                RecordOutage(ex, context.Request);
             }
             else
             {
@@ -63,30 +63,50 @@ public partial class UnhandledExceptionMiddleware(
         }
     }
 
-    private void RecordOutage(Exception exception)
+    // 依類型分開節流：停機期間的連線失敗不能蓋掉同時發生的死結或逾時。
+    private void RecordOutage(Exception exception, HttpRequest request)
     {
-        var now = clock.GetUtcNow().UtcTicks;
-        var due = Interlocked.Read(ref _nextOutageLogAt);
-        if (now < due
-            || Interlocked.CompareExchange(ref _nextOutageLogAt, now + OutageLogInterval.Ticks, due) != due)
-        {
-            Interlocked.Increment(ref _unloggedOutageFailures);
-            return;
-        }
-
-        LogOutage(logger, exception, Interlocked.Exchange(ref _unloggedOutageFailures, 0));
+        var kind = DatabaseFailureOf(exception)!;
+        if (_outages.GetOrAdd(kind, _ => new OutageLog()).TryTake(clock.GetUtcNow().UtcTicks, out var unlogged))
+            LogOutage(logger, exception, kind, request.Method, request.Path.Value, unlogged);
     }
 
-    /// <summary>EF Core wraps the driver's exception, so the whole chain counts.</summary>
-    private static bool IsDatabaseUnavailable(Exception? exception)
+    /// <summary>
+    /// The SQLSTATE, or the network-level cause, of a failure that may pass; null for any other. EF Core
+    /// wraps the driver's exception, so the whole chain counts.
+    /// </summary>
+    private static string? DatabaseFailureOf(Exception? exception)
     {
         for (; exception is not null; exception = exception.InnerException)
         {
-            if (exception is NpgsqlException { IsTransient: true })
-                return true;
+            switch (exception)
+            {
+                // 57P01–57P03：伺服器關閉或尚未就緒。
+                case PostgresException postgres
+                    when postgres.IsTransient || postgres.SqlState.StartsWith("57P0", StringComparison.Ordinal):
+                    return postgres.SqlState;
+                case NpgsqlException { IsTransient: true }:
+                    return exception.InnerException?.GetType().Name ?? nameof(NpgsqlException);
+            }
         }
 
-        return false;
+        return null;
+    }
+
+    private sealed class OutageLog
+    {
+        private long _dueAt;
+        private long _unlogged;
+
+        public bool TryTake(long now, out long unlogged)
+        {
+            var due = Interlocked.Read(ref _dueAt);
+            var isMine = now >= due
+                && Interlocked.CompareExchange(ref _dueAt, now + OutageLogInterval.Ticks, due) == due;
+            unlogged = isMine ? Interlocked.Exchange(ref _unlogged, 0) : Interlocked.Increment(ref _unlogged);
+
+            return isMine;
+        }
     }
 
     // BadHttpRequestException 也是 IOException，但對方還在線上時要回 400。
@@ -95,8 +115,11 @@ public partial class UnhandledExceptionMiddleware(
             || (context.RequestAborted.IsCancellationRequested
                 && exception is OperationCanceledException or IOException);
 
-    [LoggerMessage(LogLevel.Error, "The database is unavailable; {Unlogged} more requests failed since the last such entry")]
-    private static partial void LogOutage(ILogger logger, Exception exception, long unlogged);
+    [LoggerMessage(
+        LogLevel.Error,
+        "Database failure {Kind} on {Method} {Path}; {Unlogged} more requests failed this way since the last such entry")]
+    private static partial void LogOutage(
+        ILogger logger, Exception exception, string kind, string method, string? path, long unlogged);
 
     [LoggerMessage(LogLevel.Debug, "{Method} {Path} aborted by the client")]
     private static partial void LogAborted(ILogger logger, string method, string? path);
@@ -119,7 +142,7 @@ public partial class UnhandledExceptionMiddleware(
         } => ApiKeyFailureCodes.PublicKeyAlreadyRegistered,
         DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } }
             => HostMiddlewareFailureCodes.Conflict,
-        _ when IsDatabaseUnavailable(exception) => HostMiddlewareFailureCodes.ServiceUnavailable,
+        _ when DatabaseFailureOf(exception) is not null => HostMiddlewareFailureCodes.ServiceUnavailable,
         _ => HostMiddlewareFailureCodes.InternalError,
     };
 }

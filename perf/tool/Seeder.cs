@@ -22,6 +22,7 @@ internal static class Seeder
     private const int ConsumersPerTenant = 20;
     private const string SourceIp = "203.0.113.10";
     private const string Scope = "orders:read";
+    private const int UnrelatedScopes = 3000;
 
     public static async Task RunAsync(string connectionString, string pepper, string dataDir)
     {
@@ -126,6 +127,9 @@ internal static class Seeder
                 samples.Add(new { tenantId = key.TenantId, consumerId = key.ConsumerId, keyId });
         }
 
+        // 各團隊登記、尚未使用的 scope：驗證的成本不得隨登記數成長。
+        await CopyWriter.WriteAsync(db, connection, Enumerable.Range(0, UnrelatedScopes).Select(
+            i => new ScopeRegistryEntry($"team-{i % 200:D3}:resource-{i:D5}") { RequiresSignature = true }));
         await CopyWriter.WriteAsync(db, connection, apiKeys);
         await CopyWriter.WriteAsync(db, connection, policies);
         Console.WriteLine($"seed: {apiKeys.Count} keys");

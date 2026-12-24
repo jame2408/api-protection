@@ -141,6 +141,8 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 
 - 只退程式：把版本號改回舊版再 `kubectl apply -k`（或 `kubectl rollout undo`）。前提是舊版能在新 schema 上運作。
 - 已建立簽章金鑰後不要退回不支援 ADR-037 的版本：舊版讀不了沒有 `KeyHash` 的列，也不會強制 scope 的簽章要求。`AddRequestSignatures` 的 down migration 在有簽章金鑰時會失敗。`ScopeThumbprintToTenant` 的 down migration 在兩個租戶登記過同一公鑰時會失敗。
+- 升到含 ADR-038 的版本後，失敗次數與失敗率規則只計入新版寫下的紀錄，最長一個規則窗口後才完整。
+- 修改熱路徑資料表（`ApiKeys`、`AccessPolicies`、`ScopeRegistry`）的欄位型別時，既有連線上已備妥的敘述會各失敗一次（SQLSTATE `0A000`）後恢復；在低流量時段執行或先重啟舊副本。
 - `StoreAuditExportsInChunks` 移除 `AuditExportJobs.Content`：滾動更新期間，舊版副本的稽核匯出（申請、查詢、下載）會失敗，其餘不受影響。
 - schema 也要退：用**新版**的 migrations image 執行，參數給舊版最後一個 migration 名稱（舊版 image 不含較新的
   migration，退不了）。down migration 可能丟資料，先備份；不確定時以備份還原。
@@ -192,11 +194,11 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 
 ## 容量與超載（ADR-038）
 
-量測方法與結果見 `docs/performance.md`。下列皆選填；`Database:MaxPoolSize` 與 `ValidationLoad:MaxConcurrentRequests` 不是正整數時啟動失敗。
+量測方法與結果見 `docs/performance.md`。下列皆選填；`Database:MaxPoolSize` 低於 20，或 `ValidationLoad:MaxConcurrentRequests` 不是正整數時啟動失敗。
 
 | 鍵 | 預設 | 說明 |
 |:---|:-----|:-----|
-| `Database:MaxPoolSize` | 30 | 每個 API 副本的連線上限；連線字串另設 `Maximum Pool Size` 時取較小者 |
+| `Database:MaxPoolSize` | 30 | 每個 API 副本的連線上限，至少 20；連線字串另設 `Maximum Pool Size` 時取較小者，同樣不要低於 20 |
 | `Database:MaxAutoPrepare` | 20 | 每條連線自動備妥的常用敘述數，省去資料庫每次重新規劃。`0` 停用 |
 | `ValidationLoad:MaxConcurrentRequests` | 512 | 每個副本同時處理的 validate-key；超出立即回 503。調高 CPU limit 時按比例調高 |
 | `Telemetry:Retention` | 24 小時 | 驗證明細保留時間的上限；實際保留到啟用中規則的最長窗口，至少 15 分鐘 |
@@ -205,8 +207,10 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
   migration 與維運連線。預設值配 `max_connections=100` 最多 2 個副本；要加副本就調低本值，或調高資料庫上限、改用連線池代理。
 - **連線池代理**：PgBouncer 的交易模式須 1.21 以上並設定 `max_prepared_statements`，否則把 `Database:MaxAutoPrepare` 設為
   `0`。應用程式不使用 session 層級的狀態，歸還連線時不重置；新增這類用法前要先改掉這項假設。
-- **資料庫停機**：請求回 503。每個副本每 10 秒最多記一筆 Error，內含這段期間另外失敗的請求數。
-- **503**：Gateway 收到 503、逾時或連不上時一律不放行請求。503 可依 `Retry-After` 重送。指標
+- **資料庫暫時性錯誤**：請求回 503。每個副本對每種錯誤（日誌的 `Kind`：SQLSTATE 或連線錯誤類型）每 10 秒最多記一筆 Error，
+  內含這段期間另外失敗的請求數。`40P01`（死結）、`TimeoutException`（逾時）不是停機，依端點查原因。
+- **503**：Gateway 收到 503、逾時或連不上時一律不放行請求。503 可依 `Retry-After` 重送；簽章請求重送後若得到
+  `SIGNATURE_REPLAYED`，代表前一次已記下 nonce，要請使用方重新簽章。指標
   `apikeymgmt.validation.shed`（meter `ApiKeyManagement.Validation`）持續增加代表需要加副本。
 - **Redis 記憶體**：每次驗證約 210 bytes，乘上每秒驗證數與保留秒數。1,000 RPS、最長窗口 10 分鐘約 0.2 GB；窗口 24 小時約
   18 GB。

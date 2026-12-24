@@ -72,10 +72,10 @@ public class StartupConfigurationTests
     }
 
     [Theory]
-    [InlineData("Database:MaxPoolSize", "0")]
+    [InlineData("Database:MaxPoolSize", "19")]
     [InlineData("Database:MaxPoolSize", "many")]
     [InlineData("ValidationLoad:MaxConcurrentRequests", "-1")]
-    public void LimitThatIsNotAPositiveNumber_IsRejected(string key, string value)
+    public void LimitThatIsTooLowOrNotANumber_IsRejected(string key, string value)
     {
         var values = new Dictionary<string, string?>(Valid) { [key] = value };
 

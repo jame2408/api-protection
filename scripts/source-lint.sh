@@ -41,6 +41,16 @@ if [[ -n "$bad_cancel" ]]; then
     status=1
 fi
 
+# Rule (docs/adr/adr-038-hotpath-capacity-and-overload.md Implementation Rule 6): pooled connections
+# are returned without a reset, so nothing may change session-level state. Uppercase SQL only.
+session_state=$(grep -rnE "\"[^\"]*\b(SET (SESSION|search_path|statement_timeout|lock_timeout|ROLE|TIME ZONE)|LISTEN |CREATE TEMP|pg_(try_)?advisory_lock(_shared)?\()" \
+    "$SRC" --include='*.cs' | grep -v '/obj/' | grep -v '/Migrations/' || true)
+if [[ -n "$session_state" ]]; then
+    echo "[source-lint] session-level database state leaks to the next user of the connection — use a transaction-level form:" >&2
+    echo "$session_state" | sed 's/^/  /' >&2
+    status=1
+fi
+
 # Rule (tasks/lessons/20260704-msbuild-xml-comment-double-dash-nu1015.md): every
 # MSBuild props/targets file must be well-formed XML — an XML
 # comment containing `--` silently invalidates the whole file (NU1015) instead of failing

@@ -126,13 +126,16 @@ public static class RequiredConfiguration
         }
     }
 
-    // 選填。設成 0 或負數會讓第一個請求才失敗。
+    // 選填。每個背景工作同時用兩條連線（鎖與工作本身），太少時它們會占滿連線池、彼此等待。
     private static IEnumerable<string> PositiveNumberProblems(IConfiguration configuration)
-        => new[] { InfrastructureModule.MaxPoolSizeKey, "ValidationLoad:MaxConcurrentRequests" }
-            .Where(key => configuration[key] is { Length: > 0 } value
-                          && !(int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
-                               && number > 0))
-            .Select(key => $"\"{key}\" (expected a positive number)");
+        => new (string Key, int Min)[]
+            {
+                (InfrastructureModule.MaxPoolSizeKey, 20), ("ValidationLoad:MaxConcurrentRequests", 1),
+            }
+            .Where(rule => configuration[rule.Key] is { Length: > 0 } value
+                           && !(int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                                && number >= rule.Min))
+            .Select(rule => $"\"{rule.Key}\" (expected a number of at least {rule.Min})");
 
     /// <summary>Networks whose X-Forwarded-For is trusted; empty means none. Call after <see cref="Validate"/>.</summary>
     public static IReadOnlyList<IPNetwork> KnownProxyNetworks(IConfiguration configuration)

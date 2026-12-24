@@ -42,7 +42,8 @@ public sealed class ValidationLoadShedding : IMiddleware, IDisposable
 
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
-        if (!context.Request.Path.Equals(ValidateKeyEndpoint.Route, StringComparison.OrdinalIgnoreCase))
+        // 比對路由結果而非路徑字串：結尾多一個斜線也會對到同一個端點。
+        if (context.GetEndpoint() is not RouteEndpoint { RoutePattern.RawText: ValidateKeyEndpoint.Route })
         {
             await next(context);
             return;
