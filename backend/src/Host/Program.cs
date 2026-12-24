@@ -43,6 +43,8 @@ builder.Services.AddAuthorization();
 builder.Services.AddOptions<ValidationLoadOptions>()
     .Bind(builder.Configuration.GetSection(ValidationLoadOptions.SectionName));
 builder.Services.AddSingleton<ValidationLoadShedding>();
+builder.Services.AddSingleton<ManagementRateLimitSettings>();
+builder.Services.AddSingleton<ManagementRateLimiting>();
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
 
 // 綁定失敗一律丟例外，由 UnhandledExceptionMiddleware 輸出 400 信封（預設只有 Development 會丟）。
@@ -80,6 +82,14 @@ app.UseMiddleware<UnhandledExceptionMiddleware>();
 app.UseMiddleware<ValidationLoadShedding>();
 app.UseSigningKeyGate();
 app.UseAuthentication();
+// 在授權之前：匿名與被拒絕的請求也要計數；在認證之後：才知道是誰。
+if (RequiredConfiguration.ManagementRateLimitEnabled(builder.Configuration))
+{
+    // 第一次被取用時才建立計數器；先建立，指標從啟動就有 0 值。
+    app.Services.GetRequiredService<ManagementRateLimiting>();
+    app.UseMiddleware<ManagementRateLimiting>();
+}
+
 app.UseAuthorization();
 app.UseMiddleware<RequestBodyLimitMiddleware>();
 
@@ -87,6 +97,7 @@ app.MapHealthEndpoints();
 
 // ADR-033 §2: 所有端點都掛在帶租戶隔離的群組下，新端點預設受保護。
 var api = app.MapTenantScopedGroup();
+api.AddRateLimitClasses();
 api.MapKeyLifecycleEndpoints();
 api.MapAccessPolicyEndpoints();
 api.MapTenantManagementEndpoints();

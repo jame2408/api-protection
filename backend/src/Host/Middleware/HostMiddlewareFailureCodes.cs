@@ -11,4 +11,6 @@ public static class HostMiddlewareFailureCodes
     public const string ValidationError = "VALIDATION_ERROR";
 
     public const string ServiceUnavailable = ApiProblem.ServiceUnavailableCode;
+
+    public const string RateLimited = ApiProblem.RateLimitedCode;
 }

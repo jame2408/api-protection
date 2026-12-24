@@ -44,6 +44,8 @@ public class ApiKeyManagementWebApplicationFactory : WebApplicationFactory<Progr
         // Documentation address ranges (RFC 5737) standing in for two cities.
         SetGeoNetwork(builder, 0, "203.0.113.0/24", "Taipei", "TW", "25.033", "121.565");
         SetGeoNetwork(builder, 1, "198.51.100.0/24", "New York", "US", "40.713", "-74.006");
+        // 場景與測試共用同一個 sub，整輪下來必然超過每分鐘額度；限速的測試自己開啟。
+        builder.UseSetting("ManagementRateLimit:Enabled", "false");
         // Retry backoff without the waiting.
         builder.UseSetting("Detection:LockRetryBaseDelay", "00:00:00");
         // ADR-032 §5: no background services; steps call the relay / handlers directly.

@@ -28,6 +28,11 @@ public static class RequiredConfiguration
 
     private const string LegacySystemRoleKey = "Jwt:AcceptLegacySystemRole";
 
+    private const string ManagementRateLimitKey = "ManagementRateLimit:Enabled";
+
+    // 選填的開關，未設定都是開。
+    private static readonly string[] Switches = [LegacySystemRoleKey, ManagementRateLimitKey];
+
     private const string KnownNetworksKey = "ForwardedHeaders:KnownNetworks";
 
     private const string ForwardLimitKey = "ForwardedHeaders:ForwardLimit";
@@ -50,7 +55,7 @@ public static class RequiredConfiguration
                            || !rule.IsValid(value))
             .Select(rule => $"\"{rule.Key}\" (expected {rule.Expected})")
             .Concat(JwtProblems(configuration, isDevelopment))
-            .Concat(LegacySystemRoleProblems(configuration))
+            .Concat(SwitchProblems(configuration))
             .Concat(UrlProblems(configuration))
             .Concat(ScopeProblems(configuration))
             .Concat(KnownNetworkProblems(configuration))
@@ -86,6 +91,9 @@ public static class RequiredConfiguration
             warnings.Add($"\"{LegacySystemRoleKey}\" is true: tokens with the System role, "
                          + "which may call every internal endpoint, are still accepted");
         }
+
+        if (!ManagementRateLimitEnabled(configuration))
+            warnings.Add($"\"{ManagementRateLimitKey}\" is false: the management API accepts any request rate");
 
         if (configuration["ConnectionStrings:Default"] is { } postgres
             && new NpgsqlConnectionStringBuilder(postgres).SslMode < SslMode.Require)
@@ -152,13 +160,19 @@ public static class RequiredConfiguration
 
     /// <summary>Whether tokens with the former System role are still accepted; unset means yes.</summary>
     public static bool AcceptsLegacySystemRole(IConfiguration configuration)
-        => configuration[LegacySystemRoleKey] is not { Length: > 0 } value || bool.Parse(value);
+        => IsOn(configuration, LegacySystemRoleKey);
 
-    private static IEnumerable<string> LegacySystemRoleProblems(IConfiguration configuration)
-    {
-        if (configuration[LegacySystemRoleKey] is { Length: > 0 } value && !bool.TryParse(value, out _))
-            yield return $"\"{LegacySystemRoleKey}\" (expected true or false)";
-    }
+    /// <summary>Whether the management API is rate limited; unset means yes.</summary>
+    public static bool ManagementRateLimitEnabled(IConfiguration configuration)
+        => IsOn(configuration, ManagementRateLimitKey);
+
+    private static bool IsOn(IConfiguration configuration, string key)
+        => configuration[key] is not { Length: > 0 } value || bool.Parse(value);
+
+    private static IEnumerable<string> SwitchProblems(IConfiguration configuration)
+        => Switches
+            .Where(key => configuration[key] is { Length: > 0 } value && !bool.TryParse(value, out _))
+            .Select(key => $"\"{key}\" (expected true or false)");
 
     // 選填；設了卻不能用，要在啟動時就知道。
     private static IEnumerable<string> UrlProblems(IConfiguration configuration)

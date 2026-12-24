@@ -141,7 +141,7 @@ JWT Claims：
 | NOT_FOUND | 404 | 資源不存在 |
 | CONFLICT | 409 | 業務規則衝突（名稱重複、狀態不允許等） |
 | PAYLOAD_TOO_LARGE | 413 | request body 超過 1 MiB（所有端點一致；認證與授權先於本檢查，未認證回 401） |
-| RATE_LIMITED | 429 | 超過 API 速率限制 |
+| RATE_LIMITED | 429 | 超過管理 API 的每分鐘次數（§2.8）。請求未被處理，附 `Retry-After`（整數秒，至少 1） |
 | INTERNAL_ERROR | 500 | 伺服器內部錯誤 |
 
 > 同一資源的並行寫入衝突（樂觀並行、唯一鍵衝突）回 409 `CONFLICT`，呼叫端重讀後可重試（ADR-033 §3）。
@@ -213,6 +213,24 @@ JWT Claims：
 | `resolution` | 1000 字元 | `VALIDATION_ERROR:resolution_too_long` |
 | `description`（Consumer） | 1000 字元 | `VALIDATION_ERROR:description_too_long` |
 | `evidence`（鎖定） | 序列化後 16 KiB（UTF-8） | `VALIDATION_ERROR:evidence_too_large` |
+
+### 2.8 管理 API 限速
+
+每個副本各自計數（N 個副本的實際上限最多為 N 倍）。這不是 API 金鑰的限流（§3.3，由 Gateway 執行）。
+
+| `reason` | 對象 | 平台設定（§3.7） | 預設／分鐘 |
+|:--|:--|:--|:--|
+| `user` | 每個登入者（權杖的 `sub`）的所有管理端點 | managementRequestsPerMinute | 300 |
+| `heavy` | 每個登入者的較重操作；同時計入上一項 | heavyOperationsPerMinute | 30 |
+| `anonymous` | 每個來源位址沒有權杖或權杖無效的請求 | anonymousRequestsPerMinute | 60 |
+
+- token bucket：容量為每分鐘次數，依同一速率連續補充。超過回 429 `RATE_LIMITED` 與 `Retry-After`。被 `heavy` 擋下的請求不計入 `user`。
+- 較重操作：建立金鑰、輪替金鑰、申請稽核匯出、下載稽核匯出、註冊團隊、登錄 scope、申請存取授權。
+- 不限速：`/api/internal/*`、`/internal/*`、`/health/*`。其他請求都計入，含對不到任何端點的路徑。
+- 來源位址：IPv6 以 /64 為一組；沒有來源位址的請求算同一組。管理介面或 Ingress 後方需設定 `ForwardedHeaders:KnownNetworks`，否則所有匿名請求共用代理的額度。
+- 設定值每個副本快取 10 秒，改變後不必重啟；讀不到時沿用上次的值，從未讀到則用預設值。
+- 被拒絕的請求記安全事件 `RATE_LIMITED`（不寫一般日誌）；被限速的匿名請求不再記 `TOKEN_REJECTED`。指標 `apikeymgmt.management.rate_limited`（標籤 `kind`＝上表 `reason`）。
+- 設定檔 `ManagementRateLimit:Enabled`（預設 `true`）可整個關閉；值不是 `true`／`false` 時拒絕啟動，非 Development 關閉時啟動記 Warning。
 
 ---
 
@@ -1784,6 +1802,7 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 | `API_KEY_REJECTED` | validate-key 的 errorCode | 已識別的金鑰帶 `keyId`、`tenantId`；`sourceIp` 取請求內容，以標準寫法記錄（IPv4-mapped IPv6 轉 IPv4、去掉 zone），不是 IP 位址的記為空 |
 | `SIGNATURE_REJECTED` | `malformed`、`authority_not_allowed`、`unknown_key`、`outside_window`、`bad_signature` | 簽章驗過前的拒絕，不帶 `keyId` |
 | `CONSOLE_LOGIN_SUCCEEDED` | — | §3.8.2 |
+| `RATE_LIMITED` | `user`、`heavy`、`anonymous` | 429（§2.8）。帶 `sourceIp`、已驗證的 `subject`、`route`（對不到端點時為空） |
 
 同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。每個副本每分鐘每種 `type` 最多 500 個不同組合（已識別金鑰的事件另計 500），其餘併入 `reason`＝`overflow`、來源欄位為空的一列。`route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。保留天數由平台設定 `securityEventRetentionDays` 決定（預設 90）。
 

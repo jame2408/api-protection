@@ -1,0 +1,142 @@
+using System.Diagnostics.Metrics;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading.RateLimiting;
+using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.SharedWeb;
+
+namespace ApiKeyManagement.Api.Middleware;
+
+/// <summary>
+/// Per-minute allowances of the management API (api-spec.md §2.8): one per signed-in caller, a smaller
+/// one for their costly operations, and one per source address for requests without a usable token.
+/// Runs between authentication and authorization, so that <c>sub</c> is only ever a verified one and a
+/// refused request reaches nothing further. Each replica counts for itself.
+/// </summary>
+/// <remarks>
+/// Buckets are kept per caller and reclaimed by the partitioned limiter once they have been full for
+/// ten seconds, which takes at most about a minute after the last request: what is held is bounded by
+/// the callers of the last minute or so, however many there have ever been.
+/// </remarks>
+public sealed class ManagementRateLimiting : IMiddleware, IDisposable
+{
+    public const string MeterName = "ApiKeyManagement.ManagementRateLimit";
+
+    private static readonly string[] Reasons = ["user", "heavy", "anonymous"];
+
+    private readonly ManagementRateLimitSettings _settings;
+    private readonly ISecurityEventRecorder _events;
+    private readonly PartitionedRateLimiter<Bucket> _limiter =
+        PartitionedRateLimiter.Create<Bucket, Bucket>(
+            bucket => RateLimitPartition.GetTokenBucketLimiter(bucket, Options));
+
+    private readonly long[] _refused = new long[Reasons.Length];
+
+    public ManagementRateLimiting(
+        ManagementRateLimitSettings settings, ISecurityEventRecorder events, IMeterFactory meterFactory)
+    {
+        _settings = settings;
+        _events = events;
+        meterFactory.Create(MeterName).CreateObservableCounter(
+            "apikeymgmt.management.rate_limited",
+            () => Reasons.Select((reason, kind) => new Measurement<long>(
+                Interlocked.Read(ref _refused[kind]), new KeyValuePair<string, object?>("kind", reason))));
+    }
+
+    public async Task InvokeAsync(HttpContext context, RequestDelegate next)
+    {
+        var listed = context.GetEndpoint()?.Metadata.GetMetadata<RateLimitMetadata>()?.Class;
+        if (listed == RateLimitClass.Exempt)
+        {
+            await next(context);
+            return;
+        }
+
+        var limits = await _settings.CurrentAsync(context.RequestServices);
+        if (Refusal(context, limits, listed == RateLimitClass.Heavy) is not { } refusal)
+        {
+            await next(context);
+            return;
+        }
+
+        await RefuseAsync(context, refusal.Kind, refusal.Wait);
+    }
+
+    public void Dispose() => _limiter.Dispose();
+
+    /// <returns>Null when admitted.</returns>
+    private (Kind Kind, TimeSpan Wait)? Refusal(HttpContext context, PlatformSettingsSnapshot limits, bool heavy)
+    {
+        var subject = context.User.Identity?.IsAuthenticated == true
+            ? context.User.FindFirst("sub")?.Value
+            : null;
+        if (subject is null)
+        {
+            return Take(
+                Kind.Anonymous, Source(context.Connection.RemoteIpAddress), limits.AnonymousRequestsPerMinute);
+        }
+
+        // 重操作先查：被這一項擋下的請求不佔一般額度，查詢仍可使用。
+        return (heavy ? Take(Kind.Heavy, subject, limits.HeavyOperationsPerMinute) : null)
+               ?? Take(Kind.User, subject, limits.ManagementRequestsPerMinute);
+    }
+
+    private (Kind Kind, TimeSpan Wait)? Take(Kind kind, string caller, int perMinute)
+    {
+        using var lease = _limiter.AttemptAcquire(new Bucket(kind, caller, perMinute));
+        if (lease.IsAcquired)
+            return null;
+
+        return (kind, lease.TryGetMetadata(MetadataName.RetryAfter, out var wait) ? wait : TimeSpan.Zero);
+    }
+
+    // 不寫一般日誌：被灌爆時每個請求一筆只會雪上加霜；安全事件會合併計數。
+    private Task RefuseAsync(HttpContext context, Kind kind, TimeSpan wait)
+    {
+        Interlocked.Increment(ref _refused[(int)kind]);
+        _events.Record(HttpSecurityEvents.From(context, SecurityEventTypes.RateLimited, Reasons[(int)kind]));
+        context.Response.Headers.RetryAfter =
+            Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+
+        return ApiProblem.FromFailure(
+                FailureProvider.CreateFailure(HostMiddlewareFailureCodes.RateLimited), context)
+            .ExecuteAsync(context);
+    }
+
+    // 上限是 key 的一部分：設定改變後用新的桶，舊的閒置後回收。
+    private static TokenBucketRateLimiterOptions Options(Bucket bucket) => new()
+    {
+        TokenLimit = bucket.PerMinute,
+        TokensPerPeriod = 1,
+        ReplenishmentPeriod = TimeSpan.FromMinutes(1) / bucket.PerMinute,
+        QueueLimit = 0,
+    };
+
+    // 一個 IPv6 用戶通常拿到整個 /64，逐一位址計數等於沒有限制。
+    private static string Source(IPAddress? address)
+    {
+        if (address is null)
+            return string.Empty;
+
+        if (address.AddressFamily == AddressFamily.InterNetworkV6 && !address.IsIPv4MappedToIPv6)
+        {
+            var bytes = address.GetAddressBytes();
+            bytes.AsSpan(8).Clear();
+            address = new IPAddress(bytes);
+        }
+
+        return SourceAddresses.Canonical(address);
+    }
+
+    // 順序同 Reasons。
+    private enum Kind
+    {
+        User,
+        Heavy,
+        Anonymous,
+    }
+
+    private readonly record struct Bucket(Kind Kind, string Caller, int PerMinute);
+}

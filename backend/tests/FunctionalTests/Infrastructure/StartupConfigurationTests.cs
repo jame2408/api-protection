@@ -77,6 +77,33 @@ public class StartupConfigurationTests
     }
 
     [Theory]
+    [InlineData("yes")]
+    [InlineData("0")]
+    public void UnusableRateLimitSwitch_IsRejected(string value)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["ManagementRateLimit:Enabled"] = value };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should()
+            .Contain("\"ManagementRateLimit:Enabled\"");
+    }
+
+    [Theory]
+    [InlineData(null, false, false)]
+    [InlineData("true", false, false)]
+    [InlineData("False", false, true)]
+    [InlineData("false", true, false)]
+    public void TurningTheRateLimitOff_IsWarnedAboutOutsideDevelopment(string? value, bool development, bool warned)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["ManagementRateLimit:Enabled"] = value };
+
+        var warnings = RequiredConfiguration.Warnings(Build(values), development);
+
+        warnings.Any(w => w.Contains("ManagementRateLimit:Enabled", StringComparison.Ordinal)).Should().Be(warned);
+    }
+
+    [Theory]
     [InlineData("Database:MaxPoolSize", "19")]
     [InlineData("Database:MaxPoolSize", "many")]
     [InlineData("ValidationLoad:MaxConcurrentRequests", "-1")]
