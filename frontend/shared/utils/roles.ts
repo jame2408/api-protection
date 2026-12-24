@@ -3,6 +3,9 @@ export const HUMAN_ROLES = ['PlatformAdmin', 'SecurityAdmin', 'TenantAdmin', 'Co
 
 export type Role = (typeof HUMAN_ROLES)[number]
 
+/** 程式使用的角色，不能登入介面。 */
+export const MACHINE_ROLES = ['KeyValidator', 'LeakReporter', 'KeyLocker', 'System'] as const
+
 export interface SessionUser {
   sub: string
   name: string

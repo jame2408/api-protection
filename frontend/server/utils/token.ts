@@ -1,4 +1,4 @@
-import { HUMAN_ROLES, type Role, type SessionUser } from '../../shared/utils/roles'
+import { HUMAN_ROLES, MACHINE_ROLES, type Role, type SessionUser } from '../../shared/utils/roles'
 
 /** 工作階段最長 8 小時，且不超過 token 的 exp。 */
 export const MAX_SESSION_SECONDS = 8 * 60 * 60
@@ -19,10 +19,11 @@ export type TokenResult
     | { ok: false, errorCode: 'INVALID_TOKEN' | 'UNSUPPORTED_ROLE' }
 
 const isHuman = (role: unknown): role is Role => (HUMAN_ROLES as readonly unknown[]).includes(role)
+const isMachine = (role: unknown) => (MACHINE_ROLES as readonly unknown[]).includes(role)
 
 /** 與 API 相同：多值時只挑本系統認得的角色，必須恰好一個。 */
 function issuedRole(claim: unknown): Role | null {
-  const known = new Set([claim].flat().filter(r => r === 'System' || isHuman(r)))
+  const known = new Set([claim].flat().filter(r => isMachine(r) || isHuman(r)))
   const [role] = known
   return known.size === 1 && isHuman(role) ? role : null
 }

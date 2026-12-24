@@ -54,6 +54,8 @@
 
 1. **換掉 secret。** 請 IdP 管理員立刻重設該 client 的 secret；懷疑 client 本身被竄改時停用它，另建新的。
 2. **擋住已發出的權杖。** 本系統沒有「作廢單一權杖」的功能，已發出的權杖到期前仍有效（效期見 IdP 設定，建議 15 到 30 分鐘）。請平台維運與網路團隊確認：只有預期的 Pod 帶 `apikeymgmt/api-client: "true"`（`kubectl get pods -A -l apikeymgmt/api-client=true`），內部端點沒有經 Ingress 對外。有非預期的 Pod 就移除。
+   - 外洩的是舊角色「系統（舊）」的權杖，且合法呼叫者都已換成新角色：把 `Jwt__AcceptLegacySystemRole` 設為 `"false"` 並重啟 API（[SOP-03](sop-03-machine-roles.md) 步驟 8），舊權杖立刻全部失效，這是最快的止血。
+   - 沒有接 IdP、用對稱金鑰簽權杖的環境：只能更換 `Jwt__SigningKey`（[SOP-05](sop-05-secrets-and-pepper.md)）。**所有權杖會立刻失效**，包括正常的 Gateway 與管理者，要先讓簽發者準備好新權杖。
 3. **更新合法呼叫端的 secret。** 成功：Gateway 的驗證呼叫恢復 200。
 4. **清查。**
    - 「安全事件」以「使用者」篩該 client 的 `sub`，看被拒的嘗試。成功的驗證呼叫不在安全事件裡，要看 API 前方的網路紀錄。

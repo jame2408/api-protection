@@ -20,14 +20,15 @@
 
 ## 步驟
 
-1. **指定收件人與代理人。** 由資安負責人決定，填下表。每一類都要有收件人和代理人，不可填「大家」。
+1. **指定收件人與代理人。** 由資安負責人決定，填下表。每一類都要有收件人和代理人，不可填「大家」。收到後怎麼處理見 [SOP-08](sop-08-security-alert-handling.md)；標 ⚠ 的代表金鑰還能用，要能在 15 分鐘內有人處理。
 
    | 通知（`subject`） | `data.recipientRole` | 收件人 | 代理人 |
    |:------------------|:---------------------|:-------|:-------|
    | `安全事件告警：…`（四種） | `SecurityAdmin` | | |
    | `API key leaked` | `SecurityAdmin` 與 `Consumer` 各一則 | | |
-   | `Leaked key needs manual handling` | `SecurityAdmin` | | |
-   | `Rotating key was not locked`、`Automatic key lock failed`、`Lock target not found` | `SecurityAdmin` | | |
+   | ⚠ `Leaked key needs manual handling` | `SecurityAdmin` | | |
+   | ⚠ `Rotating key was not locked`、`Automatic key lock failed` | `SecurityAdmin` | | |
+   | `Lock target not found` | `SecurityAdmin` | | |
    | `Anomaly detected: <規則名稱>` | `SecurityAdmin` | | |
    | `Audit log export completed` | 無（看 `data.requestedBy`） | | |
    | Prometheus 告警（下述步驟 6） | 不適用 | | |

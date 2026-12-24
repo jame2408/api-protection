@@ -59,8 +59,8 @@
 1. **上線準備**：依 `docs/sop/README.md` 的上線檢查表逐項完成；「待負責人確認的預設值」要由使用者或負責人決定。多數項目需要 IdP、Gateway、維運與資安配合。
 2. **Gateway 處理租戶暫停**：訂閱 `TenantSuspended`、`PlatformSettingsChanged` 清除快取，並處理 `TENANT_SUSPENDED`（`docs/design/context-integration-spec.md`「主動快取失效規則」）。否則暫停租戶要等快取過期才生效。
 3. **正式 Gateway 配合請求簽章**：Gateway 不在本 repo，須依 `docs/design/api-spec.md` §4.1 的義務清單修改（自行計算內容雜湊、固定主機名稱、路徑解讀與上游一致、驗證通過才轉發），參考 `samples/request-signing/csharp/Gateway/`。
-4. **接上公司 IdP**：依 `docs/operations.md`「身分提供者（OIDC）」設定 issuer、audience、claim 名稱與 client；不需改程式。
-5. **首次實際部署**：依 `docs/operations.md` 由 `deploy/k8s/overlays/example` 複製出目標環境，補 Ingress、憑證、Secret 與可信代理網段。
+4. **接上公司 IdP**：依 `docs/sop/sop-02-identity-provider.md`；不需改程式。
+5. **首次實際部署**：依 `docs/sop/sop-01-first-deployment.md`。
 6. **目標環境的容量驗證**：依 `docs/performance.md`「上線前仍須在目標環境驗證」；熱路徑或背景工作變更後重跑 `perf/run.sh`，含 `allocations`（不在 CI）。
 7. **Team Access 未做項**：申請與核准的通知（OQ3）、移除 scope、授權定期審查，皆待真實需求。
 8. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。

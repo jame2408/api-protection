@@ -15,7 +15,7 @@
 
 - [ ] 要部署的版本 CI 是綠的。
 - [ ] 已讀[升版與回滾](../operations.md#升版與回滾)中，從目前版本到新版本之間**每一個**版本的注意事項，需要事先執行的查詢已執行且結果符合要求。
-- [ ] 有 canary 金鑰與 `KeyValidator` client 可用（[SOP-01](sop-01-first-deployment.md)）。
+- [ ] 有 canary 金鑰與 `KeyValidator` client 可用（[SOP-01](sop-01-first-deployment.md)）。舊版還沒有 `KeyValidator` 角色時（從 ADR-041 之前的版本升上來，或要退回那之前），改用原本 `System` 角色的 client：舊版不認得新角色，會回 `403` 或 `401`，那不代表升版或回滾失敗。
 - [ ] 目前服務正常（`/health/ready` 回 200，沒有未處理的重大告警）。
 - [ ] 不在高流量時段。剛啟動的副本最初約 20 秒回應較慢。
 - [ ] 指定了回滾決定人（值班負責人）。

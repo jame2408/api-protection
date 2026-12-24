@@ -91,7 +91,11 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
 
    成功：隔天 `backup.log` 有新的 `OK`。**排程根本沒跑時不會有通知**，所以每日檢查要看檔案日期（[SOP-12](sop-12-routine-maintenance.md)）。
 
-7. **訂定保留期限。** 由資安負責人決定本機與遠端各保留幾天，寫進紀錄表，並在遠端儲存設定自動刪除。
+7. **訂定保留期限並自動清理。** 由資安負責人決定本機與遠端各保留幾天，寫進紀錄表。遠端在儲存設定自動刪除；本機在 root 的 crontab 再加一行，否則磁碟會被備份塞滿：
+
+   ```text
+   45 1 * * * find /var/backups/apikeymgmt -name 'apikeymgmt-*.dump*' -mtime +<本機保留天數> -delete
+   ```
 
 ### B. 還原
 
@@ -105,13 +109,22 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    ```
 
    成功：`kubectl -n apikeymgmt get pods` 沒有 API 的 Pod。記下停止時間。Gateway 驗不到金鑰時會拒絕請求，這是預期行為。
-2. **保留舊資料庫。** 讀得到就改名或保留原狀，**不要刪除、不要覆蓋**。
-3. **建立新的空資料庫。** 帳號名稱必須和原本相同。依 [SOP-01](sop-01-first-deployment.md) 步驟 2；帳號還在時只做建立資料庫與授權。
+2. **保留舊資料庫，並決定名稱。** **不要刪除、不要覆蓋。** 新資料庫一律叫 `apikeymgmt`，排程與其他程序書才不必改。依情況做一種，把舊資料庫的主機與名稱寫進紀錄：
+   - 還原到**同一台主機**，且舊資料庫還在：以管理帳號把它改名。先確認 API 已停止，否則會因為有人連線而失敗。
+
+     ```bash
+     psql -h <主機> -U <管理帳號> -d postgres -c 'ALTER DATABASE apikeymgmt RENAME TO apikeymgmt_old_<日期，例如 20260131>'
+     ```
+
+     成功：印出 `ALTER DATABASE`。
+   - 還原到**另一台主機**：舊資料庫不動，名稱仍是 `apikeymgmt`。
+   - 舊資料庫已損毀或讀不到：記下「無法讀取」，步驟 5 改用其他來源。
+3. **建立新的空資料庫 `apikeymgmt`。** 帳號名稱必須和原本相同。依 [SOP-01](sop-01-first-deployment.md) 步驟 2；帳號還在時，刪掉該 SQL 的兩行 `CREATE ROLE` 與兩行 `\password`。
 4. **還原。** 下載要用的 `.dump` 與 `.sha256` 到 `<備份目錄>`：
 
    ```bash
    read -rs PGPASSWORD; export PGPASSWORD
-   docker run --rm -e PGHOST=<新資料庫主機> -e PGUSER=apikeymgmt_owner -e PGPASSWORD -e PGDATABASE=<新資料庫名> \
+   docker run --rm -e PGHOST=<新資料庫主機> -e PGUSER=apikeymgmt_owner -e PGPASSWORD -e PGDATABASE=apikeymgmt \
      -e PGSSLMODE=require -e APP_ROLE=apikeymgmt_app \
      -v "<原始碼目錄>/deploy/backup:/backup:ro" -v "<備份目錄>:/out" \
      postgres:17-alpine sh /backup/restore.sh /out/<檔名>.dump
@@ -126,19 +139,26 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    | `the target database is not empty` | 指到了有資料的資料庫，回步驟 3 |
    | `role … does not exist` | 先建立帳號 |
 
-5. **列出要補做的操作。** 舊資料庫讀得到時：
+5. **列出要補做的操作。** 舊資料庫讀得到時，先確認連到的真的是**舊**資料庫，再匯出：
 
    ```bash
    read -rs PGPASSWORD; export PGPASSWORD
+   docker run --rm -e PGPASSWORD postgres:17-alpine \
+     psql -X -h <舊資料庫主機> -U apikeymgmt_owner -d <步驟 2 記下的舊資料庫名稱> -Atc \
+     'SELECT current_database(), max("OccurredAt") FROM "AuditEntries"'
    docker run --rm -e PGPASSWORD -v "<原始碼目錄>/deploy/backup:/backup:ro" postgres:17-alpine \
-     psql -X -h <舊資料庫主機> -U apikeymgmt_owner -d apikeymgmt -v since='<data ends at>' --csv -f /backup/changes-since.sql > changes.csv
+     psql -X -h <舊資料庫主機> -U apikeymgmt_owner -d <步驟 2 記下的舊資料庫名稱> -v since='<data ends at>' --csv -f /backup/changes-since.sql > changes.csv
    unset PGPASSWORD
    ```
 
-   成功：`changes.csv` 第一欄 `OccurredAt`、第二欄 `Priority`。舊資料庫讀不到時，改查定期匯出到外部的稽核檔、告警通知紀錄、工單；都沒有時向各租戶確認，無法確認的租戶先暫停（「租戶」→「暫停」）。
+   成功：第一個指令印出舊資料庫的名稱，時間**晚於** `data ends at`；`changes.csv` 除了標題列還有資料。
+
+   **時間等於 `data ends at`，或 `changes.csv` 只有標題列時，先停下來**：多半是連到剛還原的新資料庫，重新確認主機與名稱。確定是舊資料庫、而且備份之後真的沒有任何管理操作，才能當作沒有東西要補，並由第二個人覆核後簽名。
+
+   舊資料庫讀不到時，改查定期匯出到外部的稽核檔、告警通知紀錄、工單；都沒有時向各租戶確認，無法確認的租戶先暫停（「租戶」→「暫停」）。
 6. **啟動 API，但先不讓 Gateway 進來。**
    1. 請 Gateway 團隊移除 Gateway Pod template 的 label `apikeymgmt/api-client` 並重新部署。
-   2. 更新 `apikeymgmt-api` 與 `apikeymgmt-migration` 兩個 Secret 的 `ConnectionStrings__Default` 指向新資料庫（改單一鍵的做法見 [SOP-05](sop-05-secrets-and-pepper.md)）。
+   2. 更新 `apikeymgmt-api` 與 `apikeymgmt-migration` 兩個 Secret 的 `ConnectionStrings__Default` 指向新資料庫（改單一鍵的做法見 [SOP-05](sop-05-secrets-and-pepper.md)）。主機沒換時不必改，資料庫名稱仍是 `apikeymgmt`。
    3. 目前程式版本的 migration（資料庫結構更新）比步驟 4 印出的 `last migration` 新時，先照[部署順序](../operations.md#部署順序)跑 migration Job。
    4. 啟動 API：
 
@@ -152,7 +172,8 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
 9. **清除 Gateway 快取**（Gateway 團隊執行）。
 10. **恢復流量。** 距步驟 1 停止 API 至少 6 分鐘後（讓停機前的請求簽章全部過期），請 Gateway 團隊加回 label。成功：Gateway 的驗證呼叫回 200。
 11. **補做其餘項目**：`2 盡快補做`（設定與規則變更）；`3 新金鑰已不存在，通知使用方重新申請`。
-12. **立刻做一次新備份**（A 段步驟 4），並確認排程的 `PGHOST` 指向新資料庫。
+12. **立刻做一次新備份**（A 段步驟 4），並確認排程設定檔的 `PGHOST` 與 `PGDATABASE` 都指向新資料庫。指到舊資料庫時備份仍會顯示 `OK`，但備的是停住的舊資料。
+13. **處理舊資料庫。** 補做全部完成並覆核後，由資安負責人決定保留多久再刪除。
 
 ### C. 每季演練：用真的備份檔還原到隔離環境
 
@@ -222,16 +243,16 @@ CI（自動檢查）每週跑的 `bash deploy/backup/drill.sh` 只用測試資�
 
 - 還原失敗時資料庫維持空的（單一交易），可以直接重試。
 - B 段任何一步過不了：維持 API 停止或 Gateway 未放行，不要讓流量進來。請資安負責人決定下一步。
-- 新資料庫確認不可用而舊資料庫仍可讀：把兩個 Secret 改回舊連線字串，啟動 API，清快取後放行。
+- 新資料庫確認不可用而舊資料庫仍完好：把新資料庫改名移開、舊資料庫改回 `apikeymgmt`（換過主機時改回兩個 Secret 的連線字串），啟動 API，清快取後放行。
 - 找誰：資料庫管理者（資料庫）、資安（pepper、是否放行）、Gateway 團隊（流量與快取）。
 
 ## 紀錄
 
 每次備份失敗、還原、演練各填一列。
 
-| 日期 | 類型（演練／實際還原／備份失敗） | 執行人 | 程式版本 | 備份檔名 | data ends at | 耗時 | canary 結果 | 補做項目數 | 問題與追蹤單號 |
-|:--|:--|:--|:--|:--|:--|:--|:--|:--|:--|
-| | | | | | | | | | |
+| 日期 | 類型（演練／實際還原／備份失敗） | 舊資料庫主機與名稱 | 執行人 | 程式版本 | 備份檔名 | data ends at | 耗時 | canary 結果 | 補做項目數 | 問題與追蹤單號 |
+|:--|:--|:--|:--|:--|:--|:--|:--|:--|:--|:--|
+| | | | | | | | | | | |
 
 保留期限：本機 ＿ 天、遠端 ＿ 天，決定人：＿。
 

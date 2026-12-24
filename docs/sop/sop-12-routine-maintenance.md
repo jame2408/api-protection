@@ -51,7 +51,7 @@
 | 14 | 真實備份還原演練 | [SOP-06](sop-06-backup-restore-drill.md) C 段 | canary `valid: true` | 開工單，期限一週 |
 | 15 | pepper 離線副本 | 依 [SOP-05](sop-05-secrets-and-pepper.md) 核對 | 指紋一致 | 依 SOP-05 |
 | 16 | 人員權限 | 向 IdP 管理員要本系統四個角色的名單 | 每人仍在職且仍需要；平台與安全管理員名單由資安負責人簽核 | 移除角色；離職者照 SOP-05 |
-| 17 | 系統帳號 | 向 IdP 管理員要持有 `KeyValidator`、`LeakReporter`、`KeyLocker` 的 client | 每個有負責團隊與用途 | 停用無主的 |
+| 17 | 系統帳號 | 向 IdP 管理員要持有 `KeyValidator`、`LeakReporter`、`KeyLocker`、`System` 的 client | 每個有負責團隊與用途；沒有 client 持有 `System` | 停用無主的；還有 `System` 就做 [SOP-03](sop-03-machine-roles.md) |
 | 18 | 團隊管理者與授權 | 「團隊」各詳情的管理者名單；「存取授權」狀態「生效中」 | 名單與授權仍符合現況 | 「編輯管理者」或「收回授權」（**收回會撤銷該授權下的金鑰**，先通知使用方） |
 | 19 | 通知路徑 | [SOP-07](sop-07-monitoring-and-notification.md) 步驟 8、9 | 收到 | 修接收端 |
 

@@ -21,7 +21,7 @@ public sealed class TenantScopedMetadata
 public sealed class TenantScopeFilter : IEndpointFilter
 {
     // design-doc §8.1：跨租戶只限平台級角色。反向列舉，新角色忘了登記時預設受限。
-    private static readonly string[] PlatformRoles = ["PlatformAdmin", "SecurityAdmin", .. MachineRoles.All];
+    private static readonly string[] PlatformRoles = ["PlatformAdmin", "SecurityAdmin", MachineRoles.LegacySystem];
 
     public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
@@ -44,7 +44,7 @@ public sealed class TenantScopeFilter : IEndpointFilter
 
     // 機器身分的呼叫不是人跨租戶查看。
     private static bool IsPlatformStaffInATenant(HttpContext http)
-        => !MachineRoles.All.Any(http.User.IsInRole)
+        => !http.User.IsInRole(MachineRoles.LegacySystem)
            && http.GetEndpoint() is RouteEndpoint route
            && route.RoutePattern.RawText?.TrimStart('/')
                .StartsWith("api/v1/tenants/{tenantId}", StringComparison.Ordinal) == true;

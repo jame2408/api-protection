@@ -16,9 +16,6 @@ public class TenantScopeFilterTests
     [InlineData("PlatformAdmin")]
     [InlineData("SecurityAdmin")]
     [InlineData("System")]
-    [InlineData("KeyValidator")]
-    [InlineData("LeakReporter")]
-    [InlineData("KeyLocker")]
     public async Task PlatformRole_ReachesAnyTenant(string role)
         => (await IsAllowedAsync([role], claimedTenant: null)).Should().BeTrue();
 
@@ -26,6 +23,9 @@ public class TenantScopeFilterTests
     [InlineData("Auditor", "tenant-A", true)]
     [InlineData("Auditor", "tenant-B", false)]
     [InlineData("Auditor", null, false)]
+    [InlineData("KeyValidator", null, false)]
+    [InlineData("LeakReporter", null, false)]
+    [InlineData("KeyLocker", null, false)]
     [InlineData("platformadmin", null, false)]
     public async Task UnknownRole_IsTenantBound(string role, string? claimedTenant, bool allowed)
         => (await IsAllowedAsync([role], claimedTenant)).Should().Be(allowed);
@@ -42,9 +42,6 @@ public class TenantScopeFilterTests
 
     [Theory]
     [InlineData("SecurityAdmin", 1)]
-    [InlineData("KeyValidator", 0)]
-    [InlineData("LeakReporter", 0)]
-    [InlineData("KeyLocker", 0)]
     [InlineData("System", 0)]
     public async Task OnlyPeople_AreRecordedAsReachingATenant(string role, int recorded)
     {
