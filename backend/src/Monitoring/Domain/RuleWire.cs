@@ -34,6 +34,8 @@ public static class RuleWire
             ["AVG"] = BaselineMetric.Avg,
         };
 
+    private static readonly TimeSpan MaxCooldown = TimeSpan.FromDays(30);
+
     // Throttle 在規格明訂不實作，因此不是合法的 wire 值。
     public static readonly IReadOnlyDictionary<string, RuleAction> Actions = new Dictionary<string, RuleAction>
     {
@@ -51,7 +53,7 @@ public static class RuleWire
 
     public static Result<TimeSpan, Failure> ParseCooldown(string? value)
     {
-        if (ParseDuration(value) is not { } cooldown || cooldown <= TimeSpan.Zero)
+        if (ParseDuration(value) is not { } cooldown || cooldown <= TimeSpan.Zero || cooldown > MaxCooldown)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorCooldownNotPositive);
 
         return cooldown;

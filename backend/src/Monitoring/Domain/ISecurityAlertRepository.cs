@@ -10,5 +10,8 @@ public interface ISecurityAlertRepository
     /// <summary>Whether this rule raised an alert for this key after <paramref name="since"/>.</summary>
     Task<bool> ExistsSinceAsync(Guid ruleId, Guid keyId, DateTimeOffset since, CancellationToken cancel = default);
 
+    /// <summary>Forgets what has not been saved, after a failure left it half done.</summary>
+    void DiscardChanges();
+
     Task SaveChangesAsync(CancellationToken cancel = default);
 }

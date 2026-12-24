@@ -22,7 +22,13 @@ public sealed class DetectionBackgroundService(
                 var result = await services.GetRequiredService<IEvaluateDetectionRulesHandler>()
                     .HandleAsync(cancel);
                 if (result.IsFailure)
+                {
                     logger.LogError("Detection round failed: {Code}", result.Error.Code);
+                    return;
+                }
+
+                foreach (var error in result.Value.Errors)
+                    logger.LogError(error, "A detection rule could not be evaluated");
             },
             cancel);
 

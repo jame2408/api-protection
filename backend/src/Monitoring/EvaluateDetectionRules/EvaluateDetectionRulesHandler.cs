@@ -33,43 +33,54 @@ public class EvaluateDetectionRulesHandler(
         var now = clock.GetUtcNow();
         var raised = 0;
 
+        var errors = new List<Exception>();
+
         foreach (var rule in await ruleRepository.GetActiveAsync(cancel))
         {
-            var from = now - rule.Condition.Window;
-            await foreach (var (keyId, actual, threshold, travel) in FindExceededAsync(
-                rule.Condition, from, now, cancel))
+            try
             {
-                if (await alertRepository.ExistsSinceAsync(rule.Id, keyId, now - rule.Cooldown, cancel)
-                    || await metricsStore.FindTenantIdAsync(keyId, cancel) is not { } tenantId)
+                var from = now - rule.Condition.Window;
+                await foreach (var (keyId, actual, threshold, travel) in FindExceededAsync(
+                    rule.Condition, from, now, cancel))
                 {
-                    continue;
+                    if (await alertRepository.ExistsSinceAsync(rule.Id, keyId, now - rule.Cooldown, cancel)
+                        || await metricsStore.FindTenantIdAsync(keyId, cancel) is not { } tenantId)
+                    {
+                        continue;
+                    }
+
+                    var details = new AlertDetails(
+                        RuleWire.NameOf(RuleWire.Metrics, rule.Condition.Metric), threshold, actual,
+                        rule.Condition.Window);
+                    var alert = SecurityAlert.Detect(rule, tenantId, keyId, details, now, travel);
+
+                    var intent = rule.Action == RuleAction.Lock
+                        ? LockRequestDeadLetter.From(LockRequestFor(rule, alert), now)
+                        : null;
+
+                    // Alert 與待鎖定意圖同一交易落庫（repository 共用同一個工作單元）：行程在鎖定前中止時，
+                    // cooldown 會讓這把金鑰整段期間不再被評估，只能靠這筆意圖補鎖。
+                    alertRepository.Add(alert);
+                    if (intent is not null)
+                        deadLetterRepository.Add(intent);
+                    await alertRepository.SaveChangesAsync(cancel);
+                    raised++;
+
+                    if (intent is not null)
+                        await LockWithRetryAsync(intent, cancel);
+                    else
+                        await notificationSender.SendAsync(NotificationFor(rule, alert), cancel);
                 }
-
-                var details = new AlertDetails(
-                    RuleWire.NameOf(RuleWire.Metrics, rule.Condition.Metric), threshold, actual,
-                    rule.Condition.Window);
-                var alert = SecurityAlert.Detect(rule, tenantId, keyId, details, now, travel);
-
-                var intent = rule.Action == RuleAction.Lock
-                    ? LockRequestDeadLetter.From(LockRequestFor(rule, alert), now)
-                    : null;
-
-                // Alert 與待鎖定意圖同一交易落庫（repository 共用同一個工作單元）：行程在鎖定前中止時，
-                // cooldown 會讓這把金鑰整段期間不再被評估，只能靠這筆意圖補鎖。
-                alertRepository.Add(alert);
-                if (intent is not null)
-                    deadLetterRepository.Add(intent);
-                await alertRepository.SaveChangesAsync(cancel);
-                raised++;
-
-                if (intent is not null)
-                    await LockWithRetryAsync(intent, cancel);
-                else
-                    await notificationSender.SendAsync(NotificationFor(rule, alert), cancel);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // 一條規則算不出來不能讓其他規則停擺；未存檔的半套變更丟掉，免得下一條跟著寫入。
+                errors.Add(ex);
+                alertRepository.DiscardChanges();
             }
         }
 
-        return new EvaluateDetectionRulesResponse(raised);
+        return new EvaluateDetectionRulesResponse(raised) { Errors = errors };
     }
 
     private async IAsyncEnumerable<Exceeded> FindExceededAsync(
