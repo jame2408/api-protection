@@ -32,7 +32,7 @@
 | 5 | 弱點掃描 | 版本庫 Actions 的 `Security scan`（或 `gh run list --workflow=security-scan.yml -L 1`） | `success` | 下方「掃描失敗」 |
 | 6 | 還原演練（自動） | `Restore drill`（`gh run list --workflow=restore-drill.yml -L 1`） | `success` | 下方「演練失敗」 |
 | 7 | 平台角色跨租戶存取 | 「安全事件」→ 類型「平台角色存取租戶資料」 | 每筆對得上一張工單或值班工作 | 詢問本人；對不上走 [SOP-09](sop-09-credential-leak.md) C 段 |
-| 7a | 管理 API 超限 | 「安全事件」→ 類型「管理 API 超過限速」 | 沒有，或對得上已知的批次作業 | 問本人：程式寫錯就修正並依 `Retry-After` 等待；確實需要就由平台管理員調高額度；本人不知情走 [SOP-09](sop-09-credential-leak.md) C 段 |
+| 7a | 管理 API 超限 | 「安全事件」→ 類型「請求遭限速」 | 沒有，或對得上已知的批次作業 | 問本人：程式寫錯就修正並依 `Retry-After` 等待；確實需要就由平台管理員調高額度；本人不知情走 [SOP-09](sop-09-credential-leak.md) C 段 |
 | 8 | 偵測警報 | 「警報」逐租戶看「未處理」 | 沒有超過一週的 | 「確認」並追查，處理完「解決」 |
 | 9 | 發佈端死信 | 下方 SQL 1 | 0 列 | 下方「死信處理」 |
 
