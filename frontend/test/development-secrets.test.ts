@@ -26,6 +26,16 @@ describe('公開的開發用機密', () => {
       .toEqual({ problems: [], warnings: [] })
   })
 
+  it('拒絕公開的 OIDC client secret', () => {
+    const secret = compose.match(/NUXT_OIDC_CLIENT_SECRET: "([^"]+)"/)![1]!
+    const result = developmentSecretCheck({
+      sessionPassword: 'fake-unpublished-password-000000000000', allowDevelopmentSecrets: '', oidc: { clientSecret: secret },
+    })
+
+    expect(result.problems).toEqual([expect.stringContaining('NUXT_OIDC_CLIENT_SECRET')])
+    expect(JSON.stringify(result)).not.toContain(secret)
+  })
+
   it('compose 的 web 明示放行', () => {
     expect(compose).toContain('NUXT_ALLOW_DEVELOPMENT_SECRETS: "true"')
   })

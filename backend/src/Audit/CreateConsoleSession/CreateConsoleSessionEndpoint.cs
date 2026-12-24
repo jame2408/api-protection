@@ -14,8 +14,20 @@ public static class CreateConsoleSessionEndpoint
 {
     public const string Route = "/api/v1/console/sessions";
 
-    /// <summary>Why a sign-in that had no token to send failed.</summary>
+    /// <summary>
+    /// Why the console refused a sign-in: it may have no token to send, or be stricter about one than this API.
+    /// </summary>
     public const string FailureHeader = "X-Console-Login-Failure";
+
+    private static readonly string[] Failures = ["state", "expired", "idp", "role", "size", "rejected"];
+
+    /// <returns>The reason to record, or null when the console reported no known failure.</returns>
+    public static string? FailureReason(HttpContext http)
+    {
+        var failure = http.Request.Headers[FailureHeader].ToString();
+
+        return Failures.Contains(failure, StringComparer.Ordinal) ? "login_" + failure : null;
+    }
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -23,7 +35,11 @@ public static class CreateConsoleSessionEndpoint
             Route,
             (ISecurityEventRecorder events, HttpContext httpContext) =>
             {
-                events.Record(HttpSecurityEvents.From(httpContext, SecurityEventTypes.ConsoleLoginSucceeded));
+                var refused = FailureReason(httpContext);
+                events.Record(HttpSecurityEvents.From(
+                    httpContext,
+                    refused is null ? SecurityEventTypes.ConsoleLoginSucceeded : SecurityEventTypes.TokenRejected,
+                    refused));
 
                 return Results.NoContent();
             })

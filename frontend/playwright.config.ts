@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const APP_PORT = 4011
-const API_PORT = 4010
+// 換埠可以同時跑多組。
+const APP_PORT = Number(process.env.E2E_APP_PORT ?? 4011)
+const API_PORT = Number(process.env.E2E_API_PORT ?? 4010)
 
 // E2E_BASE_URL 指向已啟動的前端（背後是真後端）時，只跑 live.spec.ts，不啟動任何伺服器。
 // 預設模式跑的是建置產物配假 API，先 npm run build。

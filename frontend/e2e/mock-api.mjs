@@ -130,6 +130,7 @@ const register = (name, status, ownerTeamId = null, requiresSignature = false) =
 register('orders:read', 'Approved')
 register('orders:write', 'Approved')
 register('billing:read', 'Approved')
+register('legacy:read', 'Approved')
 register('pii:read', 'Approved', null, true)
 register('payments:read', 'Approved', teams[0].teamId)
 register('payments:refund', 'Approved', teams[0].teamId)

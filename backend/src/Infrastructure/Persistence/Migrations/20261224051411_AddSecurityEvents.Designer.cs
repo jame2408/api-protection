@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261224050242_AddSecurityEvents")]
+    [Migration("20261224051411_AddSecurityEvents")]
     partial class AddSecurityEvents
     {
         /// <inheritdoc />
@@ -310,6 +310,12 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.HasIndex("SourceIp", "FirstSeenAt");
 
                     b.HasIndex("Subject", "FirstSeenAt");
+
+                    b.HasIndex("TargetTenantId", "FirstSeenAt");
+
+                    b.HasIndex("TenantId", "FirstSeenAt");
+
+                    b.HasIndex("Type", "FirstSeenAt");
 
                     b.ToTable("SecurityEvents", (string)null);
                 });

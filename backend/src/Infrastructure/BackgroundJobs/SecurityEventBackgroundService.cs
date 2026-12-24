@@ -12,6 +12,8 @@ public sealed class SecurityEventBackgroundService(
     ILogger<SecurityEventBackgroundService> logger)
     : PollingBackgroundService(scopeFactory, options.Value.SecurityEventFlushInterval, logger)
 {
+    private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(10);
+
 #pragma warning disable CA1725 // 本專案的取消權杖一律命名 cancel。
     public override async Task StopAsync(CancellationToken cancel)
 #pragma warning restore CA1725
@@ -23,7 +25,12 @@ public sealed class SecurityEventBackgroundService(
 
     protected override Task RunOnceAsync(CancellationToken cancel) => RunJobAsync(
         "security events",
-        services => services.GetRequiredService<SecurityEventWriter>().FlushAsync(cancel),
+        async services =>
+        {
+            // 已從佇列取出的事件只在記憶體裡：關機不中斷寫入，只以時間為限。
+            using var timeout = new CancellationTokenSource(FlushTimeout);
+            await services.GetRequiredService<SecurityEventWriter>().FlushAsync(timeout.Token);
+        },
         cancel,
         exclusive: false);
 }

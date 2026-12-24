@@ -35,7 +35,8 @@ public class AssignScopeOwnerHandler(
             return FailureProvider.CreateFailure(TeamFailureCodes.ScopeNotFound);
         if (scope.Status == ScopeStatus.Pending)
             return FailureProvider.CreateFailure(TeamFailureCodes.ScopeInvalidStateTransition);
-        if (scope.OwnerTeamId == command.TeamId)
+        // 無主但仍開放的 scope，不指定團隊就是要停用它。
+        if (scope.OwnerTeamId == command.TeamId && (command.TeamId is not null || scope.Status == ScopeStatus.Disabled))
             return new AssignScopeOwnerResponse(
                 new ScopeOwnerResponse(scope.Name, scope.OwnerTeamId, scope.Status), InUse: null);
 
@@ -57,6 +58,15 @@ public class AssignScopeOwnerHandler(
                 : await scopes.CountKeysOfOthersAsync(scope.Name, newOwner.TenantId, newOwner.ConsumerId, cancel);
             if (impact.Keys > 0)
                 return new AssignScopeOwnerResponse(Assigned: null, impact);
+        }
+
+        if (newOwner is null && scope.OwnerTeamId is null)
+        {
+            await scopes.DisableAsync(scope.Name, clock.GetUtcNow(), cancel);
+            await teams.SaveChangesAsync(cancel);
+
+            return new AssignScopeOwnerResponse(
+                new ScopeOwnerResponse(scope.Name, null, ScopeStatus.Disabled), InUse: null);
         }
 
         // 平台級事件歸屬擁有團隊的租戶；收回為無主時歸原擁有者。

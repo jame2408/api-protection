@@ -17,8 +17,6 @@ namespace ApiKeyManagement.Api.Middleware;
 public class ProblemAuthorizationResultHandler(ISecurityEventRecorder events)
     : IAuthorizationMiddlewareResultHandler
 {
-    private static readonly string[] LoginFailures = ["state", "expired", "idp", "role", "size"];
-
     private static readonly AuthorizationMiddlewareResultHandler DefaultHandler = new();
 
     public async Task HandleAsync(
@@ -55,13 +53,12 @@ public class ProblemAuthorizationResultHandler(ISecurityEventRecorder events)
     {
         if (context.Request.Headers.Authorization.Count == 0)
         {
-            var failure = context.Request.Headers[CreateConsoleSessionEndpoint.FailureHeader].ToString();
             var atLogin = context.GetEndpoint() is RouteEndpoint
             {
                 RoutePattern.RawText: CreateConsoleSessionEndpoint.Route
             };
 
-            return atLogin && LoginFailures.Contains(failure, StringComparer.Ordinal) ? "login_" + failure : "missing";
+            return (atLogin ? CreateConsoleSessionEndpoint.FailureReason(context) : null) ?? "missing";
         }
 
         // 驗證結果在同一個請求內有快取，這裡不會再驗一次。

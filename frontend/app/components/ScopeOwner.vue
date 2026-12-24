@@ -2,7 +2,7 @@
 import type { AdminScope, Team, Tenant } from '~/utils/models'
 import type { ApiError } from '~~/shared/utils/errors'
 
-export type OwnerAction = 'assign' | 'transfer' | 'release'
+export type OwnerAction = 'assign' | 'transfer' | 'release' | 'disable'
 
 const props = defineProps<{ scope: AdminScope, action: OwnerAction }>()
 const emit = defineEmits<{ close: [], done: [] }>()
@@ -14,7 +14,10 @@ const META: Record<OwnerAction, { title: string, confirm: string, description: s
   assign: { title: '指派擁有團隊', confirm: '確認指派', description: '指派後只有該團隊與取得授權的團隊能使用。已發出的金鑰不會被撤銷。' },
   transfer: { title: '轉移擁有團隊', confirm: '確認轉移', description: '擁有權改到另一個團隊。已發出的金鑰不會被撤銷。' },
   release: { title: '收回擁有權', confirm: '確認收回', description: '收回後這個 scope 停用：不能再用它建立或輪替金鑰，也不出現在可選清單；既有金鑰仍有效。之後可以指派給團隊，或開放給所有租戶。' },
+  disable: { title: '停用 scope', confirm: '確認停用', description: '停用後不能再用它建立或輪替金鑰，也不出現在可選清單；既有金鑰仍有效。之後可以重新開放。' },
 }
+// 兩者對 API 是同一件事：不指定擁有團隊。
+const closing = computed(() => props.action === 'release' || props.action === 'disable')
 
 const draft = reactive({ tenantId: '', teamId: '' })
 const tenants = useResource(() => fetchAll<Tenant>(api, '/admin/tenants'))
@@ -27,7 +30,7 @@ const inUse = shallowRef<ApiError | null>(null)
 const confirmed = ref(false)
 
 onMounted(() => {
-  if (props.action !== 'release') tenants.reload()
+  if (!closing.value) tenants.reload()
 })
 watch(() => draft.tenantId, () => {
   draft.teamId = ''
@@ -37,12 +40,12 @@ watch(() => draft.tenantId, () => {
 watch(() => draft.teamId, () => { inUse.value = null })
 
 async function save() {
-  const check = props.action === 'release' || draft.teamId ? null : '請選擇團隊。'
+  const check = closing.value || draft.teamId ? null : '請選擇團隊。'
   const done = await form.submit(check, async () => {
     await api(`/admin/scopes/${encodeURIComponent(props.scope.name)}/owner`, {
       method: 'PUT',
       body: {
-        teamId: props.action === 'release' ? null : draft.teamId,
+        teamId: closing.value ? null : draft.teamId,
         ...(inUse.value && { force: true }),
       },
     })
@@ -60,7 +63,7 @@ async function save() {
     :title="`${META[action].title}：${scope.name}`"
     :description="META[action].description"
     :confirm-label="inUse ? '仍要執行' : META[action].confirm"
-    :danger="action === 'release' || !!inUse"
+    :danger="closing || !!inUse"
     :disabled="!!inUse && !confirmed"
     :pending="form.pending.value"
     :invalid="form.invalid.value"
@@ -69,7 +72,7 @@ async function save() {
     @submit="save"
     @refresh="emit('done')"
   >
-    <template v-if="action !== 'release'">
+    <template v-if="!closing">
       <UFormField
         label="租戶"
         required
@@ -111,7 +114,7 @@ async function save() {
       />
       <UCheckbox
         v-model="confirmed"
-        :label="action === 'release' ? '我了解停用後這些金鑰仍有效，但無法照原樣輪替' : '我了解這些金鑰之後無法照原樣輪替'"
+        :label="closing ? '我了解停用後這些金鑰仍有效，但無法照原樣輪替' : '我了解這些金鑰之後無法照原樣輪替'"
       />
     </template>
   </FormModal>

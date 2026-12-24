@@ -40,6 +40,12 @@ public class ScopeCatalog(IScopeRegistry registry, IApiKeyRepository keys) : ISc
         entry.Status = ownerTeamId is null ? ScopeStatus.Disabled : ScopeStatus.Approved;
     }
 
+    public async Task DisableAsync(string name, DateTimeOffset now, CancellationToken cancel = default)
+    {
+        var entry = await registry.FindAsync(name, cancel);
+        entry?.Disable(now);
+    }
+
     public async Task ReopenAsync(
         string name, bool requiresSignature, DateTimeOffset now, CancellationToken cancel = default)
     {

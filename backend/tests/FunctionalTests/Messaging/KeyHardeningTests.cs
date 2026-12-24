@@ -265,6 +265,29 @@ public class KeyHardeningTests(MessagingFixture fixture)
         assigned.RootElement.GetProperty("status").GetString().Should().Be("Approved");
     }
 
+    [Fact]
+    public async Task AScopeNobodyOwns_CanBeDisabledTheSameWay()
+    {
+        var seed = await SeedAsync();
+        using var client = PlatformClient();
+        var key = await CreateKeyAsync(client, seed);
+        var ownerUrl = $"/api/v1/admin/scopes/{seed.Scope}/owner";
+
+        using (var inUse = await client.PutAsJsonAsync(ownerUrl, new { teamId = (Guid?)null }))
+            await ShouldFailAsync(inUse, HttpStatusCode.Conflict, "SCOPE_IN_USE");
+        for (var i = 0; i < 2; i++)
+        {
+            using var disabled = await ReadAsync(client.PutAsJsonAsync(
+                ownerUrl, new { teamId = (Guid?)null, force = true }));
+            disabled.RootElement.GetProperty("status").GetString().Should().Be("Disabled");
+        }
+
+        await ShouldBeDisabledAsync(seed.Scope);
+        (await ValidateAsync(seed, key)).Should().BeNull("existing keys keep working");
+        // 重複停用不再產生事件（PayloadAsync 要求恰好一筆）。
+        (await PayloadAsync("ScopeDisabled", seed.Scope)).GetProperty("tenantId").GetString().Should().Be("platform");
+    }
+
     private async Task<Guid> OwnScopeAsync(Seed seed)
     {
         using var scope = fixture.Factory.Services.CreateScope();

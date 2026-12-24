@@ -398,6 +398,9 @@ KL 端的 LockKey 天然冪等——金鑰已為 Locked 時回傳 KEY_ALREADY_LO
 | PolicyCreated | 填入初始 ipAllowlist + rateLimitConfig | 否 |
 | PolicyUpdated | 更新 ipAllowlist / rateLimitConfig | **是** |
 | ScopeSignatureRequirementChanged | 更新 scope 的簽章要求 | 改為需要時 **是**；改為不需要時否 |
+| TenantSuspended | 該租戶的金鑰全部停用 | **是** |
+| TenantReactivated | 該租戶的金鑰恢復 | 否 |
+| PlatformSettingsChanged | `suspendedTenantBlocksKeys` 改變 | 由 `false` 改為 `true` 時 **是** |
 
 **主動快取失效規則：**
 
@@ -409,6 +412,8 @@ KL 端的 LockKey 天然冪等——金鑰已為 Locked 時回傳 KEY_ALREADY_LO
 - KeyGracePeriodExpired — 寬限期結束，舊金鑰立即失效（驗證回應不帶 graceDeadline，邊緣節點無從自行判定）
 - PolicyUpdated — IP 白名單或限流變更需即時反映
 - ScopeSignatureRequirementChanged（`required` 為 `true`）— 持有該 scope 的 `Bearer` 金鑰立即不能使用（ADR-037 §2）。失效範圍是該 scope 的**所有** `Bearer` 驗證結果：快取回應的 `scopes` 含此 scope 者全部清除，不分 `requestedScope`，也不分租戶（事件的 `tenantId` 只是稽核歸屬）
+- TenantSuspended — 該租戶的金鑰立即不能使用（ADR-039 §3）。清除該 `tenantId` 的所有驗證結果
+- PlatformSettingsChanged（`after.suspendedTenantBlocksKeys` 為 `true` 而 `before` 為 `false`）— 已暫停的租戶立即停用；事件不含租戶清單，清除全部驗證結果
 
 #### 投影延遲處理
 

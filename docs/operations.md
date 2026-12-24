@@ -148,10 +148,17 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 回滾：
 
 - 只退程式：把版本號改回舊版再 `kubectl apply -k`（或 `kubectl rollout undo`）。前提是舊版能在新 schema 上運作。
-- 已有停用的 scope（ADR-039）時不要退回較舊的版本：舊版讀不懂 `Disabled` 狀態。
+- 退回沒有 ADR-039 的版本前，下列兩個查詢都應為空。舊版讀不懂停用的 scope；輪替中被暫停的金鑰在舊版恢復後，舊憑證
+  會一直有效到金鑰到期。先處理（重新開放 scope；恢復或撤銷金鑰）再退：
+
+  ```sql
+  SELECT "ScopeName" FROM "ScopeRegistry" WHERE "Status" = 'Disabled';
+  SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Suspended' AND "SuccessorKeyId" IS NOT NULL;
+  ```
 - 已建立簽章金鑰後不要退回不支援 ADR-037 的版本：舊版讀不了沒有 `KeyHash` 的列，也不會強制 scope 的簽章要求。`AddRequestSignatures` 的 down migration 在有簽章金鑰時會失敗。`ScopeThumbprintToTenant` 的 down migration 在兩個租戶登記過同一公鑰時會失敗。
 - 升到含 ADR-039 的版本前，先確認下列行為改變：
-  - 已暫停的租戶，其金鑰立刻驗證失敗（`TENANT_SUSPENDED`）。Gateway 要能處理這個錯誤碼。
+  - 已暫停的租戶，其金鑰立刻驗證失敗（`TENANT_SUSPENDED`）。Gateway 要能處理這個錯誤碼，並在收到
+    `TenantSuspended` 事件時清除該租戶的快取結果，否則已快取的驗證結果會放行到過期為止。
   - 找不到租戶的金鑰一律拒絕。升級前先查，結果應為空：
 
     ```sql
@@ -160,6 +167,10 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
     ```
   - 寬限期上限由 365 天改為 7 天，超過的自動化輪替會回 400；已在寬限期內的金鑰不受影響。
   - 之前收回過擁有權的 scope 仍開放給所有租戶，不會自動停用，要逐一檢查。
+  - 自簽 token（沒接 IdP）必須有 `sub`，1 到 200 字元。以前沒有 `sub` 也能用；**先確認 Gateway 的 token 有帶**，
+    否則升級後所有驗證都回 401。
+  - 滾動更新期間不要暫停租戶、修改平台設定或偵測規則：舊副本不認得這些新事件，會把它們送進
+    `audit-domain-event_error`。完成後檢查該佇列，有訊息就依「死信」一節搬回。
   - 沿用版本庫開發用機密的環境會啟動失敗。換掉 pepper 會使已發出的金鑰全部失效。
 - 升到含 ADR-038 的版本後，失敗次數與失敗率規則只計入新版寫下的紀錄，最長一個規則窗口後才完整。
 - 修改熱路徑資料表（`ApiKeys`、`AccessPolicies`、`ScopeRegistry`）的欄位型別時，既有連線上已備妥的敘述會各失敗一次（SQLSTATE `0A000`）後恢復；在低流量時段執行或先重啟舊副本。
@@ -233,15 +244,16 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 | `ROLE_DENIED` | 角色不足 | 同一人反覆出現 |
 | `CROSS_TENANT_DENIED` | 存取別的租戶被拒 | 正常使用不會發生，出現就查 |
 | `CROSS_TENANT_ACCESS` | 平台角色存取租戶資料 | 核對是否有對應的工作 |
-| `API_KEY_REJECTED` | API 金鑰驗證失敗 | 同一來源大量 `INVALID_KEY`：有人在猜金鑰 |
+| `API_KEY_REJECTED` | API 金鑰驗證失敗 | 同一來源大量 `KEY_NOT_FOUND`、`KEY_FORMAT_INVALID`：有人在猜金鑰 |
 | `SIGNATURE_REJECTED` | 請求簽章未通過 | 新接入者多半是整合錯誤 |
 | `CONSOLE_LOGIN_SUCCEEDED` | 管理介面登入成功 | 不尋常的時間或來源 |
 
-- 同一分鐘內相同的事件合併成一列，看「次數」。每個副本每分鐘每種類型最多 500 種組合，其餘併入 `overflow`；看到它代表
+- 同一分鐘內相同的事件合併成一列，看「次數」。每個副本每分鐘每種類型最多 500 種組合（已識別的金鑰另計），其餘併入 `overflow`；看到它代表
   來源非常分散，要到 Gateway 的存取紀錄看細節。
 - **使用者打錯密碼不在這裡**。接 IdP 後，密碼由 IdP 檢查，要看 IdP 的登入紀錄。
 - 來源 IP 要正確，須先設定「可信代理與反向代理」。API 金鑰的來源 IP 是 Gateway 在請求內容送來的 `sourceIp`。
-- 指標 `apikeymgmt.security_events.dropped` 增加，代表寫入跟不上而有事件遺失。
+- 指標 `apikeymgmt.security_events.dropped` 增加，代表寫入跟不上或資料庫有狀況，有事件遺失。
+- 持續受攻擊時，每個副本每天最多約 290 萬列。資料庫空間吃緊就把保留天數調低，每日的清理會刪掉舊的。
 
 ## Ingress 需求
 
@@ -373,7 +385,7 @@ docker compose --profile oidc down -v
 - `SignatureValidation:AllowedAuthorities`（字串陣列，選填）：有值時只接受清單內的 `authority`。它是整個部署共用的全域清單，只能擋掉清單外的主機名稱，分不出清單內的哪一個服務在呼叫，因此擋不住簽章在清單內服務之間轉送。真正的防線是每個 Gateway 送固定的對外主機名稱（由自己的設定決定），不取使用方送來的 `Host`。
 - 時鐘：`created` 容許落後 300 秒、超前 60 秒；API 與 Gateway 主機需 NTP 校時。
 - nonce 存在 `SignatureNonces`，背景工作每分鐘刪除已不可能再被接受的列。`BackgroundJobs:Enabled=false` 的實例不清理；整個部署至少要有一個實例啟用。
-- 開啟某 scope 的簽章要求後，驗證端立即生效；Gateway 快取中的 `Bearer` 驗證結果到失效事件或快取到期才消失（ADR-029 §4）。Gateway 應訂閱領域事件（RabbitMQ 上的 `DomainEventEnvelope`），與撤銷、鎖定等主動失效事件（docs/design/context-integration-spec.md §4.7）一起處理：`eventType` 為 `ScopeSignatureRequirementChanged` 且 `payload.required` 為 `true` 時，清除快取回應 `scopes` 含 `payload.scope` 的所有 `Bearer` 結果。不要依 `tenantId` 過濾：它只是稽核歸屬（無擁有者的 scope 記為 `platform`），受影響的金鑰可能屬於任何租戶。
+- 開啟某 scope 的簽章要求後，驗證端立即生效；Gateway 快取中的 `Bearer` 驗證結果到失效事件或快取到期才消失（ADR-029 §4）。Gateway 應訂閱領域事件（RabbitMQ 上的 `DomainEventEnvelope`），與撤銷、鎖定等主動失效事件（docs/design/context-integration-spec.md §4.7）一起處理：`eventType` 為 `ScopeSignatureRequirementChanged` 且 `payload.required` 為 `true` 時，清除快取回應 `scopes` 含 `payload.scope` 的所有 `Bearer` 結果。另外，`TenantSuspended` 要清除該租戶的所有結果，`PlatformSettingsChanged` 把 `suspendedTenantBlocksKeys` 由關改開時要清除全部。`ScopeSignatureRequirementChanged` 不要依 `tenantId` 過濾：它只是稽核歸屬（無擁有者的 scope 記為 `platform`），受影響的金鑰可能屬於任何租戶。
 - 驗簽通過前的拒絕不歸屬任何金鑰、不觸發自動鎖定；改看指標 `apikeymgmt.signature.rejected`（meter `ApiKeyManagement.Signatures`，只帶 `reason`）。
 
 常見失敗原因：`SIGNATURE_INVALID` 多半是 `authority` 用了改寫後的主機名稱、`path`／`query` 被解碼或重新編碼、漏簽必簽元件、簽章用了 DER 格式、時鐘偏差；`SIGNATURE_REPLAYED` 是逾時後照原樣重送。

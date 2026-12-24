@@ -25,7 +25,7 @@ Guard:
   name 不重複                                                   (INV-1)
 
 State:    → Created（status = Active）
-Event:    無 Domain Event（下游 BC 以 Conformist 模式同步查詢，不訂閱事件）
+Event:    TenantCreated（供稽核；下游 BC 仍同步查詢）
 ```
 
 #### C2: SuspendTenant
@@ -40,11 +40,11 @@ Guard:
   AND status = Active                                           (INV-2)
 
 State:    status → Suspended
-Event:    無 Domain Event
+Event:    TenantSuspended（供稽核；下游 BC 仍同步查詢）
 
 備註：
   Tenant 暫停後，其下金鑰狀態不變，但驗證一律回 TENANT_SUSPENDED（平台設定 suspendedTenantBlocksKeys，預設 true）。
-  目前 KL 僅在金鑰建立時查詢 TM，不訂閱 TM 事件。
+  KL 在建立、輪替與驗證時讀取租戶狀態，不訂閱 TM 事件；Gateway 訂閱 TenantSuspended 以清除快取。
   暫停的 Tenant 下無法建立新金鑰（I1 ValidateConsumer 回傳 TENANT_SUSPENDED）。
 ```
 
@@ -60,7 +60,7 @@ Guard:
   AND status = Suspended                                        (INV-2)
 
 State:    status → Active
-Event:    無 Domain Event
+Event:    TenantReactivated（供稽核；下游 BC 仍同步查詢）
 ```
 
 ### 1.2 不變條件
@@ -88,7 +88,7 @@ Guard:
   name 在同一 Tenant 內不重複                                   (INV-4)
 
 State:    → Created（新 Consumer）
-Event:    無 Domain Event
+Event:    ConsumerRegistered（供稽核；下游 BC 仍同步查詢）
 ```
 
 #### C5: UpdateConsumer
@@ -103,7 +103,7 @@ Guard:
   name 若有提供，在同一 Tenant 內不重複                          (INV-4)
 
 State:    對應欄位更新
-Event:    無 Domain Event
+Event:    ConsumerUpdated（供稽核；下游 BC 仍同步查詢）
 ```
 
 ### 2.2 不變條件
@@ -183,12 +183,12 @@ RegisterConsumer:
 
 ## 6. 設計備註
 
-**為何 TM 不發布 Domain Event？**
+**為何下游 BC 不訂閱 TM 的事件？**
 
-TM 是 Generic Subdomain，下游 BC（Key Lifecycle）以 Conformist 模式同步查詢。原因：
+TM 的事件供稽核與 Gateway 清除快取。下游 BC（Key Lifecycle）以 Conformist 模式同步查詢。原因：
 
 1. TM 的變更極低頻（租戶/消費者的增刪改非常少見）
-2. KL 只在金鑰建立時需要驗證身份，不需要持續追蹤 TM 狀態
+2. 驗證時由合併查詢直接讀取租戶狀態，暫停從下一個請求起生效，沒有投影延遲
 3. 避免為低頻場景引入事件通道的複雜度
 
 **Q8（已決定）：** 不以事件級聯改動金鑰；金鑰驗證時讀取租戶狀態即停用（Integration Spec I1）。

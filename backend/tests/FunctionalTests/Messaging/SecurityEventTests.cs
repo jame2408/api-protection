@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -13,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
 
-/// <summary>Rejected and cross-tenant calls end up in the security event log (api-spec.md §3.7).</summary>
+/// <summary>Rejected and cross-tenant calls end up in the security event log (api-spec.md §3.8).</summary>
 [Collection(MessagingTestGroup.Name)]
 public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetime
 {
@@ -60,11 +63,13 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
     [Fact]
     public async Task RepeatedRejections_ShareOneRow_AndKeepOnlyTheLastUserAgent()
     {
-        for (var i = 0; i < 3; i++)
+        foreach (var agent in new[] { "a", "b", "c" })
         {
             using var client = fixture.Factory.CreateClient();
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", new string('x', 300));
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", agent + new string('x', 300));
             using var response = await client.GetAsync("/api/v1/scopes");
+            if (agent == "b")
+                await FlushAsync();
         }
 
         await FlushAsync();
@@ -72,7 +77,7 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
 
         var row = (await EventsAsync("?type=TOKEN_REJECTED")).Should().ContainSingle().Subject;
         row.GetProperty("count").GetInt32().Should().Be(4);
-        Text(row, "userAgent").Should().Be(new string('x', 256));
+        Text(row, "userAgent").Should().Be("c" + new string('x', 255));
     }
 
     [Fact]
@@ -169,6 +174,7 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
     [InlineData("idp", "login_idp")]
     [InlineData("role", "login_role")]
     [InlineData("size", "login_size")]
+    [InlineData("rejected", "login_rejected")]
     [InlineData("anything-else", "missing")]
     public async Task ALoginThatFailedWithoutAToken_IsRecordedWithItsCause(string header, string reason)
     {
@@ -180,6 +186,20 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await EventsAsync("?type=TOKEN_REJECTED")).Should().ContainSingle()
             .Which.GetProperty("reason").GetString().Should().Be(reason);
+    }
+
+    [Fact]
+    public async Task ATokenTheConsoleRefused_IsNotRecordedAsASignIn()
+    {
+        using var client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateTenantAdminToken("late"));
+        client.DefaultRequestHeaders.Add("X-Console-Login-Failure", "rejected");
+
+        using var response = await client.PostAsync(Sessions, null);
+
+        var row = (await EventsAsync("?subject=late")).Should().ContainSingle().Subject;
+        (Text(row, "type"), Text(row, "reason")).Should().Be(("TOKEN_REJECTED", "login_rejected"));
     }
 
     [Theory]
@@ -256,6 +276,51 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
         var overflow = rows.Should().ContainSingle(r => r.Reason == "overflow").Subject;
         (overflow.Count, overflow.SourceIp).Should().Be((200L, ""));
         rows.Should().ContainSingle(r => r.SourceIp == "source-0").Which.Count.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task NoiseFromUnknownKeys_DoesNotHideAKnownKey()
+    {
+        await using var host = fixture.Factory.WithWebHostBuilder(_ => { });
+        var recorder = host.Services.GetRequiredService<ISecurityEventRecorder>();
+        for (var i = 0; i < 700; i++)
+            recorder.Record(new(SecurityEventTypes.ApiKeyRejected) { SourceIp = $"noise-{i}", Reason = "KEY_NOT_FOUND" });
+        var keyId = Guid.NewGuid();
+        recorder.Record(new(SecurityEventTypes.ApiKeyRejected) { SourceIp = "thief", Reason = "KEY_REVOKED", KeyId = keyId });
+
+        await using (var flushing = host.Services.CreateAsyncScope())
+            await flushing.ServiceProvider.GetRequiredService<SecurityEventWriter>().FlushAsync();
+
+        (await EventsAsync("?sourceIp=thief")).Should().ContainSingle()
+            .Which.GetProperty("keyId").GetGuid().Should().Be(keyId);
+    }
+
+    [Fact]
+    public async Task ABatchThatCannotBeWritten_IsCountedAsDropped()
+    {
+        await using var host = fixture.Factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("ConnectionStrings:Default", "Host=127.0.0.1;Port=1;Database=x;Username=x;Password=x"));
+        long dropped = 0;
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Name == "apikeymgmt.security_events.dropped")
+                    l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, _, _) => Interlocked.Add(ref dropped, value));
+        listener.Start();
+        var channel = new SecurityEventChannel(TimeProvider.System, host.Services.GetRequiredService<IMeterFactory>());
+        for (var i = 0; i < 3; i++)
+            channel.Record(new(SecurityEventTypes.TokenRejected) { SourceIp = "same" });
+
+        await using var scope = host.Services.CreateAsyncScope();
+        await new SecurityEventWriter(
+            channel, new SecurityEventGroupLimit(), scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+            NullLogger<SecurityEventWriter>.Instance).FlushAsync();
+
+        dropped.Should().Be(3);
     }
 
     [Fact]

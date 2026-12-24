@@ -24,5 +24,8 @@ public class SecurityEventRecordConfiguration : IEntityTypeConfiguration<Securit
         builder.HasIndex(e => new { e.FirstSeenAt, e.EventId });
         builder.HasIndex(e => new { e.Subject, e.FirstSeenAt });
         builder.HasIndex(e => new { e.SourceIp, e.FirstSeenAt });
+        builder.HasIndex(e => new { e.Type, e.FirstSeenAt });
+        builder.HasIndex(e => new { e.TenantId, e.FirstSeenAt });
+        builder.HasIndex(e => new { e.TargetTenantId, e.FirstSeenAt });
     }
 }

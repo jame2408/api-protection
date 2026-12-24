@@ -32,6 +32,13 @@ public class ScopeRegistryEntry(string scopeName) : IHasDomainEvents
         _domainEvents.Add(new ScopeSignatureRequirementChanged(Guid.NewGuid(), now, ScopeName, required, auditTenantId));
     }
 
+    /// <summary>For a scope nobody owns, so it goes to the platform's audit trail.</summary>
+    public void Disable(DateTimeOffset now)
+    {
+        Status = ScopeStatus.Disabled;
+        _domainEvents.Add(new ScopeDisabled(Guid.NewGuid(), now, ScopeName, PlatformSettings.PlatformId));
+    }
+
     /// <summary>No team is left to record it under, so it goes to the platform's audit trail.</summary>
     public void Reopen(bool requiresSignature, DateTimeOffset now)
     {

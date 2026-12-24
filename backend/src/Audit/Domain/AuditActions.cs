@@ -19,6 +19,7 @@ public static class AuditActions
     public const string TeamScopeRegistered = "TEAM_SCOPE_REGISTERED";
     public const string ScopeApproved = "SCOPE_APPROVED";
     public const string ScopeRejected = "SCOPE_REJECTED";
+    public const string ScopeDisabled = "SCOPE_DISABLED";
     public const string ScopeOwnerChanged = "SCOPE_OWNER_CHANGED";
     public const string ScopeSignatureRequirementChanged = "SCOPE_SIGNATURE_REQUIREMENT_CHANGED";
     public const string AccessRequested = "ACCESS_REQUESTED";
@@ -53,7 +54,7 @@ public static class AuditActions
         AccessApproved, AccessRejected,
         AccessGrantAmendmentRequested, AccessGrantAmended,
         AccessGrantAmendmentRejected, AccessGrantRevoked,
-        TenantCreated, TenantSuspended, TenantReactivated, ConsumerRegistered, ConsumerUpdated,
+        ScopeDisabled, TenantCreated, TenantSuspended, TenantReactivated, ConsumerRegistered, ConsumerUpdated,
         DetectionRuleCreated, DetectionRuleUpdated, DetectionRuleToggled, AlertAcknowledged, AlertResolved,
         AuditExportRequested, PlatformSettingsChanged,
     };

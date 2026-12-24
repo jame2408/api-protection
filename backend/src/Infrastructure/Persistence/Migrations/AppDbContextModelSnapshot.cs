@@ -308,6 +308,12 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Subject", "FirstSeenAt");
 
+                    b.HasIndex("TargetTenantId", "FirstSeenAt");
+
+                    b.HasIndex("TenantId", "FirstSeenAt");
+
+                    b.HasIndex("Type", "FirstSeenAt");
+
                     b.ToTable("SecurityEvents", (string)null);
                 });
 

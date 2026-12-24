@@ -11,24 +11,26 @@ namespace ApiKeyManagement.Infrastructure.Security;
 
 /// <summary>
 /// Lets one instance open at most <see cref="MaxGroups"/> rows per minute and type; the rest share an
-/// overflow row, so that a caller varying its address cannot fill the database.
+/// overflow row, so that a caller varying its address cannot fill the database. Events that name a key count
+/// separately: made-up keys cost nothing and must not hide what happens to a real one.
 /// </summary>
 public sealed class SecurityEventGroupLimit
 {
     public const int MaxGroups = 500;
 
     private readonly Lock _lock = new();
-    private readonly Dictionary<(DateTimeOffset Minute, string Type), HashSet<Guid>> _admitted = [];
+    private readonly Dictionary<(DateTimeOffset Minute, string Type, bool KnownKey), HashSet<Guid>> _admitted = [];
 
-    public bool TryAdmit(DateTimeOffset minute, string type, Guid group)
+    public bool TryAdmit(DateTimeOffset minute, SecurityEvent securityEvent, Guid group)
     {
+        var budget = (minute, securityEvent.Type, securityEvent.KeyId is not null);
         lock (_lock)
         {
-            if (!_admitted.TryGetValue((minute, type), out var groups))
+            if (!_admitted.TryGetValue(budget, out var groups))
             {
                 foreach (var old in _admitted.Keys.Where(k => k.Minute < minute.AddMinutes(-2)).ToList())
                     _admitted.Remove(old);
-                _admitted[(minute, type)] = groups = [];
+                _admitted[budget] = groups = [];
             }
 
             return groups.Contains(group) || (groups.Count < MaxGroups && groups.Add(group));
@@ -38,7 +40,7 @@ public sealed class SecurityEventGroupLimit
 
 /// <summary>
 /// Drains the buffer into the database, counting occurrences per minute and dimensions. A batch that
-/// cannot be written is dropped.
+/// cannot be written is dropped and counted.
 /// </summary>
 public sealed partial class SecurityEventWriter(
     SecurityEventChannel channel,
@@ -47,12 +49,17 @@ public sealed partial class SecurityEventWriter(
     ILogger<SecurityEventWriter> logger)
 {
     private const int BatchSize = 1000;
+
+    // 足以清空整個佇列，又不會在持續灌入時沒完沒了。
+    private const int MaxBatches = SecurityEventChannel.Capacity / BatchSize + 1;
+
     private const string OverflowReason = "overflow";
 
     private sealed class Row(Guid id, SecurityEvent securityEvent, DateTimeOffset at)
     {
         public Guid Id { get; } = id;
         public SecurityEvent Event { get; } = securityEvent;
+        public string? UserAgent { get; set; }
         public long Count { get; set; }
         public DateTimeOffset First { get; set; } = at;
         public DateTimeOffset Last { get; set; } = at;
@@ -61,7 +68,7 @@ public sealed partial class SecurityEventWriter(
     public async Task FlushAsync(CancellationToken cancel = default)
     {
         var rows = new Dictionary<Guid, Row>();
-        while (true)
+        for (var batch = 0; batch < MaxBatches; batch++)
         {
             for (var read = 0; read < BatchSize && channel.Reader.TryRead(out var queued); read++)
                 Add(rows, queued);
@@ -73,9 +80,13 @@ public sealed partial class SecurityEventWriter(
                 // 固定寫入順序，避免多實例互鎖。
                 await UpsertAsync([.. rows.Values.OrderBy(row => row.Id)], cancel);
             }
-            catch (Exception ex) when (!cancel.IsCancellationRequested)
+            catch (Exception ex)
             {
-                LogDropped(logger, ex, rows.Count);
+                var lost = rows.Values.Sum(row => row.Count);
+                channel.CountDropped(lost);
+                LogDropped(logger, ex, lost);
+                // 資料庫有狀況：其餘留在佇列等下一輪，也讓這則日誌每輪最多一筆。
+                return;
             }
 
             rows.Clear();
@@ -88,7 +99,7 @@ public sealed partial class SecurityEventWriter(
         at = at.ToUniversalTime();
         var minute = at.AddTicks(-(at.Ticks % TimeSpan.TicksPerMinute));
         var id = GroupOf(minute, securityEvent);
-        if (!limit.TryAdmit(minute, securityEvent.Type, id))
+        if (!limit.TryAdmit(minute, securityEvent, id))
         {
             securityEvent = new SecurityEvent(securityEvent.Type) { Reason = OverflowReason };
             id = GroupOf(minute, securityEvent);
@@ -97,6 +108,7 @@ public sealed partial class SecurityEventWriter(
         if (!rows.TryGetValue(id, out var row))
             rows[id] = row = new Row(id, securityEvent, at);
 
+        row.UserAgent = securityEvent.UserAgent ?? row.UserAgent;
         row.Count++;
         row.First = at < row.First ? at : row.First;
         row.Last = at > row.Last ? at : row.Last;
@@ -129,7 +141,7 @@ public sealed partial class SecurityEventWriter(
         var keyIds = Array.ConvertAll(rows, row => row.Event.KeyId);
         var methods = Column(e => e.Method);
         var routes = Column(e => e.Route);
-        var userAgents = Column(e => e.UserAgent);
+        var userAgents = Array.ConvertAll(rows, row => row.UserAgent ?? string.Empty);
         var counts = Array.ConvertAll(rows, row => row.Count);
         var firsts = Array.ConvertAll(rows, row => row.First);
         var lasts = Array.ConvertAll(rows, row => row.Last);
@@ -143,11 +155,12 @@ public sealed partial class SecurityEventWriter(
             ON CONFLICT ("EventId") DO UPDATE SET
                 "Count" = "SecurityEvents"."Count" + EXCLUDED."Count",
                 "FirstSeenAt" = LEAST("SecurityEvents"."FirstSeenAt", EXCLUDED."FirstSeenAt"),
+                "UserAgent" = CASE WHEN EXCLUDED."UserAgent" = '' THEN "SecurityEvents"."UserAgent" ELSE EXCLUDED."UserAgent" END,
                 "LastSeenAt" = GREATEST("SecurityEvents"."LastSeenAt", EXCLUDED."LastSeenAt")
             """,
             cancel);
     }
 
-    [LoggerMessage(LogLevel.Warning, "Dropped {Count} security event rows that could not be written")]
-    private static partial void LogDropped(ILogger logger, Exception exception, int count);
+    [LoggerMessage(LogLevel.Warning, "Dropped {Count} security events that could not be written")]
+    private static partial void LogDropped(ILogger logger, Exception exception, long count);
 }

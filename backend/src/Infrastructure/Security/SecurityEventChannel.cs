@@ -13,7 +13,7 @@ public sealed class SecurityEventChannel : ISecurityEventRecorder
     public const string MeterName = "ApiKeyManagement.SecurityEvents";
 
     // 佇列的底層陣列以倍數成長：8192 個參考仍小於大型物件堆積的門檻。
-    private const int Capacity = 8192;
+    public const int Capacity = 8192;
 
     private readonly Channel<QueuedSecurityEvent> _channel = Channel.CreateBounded<QueuedSecurityEvent>(Capacity);
     private readonly TimeProvider _clock;
@@ -26,6 +26,8 @@ public sealed class SecurityEventChannel : ISecurityEventRecorder
     }
 
     public ChannelReader<QueuedSecurityEvent> Reader => _channel.Reader;
+
+    public void CountDropped(long events) => _dropped.Add(events);
 
     public void Record(SecurityEvent securityEvent)
     {

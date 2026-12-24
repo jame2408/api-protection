@@ -393,12 +393,13 @@ describe('登入紀錄', () => {
     const { status } = await paste(token)
 
     expect(status).toBe(401)
-    expect(idp.state.records).toEqual([{ token, failure: null }])
+    // API 的判定可能比本站寬（時鐘容許值）：要標明已被拒，才不會記成登入成功。
+    expect(idp.state.records).toEqual([{ token, failure: 'rejected' }])
   })
 
   it.each(['abc\r\nX-Injected: 1', 'abc def', '中文'])('不能放進標頭的內容 %j 不送出', async (token) => {
     expect((await paste(token)).status).toBe(401)
-    expect(idp.state.records).toEqual([{ token: null, failure: null }])
+    expect(idp.state.records).toEqual([{ token: null, failure: 'rejected' }])
   })
 
   it('超過貼上上限的不送 token，記為 size', async () => {
@@ -456,7 +457,7 @@ describe('登入紀錄', () => {
     idp.state.apiStatus = 401
     const { accessToken } = await login({ tenantId: ['a', 'b'] })
 
-    expect(idp.state.records).toEqual([{ token: accessToken, failure: null }])
+    expect(idp.state.records).toEqual([{ token: accessToken, failure: 'rejected' }])
   })
 
   it('探索 IdP 失敗記為 idp', async () => {

@@ -27,7 +27,7 @@ Guard:
   0 < cooldown ≤ 30 天                                          (輸入驗證)
 
 State:    → Created（isActive = true）
-Event:    無 Domain Event（BC 內部配置變更）
+Event:    DetectionRuleCreated（供稽核）
 ```
 
 #### C2: UpdateRule
@@ -43,7 +43,7 @@ Guard:
   condition 若有提供須結構合法                                   (輸入驗證)
 
 State:    對應欄位更新
-Event:    無 Domain Event
+Event:    DetectionRuleUpdated（供稽核）
 ```
 
 #### C3: ToggleRule
@@ -57,7 +57,7 @@ Guard:
   Rule 存在
 
 State:    isActive 更新
-Event:    無 Domain Event
+Event:    DetectionRuleToggled（供稽核）
 ```
 
 **驗證邊界**（違反者回 `VALIDATION_ERROR`）：
@@ -95,7 +95,7 @@ Guard:
   AND status = Open                                             (INV-2)
 
 State:    status → Acknowledged
-Event:    無 Domain Event
+Event:    AlertAcknowledged（供稽核）
 ```
 
 #### C5: ResolveAlert
@@ -111,7 +111,7 @@ Guard:
   AND resolution 不可為空                                       (輸入驗證)
 
 State:    status → Resolved
-Event:    無 Domain Event
+Event:    AlertResolved（供稽核）
 ```
 
 Guard 依序檢查：Alert 存在（以 tenantId＋alertId 定位）→ 狀態 → resolution 非空；狀態不符回 `INVALID_STATE_TRANSITION`。Alert 保存 acknowledgedBy／At、resolvedBy／At 與 resolution。

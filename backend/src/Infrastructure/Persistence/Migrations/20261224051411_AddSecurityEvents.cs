@@ -50,6 +50,21 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                 name: "IX_SecurityEvents_Subject_FirstSeenAt",
                 table: "SecurityEvents",
                 columns: new[] { "Subject", "FirstSeenAt" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_SecurityEvents_TargetTenantId_FirstSeenAt",
+                table: "SecurityEvents",
+                columns: new[] { "TargetTenantId", "FirstSeenAt" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_SecurityEvents_TenantId_FirstSeenAt",
+                table: "SecurityEvents",
+                columns: new[] { "TenantId", "FirstSeenAt" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_SecurityEvents_Type_FirstSeenAt",
+                table: "SecurityEvents",
+                columns: new[] { "Type", "FirstSeenAt" });
         }
 
         /// <inheritdoc />

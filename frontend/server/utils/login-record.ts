@@ -8,7 +8,7 @@ const PATH = '/api/v1/console/sessions'
 const RECORD_TIMEOUT_MS = 5_000
 const MAX_HEADER_TOKEN_LENGTH = 8000
 
-export type LoginFailure = 'state' | 'expired' | 'idp' | 'role' | 'size'
+export type LoginFailure = 'state' | 'expired' | 'idp' | 'role' | 'size' | 'rejected'
 
 async function record(event: H3Event, options: { token?: string, failure?: LoginFailure }): Promise<number | null> {
   try {
@@ -32,12 +32,13 @@ export async function recordLoginFailure(event: H3Event, failure: LoginFailure):
 }
 
 /**
- * 本站就擋下的 token 也送去讓 API 記錄原因。超過 maxLength 的不送：API 可能接受它而記成登入成功。
+ * 本站就擋下的 token 也送去讓 API 記錄原因，並標明已被拒：API 可能接受它（例如時鐘容許值較寬），不能記成登入成功。
+ * 超過 maxLength 的不送。
  * 只有能安全放進標頭的字元才帶上，否則當作沒帶 token。
  */
 export async function recordRejectedToken(event: H3Event, token: string, maxLength: number): Promise<void> {
   if (token.length > Math.min(maxLength, MAX_HEADER_TOKEN_LENGTH)) return recordLoginFailure(event, 'size')
-  await record(event, /^[\w.~+/=-]+$/.test(token) ? { token } : {})
+  await record(event, { failure: 'rejected', token: /^[\w.~+/=-]+$/.test(token) ? token : undefined })
 }
 
 /** 讓 API 驗證並記錄。false 代表 API 不接受；無法確認時丟 502。 */

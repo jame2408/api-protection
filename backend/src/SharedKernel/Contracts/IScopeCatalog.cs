@@ -47,6 +47,9 @@ public interface IScopeCatalog
     /// </summary>
     Task SetOwnerAsync(string name, Guid? ownerTeamId, CancellationToken cancel = default);
 
+    /// <summary>Disables a scope that no team owns.</summary>
+    Task DisableAsync(string name, DateTimeOffset now, CancellationToken cancel = default);
+
     /// <summary>Opens a disabled scope to every tenant, with nobody owning it.</summary>
     Task ReopenAsync(string name, bool requiresSignature, DateTimeOffset now, CancellationToken cancel = default);
 

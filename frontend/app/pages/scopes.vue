@@ -139,7 +139,7 @@ async function changed() {
                 :fallback="scope.status"
               />
               <SignatureBadge
-                v-if="scope.status === 'Approved'"
+                v-if="scope.status !== 'Pending'"
                 :required="scope.requiresSignature"
               />
             </p>
@@ -196,7 +196,16 @@ async function changed() {
             >
               指派
             </UButton>
-            <template v-else-if="scope.status === 'Approved'">
+            <UButton
+              v-if="scope.status === 'Approved' && !scope.ownerTeamId"
+              color="error"
+              variant="outline"
+              size="sm"
+              @click="owning = { scope, action: 'disable' }"
+            >
+              停用
+            </UButton>
+            <template v-if="scope.status === 'Approved' && scope.ownerTeamId">
               <UButton
                 color="neutral"
                 variant="outline"

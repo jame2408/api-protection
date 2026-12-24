@@ -71,6 +71,7 @@ AuditAction ∈ {
   SCOPE_APPROVED,
   SCOPE_REJECTED,
   SCOPE_OWNER_CHANGED,
+  SCOPE_DISABLED,
   SCOPE_SIGNATURE_REQUIREMENT_CHANGED,
   ACCESS_REQUESTED,
   ACCESS_APPROVED,
@@ -150,6 +151,7 @@ EventToAuditEntry(envelope: EventEnvelope):
 | KeyGracePeriodExpired | { status: previousStatus }（Rotating 或 Suspended） | { status: Revoked } | — |
 | PolicyCreated | null | 完整策略配置 | — |
 | PolicyUpdated | payload.before | payload.after | — |
+| ScopeDisabled | { status: Approved } | { status: Disabled } | — |
 | ScopeReopened（動作 `SCOPE_APPROVED`） | { status: Disabled } | { status: Approved, requiresSignature } | — |
 | AnomalyDetected | null | payload.details | — |
 | ImpossibleTravelDetected | null | payload（含 locations） | — |
@@ -166,7 +168,7 @@ EventToAuditEntry(envelope: EventEnvelope):
 | AuditExportRequested | null | { timeFrom, timeTo, format } | — |
 | PlatformSettingsChanged | 三個設定值 | 三個設定值 | — |
 
-偵測規則、平台設定與重新開放的 scope 不屬於任何租戶，歸 `platform`。快照採欄位白名單，聯絡人 email 不進快照。
+偵測規則、平台設定、停用或重新開放的無主 scope 不屬於任何租戶，歸 `platform`。快照採欄位白名單，聯絡人 email 不進快照。
 
 ---
 

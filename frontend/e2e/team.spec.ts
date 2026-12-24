@@ -202,6 +202,21 @@ test('申請、核准、申請修改、審核修改', async ({ page }) => {
   await expect(page.getByTestId('grant-scopes')).toContainText('payments:refund')
 })
 
+test('停用無主的 scope', async ({ page }) => {
+  await login(page, { role: 'PlatformAdmin' })
+  await page.goto('/scopes')
+  await page.getByLabel('清單').click()
+  await page.getByRole('option', { name: '無主' }).click()
+  await scopeRow(page, 'legacy:read').getByRole('button', { name: '停用' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByRole('button', { name: '確認停用' }).click()
+  await expect(form).toBeHidden()
+
+  await page.getByLabel('清單').click()
+  await page.getByRole('option', { name: '已停用' }).click()
+  await expect(scopeRow(page, 'legacy:read')).toContainText('已停用')
+})
+
 test('在授權下建立金鑰、輪替改授權、收回後金鑰撤銷', async ({ page }) => {
   await login(page)
   await nav(page, '金鑰')
