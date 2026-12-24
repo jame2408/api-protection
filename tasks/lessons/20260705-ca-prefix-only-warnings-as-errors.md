@@ -1,7 +1,7 @@
 ---
 date: 2026-07-05
 type: info
-status: active
+status: archived
 ---
 
 # CodeAnalysisTreatWarningsAsErrors 只升級 CA 前綴 — 其他 analyzer 診斷需顯式 severity=error

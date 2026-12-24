@@ -1,7 +1,7 @@
 ---
 date: 2026-12-24
 type: correction
-status: active
+status: archived
 ---
 
 # macOS 的 `RSA.Create` 第一次使用才產生金鑰，並行首次使用會得到兩把

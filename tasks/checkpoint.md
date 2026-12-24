@@ -73,6 +73,7 @@
 - GitHub Actions 的 checkout、setup-dotnet、setup-node 以 v4 的 commit SHA 固定，有 Node.js 20 淘汰警告，非阻塞；升版時連同註解的版本一起改。
 - 2026-12-23 failure triage：REPEAT 以 heredoc 被 hook 擋下最多（既有 lesson `20260705-heredoc-write-tool.md` 已覆蓋，防線有效，不另立案）；lessons active=19 < 20。
 - 2026-12-24 failure triage：無 REPEAT；lessons 達 20 條門檻，歸檔 1 條（JWT claim 改名，已由授權測試涵蓋），active=19。
+- 2026-12-24 failure triage（Wave 25）：無 REPEAT；lessons 22 條，歸檔 2 條（防線已在建置設定與共用測試元件），active=20，其餘皆為無法機械化的行為紀律。
 
 ## 如何接上
 
