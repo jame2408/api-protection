@@ -1,6 +1,7 @@
 using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -20,8 +21,9 @@ public sealed class RetentionOptions
 
 /// <summary>
 /// Purges delivery bookkeeping and expired export files. Messages still awaiting delivery stay;
+/// security event alerts that went quiet are resolved;
 /// abandoned ones are kept longer for someone to act on; audit entries are never purged, security
-/// events are kept as long as the platform setting says.
+/// events and resolved security event alerts are kept as long as the platform setting says.
 /// </summary>
 public sealed class DataRetention(
     AppDbContext db, TimeProvider clock, IOptions<RetentionOptions> options, IPlatformSettingsReader settings)
@@ -61,6 +63,28 @@ public sealed class DataRetention(
         while (await db.SecurityEvents
             .Where(e => e.FirstSeenAt < eventCutoff)
             .OrderBy(e => e.FirstSeenAt)
+            .Take(DeleteBatchSize)
+            .ExecuteDeleteAsync(cancel) == DeleteBatchSize)
+        {
+        }
+
+        var now = clock.GetUtcNow().ToUniversalTime();
+        var idleCutoff = now - SecurityEventAlert.IdleLimit;
+        await db.SecurityEventAlerts
+            .Where(a => a.Status != AlertStatus.Resolved && a.LastSeenAt < idleCutoff)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(a => a.Status, AlertStatus.Resolved)
+                    .SetProperty(a => a.ResolvedBy, SecurityEventAlert.SystemResolver)
+                    .SetProperty(a => a.Resolution, SecurityEventAlert.IdleResolution)
+                    .SetProperty(a => a.ResolvedAt, now)
+                    .SetProperty(a => a.NotificationPending, false),
+                cancel);
+
+        // 未結案的告警不在此刪除。
+        while (await db.SecurityEventAlerts
+            .Where(a => a.Status == AlertStatus.Resolved && a.ResolvedAt < eventCutoff)
+            .OrderBy(a => a.ResolvedAt)
             .Take(DeleteBatchSize)
             .ExecuteDeleteAsync(cancel) == DeleteBatchSize)
         {

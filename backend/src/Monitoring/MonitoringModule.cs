@@ -1,9 +1,14 @@
 using ApiKeyManagement.Monitoring.AcknowledgeAlert;
+using ApiKeyManagement.Monitoring.AcknowledgeSecurityAlert;
+using ApiKeyManagement.Monitoring.AlertSettings;
 using ApiKeyManagement.Monitoring.CalculateUsageBaselines;
 using ApiKeyManagement.Monitoring.CreateDetectionRule;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
+using ApiKeyManagement.Monitoring.EvaluateSecurityAlerts;
 using ApiKeyManagement.Monitoring.ListAlerts;
 using ApiKeyManagement.Monitoring.ListRules;
+using ApiKeyManagement.Monitoring.ListSecurityAlerts;
+using ApiKeyManagement.Monitoring.ResolveSecurityAlert;
 using ApiKeyManagement.Monitoring.NotifyKeyLeak;
 using ApiKeyManagement.Monitoring.TrackKeyLifecycle;
 using ApiKeyManagement.Monitoring.ResolveAlert;
@@ -37,11 +42,17 @@ public static class MonitoringModule
         services.AddScoped<IResolveAlertHandler, ResolveAlertHandler>();
         services.AddScoped<IEvaluateDetectionRulesHandler, EvaluateDetectionRulesHandler>();
         services.AddScoped<IRetryLockDeadLettersHandler, RetryLockDeadLettersHandler>();
+        services.AddScoped<IEvaluateSecurityAlertsHandler, EvaluateSecurityAlertsHandler>();
         services.AddScoped<ITrackKeyLifecycleHandler, TrackKeyLifecycleHandler>();
         services.AddScoped<INotifyKeyLeakHandler, NotifyKeyLeakHandler>();
         services.AddScoped<ICalculateUsageBaselinesHandler, CalculateUsageBaselinesHandler>();
         services.AddScoped<IListRulesHandler, ListRulesHandler>();
         services.AddScoped<IListAlertsHandler, ListAlertsHandler>();
+        services.AddScoped<IListSecurityAlertsHandler, ListSecurityAlertsHandler>();
+        services.AddScoped<IAcknowledgeSecurityAlertHandler, AcknowledgeSecurityAlertHandler>();
+        services.AddScoped<IResolveSecurityAlertHandler, ResolveSecurityAlertHandler>();
+        services.AddScoped<IGetAlertSettingsHandler, GetAlertSettingsHandler>();
+        services.AddScoped<IUpdateAlertSettingsHandler, UpdateAlertSettingsHandler>();
         return services;
     }
 
@@ -57,6 +68,10 @@ public static class MonitoringModule
         ResolveAlertEndpoint.Map(app);
         ListRulesEndpoint.Map(app);
         ListAlertsEndpoint.Map(app);
+        ListSecurityAlertsEndpoint.Map(app);
+        AcknowledgeSecurityAlertEndpoint.Map(app);
+        ResolveSecurityAlertEndpoint.Map(app);
+        AlertSettingsEndpoints.Map(app);
         return app;
     }
 }

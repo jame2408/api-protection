@@ -1732,7 +1732,7 @@ PUT 整份取代，body 為前三欄與 `version`，回傳更新後的設定。�
 
 ### 3.8 安全事件
 
-> 認證、授權與金鑰驗證的拒絕，跨租戶存取，以及管理介面登入。與 §3.5 稽核日誌分開：量大、可清除、依保留天數刪除。
+> 認證、授權與金鑰驗證的拒絕，跨租戶存取，以及管理介面登入。與 §3.5 稽核日誌分開：量大、可清除、依保留天數刪除。重複出現時的告警見 §3.9。
 
 #### 3.8.1 GET /admin/security-events — 查詢安全事件
 
@@ -1775,6 +1775,82 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 | Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer（System 不可） |
 
 無 body，回 `204`。管理介面登入時以使用者的 token 呼叫：成功記 `CONSOLE_LOGIN_SUCCEEDED`；token 無效走一般 401，記 `TOKEN_REJECTED`，`route` 即可看出是登入。沒有 token 可送的登入失敗，呼叫時不帶 `Authorization`、改帶 `X-Console-Login-Failure`（`state`、`expired`、`idp`、`role`、`size`、`rejected`），記為 `login_<值>`；其他值忽略。兩者可並存：管理介面自己拒絕的 token 帶 `rejected`，即使本 API 接受它也記為 `TOKEN_REJECTED`，不記成登入成功。
+
+---
+
+### 3.9 安全事件告警
+
+> 把 §3.8 的安全事件彙總成平台層級的告警並通知。與 §3.4 的偵測警報（依租戶、依金鑰用量）分開。
+
+#### 3.9.1 告警類型
+
+| type | 名稱 | 計入的安全事件 | 分組（`targetKind`） | 嚴重度 | 預設（門檻／分鐘） |
+|:-----|:-----|:---------------|:---------------------|:-------|:-------------------|
+| `KEY_GUESSING` | 猜測金鑰 | `API_KEY_REJECTED`，reason 為 `KEY_NOT_FOUND`、`KEY_FORMAT_INVALID`、`overflow` | `SourceIp` | High | 50／5 |
+| `TOKEN_FORGERY` | 偽造登入權杖 | `TOKEN_REJECTED`，reason 為 `invalid_signature`、`invalid_claims`、`invalid`、`overflow` | `SourceIp` | High | 20／5 |
+| `CROSS_TENANT_ATTEMPT` | 嘗試跨租戶存取 | `CROSS_TENANT_DENIED`，reason 為 `tenant`、`overflow` | `Subject` | High | 1／5 |
+| `REVOKED_KEY_USED` | 使用已撤銷的金鑰 | `API_KEY_REJECTED`，reason 為 `KEY_REVOKED` | `Key` | Medium | 10／60 |
+
+#### 3.9.2 成立、累計與結案
+
+- 背景工作每 30 秒一輪（`BackgroundJobs:SecurityAlertInterval`）。窗口內某目標的次數達門檻且沒有未結案告警時成立；同一類型與目標最多一筆未結案。
+- 事件沒有目標（`overflow` 或來源不明）時 `target` 為 null，照樣成立。
+- `count` 是告警開始以來的累計（含之後未達門檻的量），依事件列的起始分鐘計。
+- 已結案的目標，只有結案之後的事件達到門檻才開新告警。
+- 每種類型未結案告警最多 1,000 筆（`target` 為 null 的不占名額）。達到上限時不再為其他目標開告警，該輪由背景工作記錄警告；結案後恢復。
+- 未結案且 `lastSeenAt` 早於 7 天前的告警由每日的資料保留工作結案：`resolvedBy`＝`system`、`resolution`＝`7 天沒有再發生，系統自動結案`，不再通知，不逐筆產生稽核。停用中規則的告警同樣適用。
+- 結案超過 `securityEventRetentionDays` 的告警刪除；未結案的不刪。
+
+#### 3.9.3 通知
+
+- 經既有通知管道送出，`tenantId`＝`platform`；`data` 含 `type`、`severity`、`alertCount`、`recipientRole`＝`SecurityAdmin`，只有一個告警時另有 `alertId`、`count`、`target`（沒有目標時省略）。
+- 同一規則等待中的告警合併成一則，列出次數最多的 10 個目標；同一規則兩則之間至少隔 5 分鐘。送出失敗於下一輪重送（可能重送，不會漏送）。
+- `Open` 的告警仍達門檻、距上次通知已滿冷卻時間、且之後有新事件時再次通知。確認或結案後不再通知。
+
+#### 3.9.4 GET /admin/security-alerts — 查詢告警
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | PlatformAdmin, SecurityAdmin |
+
+Query：`status`（`Open`、`Acknowledged`、`Resolved`）、`type`、`pageSize`、`cursor`。依 `raisedAt` 新到舊；分頁同 §2.3（含 `totalCount`）。`type` 不認得回 `400 VALIDATION_ERROR:unknown_type`。
+
+```json
+{
+  "data": [
+    { "alertId": "0f0b6a0e-…", "type": "KEY_GUESSING", "severity": "High", "status": "Open",
+      "targetKind": "SourceIp", "target": "203.0.113.5", "tenantId": null,
+      "count": 120, "threshold": 50, "windowMinutes": 5,
+      "firstSeenAt": "…", "lastSeenAt": "…", "raisedAt": "…", "lastNotifiedAt": null,
+      "acknowledgedBy": null, "acknowledgedAt": null, "resolvedBy": null, "resolvedAt": null, "resolution": null }
+  ],
+  "pagination": { "nextCursor": null, "hasMore": false, "totalCount": 1 }
+}
+```
+
+`threshold`、`windowMinutes` 是成立當時的規則值。`tenantId` 只出現在 `Subject`、`Key` 類。
+
+#### 3.9.5 POST /admin/security-alerts/{alertId}/acknowledge、/resolve
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | PlatformAdmin, SecurityAdmin |
+
+`acknowledge` 無 body（僅 `Open` 可確認）；`resolve` 的 body 為 `{ "resolution": "…" }`。回應為更新後的告警物件。查無資料 `404 NOT_FOUND`；狀態不允許 `409 INVALID_STATE_TRANSITION`；缺結案說明或過長回 `400 VALIDATION_ERROR:resolution_required`／`resolution_too_long`。稽核動作 `SECURITY_ALERT_ACKNOWLEDGED`、`SECURITY_ALERT_RESOLVED`（租戶 `platform`）。
+
+#### 3.9.6 GET／PUT /admin/security-alert-settings — 告警設定
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | GET：PlatformAdmin, SecurityAdmin；PUT：PlatformAdmin |
+
+```json
+{ "cooldownMinutes": 60,
+  "rules": [ { "type": "KEY_GUESSING", "enabled": true, "threshold": 50, "windowMinutes": 5 }, "…其餘三條" ],
+  "version": "0", "updatedAt": null, "updatedBy": null }
+```
+
+PUT 整份取代，body 為 `cooldownMinutes`（5–1440）、`rules`（四種各恰好一條；`threshold` 1–100000、`windowMinutes` 1–1440）與 `version`。缺欄、超出範圍、類型重複或缺少回 `400 VALIDATION_ERROR:settings_invalid`；`version` 不符回 `409 CONFLICT`。值沒有改變時不寫入、不稽核。變更產生稽核動作 `SECURITY_ALERT_SETTINGS_CHANGED`（租戶 `platform`，before／after 為冷卻時間與規則）。
 
 ---
 

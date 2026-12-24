@@ -43,6 +43,9 @@ public static class AuditActions
     public const string AlertResolved = "ALERT_RESOLVED";
     public const string AuditExportRequested = "AUDIT_EXPORT_REQUESTED";
     public const string PlatformSettingsChanged = "PLATFORM_SETTINGS_CHANGED";
+    public const string SecurityAlertSettingsChanged = "SECURITY_ALERT_SETTINGS_CHANGED";
+    public const string SecurityAlertAcknowledged = "SECURITY_ALERT_ACKNOWLEDGED";
+    public const string SecurityAlertResolved = "SECURITY_ALERT_RESOLVED";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -57,5 +60,6 @@ public static class AuditActions
         ScopeDisabled, TenantCreated, TenantSuspended, TenantReactivated, ConsumerRegistered, ConsumerUpdated,
         DetectionRuleCreated, DetectionRuleUpdated, DetectionRuleToggled, AlertAcknowledged, AlertResolved,
         AuditExportRequested, PlatformSettingsChanged,
+        SecurityAlertSettingsChanged, SecurityAlertAcknowledged, SecurityAlertResolved,
     };
 }

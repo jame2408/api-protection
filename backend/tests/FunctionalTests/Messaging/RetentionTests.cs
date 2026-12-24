@@ -1,5 +1,6 @@
 using ApiKeyManagement.Infrastructure.BackgroundJobs;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.Monitoring.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,6 +58,65 @@ public class RetentionTests(MessagingFixture fixture)
             .Where(m => m.EventId == pending.EventId || m.EventId == deadLettered.EventId
                         || m.EventId == abandonedRecently.EventId)
             .ExecuteDeleteAsync();
+    }
+
+    [Fact]
+    public async Task Purge_RemovesOnlySecurityAlertsResolvedBeforeTheEventRetention()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().ToUniversalTime();
+        await db.SecurityAlertSettings.ExecuteDeleteAsync();
+        await db.SecurityEventAlerts.ExecuteDeleteAsync();
+        var expired = Alert("expired", now.AddDays(-200), resolvedAt: now.AddDays(-91));
+        var recent = Alert("recent", now.AddDays(-200), resolvedAt: now.AddDays(-89));
+        var unresolved = Alert("unresolved", now.AddDays(-200), resolvedAt: null);
+        db.SecurityEventAlerts.AddRange(expired, recent, unresolved);
+        await db.SaveChangesAsync();
+
+        await scope.ServiceProvider.GetRequiredService<DataRetention>().PurgeAsync();
+
+        (await db.SecurityEventAlerts.AsNoTracking().Select(a => a.Target).ToListAsync())
+            .Should().BeEquivalentTo("recent", "unresolved");
+        await db.SecurityEventAlerts.ExecuteDeleteAsync();
+    }
+
+    [Fact]
+    public async Task Purge_ResolvesAlertsThatHaveBeenQuietForSevenDays()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().ToUniversalTime();
+        await db.SecurityEventAlerts.ExecuteDeleteAsync();
+        var open = Alert("open", now.AddDays(-8), resolvedAt: null);
+        var acknowledged = Alert("acknowledged", now.AddDays(-8), resolvedAt: null);
+        acknowledged.Acknowledge("admin", now.AddDays(-8)).IsSuccess.Should().BeTrue();
+        var active = Alert("active", now.AddDays(-6), resolvedAt: null);
+        db.SecurityEventAlerts.AddRange(open, acknowledged, active);
+        await db.SaveChangesAsync();
+
+        await scope.ServiceProvider.GetRequiredService<DataRetention>().PurgeAsync();
+
+        var alerts = await db.SecurityEventAlerts.AsNoTracking().ToDictionaryAsync(a => a.Target);
+        foreach (var quiet in new[] { alerts["open"], alerts["acknowledged"] })
+        {
+            (quiet.Status, quiet.ResolvedBy, quiet.Resolution, quiet.ResolvedAt, quiet.NotificationPending)
+                .Should().Be((AlertStatus.Resolved, "system", "7 天沒有再發生，系統自動結案", now, false));
+        }
+
+        (alerts["active"].Status, alerts["active"].NotificationPending).Should().Be((AlertStatus.Open, true));
+        await db.SecurityEventAlerts.ExecuteDeleteAsync();
+    }
+
+    private static SecurityEventAlert Alert(string target, DateTimeOffset raisedAt, DateTimeOffset? resolvedAt)
+    {
+        var alert = SecurityEventAlert.Raise(
+            new SecurityAlertRule("KEY_GUESSING", true, 50, 5),
+            new TargetActivity(target, 0, 50, 50, raisedAt, raisedAt, null), raisedAt, raisedAt);
+        if (resolvedAt is { } at)
+            alert.Resolve("admin", "done", at).IsSuccess.Should().BeTrue();
+
+        return alert;
     }
 
     private static OutboxMessage Message(DateTimeOffset createdAt, DateTimeOffset? processedAt) => new()
