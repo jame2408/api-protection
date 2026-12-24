@@ -1,7 +1,7 @@
 // 登入的結果交給 API 記成安全事件（POST /api/v1/console/sessions）。
 import type { H3Event } from 'h3'
 import { problem } from './session'
-import { callUpstream } from './upstream'
+import { callUpstream, passRetryAfter } from './upstream'
 
 const PATH = '/api/v1/console/sessions'
 // 記錄是附帶動作，API 慢的時候不讓使用者跟著等滿一般逾時。
@@ -41,7 +41,7 @@ export async function recordRejectedToken(event: H3Event, token: string, maxLeng
   await record(event, { failure: 'rejected', token: /^[\w.~+/=-]+$/.test(token) ? token : undefined })
 }
 
-/** 讓 API 驗證並記錄。false 代表 API 不接受；無法確認時丟 502。 */
+/** 讓 API 驗證並記錄。false 代表 API 不接受；被限速時丟 429，其他無法確認的情況丟 502。 */
 export async function verifyAndRecordLogin(event: H3Event, token: string): Promise<boolean> {
   const recorded = await record(event, { token })
   if (recorded === 204) return true
@@ -51,6 +51,11 @@ export async function verifyAndRecordLogin(event: H3Event, token: string): Promi
   const probe = await callUpstream(event, '/api/v1/scopes', { method: 'GET', token })
   await probe.body?.cancel()
   if (probe.status === 401) return false
+  // 限速不代表 token 有問題，也不代表 API 壞了。
+  if (probe.status === 429) {
+    passRetryAfter(event, probe)
+    throw problem(429, 'RATE_LIMITED')
+  }
   if (!probe.ok) throw problem(502, 'UPSTREAM_UNAVAILABLE')
   return true
 }

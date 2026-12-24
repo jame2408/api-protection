@@ -1,4 +1,5 @@
-import { getRequestHeader, type H3Event } from 'h3'
+import { getRequestHeader, setResponseHeader, type H3Event } from 'h3'
+import { parseRetryAfter } from '../../shared/utils/errors'
 import { forwardedFor } from './forwarded'
 import { fetchWithHeaderTimeout } from './relay'
 import { problem } from './session'
@@ -32,4 +33,10 @@ export async function callUpstream(
   catch {
     throw problem(502, 'UPSTREAM_UNAVAILABLE')
   }
+}
+
+/** 只有限速與暫時無法服務時，才把「多久後再試」交給瀏覽器。 */
+export function passRetryAfter(event: H3Event, response: Response): void {
+  const seconds = parseRetryAfter(response.headers.get('retry-after'))
+  if (seconds && (response.status === 429 || response.status === 503)) setResponseHeader(event, 'retry-after', seconds)
 }

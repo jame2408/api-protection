@@ -109,7 +109,19 @@ export function checkAlertSettings(input: { cooldownMinutes: number, rules: { th
   return input.rules.every(r => within(r.windowMinutes, 1, 1440)) ? null : '時間範圍須為 1 到 1440 之間的整數分鐘。'
 }
 
-export function checkSettings(input: { maxGracePeriodDays: number, securityEventRetentionDays: number }): string | null {
+export const RATE_LIMIT_RANGES = {
+  managementRequestsPerMinute: { min: 60, max: 10000, name: '每位登入者的請求上限' },
+  heavyOperationsPerMinute: { min: 5, max: 1000, name: '每位登入者的較重操作上限' },
+  anonymousRequestsPerMinute: { min: 10, max: 10000, name: '每個未登入來源的請求上限' },
+}
+
+export function checkSettings(
+  input: { maxGracePeriodDays: number, securityEventRetentionDays: number } & Record<keyof typeof RATE_LIMIT_RANGES, number>,
+): string | null {
   if (!within(input.maxGracePeriodDays, 1, 365)) return '寬限期上限須為 1 到 365 之間的整數天。'
-  return within(input.securityEventRetentionDays, 7, 365) ? null : '安全事件保留天數須為 7 到 365 之間的整數。'
+  if (!within(input.securityEventRetentionDays, 7, 365)) return '安全事件保留天數須為 7 到 365 之間的整數。'
+  for (const [field, { min, max, name }] of Object.entries(RATE_LIMIT_RANGES)) {
+    if (!within(input[field as keyof typeof RATE_LIMIT_RANGES], min, max)) return `${name}須為 ${min} 到 ${max} 之間的整數。`
+  }
+  return null
 }

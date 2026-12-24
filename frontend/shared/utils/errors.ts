@@ -97,9 +97,17 @@ export interface ApiError {
   traceId: string | null
   /** 只有 SCOPE_IN_USE 帶：受影響的數量。 */
   affected?: { keys: number, tenants: number }
+  /** 只有 429 帶：幾秒後可以再試。 */
+  retryAfter?: number
 }
 
-export function errorMessage(errorCode: string, status = 0): string {
+/** 只收正整數秒；其他寫法（含日期）一律當作沒給。 */
+export function parseRetryAfter(value: unknown): number | undefined {
+  return typeof value === 'string' && /^\d{1,6}$/.test(value) && Number(value) > 0 ? Number(value) : undefined
+}
+
+export function errorMessage(errorCode: string, status = 0, retryAfter?: number): string {
+  if (errorCode === 'RATE_LIMITED' && retryAfter) return `請求太頻繁，請在 ${retryAfter} 秒後再試。`
   const known = MESSAGES[errorCode]
   if (known) return known
   if (errorCode.startsWith('VALIDATION_ERROR')) return MESSAGES.VALIDATION_ERROR!
@@ -120,18 +128,20 @@ const FALLBACK_CODES: Record<number, string> = {
 
 /** 把 $fetch 丟出的錯誤收斂成固定外形。 */
 export function toApiError(error: unknown): ApiError {
-  const source = (error ?? {}) as { status?: number, statusCode?: number, data?: unknown }
+  const source = (error ?? {}) as { status?: number, statusCode?: number, data?: unknown, response?: Response }
   const status = source.status ?? source.statusCode ?? 0
   // API 的錯誤直接在本文；BFF 自己產生的錯誤包在 data 內。
   const body = (source.data ?? {}) as Record<string, unknown>
   const data = (typeof body.errorCode === 'string' ? body : (body.data ?? {})) as typeof body
 
   const { affectedKeys: keys, affectedTenants: tenants } = data
+  const retryAfter = status === 429 ? parseRetryAfter(source.response?.headers.get('retry-after')) : undefined
 
   return {
     status,
     errorCode: typeof data.errorCode === 'string' ? data.errorCode : (FALLBACK_CODES[status] ?? 'INTERNAL_ERROR'),
     traceId: typeof data.traceId === 'string' ? data.traceId : null,
     ...(typeof keys === 'number' && typeof tenants === 'number' && { affected: { keys, tenants } }),
+    ...(retryAfter && { retryAfter }),
   }
 }

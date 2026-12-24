@@ -78,6 +78,7 @@ export const SECURITY_EVENT_TYPES: Record<string, string> = {
   API_KEY_REJECTED: 'API 金鑰驗證失敗',
   SIGNATURE_REJECTED: '請求簽章遭拒',
   CONSOLE_LOGIN_SUCCEEDED: '管理介面登入成功',
+  RATE_LIMITED: '請求遭限速',
 }
 
 /** 沒列到的原因（多為錯誤碼）原樣顯示。 */
@@ -95,6 +96,9 @@ export const SECURITY_EVENT_REASONS: Record<string, string> = {
   login_rejected: '管理介面不接受這個權杖',
   tenant: '存取其他租戶',
   consumer: '存取其他 Consumer',
+  user: '登入者超過每分鐘請求上限',
+  heavy: '登入者超過每分鐘較重操作上限',
+  anonymous: '未登入來源超過每分鐘請求上限',
   overflow: '該分鐘的來源組合過多，已合併為一筆且不記來源',
 }
 

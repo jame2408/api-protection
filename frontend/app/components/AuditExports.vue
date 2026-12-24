@@ -38,7 +38,7 @@ async function check(id: string) {
     const response = await fetch(href(id))
     let job: AuditExport
     if (!response.ok) {
-      const failure = toApiError({ status: response.status, data: await response.json().catch(() => null) })
+      const failure = toApiError({ status: response.status, data: await response.json().catch(() => null), response })
       if (failure.status === 401) {
         forget()
         await navigateTo('/login?expired=1')

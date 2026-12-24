@@ -78,6 +78,7 @@ const policy = {
 
 let settings = {
   maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90,
+  managementRequestsPerMinute: 300, heavyOperationsPerMinute: 30, anonymousRequestsPerMinute: 60,
   version: '1', updatedAt: null, updatedBy: null,
 }
 
@@ -357,6 +358,12 @@ createServer(async (request, response) => {
   }
 
   let match
+  const claims = JSON.parse(Buffer.from(request.headers.authorization.split('.')[1], 'base64url'))
+  // 模擬限速：fake-throttled 登得進來但其他查詢都超量，fake-throttled-login 連登入驗證都超量。
+  if (claims.sub === 'fake-throttled-login' || (claims.sub === 'fake-throttled' && path !== '/console/sessions')) {
+    response.setHeader('retry-after', '12')
+    return fail(response, 429, 'RATE_LIMITED')
+  }
   if (path === '/console/sessions' && method === 'POST') {
     response.writeHead(204)
     return response.end()
@@ -369,7 +376,6 @@ createServer(async (request, response) => {
       forwardedFor: request.headers['x-forwarded-for'] ?? null,
     }))
   }
-  const claims = JSON.parse(Buffer.from(request.headers.authorization.split('.')[1], 'base64url'))
   if (path === '/admin/settings') {
     if (method === 'PUT') {
       if (body.version !== settings.version) return fail(response, 409, 'CONFLICT')

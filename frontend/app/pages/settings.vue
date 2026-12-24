@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PlatformSettings } from '~/utils/models'
-import { checkSettings } from '~~/shared/utils/validation'
+import { checkSettings, RATE_LIMIT_RANGES } from '~~/shared/utils/validation'
 
 definePageMeta({ permission: 'viewSettings' })
 
@@ -9,7 +9,16 @@ const { allows } = useAuth()
 const form = useSubmit()
 
 const settings = useResource(() => api<PlatformSettings>('/admin/settings'))
-const draft = reactive({ maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90 })
+const draft = reactive({
+  maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90,
+  managementRequestsPerMinute: 300, heavyOperationsPerMinute: 30, anonymousRequestsPerMinute: 60,
+})
+const RATE_LIMIT_HELP = {
+  managementRequestsPerMinute: '一位登入者每分鐘最多能呼叫管理 API 幾次，超過要等一下才能再操作。',
+  heavyOperationsPerMinute: '建立與輪替金鑰、稽核匯出與下載、註冊團隊、登錄 scope、申請存取授權另外算這一項，同時也計入上面的總數。',
+  anonymousRequestsPerMinute: '沒有登入權杖或權杖無效的請求，依來源 IP 計算。',
+}
+const rateLimitFields = Object.keys(RATE_LIMIT_RANGES) as (keyof typeof RATE_LIMIT_RANGES)[]
 const invalid = ref<string | null>(null)
 const confirming = ref(false)
 const saved = ref(false)
@@ -19,6 +28,7 @@ watch(() => settings.data.value, (value) => {
   draft.maxGracePeriodDays = value.maxGracePeriodDays
   draft.suspendedTenantBlocksKeys = value.suspendedTenantBlocksKeys
   draft.securityEventRetentionDays = value.securityEventRetentionDays
+  for (const field of rateLimitFields) draft[field] = value[field]
 })
 onMounted(settings.reload)
 
@@ -26,6 +36,9 @@ const LABELS = {
   maxGracePeriodDays: '輪替寬限期上限（天）',
   suspendedTenantBlocksKeys: '暫停租戶即停用金鑰',
   securityEventRetentionDays: '安全事件保留天數',
+  managementRequestsPerMinute: `${RATE_LIMIT_RANGES.managementRequestsPerMinute.name}（每分鐘）`,
+  heavyOperationsPerMinute: `${RATE_LIMIT_RANGES.heavyOperationsPerMinute.name}（每分鐘）`,
+  anonymousRequestsPerMinute: `${RATE_LIMIT_RANGES.anonymousRequestsPerMinute.name}（每分鐘）`,
 }
 
 const show = (value: number | boolean) => (typeof value === 'boolean' ? (value ? '開啟' : '關閉') : String(value))
@@ -128,6 +141,29 @@ async function refresh() {
             class="w-40"
           />
         </UFormField>
+        <fieldset class="space-y-4 border-t border-neutral-200 pt-3">
+          <legend class="font-medium">
+            管理 API 限速
+          </legend>
+          <p class="text-sm text-neutral-600">
+            限制的是本管理介面與管理 API 的呼叫次數，不是 API 金鑰的限流（那個在金鑰詳情頁設定，由 Gateway 執行）。每個 API 副本各自計算，多個副本時實際可用次數會更高。
+          </p>
+          <UFormField
+            v-for="field in rateLimitFields"
+            :key="field"
+            :label="LABELS[field]"
+            :help="RATE_LIMIT_HELP[field]"
+          >
+            <UInput
+              v-model.number="draft[field]"
+              type="number"
+              :min="RATE_LIMIT_RANGES[field].min"
+              :max="RATE_LIMIT_RANGES[field].max"
+              :disabled="!allows('manageSettings')"
+              class="w-40"
+            />
+          </UFormField>
+        </fieldset>
         <p
           v-if="settings.data.value?.updatedAt"
           class="break-all text-sm text-neutral-600"

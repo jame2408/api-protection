@@ -13,7 +13,7 @@ defineEmits<{ retry: [] }>()
     color="error"
     variant="subtle"
     icon="i-lucide-circle-alert"
-    :title="message ?? errorMessage(error!.errorCode, error!.status)"
+    :title="message ?? errorMessage(error!.errorCode, error!.status, error!.retryAfter)"
   >
     <template
       v-if="error"
