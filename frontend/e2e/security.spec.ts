@@ -23,3 +23,15 @@ test('沒有圖示端點；圖示打包在前端照常顯示，不連外部服�
   }
   expect(external).toEqual([])
 })
+
+test('所有回應送 HSTS，不透露框架', async ({ page }) => {
+  const html = await (await page.request.get(
+'/login'
+)).text()
+  const asset = html.match(/\/_nuxt\/[^"]+\.js/)![0]
+  for (const path of ['/', '/login', asset, '/api/health', '/api/auth/session', '/api/bff/scopes', '/api/nowhere']) {
+    const headers = (await page.request.get(path)).headers()
+    expect(headers['strict-transport-security'], path).toBe('max-age=31536000')
+    expect(headers['x-powered-by'], path).toBeUndefined()
+  }
+})
