@@ -84,9 +84,22 @@ test('安全事件：依條件篩選，顯示次數與時間，不顯示總數',
   await expect(page.getByText(/共 .* 筆/)).toHaveCount(0)
 
   await page.getByRole('button', { name: '下一頁' }).click()
-  await expect(rows).toHaveCount(1)
+  await expect(rows).toHaveCount(2)
   await expect(rows.first()).toContainText('跨租戶存取遭拒')
+  await expect(rows.first()).toContainText('存取其他租戶')
   await expect(rows.first()).toContainText('示範租戶 Acme')
+  await expect(rows.last()).toContainText('角色不足')
+  await expect(rows.last()).toContainText('該分鐘的來源組合過多')
+  await expect(rows.last()).toContainText('340 次')
+
+  // 租戶篩選也找得到以它為目標的事件。
+  await page.getByRole('combobox', { name: '租戶' }).click()
+  await page.getByRole('option', { name: '示範租戶 Acme' }).click()
+  await page.getByRole('button', { name: '查詢' }).click()
+  await expect(rows).toHaveCount(2)
+  await expect(rows.last()).toContainText('目標租戶 示範租戶 Acme')
+  await page.getByRole('combobox', { name: '租戶' }).click()
+  await page.getByRole('option', { name: '全部' }).click()
 
   await page.getByRole('combobox', { name: '類型' }).click()
   await page.getByRole('option', { name: 'API 金鑰驗證失敗' }).click()

@@ -83,7 +83,9 @@ export const SECURITY_EVENT_REASONS: Record<string, string> = {
   login_idp: '身分提供者未完成登入',
   login_role: '角色不能使用管理介面',
   login_size: '登入資訊太大',
-  overflow: '超出每分鐘記錄上限，已合併',
+  tenant: '存取其他租戶',
+  consumer: '存取其他 Consumer',
+  overflow: '該分鐘的來源組合過多，已合併為一筆且不記來源',
 }
 
 export const METRICS: Record<string, string> = {

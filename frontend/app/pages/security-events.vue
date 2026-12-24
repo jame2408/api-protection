@@ -136,7 +136,10 @@ function actor(event: SecurityEvent): string {
           <p class="text-sm text-neutral-600">
             首次 {{ formatTime(event.firstSeenAt) }}，最近 {{ formatTime(event.lastSeenAt) }}
           </p>
-          <p class="break-all text-sm text-neutral-600">
+          <p
+            v-if="actor(event)"
+            class="break-all text-sm text-neutral-600"
+          >
             {{ actor(event) }}
           </p>
           <p

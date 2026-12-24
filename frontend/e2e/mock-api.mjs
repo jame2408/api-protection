@@ -79,14 +79,18 @@ const securityEvent = (index, type, reason, extra) => ({
 const securityEvents = [
   securityEvent(1, 'TOKEN_REJECTED', 'expired', { count: 12 }),
   securityEvent(2, 'API_KEY_REJECTED', 'KEY_REVOKED', { sourceIp: '198.51.100.7', tenantId, keyId: keys[0].keyId }),
-  securityEvent(3, 'CROSS_TENANT_DENIED', null, { subject: 'fake-user', role: 'TenantAdmin', targetTenantId: tenantId }),
+  securityEvent(3, 'CROSS_TENANT_DENIED', 'tenant', { subject: 'fake-user', role: 'TenantAdmin', targetTenantId: tenantId }),
+  // 超出每分鐘組合上限的彙總列：來源欄位是空的。
+  securityEvent(4, 'ROLE_DENIED', 'overflow', { count: 340, sourceIp: null, method: null, route: null, userAgent: null }),
 ]
 
 /** 每頁兩筆好測翻頁；和真 API 一樣不回總數。 */
 function securityPage(query) {
+  // 時間篩選與排序依 firstSeenAt（清單已由新到舊）；tenantId 同時比對目標租戶。
   const matched = securityEvents.filter(e =>
-    ['type', 'subject', 'sourceIp', 'tenantId'].every(name => !query.get(name) || e[name] === query.get(name))
-    && (!query.get('from') || e.lastSeenAt >= query.get('from'))
+    ['type', 'subject', 'sourceIp'].every(name => !query.get(name) || e[name] === query.get(name))
+    && (!query.get('tenantId') || [e.tenantId, e.targetTenantId].includes(query.get('tenantId')))
+    && (!query.get('from') || e.firstSeenAt >= query.get('from'))
     && (!query.get('to') || e.firstSeenAt <= query.get('to')))
   const start = Number(query.get('cursor') ?? 0)
   const hasMore = start + 2 < matched.length

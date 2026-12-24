@@ -4,7 +4,7 @@ import type { KeyStatus } from '~~/shared/utils/roles'
 
 export interface CursorPage<T> {
   data: T[]
-  pagination: { nextCursor: string | null, hasMore: boolean, totalCount?: number | null }
+  pagination: { nextCursor: string | null, hasMore: boolean, totalCount?: number }
 }
 
 /** 大部分列表都帶總數；安全事件不算。 */
