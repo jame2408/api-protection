@@ -13,7 +13,11 @@ namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 /// <summary>A misconfigured deployment stops at startup, naming the key and never its value.</summary>
 public class StartupConfigurationTests
 {
-    private const string Key32 = "ZGV2ZWxvcG1lbnQtb25seS1wZXBwZXItMzJieXRlcyE=";
+    private const string Key32 = "c3RhcnR1cC10ZXN0LWtleS1ub3QtYS1yZWFsLW9uZSE=";
+
+    // appsettings.Development.json 內公開的兩把值。
+    private const string PublishedPepper = "ZGV2ZWxvcG1lbnQtb25seS1wZXBwZXItMzJieXRlcyE=";
+    private const string PublishedSigningKey = "TzFKmqZI5kbLcO/Cb+m/dWAYo2Ep8PxebhpxBuwrnto=";
 
     private static readonly Dictionary<string, string?> Valid = new()
     {
@@ -204,6 +208,61 @@ public class StartupConfigurationTests
             ["Jwt:Authority"] = authority,
             ["Jwt:Audience"] = audience,
         };
+
+    [Theory]
+    [InlineData("Jwt:SigningKey", PublishedSigningKey)]
+    [InlineData("ApiKeyHashing:Pepper", PublishedPepper)]
+    public void APublishedDevelopmentSecret_StopsAnythingButDevelopment(string key, string published)
+    {
+        var values = new Dictionary<string, string?>(Valid) { [key] = published };
+
+        var deployed = () => RequiredConfiguration.Validate(Build(values));
+        var development = () => RequiredConfiguration.Validate(Build(values), isDevelopment: true);
+
+        var message = deployed.Should().Throw<InvalidOperationException>().Which.Message;
+        message.Should().Contain(key).And.NotContain(published);
+        development.Should().NotThrow();
+        RequiredConfiguration.Warnings(Build(values), isDevelopment: true).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AllowingDevelopmentSecrets_StartsAndWarnsOnce()
+    {
+        var values = new Dictionary<string, string?>(Valid)
+        {
+            ["Jwt:SigningKey"] = PublishedSigningKey,
+            ["ApiKeyHashing:Pepper"] = PublishedPepper,
+            ["Security:AllowDevelopmentSecrets"] = "true",
+        };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().NotThrow();
+        var warnings = RequiredConfiguration.Warnings(Build(values), isDevelopment: false);
+        var warning = warnings.Should().ContainSingle(w => w.Contains("Security:AllowDevelopmentSecrets")).Subject;
+        warning.Should().Contain("Jwt:SigningKey").And.Contain("ApiKeyHashing:Pepper")
+            .And.NotContain(PublishedPepper).And.NotContain(PublishedSigningKey);
+    }
+
+    [Theory]
+    [InlineData("ConnectionStrings:Default", "Host=db", true)]
+    [InlineData("ConnectionStrings:Default", "Host=db;SSL Mode=Disable", true)]
+    [InlineData("ConnectionStrings:Default", "Host=db;SSL Mode=Require", false)]
+    [InlineData("ConnectionStrings:Default", "Host=db;SSL Mode=VerifyFull", false)]
+    [InlineData("Redis:ConnectionString", "redis:6379", true)]
+    [InlineData("Redis:ConnectionString", "redis:6379,ssl=true", false)]
+    [InlineData("RabbitMq:Host", "amqp://u:p@rabbit/", true)]
+    [InlineData("RabbitMq:Host", "amqps://u:p@rabbit/", false)]
+    public void AnUnencryptedConnection_IsWarnedAboutOutsideDevelopment(string key, string value, bool warned)
+    {
+        var values = new Dictionary<string, string?>(Valid) { [key] = value };
+
+        var warnings = RequiredConfiguration.Warnings(Build(values), isDevelopment: false);
+
+        warnings.Where(w => w.Contains(key)).Should().HaveCount(warned ? 1 : 0);
+        warnings.Should().NotContain(w => w.Contains(value));
+        RequiredConfiguration.Warnings(Build(values), isDevelopment: true).Should().BeEmpty();
+    }
 
     [Fact]
     public async Task WithoutAWebhook_StartupWarnsOnce_AndCriticalNotificationsAreErrors()

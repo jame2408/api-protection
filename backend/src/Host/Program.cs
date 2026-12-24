@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ApiKeyManagement.Api;
 using ApiKeyManagement.Api.Auth;
 using ApiKeyManagement.Api.Health;
 using ApiKeyManagement.Api.Middleware;
@@ -55,6 +56,8 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 var app = builder.Build();
 app.Services.ValidateFailureStatusMaps();
+foreach (var warning in RequiredConfiguration.Warnings(builder.Configuration, app.Environment.IsDevelopment()))
+    StartupLog.ConfigurationWarning(app.Logger, warning);
 app.UseTrustedProxies(
     RequiredConfiguration.KnownProxyNetworks(builder.Configuration),
     RequiredConfiguration.ForwardLimit(builder.Configuration));

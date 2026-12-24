@@ -90,6 +90,8 @@ services:
     environment:
       <<: *api-environment
       Jwt__SigningKey: "TzFKmqZI5kbLcO/Cb+m/dWAYo2Ep8PxebhpxBuwrnto="
+      # 本機示範沿用公開的開發用金鑰與 pepper；部署環境不要設。
+      Security__AllowDevelopmentSecrets: "true"
     ports:
       - "127.0.0.1:${DEV_API_PORT:-8080}:8080"
 

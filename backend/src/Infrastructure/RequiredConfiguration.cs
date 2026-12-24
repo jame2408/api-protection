@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using ApiKeyManagement.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -14,6 +15,15 @@ namespace ApiKeyManagement.Infrastructure;
 public static class RequiredConfiguration
 {
     private const int MinKeyBytes = 32;
+
+    public const string AllowDevelopmentSecretsKey = "Security:AllowDevelopmentSecrets";
+
+    // appsettings.Development.json 公開在版本庫裡的值（解碼後的 SHA-256）。
+    private static readonly (string Key, string Digest)[] PublishedSecrets =
+    [
+        ("Jwt:SigningKey", "A68F0B6825382ADCF69198BA3872D065EFC0BF27BE905CA748A00BAF47462A6F"),
+        ("ApiKeyHashing:Pepper", "2D466CA336E6E5249E0BBAE77BCECF1B1FB8A1697054110273844D0172AD60E8"),
+    ];
 
     private const string KnownNetworksKey = "ForwardedHeaders:KnownNetworks";
 
@@ -42,6 +52,7 @@ public static class RequiredConfiguration
             .Concat(KnownNetworkProblems(configuration))
             .Concat(ForwardLimitProblems(configuration))
             .Concat(PositiveNumberProblems(configuration))
+            .Concat(PublishedSecretProblems(configuration, isDevelopment))
             .ToList();
 
         if (problems.Count > 0)
@@ -50,6 +61,52 @@ public static class RequiredConfiguration
                 "Missing or invalid configuration: " + string.Join(", ", problems) + ".");
         }
     }
+
+    /// <summary>What a non-development deployment should know about itself; keys only, never values.</summary>
+    public static IReadOnlyList<string> Warnings(IConfiguration configuration, bool isDevelopment)
+    {
+        if (isDevelopment)
+            return [];
+
+        var warnings = new List<string>();
+        var published = PublishedSecretsIn(configuration).ToList();
+        if (published.Count > 0)
+        {
+            warnings.Add(
+                $"\"{AllowDevelopmentSecretsKey}\" is set: the published development value of "
+                + string.Join(", ", published.Select(key => $"\"{key}\"")) + " is accepted");
+        }
+
+        if (configuration["ConnectionStrings:Default"] is { } postgres
+            && new NpgsqlConnectionStringBuilder(postgres).SslMode < SslMode.Require)
+        {
+            warnings.Add("\"ConnectionStrings:Default\" does not require TLS (SSL Mode below Require)");
+        }
+
+        if (configuration["Redis:ConnectionString"] is { } redis && !ConfigurationOptions.Parse(redis).Ssl)
+            warnings.Add("\"Redis:ConnectionString\" does not use TLS (ssl=true)");
+
+        if (Uri.TryCreate(configuration["RabbitMq:Host"], UriKind.Absolute, out var broker)
+            && broker.Scheme is "amqp" or "rabbitmq")
+        {
+            warnings.Add("\"RabbitMq:Host\" does not use TLS (amqps)");
+        }
+
+        return warnings;
+    }
+
+    private static IEnumerable<string> PublishedSecretProblems(IConfiguration configuration, bool isDevelopment)
+        => isDevelopment || string.Equals(
+            configuration[AllowDevelopmentSecretsKey], "true", StringComparison.OrdinalIgnoreCase)
+            ? []
+            : PublishedSecretsIn(configuration)
+                .Select(key => $"\"{key}\" (the published development value; generate your own)");
+
+    private static IEnumerable<string> PublishedSecretsIn(IConfiguration configuration)
+        => PublishedSecrets
+            .Where(secret => configuration[secret.Key] is { } value && IsKey(value)
+                && Convert.ToHexString(SHA256.HashData(Convert.FromBase64String(value))) == secret.Digest)
+            .Select(secret => secret.Key);
 
     // ADR-036 §1：OIDC 與對稱金鑰二擇一；並存時對稱金鑰就是繞過 IdP 的後門。
     private static IEnumerable<string> JwtProblems(IConfiguration configuration, bool isDevelopment)
