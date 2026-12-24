@@ -3,11 +3,14 @@ using System.Text.Json.Nodes;
 using ApiKeyManagement.AccessPolicy.Domain;
 using ApiKeyManagement.AccessPolicy.Domain.Events;
 using ApiKeyManagement.Audit.Domain;
+using ApiKeyManagement.Audit.Domain.Events;
 using ApiKeyManagement.Audit.RecordAuditEntry;
 using ApiKeyManagement.KeyLifecycle.Domain.Events;
+using ApiKeyManagement.Monitoring.Domain.Events;
 using ApiKeyManagement.SharedKernel.Contracts.Events;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TeamAccess.Domain.Events;
+using ApiKeyManagement.TenantManagement.Domain.Events;
 using FluentAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
@@ -88,7 +91,8 @@ public class AuditEventRulesTests
     [Fact]
     public async Task EveryDomainEventType_IsMappedOrExplicitlyNotAudited()
     {
-        var eventTypes = new[] { typeof(KeyExpired), typeof(PolicyCreated), typeof(TeamRegistered) }
+        var eventTypes = new[] { typeof(KeyExpired), typeof(PolicyCreated), typeof(TeamRegistered), typeof(TenantCreated),
+                typeof(DetectionRuleCreated), typeof(AuditExportRequested) }
             .SelectMany(marker => marker.Assembly.GetTypes())
             .Where(type => typeof(IDomainEvent).IsAssignableFrom(type) && !type.IsInterface)
             .Select(type => type.Name);
@@ -180,6 +184,21 @@ public class AuditEventRulesTests
         entry.ResourceId.Should().Be(Key.ToString());
         entry.SnapshotBefore.Should().BeNull();
         SameJson(entry.SnapshotAfter, JsonSerializer.Serialize(payload));
+    }
+
+    [Fact]
+    public async Task PlatformSettingsChanges_KeepOnlyTheSettings()
+    {
+        var (_, entries) = await RecordAsync("PlatformSettingsChanged", new
+        {
+            before = new { maxGracePeriodDays = 7, secret = "no" },
+            after = new { maxGracePeriodDays = 30, secret = "no" },
+        });
+
+        var entry = entries.Should().ContainSingle().Subject;
+        entry.Action.Should().Be("PLATFORM_SETTINGS_CHANGED");
+        SameJson(entry.SnapshotBefore, """{"maxGracePeriodDays":7}""");
+        SameJson(entry.SnapshotAfter, """{"maxGracePeriodDays":30}""");
     }
 
     [Fact]

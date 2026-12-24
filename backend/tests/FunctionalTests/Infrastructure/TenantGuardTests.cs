@@ -31,14 +31,14 @@ public class TenantGuardTests
     {
         var tenant = Tenant.Create("tenant-A", "tenant-A", DateTimeOffset.UnixEpoch);
 
-        tenant.Suspend(reason).Error.Code.Should().Be(TenantManagementFailureCodes.ValidationErrorReasonEmpty);
+        tenant.Suspend(reason, DateTimeOffset.UtcNow).Error.Code.Should().Be(TenantManagementFailureCodes.ValidationErrorReasonEmpty);
         tenant.Status.Should().Be(TenantStatus.Active);
     }
 
     [Fact]
     public async Task Reactivate_UnknownTenant_IsRejected()
     {
-        var handler = new ReactivateTenantHandler(new EmptyTenantRepository());
+        var handler = new ReactivateTenantHandler(new EmptyTenantRepository(), TimeProvider.System);
 
         var result = await handler.HandleAsync(new ReactivateTenantCommand("tenant-X"));
 
@@ -94,7 +94,7 @@ public class TenantGuardTests
     {
         var consumer = Consumer.Create("consumer-1", "tenant-A", "order-service", "old", DateTimeOffset.UnixEpoch);
 
-        consumer.Update("renamed", null).Error.Code
+        consumer.Update("renamed", null, DateTimeOffset.UtcNow).Error.Code
             .Should().Be(TenantManagementFailureCodes.ValidationErrorDescriptionRequired);
         consumer.Name.Should().Be("order-service");
     }

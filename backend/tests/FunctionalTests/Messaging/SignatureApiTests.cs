@@ -255,7 +255,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         finally
         {
             // 規則對所有金鑰生效，不能留給同一資料庫的其他測試。
-            rule.SetActive(false);
+            rule.SetActive(false, DateTimeOffset.UtcNow);
             await db.SaveChangesAsync();
         }
     }

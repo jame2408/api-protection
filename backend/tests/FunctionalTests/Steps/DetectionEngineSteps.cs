@@ -106,7 +106,7 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
     {
         await GivenActiveFailureRateRule(name, 50);
         var rule = await Db.DetectionRules.SingleAsync(r => r.Name == name);
-        rule.SetActive(false);
+        rule.SetActive(false, DateTimeOffset.UtcNow);
         await Db.SaveChangesAsync();
     }
 

@@ -78,7 +78,21 @@ AuditAction ∈ {
   ACCESS_GRANT_AMENDMENT_REQUESTED,
   ACCESS_GRANT_AMENDED,
   ACCESS_GRANT_AMENDMENT_REJECTED,
-  ACCESS_GRANT_REVOKED
+  ACCESS_GRANT_REVOKED,
+
+  // 管理操作
+  TENANT_CREATED,
+  TENANT_SUSPENDED,
+  TENANT_REACTIVATED,
+  CONSUMER_REGISTERED,
+  CONSUMER_UPDATED,
+  DETECTION_RULE_CREATED,
+  DETECTION_RULE_UPDATED,
+  DETECTION_RULE_TOGGLED,
+  ALERT_ACKNOWLEDGED,
+  ALERT_RESOLVED,
+  AUDIT_EXPORT_REQUESTED,
+  PLATFORM_SETTINGS_CHANGED
 }
 ```
 
@@ -137,6 +151,20 @@ EventToAuditEntry(envelope: EventEnvelope):
 | PolicyUpdated | payload.before | payload.after | — |
 | AnomalyDetected | null | payload.details | — |
 | ImpossibleTravelDetected | null | payload（含 locations） | — |
+| TenantCreated | null | { tenantId, name, status: Active } | — |
+| TenantSuspended | { status: Active } | { status: Suspended } | payload.reason |
+| TenantReactivated | { status: Suspended } | { status: Active } | — |
+| ConsumerRegistered | null | { consumerId, tenantId, name, description } | — |
+| ConsumerUpdated | { name, description } | { name, description } | — |
+| DetectionRuleCreated | null | 規則（wire 格式） | — |
+| DetectionRuleUpdated | 修改前規則 | 修改後規則 | — |
+| DetectionRuleToggled | { isActive } | { isActive } | — |
+| AlertAcknowledged | { status: Open } | { status: Acknowledged } | — |
+| AlertResolved | { status: previousStatus } | { status: Resolved, resolution } | — |
+| AuditExportRequested | null | { timeFrom, timeTo, format } | — |
+| PlatformSettingsChanged | 三個設定值 | 三個設定值 | — |
+
+偵測規則與平台設定不屬於任何租戶，歸 `platform`。快照採欄位白名單，聯絡人 email 不進快照。
 
 ---
 

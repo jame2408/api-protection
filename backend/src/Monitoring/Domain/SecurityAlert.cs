@@ -93,6 +93,8 @@ public class SecurityAlert : AggregateRoot<Guid>
         if (resolution.Trim().Length > InputLimits.MaxTextLength)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorResolutionTooLong);
 
+        AddDomainEvent(new AlertResolved(
+            Guid.NewGuid(), now, KeyId, Status.ToString(), resolution.Trim()));
         Status = AlertStatus.Resolved;
         ResolvedBy = actorId;
         ResolvedAt = now;
@@ -105,6 +107,7 @@ public class SecurityAlert : AggregateRoot<Guid>
         if (Status != AlertStatus.Open)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.InvalidStateTransition);
 
+        AddDomainEvent(new AlertAcknowledged(Guid.NewGuid(), now, KeyId));
         Status = AlertStatus.Acknowledged;
         AcknowledgedBy = actorId;
         AcknowledgedAt = now;

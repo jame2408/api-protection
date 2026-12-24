@@ -178,7 +178,7 @@ public class DetectionRuleSteps(FunctionalTestContext ctx)
     private async Task SeedRuleAsync(string alias, double threshold = 50, bool isActive = true)
     {
         var rule = SeedRule(alias, threshold);
-        rule.SetActive(isActive);
+        rule.SetActive(isActive, DateTimeOffset.UtcNow);
         Db.DetectionRules.Add(rule);
         await Db.SaveChangesAsync();
         _ruleIds[alias] = rule.Id;

@@ -15,7 +15,7 @@ public static class TenantSeeding
         var tenant = Tenant.Create(tenantId, tenantId, DateTimeOffset.UtcNow);
         if (status == TenantStatus.Suspended)
         {
-            tenant.Suspend("seed");
+            tenant.Suspend("seed", DateTimeOffset.UtcNow);
         }
 
         db.Tenants.Add(tenant);

@@ -38,7 +38,7 @@ public class AdminConsoleQuerySteps(FunctionalTestContext ctx)
             createdAt = createdAt.AddMinutes(1);
             var tenant = Tenant.Create(row["tenantId"], row["name"], createdAt);
             if (row["status"] == nameof(TenantStatus.Suspended))
-                tenant.Suspend("seed");
+                tenant.Suspend("seed", DateTimeOffset.UtcNow);
             Db.Tenants.Add(tenant);
         }
 

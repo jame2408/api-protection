@@ -30,6 +30,18 @@ public static class AuditActions
     public const string AccessGrantRevoked = "ACCESS_GRANT_REVOKED";
     public const string AnomalyDetected = "ANOMALY_DETECTED";
     public const string ImpossibleTravelDetected = "IMPOSSIBLE_TRAVEL_DETECTED";
+    public const string TenantCreated = "TENANT_CREATED";
+    public const string TenantSuspended = "TENANT_SUSPENDED";
+    public const string TenantReactivated = "TENANT_REACTIVATED";
+    public const string ConsumerRegistered = "CONSUMER_REGISTERED";
+    public const string ConsumerUpdated = "CONSUMER_UPDATED";
+    public const string DetectionRuleCreated = "DETECTION_RULE_CREATED";
+    public const string DetectionRuleUpdated = "DETECTION_RULE_UPDATED";
+    public const string DetectionRuleToggled = "DETECTION_RULE_TOGGLED";
+    public const string AlertAcknowledged = "ALERT_ACKNOWLEDGED";
+    public const string AlertResolved = "ALERT_RESOLVED";
+    public const string AuditExportRequested = "AUDIT_EXPORT_REQUESTED";
+    public const string PlatformSettingsChanged = "PLATFORM_SETTINGS_CHANGED";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -41,5 +53,8 @@ public static class AuditActions
         AccessApproved, AccessRejected,
         AccessGrantAmendmentRequested, AccessGrantAmended,
         AccessGrantAmendmentRejected, AccessGrantRevoked,
+        TenantCreated, TenantSuspended, TenantReactivated, ConsumerRegistered, ConsumerUpdated,
+        DetectionRuleCreated, DetectionRuleUpdated, DetectionRuleToggled, AlertAcknowledged, AlertResolved,
+        AuditExportRequested, PlatformSettingsChanged,
     };
 }
