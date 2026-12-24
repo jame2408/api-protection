@@ -1,4 +1,5 @@
 using ApiKeyManagement.Monitoring.AcknowledgeAlert;
+using ApiKeyManagement.Monitoring.AlertSettings;
 using ApiKeyManagement.Monitoring.CalculateUsageBaselines;
 using ApiKeyManagement.Monitoring.CreateDetectionRule;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
@@ -42,6 +43,8 @@ public static class MonitoringModule
         services.AddScoped<ICalculateUsageBaselinesHandler, CalculateUsageBaselinesHandler>();
         services.AddScoped<IListRulesHandler, ListRulesHandler>();
         services.AddScoped<IListAlertsHandler, ListAlertsHandler>();
+        services.AddScoped<IGetAlertSettingsHandler, GetAlertSettingsHandler>();
+        services.AddScoped<IUpdateAlertSettingsHandler, UpdateAlertSettingsHandler>();
         return services;
     }
 
@@ -57,6 +60,7 @@ public static class MonitoringModule
         ResolveAlertEndpoint.Map(app);
         ListRulesEndpoint.Map(app);
         ListAlertsEndpoint.Map(app);
+        AlertSettingsEndpoints.Map(app);
         return app;
     }
 }
