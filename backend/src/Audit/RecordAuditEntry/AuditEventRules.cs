@@ -72,7 +72,7 @@ internal static class AuditEventRules
             ["KeySuspended"] = new(AuditActions.KeySuspended)
             {
                 Before = payload => Status(StringOr(payload, "previousStatus", "Active")),
-                After = _ => Status("Suspended"),
+                After = Suspension,
                 HasReason = true,
             },
             ["KeyResumed"] = new(AuditActions.KeyResumed)
@@ -222,6 +222,14 @@ internal static class AuditEventRules
 
     private static JsonObject? Settings(JsonElement payload, string side)
         => payload.TryGetProperty(side, out var settings) ? Pick(settings, SettingAttributes) : null;
+
+    private static JsonObject Suspension(JsonElement payload)
+    {
+        var after = Status("Suspended");
+        if (payload.TryGetProperty("bySecurity", out var value) && value.ValueKind != JsonValueKind.Null)
+            after["suspendedBySecurity"] = Copy(value);
+        return after;
+    }
 
     private static JsonObject Activation(JsonElement isActive) => new() { ["isActive"] = Copy(isActive) };
 

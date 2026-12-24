@@ -437,6 +437,81 @@ public class KeyHardeningTests(MessagingFixture fixture)
         (await tenantAdmin.GetAsync(SettingsUrl)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    [Theory]
+    [InlineData("SecurityAdmin")]
+    [InlineData("PlatformAdmin")]
+    public async Task ASecurityLevelSuspension_TakesOverATenantsOwnSuspension(string role)
+    {
+        var seed = await SeedAsync();
+        using var platform = PlatformClient();
+        using var tenantAdmin = Client(TestTokenFactory.CreateTenantAdminToken(tenantId: seed.TenantId));
+        using var security = role == "SecurityAdmin"
+            ? Client(TestTokenFactory.CreateSecurityAdminToken())
+            : PlatformClient();
+        var key = await CreateKeyAsync(platform, seed);
+        var suspendUrl = $"{seed.KeyUrl(key.Id)}/suspend";
+        var resumeUrl = $"{seed.KeyUrl(key.Id)}/resume";
+
+        // 租戶自己下的暫停，租戶自己解得開。
+        await ShouldSucceedAsync(tenantAdmin.PostAsJsonAsync(suspendUrl, new { reason = "maintenance" }));
+        await ShouldSucceedAsync(tenantAdmin.PostAsync(resumeUrl, null));
+
+        await ShouldSucceedAsync(tenantAdmin.PostAsJsonAsync(suspendUrl, new { reason = "maintenance" }));
+        await ShouldFailAsync(
+            await tenantAdmin.PostAsJsonAsync(suspendUrl, new { reason = "again" }),
+            HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
+
+        await ShouldSucceedAsync(security.PostAsJsonAsync(suspendUrl, new { reason = "leak suspected" }));
+
+        var upgrade = await LastPayloadAsync("KeySuspended", key.Id);
+        upgrade.GetProperty("bySecurity").GetBoolean().Should().BeTrue();
+        upgrade.GetProperty("previousStatus").GetString().Should().Be("Suspended");
+        await ShouldFailAsync(
+            await tenantAdmin.PostAsync(resumeUrl, null),
+            HttpStatusCode.Forbidden, "RESUME_REQUIRES_SECURITY_ADMIN");
+        foreach (var client in new[] { security, tenantAdmin })
+        {
+            await ShouldFailAsync(
+                await client.PostAsJsonAsync(suspendUrl, new { reason = "again" }),
+                HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
+        }
+
+        await ShouldSucceedAsync(security.PostAsync(resumeUrl, null));
+        (await ValidateAsync(seed, key)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task UpgradingASuspensionMidRotation_StillResumesToRotating()
+    {
+        var seed = await SeedAsync();
+        using var platform = PlatformClient();
+        using var tenantAdmin = Client(TestTokenFactory.CreateTenantAdminToken(tenantId: seed.TenantId));
+        using var security = Client(TestTokenFactory.CreateSecurityAdminToken());
+        var key = await CreateKeyAsync(platform, seed);
+        await ShouldSucceedAsync(platform.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/rotate", new { }));
+        await ShouldSucceedAsync(tenantAdmin.PostAsJsonAsync(
+            $"{seed.KeyUrl(key.Id)}/suspend", new { reason = "maintenance" }));
+        (await LastPayloadAsync("KeySuspended", key.Id)).GetProperty("bySecurity").GetBoolean().Should().BeFalse();
+
+        await ShouldSucceedAsync(security.PostAsJsonAsync(
+            $"{seed.KeyUrl(key.Id)}/suspend", new { reason = "leak suspected" }));
+
+        using var resumed = await ReadAsync(security.PostAsync($"{seed.KeyUrl(key.Id)}/resume", null));
+        resumed.RootElement.GetProperty("lifecycleStatus").GetString().Should().Be("Rotating");
+    }
+
+    private async Task<JsonElement> LastPayloadAsync(string eventType, Guid keyId)
+    {
+        var payload = string.Empty;
+        await WithDbAsync(async db => payload = (await db.OutboxMessages
+            .Where(m => m.EventType == eventType && m.AggregateId == keyId.ToString())
+            .OrderByDescending(m => m.Sequence)
+            .FirstAsync()).Payload);
+        using var document = JsonDocument.Parse(payload);
+
+        return document.RootElement.Clone();
+    }
+
     private static object Settings(string? version, int maxGrace = 7, bool blocks = true)
         => new
         {

@@ -207,6 +207,14 @@ public class ApiKey : AggregateRoot<Guid>
         Status == ApiKeyStatus.Rotating || (Status == ApiKeyStatus.Suspended && SuccessorKeyId is not null);
 
     /// <summary>
+    /// A usable key can always be suspended. Security level may also take over a tenant's own
+    /// suspension, otherwise a tenant admin could get ahead of it by suspending first.
+    /// </summary>
+    public bool CanSuspend(bool bySecurity) =>
+        Status is ApiKeyStatus.Active or ApiKeyStatus.Rotating
+        || (bySecurity && Status == ApiKeyStatus.Suspended && !SuspendedBySecurity);
+
+    /// <summary>
     /// Suspends the key; a rotation in progress keeps its deadline. Guards (not-found / status) are
     /// the handler's responsibility; mirrors <see cref="Revoke"/>.
     /// </summary>
@@ -222,7 +230,8 @@ public class ApiKey : AggregateRoot<Guid>
             KeyId: Id,
             SuspendedBy: suspendedBy,
             Reason: reason,
-            PreviousStatus: previousStatus.ToString()));
+            PreviousStatus: previousStatus.ToString(),
+            BySecurity: bySecurity));
     }
 
     /// <summary>
