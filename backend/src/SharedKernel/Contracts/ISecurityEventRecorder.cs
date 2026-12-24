@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+
 namespace ApiKeyManagement.SharedKernel.Contracts;
 
 /// <summary>Wire values of the security event types.</summary>
@@ -16,6 +19,31 @@ public static class SecurityEventTypes
         TokenRejected, RoleDenied, CrossTenantDenied, CrossTenantAccess, ApiKeyRejected, SignatureRejected,
         ConsoleLoginSucceeded,
     };
+}
+
+/// <summary>The one spelling of a source address, so that the same source is counted as one.</summary>
+public static class SourceAddresses
+{
+    /// <summary>IPv4-mapped IPv6 as IPv4, and without a zone, which the sender chooses freely.</summary>
+    public static string Canonical(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+            return address.MapToIPv4().ToString();
+
+        return address.AddressFamily == AddressFamily.InterNetworkV6
+            ? new IPAddress(address.GetAddressBytes()).ToString()
+            : address.ToString();
+    }
+
+    /// <returns>Null when the text is not an address in the usual notation.</returns>
+    public static string? Canonical(string? text)
+    {
+        // TryParse 也收「12345」這類簡寫；IPv4 只認四段寫法。
+        return IPAddress.TryParse(text, out var address)
+               && (address.AddressFamily == AddressFamily.InterNetworkV6 || text.Count(c => c == '.') == 3)
+            ? Canonical(address)
+            : null;
+    }
 }
 
 /// <summary>

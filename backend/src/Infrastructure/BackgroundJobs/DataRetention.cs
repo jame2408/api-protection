@@ -21,9 +21,9 @@ public sealed class RetentionOptions
 
 /// <summary>
 /// Purges delivery bookkeeping and expired export files. Messages still awaiting delivery stay;
-/// security event alerts that went quiet are resolved;
 /// abandoned ones are kept longer for someone to act on; audit entries are never purged, security
-/// events and resolved security event alerts are kept as long as the platform setting says.
+/// events and resolved security event alerts are kept as long as the platform setting says. Also
+/// resolves security event alerts that went quiet.
 /// </summary>
 public sealed class DataRetention(
     AppDbContext db, TimeProvider clock, IOptions<RetentionOptions> options, IPlatformSettingsReader settings)

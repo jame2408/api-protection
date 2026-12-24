@@ -15,9 +15,11 @@ public interface ISecurityEventAlertRepository
     Task<IReadOnlyList<SecurityEventAlert>> ListUnresolvedAsync(
         string type, string? afterTarget, int take, CancellationToken cancel = default);
 
-    /// <summary>When each of these targets last had an alert resolved; absent if never.</summary>
-    Task<IReadOnlyDictionary<string, DateTimeOffset>> LatestResolutionsAsync(
-        string type, IReadOnlyCollection<string> targets, CancellationToken cancel = default);
+    /// <summary>Tracked; null when this target has no unresolved alert of this type.</summary>
+    Task<SecurityEventAlert?> FindUnresolvedAsync(string type, string target, CancellationToken cancel = default);
+
+    /// <summary>When an alert about this target was last resolved; null if never.</summary>
+    Task<DateTimeOffset?> LastResolvedAtAsync(string type, string target, CancellationToken cancel = default);
 
     /// <summary>Unresolved alerts of this type that name a target.</summary>
     Task<int> CountUnresolvedTargetsAsync(string type, CancellationToken cancel = default);

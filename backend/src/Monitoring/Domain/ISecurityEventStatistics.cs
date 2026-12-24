@@ -15,7 +15,9 @@ public sealed record TargetActivity(
 
 /// <summary>
 /// Aggregates of the security event log. The log belongs to Audit; this is the only way Monitoring
-/// looks at it, and it never loads the events themselves.
+/// looks at it, and it never loads the events themselves. Events are counted by the minute their row
+/// started in. A row last seen no later than the latest resolution of an alert of this type about its
+/// target is left out: that alert already dealt with it.
 /// </summary>
 public interface ISecurityEventStatistics
 {
@@ -23,13 +25,13 @@ public interface ISecurityEventStatistics
     /// Targets with at least <paramref name="threshold"/> occurrences since <paramref name="since"/> and
     /// no unresolved alert of this type, busiest first; the empty target, if it qualifies, comes before all.
     /// </summary>
-    Task<IReadOnlyList<string>> OffendingTargetsAsync(
-        SecurityAlertDefinition definition, DateTimeOffset since, long threshold, int take,
+    Task<IReadOnlyList<TargetActivity>> OffendingAsync(
+        SecurityAlertDefinition definition, DateTimeOffset since, DateTimeOffset boundary, long threshold, int take,
         CancellationToken cancel = default);
 
     /// <summary>
-    /// Per target, counted by the minute the event row started in. Targets with no event since the
-    /// earlier of <paramref name="from"/> and <paramref name="windowStart"/> are left out.
+    /// What these targets did. Those with no event since the earlier of <paramref name="from"/> and
+    /// <paramref name="windowStart"/> are left out.
     /// </summary>
     Task<IReadOnlyList<TargetActivity>> ActivityAsync(
         SecurityAlertDefinition definition, IReadOnlyCollection<string> targets, DateTimeOffset from,

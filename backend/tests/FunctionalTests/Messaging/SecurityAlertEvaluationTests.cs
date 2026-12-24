@@ -240,6 +240,82 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
     }
 
     [Fact]
+    public async Task AGrowingRow_CountsAfterTheResolutionOfItsTarget()
+    {
+        var row = await GuessAsync(50);
+        await EvaluateAsync();
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        await ChangeAsync(alert => alert.Resolve("admin", "blocked", _clock.GetUtcNow()));
+        await EvaluateAsync();
+        (await AlertsAsync()).Should().ContainSingle();
+
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        await GrowAsync(row, 1);
+        await EvaluateAsync();
+
+        (await AlertsAsync()).Should().HaveCount(2)
+            .And.ContainSingle(a => a.Status == AlertStatus.Open).Which.Count.Should().Be(51);
+    }
+
+    [Fact]
+    public async Task JustResolvedTargets_DoNotCrowdOutNewOnes()
+    {
+        for (var i = 0; i < 100; i++)
+            await RecordAsync("CROSS_TENANT_DENIED", "tenant", 50, subject: $"done-{i:000}");
+        await EvaluateAsync();
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var alert in await db.SecurityEventAlerts.ToListAsync())
+                alert.Resolve("admin", "blocked", _clock.GetUtcNow()).IsSuccess.Should().BeTrue();
+            await db.SaveChangesAsync();
+        }
+
+        await RecordAsync("CROSS_TENANT_DENIED", "tenant", 1, subject: "newcomer");
+        await EvaluateAsync();
+
+        (await AlertsAsync()).Should().ContainSingle(a => a.Status == AlertStatus.Open)
+            .Which.Target.Should().Be("newcomer");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    public async Task ARowThatStartedInTheOldestMinuteOfTheWindow_StillCounts(int windowMinutes)
+    {
+        await ConfigureAsync("KEY_GUESSING", threshold: 2, windowMinutes: windowMinutes);
+        _clock.Advance(TimeSpan.FromSeconds(-25));
+        var row = await GuessAsync(1);
+        _clock.Advance(TimeSpan.FromSeconds(50));
+        await GrowAsync(row, 1);
+
+        _clock.Advance(TimeSpan.FromMinutes(windowMinutes - 1) + TimeSpan.FromSeconds(20));
+        await EvaluateAsync();
+
+        await CountShouldBeAsync(2);
+    }
+
+    [Fact]
+    public async Task ARecountThatFails_DoesNotStopNewAlertsOrNotifications()
+    {
+        await GuessAsync(50, "192.0.2.1");
+        await EvaluateAsync();
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        await GuessAsync(50, "192.0.2.2");
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var statistics = new FailingFor(
+            "KEY_GUESSING", scope.ServiceProvider.GetRequiredService<ISecurityEventStatistics>(), recountOnly: true);
+
+        var result = await ActivatorUtilities
+            .CreateInstance<EvaluateSecurityAlertsHandler>(scope.ServiceProvider, _clock, statistics)
+            .HandleAsync();
+
+        result.Value.Errors.Should().ContainSingle();
+        (await AlertsAsync()).Should().HaveCount(2);
+        Sent.Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task EventsWithoutATarget_StillRaiseAnAlert()
     {
         await RecordAsync("API_KEY_REJECTED", "overflow", 50, sourceIp: string.Empty);
@@ -314,15 +390,7 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
     [Fact]
     public async Task UnresolvedAlertsOfAType_AreCapped_ExceptTheOneWithoutATarget()
     {
-        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var at = _clock.GetUtcNow();
-            db.SecurityEventAlerts.AddRange(Enumerable.Range(0, 999).Select(i => SecurityEventAlert.Raise(
-                new SecurityAlertRule("KEY_GUESSING", true, 50, 5),
-                new TargetActivity($"old-{i}", 0, 50, 50, at, at, null), at, at)));
-            await db.SaveChangesAsync();
-        }
+        await SeedUnresolvedAsync(999);
 
         (await EvaluateAsync()).Warnings.Should().BeEmpty("nothing was held back");
         await GuessAsync(60, "192.0.2.1");
@@ -338,6 +406,42 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
         second.AlertsRaised.Should().Be(0);
         var targets = (await AlertsAsync()).Select(a => a.Target).ToList();
         targets.Should().HaveCount(1001).And.Contain([string.Empty, "192.0.2.2"]).And.NotContain("192.0.2.1");
+        (await SpreadAsync()).Count.Should().Be(110, "the empty target's own 50 and the 60 held back");
+    }
+
+    [Fact]
+    public async Task TargetsHeldBackByTheCap_AreAnnouncedThroughTheAlertWithoutATarget()
+    {
+        await SeedUnresolvedAsync(1000);
+        await EvaluateAsync();
+        _clock.Advance(TimeSpan.FromMinutes(6));
+        var alreadySent = Sent.Length;
+        var row = await GuessAsync(60, "192.0.2.1");
+        await GuessAsync(70, "192.0.2.2");
+
+        await EvaluateAsync();
+        await EvaluateAsync();
+
+        var spread = await SpreadAsync();
+        (spread.Count, spread.LastSeenAt, spread.Status).Should().Be((130, _clock.GetUtcNow(), AlertStatus.Open));
+        Sent.Skip(alreadySent).Should().ContainSingle().Which.Message.Should().Contain("來源分散或不明");
+
+        _clock.Advance(TimeSpan.FromMinutes(61));
+        await GuessAsync(60, "192.0.2.3");
+        await EvaluateAsync();
+
+        spread = await SpreadAsync();
+        (spread.Count, spread.LastSeenAt).Should().Be((130, _clock.GetUtcNow()));
+        spread.LastNotifiedAt.Should().Be(_clock.GetUtcNow());
+
+        await ChangeAsync(a => a.Resolve("admin", "blocked", _clock.GetUtcNow()), string.Empty);
+        await EvaluateAsync();
+        (await AlertsAsync()).Count(a => a.Target.Length == 0).Should().Be(1);
+
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        await GuessAsync(60, "192.0.2.4");
+        await EvaluateAsync();
+        (await AlertsAsync()).Count(a => a.Target.Length == 0).Should().Be(2);
     }
 
     [Fact]
@@ -403,7 +507,9 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().SecurityEvents
             .Where(e => e.EventId == eventId)
-            .ExecuteUpdateAsync(set => set.SetProperty(e => e.Count, e => e.Count + by));
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(e => e.Count, e => e.Count + by)
+                .SetProperty(e => e.LastSeenAt, _clock.GetUtcNow()));
     }
 
     private async Task<EvaluateSecurityAlertsResponse> EvaluateAsync()
@@ -448,13 +554,28 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
             .AsNoTracking().ToListAsync();
     }
 
-    private async Task ChangeAsync(Func<SecurityEventAlert, Result<SecurityEventAlert, Failure>> change)
+    private async Task ChangeAsync(
+        Func<SecurityEventAlert, Result<SecurityEventAlert, Failure>> change, string? target = null)
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        change(await db.SecurityEventAlerts.SingleAsync()).IsSuccess.Should().BeTrue();
+        change(await db.SecurityEventAlerts.SingleAsync(a => target == null || a.Target == target)).IsSuccess.Should().BeTrue();
         await db.SaveChangesAsync();
     }
+
+    private async Task SeedUnresolvedAsync(int count)
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var at = _clock.GetUtcNow();
+        db.SecurityEventAlerts.AddRange(Enumerable.Range(0, count).Select(i => SecurityEventAlert.Raise(
+            new SecurityAlertRule("KEY_GUESSING", true, 50, 5),
+            new TargetActivity($"old-{i}", 0, 50, 50, at, at, null), at, at)));
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<SecurityEventAlert> SpreadAsync()
+        => (await AlertsAsync()).Single(a => a.Target.Length == 0);
 
     private async Task CountShouldBeAsync(long expected)
         => (await AlertsAsync()).Should().ContainSingle().Which.Count.Should().Be(expected);
@@ -468,18 +589,21 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
         await db.SecurityAlertSettings.ExecuteDeleteAsync();
     }
 
-    private sealed class FailingFor(string type, ISecurityEventStatistics inner) : ISecurityEventStatistics
+    private sealed class FailingFor(string type, ISecurityEventStatistics inner, bool recountOnly = false)
+        : ISecurityEventStatistics
     {
-        public Task<IReadOnlyList<string>> OffendingTargetsAsync(
-            SecurityAlertDefinition definition, DateTimeOffset since, long threshold, int take,
+        public Task<IReadOnlyList<TargetActivity>> OffendingAsync(
+            SecurityAlertDefinition definition, DateTimeOffset since, DateTimeOffset boundary, long threshold, int take,
             CancellationToken cancel = default)
-            => definition.Type == type
-                ? Task.FromException<IReadOnlyList<string>>(new TimeoutException("unavailable"))
-                : inner.OffendingTargetsAsync(definition, since, threshold, take, cancel);
+            => definition.Type == type && !recountOnly
+                ? Task.FromException<IReadOnlyList<TargetActivity>>(new TimeoutException("unavailable"))
+                : inner.OffendingAsync(definition, since, boundary, threshold, take, cancel);
 
         public Task<IReadOnlyList<TargetActivity>> ActivityAsync(
             SecurityAlertDefinition definition, IReadOnlyCollection<string> targets, DateTimeOffset from,
             DateTimeOffset boundary, DateTimeOffset windowStart, CancellationToken cancel = default)
-            => inner.ActivityAsync(definition, targets, from, boundary, windowStart, cancel);
+            => definition.Type == type && recountOnly
+                ? Task.FromException<IReadOnlyList<TargetActivity>>(new TimeoutException("unavailable"))
+                : inner.ActivityAsync(definition, targets, from, boundary, windowStart, cancel);
     }
 }

@@ -132,7 +132,8 @@ public class ValidateKeyHandler(
     private static SecurityEvent RejectionOf(string type, ValidateKeyCommand command, string reason) => new(type)
     {
         Reason = reason,
-        SourceIp = command.SourceIp,
+        // 呼叫端給的字串：同一來源的不同寫法要算在一起，不是位址的不記。
+        SourceIp = SourceAddresses.Canonical(command.SourceIp),
         Method = "POST",
         Route = ValidateKeyEndpoint.Route,
     };

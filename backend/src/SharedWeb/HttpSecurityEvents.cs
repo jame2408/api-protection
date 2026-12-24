@@ -10,15 +10,13 @@ public static class HttpSecurityEvents
     public static SecurityEvent From(HttpContext http, string type, string? reason = null)
     {
         var address = http.Connection.RemoteIpAddress;
-        if (address is { IsIPv4MappedToIPv6: true })
-            address = address.MapToIPv4();
         var user = http.User;
         var userAgent = http.Request.Headers.UserAgent;
 
         return new SecurityEvent(type)
         {
             Reason = reason,
-            SourceIp = address?.ToString(),
+            SourceIp = address is null ? null : SourceAddresses.Canonical(address),
             Subject = user.FindFirst("sub")?.Value,
             Role = user.FindFirst("role")?.Value,
             TenantId = user.FindFirst("tenantId")?.Value,

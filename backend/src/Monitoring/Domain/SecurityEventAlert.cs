@@ -89,12 +89,18 @@ public class SecurityEventAlert : AggregateRoot<Guid>
         SettledCount += activity.Settled;
         CountedThrough = boundary;
         Count = SettledCount + activity.Recent;
-        if (activity.LastSeenAt > LastSeenAt)
-            LastSeenAt = activity.LastSeenAt;
+        SeenAt(activity.LastSeenAt);
         // 來源 IP 可能跨多個租戶；只有針對金鑰或身分的告警指向得出租戶。
         TenantId = SecurityAlertDefinition.Find(Type)?.TargetKind == AlertTargetKind.SourceIp
             ? null
             : activity.TenantId ?? TenantId;
+    }
+
+    /// <summary>The attack went on, whether or not it adds to <see cref="Count"/>.</summary>
+    public void SeenAt(DateTimeOffset at)
+    {
+        if (at > LastSeenAt)
+            LastSeenAt = at;
     }
 
     /// <summary>Asks for another notification about an attack that goes on after the cooldown.</summary>

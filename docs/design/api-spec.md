@@ -1759,10 +1759,10 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 | type | reason | 記錄時機 |
 |:-----|:-------|:---------|
 | `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject` |
-| `ROLE_DENIED` | — | 角色不足的 403 |
+| `ROLE_DENIED` | — | 角色不足的 403。使用者帶 `tenantId` 而路由指向別的租戶時改記 `CROSS_TENANT_DENIED`（`tenant`），同一請求只記一筆 |
 | `CROSS_TENANT_DENIED` | `tenant`、`consumer` | 跨租戶或跨 consumer 的 403 |
 | `CROSS_TENANT_ACCESS` | — | PlatformAdmin、SecurityAdmin 存取 `/tenants/{tenantId}/…` |
-| `API_KEY_REJECTED` | validate-key 的 errorCode | 已識別的金鑰帶 `keyId`、`tenantId`；`sourceIp` 取請求內容 |
+| `API_KEY_REJECTED` | validate-key 的 errorCode | 已識別的金鑰帶 `keyId`、`tenantId`；`sourceIp` 取請求內容，以標準寫法記錄（IPv4-mapped IPv6 轉 IPv4、去掉 zone），不是 IP 位址的記為空 |
 | `SIGNATURE_REJECTED` | `malformed`、`authority_not_allowed`、`unknown_key`、`outside_window`、`bad_signature` | 簽章驗過前的拒絕，不帶 `keyId` |
 | `CONSOLE_LOGIN_SUCCEEDED` | — | §3.8.2 |
 
@@ -1793,11 +1793,11 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 
 #### 3.9.2 成立、累計與結案
 
-- 背景工作每 30 秒一輪（`BackgroundJobs:SecurityAlertInterval`）。窗口內某目標的次數達門檻且沒有未結案告警時成立；同一類型與目標最多一筆未結案。
+- 背景工作每 30 秒一輪（`BackgroundJobs:SecurityAlertInterval`）。窗口起點是目前時間取整到分鐘再減 `windowMinutes`。窗口內某目標的次數達門檻且沒有未結案告警時成立；同一類型與目標最多一筆未結案。
 - 事件沒有目標（`overflow` 或來源不明）時 `target` 為 null，照樣成立。
 - `count` 是告警開始以來的累計（含之後未達門檻的量），依事件列的起始分鐘計。
-- 已結案的目標，只有結案之後的事件達到門檻才開新告警。
-- 每種類型未結案告警最多 1,000 筆（`target` 為 null 的不占名額）。達到上限時不再為其他目標開告警，該輪由背景工作記錄警告；結案後恢復。
+- 同類型同目標結案之後，`lastSeenAt` 不晚於最近一次結案時間的事件列不再計入。跨越結案時刻、之後仍在累加的那一列整列計入（寧可多報）。
+- 每種類型未結案告警最多 1,000 筆（`target` 為 null 的不占名額）。超出時不再為其他目標開告警，該輪由背景工作記錄警告，被擋下的目標併入 `target` 為 null 的告警：沒有未結案的就新增一筆，`count` 含當輪被擋目標（至多 100 個）在窗口內的合計；已有的只更新 `lastSeenAt` 並依冷卻時間再通知，`count` 不因被擋目標增加。
 - 未結案且 `lastSeenAt` 早於 7 天前的告警由每日的資料保留工作結案：`resolvedBy`＝`system`、`resolution`＝`7 天沒有再發生，系統自動結案`，不再通知，不逐筆產生稽核。停用中規則的告警同樣適用。
 - 結案超過 `securityEventRetentionDays` 的告警刪除；未結案的不刪。
 
