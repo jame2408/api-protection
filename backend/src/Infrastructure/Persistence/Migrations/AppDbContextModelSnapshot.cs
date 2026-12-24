@@ -475,6 +475,39 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("ApiKeyUsage", (string)null);
                 });
 
+            modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.PlatformSettings", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("MaxGracePeriodDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SecurityEventRetentionDays")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("SuspendedTenantBlocksKeys")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlatformSettings", (string)null);
+                });
+
             modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.ScopeRegistryEntry", b =>
                 {
                     b.Property<string>("ScopeName")

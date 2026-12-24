@@ -30,6 +30,7 @@ public static class AuditActions
     public const string AccessGrantRevoked = "ACCESS_GRANT_REVOKED";
     public const string AnomalyDetected = "ANOMALY_DETECTED";
     public const string ImpossibleTravelDetected = "IMPOSSIBLE_TRAVEL_DETECTED";
+    public const string PlatformSettingsChanged = "PLATFORM_SETTINGS_CHANGED";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -40,6 +41,6 @@ public static class AuditActions
         AccessRequested, ScopeSignatureRequirementChanged,
         AccessApproved, AccessRejected,
         AccessGrantAmendmentRequested, AccessGrantAmended,
-        AccessGrantAmendmentRejected, AccessGrantRevoked,
+        AccessGrantAmendmentRejected, AccessGrantRevoked, PlatformSettingsChanged,
     };
 }

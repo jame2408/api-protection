@@ -128,6 +128,11 @@ internal static class AuditEventRules
                 HasReason = true,
             },
             ["AccessGrantRevoked"] = Transition(AuditActions.AccessGrantRevoked, "Active", "Revoked") with { HasReason = true },
+            ["PlatformSettingsChanged"] = new(AuditActions.PlatformSettingsChanged)
+            {
+                Before = payload => Copy(payload.GetProperty("before")),
+                After = payload => Copy(payload.GetProperty("after")),
+            },
             ["AnomalyDetected"] = new(AuditActions.AnomalyDetected)
             {
                 After = payload => Copy(payload.GetProperty("details")),

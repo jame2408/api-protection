@@ -11,6 +11,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -69,6 +70,8 @@ public static class InfrastructureModule
         services.AddScoped<IConsumerRepository, ConsumerRepository>();
         services.AddScoped<IConsumerReadRepository, ConsumerRepository>();
         services.AddScoped<IScopeRegistry, ScopeRegistryRepository>();
+        services.AddScoped<IPlatformSettingsRepository, PlatformSettingsRepository>();
+        services.AddScoped<IPlatformSettingsReader, PlatformSettingsRepository>();
         services.AddScoped<SignatureNonceStore>();
         services.AddScoped<ISignatureNonceStore>(sp => sp.GetRequiredService<SignatureNonceStore>());
         services.AddScoped<ITeamRepository, TeamRepository>();

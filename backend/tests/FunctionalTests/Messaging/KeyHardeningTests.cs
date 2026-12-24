@@ -56,6 +56,102 @@ public class KeyHardeningTests(MessagingFixture fixture)
             .Should().Be(1));
     }
 
+    private const string SettingsUrl = "/api/v1/admin/settings";
+
+    [Fact]
+    public async Task Settings_HaveDefaults_UntilAPlatformAdminReplacesThem()
+    {
+        await ResetSettingsAsync();
+        using var security = Client(TestTokenFactory.CreateSecurityAdminToken());
+        using var platform = PlatformClient();
+        try
+        {
+            using var initial = await ReadAsync(security.GetAsync(SettingsUrl));
+            var root = initial.RootElement;
+            root.GetProperty("maxGracePeriodDays").GetInt32().Should().Be(7);
+            root.GetProperty("suspendedTenantBlocksKeys").GetBoolean().Should().BeTrue();
+            root.GetProperty("securityEventRetentionDays").GetInt32().Should().Be(90);
+            root.GetProperty("version").GetString().Should().Be("0");
+            root.GetProperty("updatedAt").ValueKind.Should().Be(JsonValueKind.Null);
+            root.GetProperty("updatedBy").ValueKind.Should().Be(JsonValueKind.Null);
+
+            using var saved = await ReadAsync(platform.PutAsJsonAsync(SettingsUrl, Settings("0", maxGrace: 30)));
+            saved.RootElement.GetProperty("maxGracePeriodDays").GetInt32().Should().Be(30);
+            saved.RootElement.GetProperty("updatedBy").GetString().Should().Be("platform-admin-1");
+            var version = saved.RootElement.GetProperty("version").GetString();
+            version.Should().NotBe("0");
+
+            using var same = await ReadAsync(platform.PutAsJsonAsync(SettingsUrl, Settings(version, maxGrace: 30)));
+            same.RootElement.GetProperty("version").GetString().Should().Be(version, "nothing changed");
+
+            using var stale = await platform.PutAsJsonAsync(SettingsUrl, Settings("0", maxGrace: 60));
+            await ShouldFailAsync(stale, HttpStatusCode.Conflict, "CONFLICT");
+
+            using var again = await ReadAsync(platform.PutAsJsonAsync(SettingsUrl, Settings(version, maxGrace: 60)));
+            using var current = await ReadAsync(security.GetAsync(SettingsUrl));
+            current.RootElement.GetProperty("maxGracePeriodDays").GetInt32().Should().Be(60);
+            current.RootElement.GetProperty("version").GetString()
+                .Should().Be(again.RootElement.GetProperty("version").GetString()).And.NotBe(version);
+
+            await WithDbAsync(async db =>
+            {
+                var messages = await db.OutboxMessages
+                    .Where(m => m.EventType == "PlatformSettingsChanged").OrderBy(m => m.Sequence).ToListAsync();
+                var last = messages[^1];
+                last.TenantId.Should().Be("platform");
+                using var payload = JsonDocument.Parse(last.Payload);
+                payload.RootElement.GetProperty("before").GetProperty("maxGracePeriodDays").GetInt32().Should().Be(30);
+                payload.RootElement.GetProperty("after").GetProperty("maxGracePeriodDays").GetInt32().Should().Be(60);
+            });
+        }
+        finally
+        {
+            await ResetSettingsAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90,"version":"0"}""")]
+    [InlineData("""{"maxGracePeriodDays":7,"securityEventRetentionDays":90,"version":"0"}""")]
+    [InlineData("""{"maxGracePeriodDays":7,"suspendedTenantBlocksKeys":true,"version":"0"}""")]
+    [InlineData("""{"maxGracePeriodDays":7,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90}""")]
+    [InlineData("""{"maxGracePeriodDays":0,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90,"version":"0"}""")]
+    [InlineData("""{"maxGracePeriodDays":366,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90,"version":"0"}""")]
+    [InlineData("""{"maxGracePeriodDays":7,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":6,"version":"0"}""")]
+    [InlineData("""{"maxGracePeriodDays":7,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":366,"version":"0"}""")]
+    public async Task Settings_RejectMissingOrOutOfRangeValues(string json)
+    {
+        using var platform = PlatformClient();
+
+        using var response = await platform.PutAsync(
+            SettingsUrl, new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+        await ShouldFailAsync(response, HttpStatusCode.BadRequest, "VALIDATION_ERROR:settings_invalid");
+    }
+
+    [Fact]
+    public async Task Settings_AreClosedToOtherRoles()
+    {
+        using var security = Client(TestTokenFactory.CreateSecurityAdminToken());
+        using var tenantAdmin = Client(TestTokenFactory.CreateTenantAdminToken());
+
+        (await security.PutAsJsonAsync(SettingsUrl, Settings("0"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await tenantAdmin.GetAsync(SettingsUrl)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    private static object Settings(string? version, int maxGrace = 7, bool blocks = true)
+        => new
+        {
+            maxGracePeriodDays = maxGrace,
+            suspendedTenantBlocksKeys = blocks,
+            securityEventRetentionDays = 90,
+            version,
+        };
+
+    // 單列設定是整個測試資料庫共用的。
+    private Task ResetSettingsAsync()
+        => WithDbAsync(db => db.Database.ExecuteSqlRawAsync("""DELETE FROM "PlatformSettings" """));
+
     private sealed record Seed(string TenantId, string ConsumerId, string Scope)
     {
         public string KeyUrl(Guid keyId) => $"/api/v1/tenants/{TenantId}/keys/{keyId}";

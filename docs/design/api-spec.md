@@ -1693,6 +1693,29 @@ JWT Claims：
 
 ---
 
+### 3.7 平台設定
+
+| 端點 | 角色 |
+|:--|:--|
+| GET /api/v1/admin/settings | PlatformAdmin, SecurityAdmin |
+| PUT /api/v1/admin/settings | PlatformAdmin |
+
+```json
+{ "maxGracePeriodDays": 7, "suspendedTenantBlocksKeys": true, "securityEventRetentionDays": 90,
+  "version": "123", "updatedAt": null, "updatedBy": null }
+```
+
+| 欄位 | 預設 | 範圍 | 說明 |
+|:--|:--|:--|:--|
+| maxGracePeriodDays | 7 | 1–365 | 輪替寬限期上限（§3.2.4）；不影響已在輪替中的金鑰 |
+| suspendedTenantBlocksKeys | true | — | 暫停中租戶的金鑰驗證失敗（§4.1 `TENANT_SUSPENDED`） |
+| securityEventRetentionDays | 90 | 7–365 | 安全事件保留天數 |
+
+PUT 整份取代，body 為前三欄與 `version`，回傳更新後的設定。缺欄或超出範圍回 400 `VALIDATION_ERROR:settings_invalid`；`version` 不是目前值回 409 `CONFLICT`。尚未儲存過時 `version` 為 `"0"`。值沒有改變時不寫入、不產生稽核。
+變更產生稽核動作 `PLATFORM_SETTINGS_CHANGED`（租戶 `platform`，before／after 為三個設定值）。
+
+---
+
 ## 4. Data Plane API（Internal）
 
 > **用途**：Gateway / Sidecar / SDK 在每次 API 請求時呼叫，執行金鑰驗證與存取控制。
