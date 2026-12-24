@@ -129,42 +129,79 @@ DIAG_AT=290 MIX=signature perf/run.sh load --diagnose --label base-diag-signatur
 
 改一項設定或程式後，用同樣的指令、換一個 label 重跑，再 `perf/compare.sh perf/results/<基準> perf/results/<新>`。
 
-## 結果（待量測）
+## 結果（2026-12-24）
 
-| 情境 | profile／副本 | 指標 | 數值 |
-|:-----|:--------------|:-----|:-----|
-| cost | k8s／1 | Bearer：SQL 次數／往返／配置 bytes | 待量測 |
-| cost | k8s／1 | 簽章：SQL 次數／往返／配置 bytes | 待量測 |
-| lb | k8s／1 | nginx＋產生器上限 RPS | 待量測 |
-| breakpoint | k8s／1 | 可持續 RPS（bearer／signature／mixed） | 待量測 |
-| breakpoint | host／1 | 可持續 RPS（mixed） | 待量測 |
-| scale | k8s／1、2、4 | 可持續 RPS | 待量測 |
-| load | k8s／1 | 各級 P50／P95／P99 | 待量測 |
-| spike | k8s／1 | 恢復時間 | 待量測 |
-| overload | k8s／1 | 失敗方式、是否自行恢復 | 待量測 |
-| soak | k8s／1 | 記憶體、連線、nonce／outbox／遙測積壓趨勢 | 待量測 |
-| dependency | k8s／1 | 各相依停機時的錯誤率與恢復 | 待量測 |
-| control-plane | k8s／1 | 管理流量與匯出對 validate-key P99 的影響 | 待量測 |
-| console | k8s／1 | P99、錯誤率 | 待量測 |
+單一開發機：Apple Silicon 16 核、Docker Desktop、PostgreSQL 17、.NET 10。除另註明外，API 每副本 1 CPU／512 MiB。
+「改善前」是 `b0051a7`，「改善後」除註明外是 `cbe9da9`（scope registry 另有 3,000 筆無關登記）。重複三次者列中位數。
 
-## 瓶頸假設（待量測驗證）
+### 容量（可持續 RPS：P99 < 50ms、錯誤與丟棄 ≤ 0.1%）
 
-來自讀程式碼與準備階段的低流量試跑；「預期效益」是量級判斷，以量測結果為準。試跑已直接觀察到的：#1 的逐敘述日誌、#13 的\n`DISCARD ALL`、#14 的配置量。
+| 項目 | 改善前 | 改善後 | 備註 |
+|:-----|:-------|:-------|:-----|
+| Bearer | 1,037（500–1,037） | 4,578（三次相同） | |
+| 簽章 | 816（816–1,060） | 1,953（三次相同） | 前後階梯不同，倍數為約略值 |
+| 混合流量 | 未量 | 3,815（3,052–3,815） | 建議以每副本 2,000 RPS 規劃 |
+| 混合流量，2 副本 | 未量 | 5,070 | 單次；`0afc68b` 為 6,591 |
+| 混合流量，4 副本 | 未量 | ≥ 12,500（階梯頂端，三次相同） | 資料庫 CPU 最高 222% |
+| 混合流量，不限 CPU 與記憶體 | ≥ 5,119（階梯頂端） | 15,059（10,756–15,059） | 整台電腦的上限，量於 `0afc68b` |
+| nginx＋產生器 | 15,188 | 同左 | 不限資源與多副本的數字已接近它，實際上限可能更高 |
 
-| # | 假設 | 位置 | 驗證方式 | 預期效益 |
-|:--|:-----|:-----|:---------|:---------|
-| 1 | 正式設定把每個 SQL 敘述以 Information 寫到 console（`Microsoft.EntityFrameworkCore.Database.Command`），每個驗證請求多筆多行日誌；1 CPU 下日誌格式化與 stdout 佔可觀比例 | `backend/src/Host/appsettings.json`（`Logging:LogLevel` 只壓了 `Microsoft.AspNetCore`） | `api_log.json` 的 bytes／請求；A/B：覆寫 `Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command=Warning` | 高（CPU、配置、磁碟），改一行設定 |
-| 2 | 每個 Bearer 成功請求都查一次 scope 是否要求簽章，不快取 | `ValidateKeyHandler.ValidateIdentifiedKeyAsync` → `ScopeRegistryRepository.AnyRequiresSignatureAsync` | `cost` 的敘述清單 | 中高：Bearer 路徑 3 次往返少 1 次 |
-| 3 | 金鑰與 policy 分兩次查詢，熱路徑沒有任何快取 | `ApiKeyRepository.GetByKeyHashAsync`、`AccessPolicyRepository.ReadByKeyIdAsync` | `cost`、`pg.json` | 中高：合併查詢或短 TTL 快取（撤銷時效是取捨） |
-| 4 | 每次驗章都建 `ECDsa` 並匯入 SPKI | `SignaturePublicKey.Verify` | 簽章流量的 `hotspots-*.txt` 與配置量 | 中：依 keyId 快取公鑰物件 |
-| 5 | 簽章成功每次寫一列 nonce（同步 commit 加索引維護）；清理每分鐘一次大量刪除 | `SignatureNonceStore.TryUseAsync`／`DeleteExpiredAsync` | 等待事件（WALSync）、`pg.json` 的 WAL 與 dead tuple；soak | 中：可評估批次或放寬該交易的 `synchronous_commit`（重放保護是取捨） |
-| 6 | 1 CPU 限制下 .NET 用 workstation GC 且執行緒池很小，CFS 節流造成 P99 突增 | `deploy/k8s/base/api-deployment.yaml`（limits `cpu: "1"`） | counters 的 GC 與 thread pool queue；k8s 與 host profile 對照 | 中：調整 CPU limit 或副本策略 |
-| 7 | 偵測引擎每輪對每個活躍金鑰逐一往返 Redis；活躍金鑰多時一輪超過 10 秒週期 | `EvaluateDetectionRulesHandler.HandleAsync`、`RedisUsageMetricsStore.GetSamplesAsync` | load／soak 時 Redis 指令量、API CPU 週期性突增 | 中高（高基數下）：pipeline 或只評估有新嘗試的金鑰 |
-| 8 | 遙測每批對 Redis 每把金鑰下 5 個指令；`UsageMinuteBuckets` 依金鑰×分鐘成長 | `RedisUsageMetricsStore.AppendAsync`、`ValidationTelemetryWriter` | Redis `commandstats`、CPU、資料庫大小 | 中 |
-| 9 | outbox relay 每秒最多送 100 筆且全系統單一發佈者 | `OutboxRelay.RelayPendingAsync`（`BatchSize`）、`BackgroundJobOptions.OutboxRelayInterval` | control-plane 提高 `ADMIN_RATE` 看 `outbox_pending` | 中（大量撤銷或匯入時稽核延遲） |
-| 10 | 連線池預設上限 100／副本，多副本超過 `max_connections`；超載時出現 `too many clients` 而不是排隊 | `InfrastructureModule.AddInfrastructure`（`AddDbContextPool`、連線字串未設 `Maximum Pool Size`） | overload、scale 4 副本的錯誤與連線數 | 中：改善超載時的失敗方式 |
-| 11 | 沒有限流或併發上限，超載時請求堆在 Kestrel 與連線池直到逾時 | `backend/src/Host/Program.cs` | overload 的結果分類與恢復時間 | 高（失敗方式）：併發上限快速回 503 |
-| 12 | 稽核搜尋每次算總數，大租戶隨資料量線性變慢；匯出內容整份放在記憶體與單一欄位 | `AuditEntryRepository`、`ProcessAuditExports`、`AuditExportJob.Content` | control-plane 的管理 P99、記憶體、`pg.json` 的 seq scan | 低至中 |
-| 13 | 每個查詢歸還連線後都送 `DISCARD ALL`（試跑：成功路徑 3 個查詢配 3 個 `DISCARD ALL`）；同封包不多一次往返，但資料庫多處理一倍敘述 | 連線字串與 `InfrastructureModule.AddInfrastructure`（未設 `No Reset On Close`） | `cost` 的敘述清單；A/B：連線字串加 `No Reset On Close=true`（需先確認沒有 session 層級狀態） | 低至中（PostgreSQL CPU） |
-| 14 | 每個成功請求配置約 90 KB（試跑，背景工作關閉），1 CPU 下 GC 壓力與此成正比 | validate-key 整條路徑（EF 查詢、逐敘述日誌、JWT、JSON） | `cost`；依序 A/B #1、#3、#4 看下降多少 | 中高 |
-| 15 | 行程剛啟動就通過 readiness，第一批請求承擔 JIT 與連線建立（試跑暖身段 P99 約 180ms） | `HealthEndpoints`、`ApiKeyManagement.Api.csproj`（未開 ReadyToRun／分層 PGO 調整） | breakpoint 的 warmup 段 | 中：影響滾動更新與擴容瞬間 |
+三次結果相同代表都停在同一階，不代表誤差為零；相鄰兩階差 1.25 倍。
+
+### 每請求成本
+
+| 路徑 | 資料庫往返 | `DISCARD ALL` | 配置 |
+|:-----|:-----------|:--------------|:-----|
+| Bearer | 3 → 1 | 3 → 0 | 84 KB → 43 KB |
+| 簽章 | 3 → 2 | 3 → 0 | 89 KB → 61 KB |
+
+### 情境（改善後，混合流量，容量基準 3,815）
+
+| 情境 | 結果 |
+|:-----|:-----|
+| load | 2,861 RPS：P99 24.7ms，零錯誤 |
+| spike | 1,144 → 5,722 RPS：27% 回 503，P99 267ms；回落後第一個 10 秒零錯誤 |
+| overload | 7,630 RPS：51% 回 503，P99 291ms，無逾時或重啟；回落後第一個 10 秒零錯誤、P99 43ms |
+| dependency | Redis、RabbitMQ 停機零錯誤（RabbitMQ 停機瞬間約 50ms 停頓，0.24% 未送出，略高於丟棄門檻）；PostgreSQL 停機回 503，恢復後自動正常，20 秒停機的日誌 0.2 MB |
+| control-plane | 管理流量與匯出並行：validate-key P99 4.1ms |
+| control-plane，每次匯出約 9.6 萬筆 | validate-key P99 3.7ms，API 記憶體最高 174 MB（量於 `0afc68b`） |
+| console | P99 9.5ms |
+| soak | 2 副本、1,500 RPS、30 分鐘：各段 P99 1.7–2.0ms，零錯誤、零死結；記憶體與積壓不成長 |
+| allocations | 本專案與套件皆 0 次 LOH 配置 |
+
+改善前以 4,000 RPS 超載（已關 SQL 日誌）時 P99 908ms、連線用光；改善後同流量未達上限，P99 93ms。
+
+### 找到並修正的問題
+
+| 問題 | 證據 | 修正 |
+|:-----|:-----|:-----|
+| 每個 SQL 寫進日誌 | 每請求約 18 行；關閉後容量 1,037 → 2,150 RPS | 日誌等級 |
+| 偵測引擎讀回全部明細 | 停用後 1,244 RPS 的 P99 31.7 → 2.0ms | Redis 只回次數 |
+| 三次資料庫往返 | `cost` | 合併為一個預先編譯的查詢 |
+| 每次重新規劃查詢 | 4 副本 5,200 RPS 用滿 4 核的資料庫 | 自動備妥敘述 |
+| 單一副本用光資料庫連線 | 超載時 `too many clients already` | 每副本上限 30 |
+| 超載時全部排隊 | P99 908ms | 併發上限，立即回 503 |
+| 多副本寫入死結、遙測遺失 | 4 副本 111–263 次，用量只留下 20–40% | 固定寫入順序 |
+| 稽核匯出整份放記憶體 | 3 萬筆多用約 240 MB | 分頁處理、串流下載 |
+| 背景工作配置大型物件 | 60 秒 4,953 次、2 GB，51 次 gen2 | 串流與小段 |
+| 資料庫停機時日誌暴增 | 20 秒 63 MB | 每副本每 10 秒一筆 |
+| Redis 明細固定保留 24 小時 | 每筆約 210 bytes | 依規則窗口保留 |
+| 剛啟動時的 JIT 停頓 | 20 秒後接 1,908 RPS 的 P99 70.8 → 8.5ms | ReadyToRun、關閉動態 PGO |
+| `UsageBaselines` 並行重複建立 | smoke 的 `23505` | 每把金鑰的交易級鎖 |
+
+量測之後的獨立審查另找出 14 項，多數是上述修正引入的（失敗率因裁切偏高、下載占用連線、匯出缺段、逐列掃描 scope 等），
+皆已修正；效能數字正常不代表行為正確。
+
+### 已知限制
+
+- **冷啟動**：啟動後最初 20 秒內接近 2,000 RPS 時 P99 仍約 60–110ms，之後正常。滾動更新安排在低流量時段。
+- **簽章容量**約為 Bearer 的四成。每次驗章重建公鑰物件約佔 88µs，未快取（物件不保證可跨執行緒共用，且容量已足夠）。
+- **`GEO_DISTANCE` 規則**仍讀明細，成本與流量成正比，未在負載下量測。
+- **稽核搜尋**每次計算總數，9.6 萬筆約 43ms，隨租戶資料量線性成長。
+- 每小時的基線計算、寬限期掃描未在 `allocations` 的流量中觸發，只有功能測試。
+
+### 上線前仍須在目標環境驗證
+
+- 實際網路延遲、儲存設備的 fsync、CPU 型號與節流行為下的容量。
+- Gateway 對 503、逾時的處理，以及邊緣快取命中率。
+- 副本數 × 每副本連線數與資料庫 `max_connections` 的配置。

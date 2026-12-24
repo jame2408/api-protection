@@ -22,6 +22,7 @@
 - **Wave 16**（ADR-034）：`frontend/` Nuxt 4 管理介面（BFF，token 不進瀏覽器腳本）、三個補充查詢端點、SecurityAdmin 唯讀檢視、可信代理、健康檢查、容器 image、`deploy/k8s/`、compose `app` profile。
 - **Wave 17–19**：Team Access（ADR-035：團隊、申請與核准、scope 平台核可與轉移、收回即撤銷）與其介面；OIDC 單一登入（ADR-036）；kind 叢集實測（`deploy/k8s/verify-local.sh`）；第三輪獨立審查 8 項修正。
 - **Wave 20–21**：請求簽章（ADR-037，RFC 9421、P-256、只存公鑰），由 scope 的 `requiresSignature` 決定是否強制且預設需要；介面可在瀏覽器產生金鑰；`samples/request-signing/` 為獨立實作的用戶端、參考 Gateway 與端到端腳本；第四輪獨立審查 8 項修正。
+- **Wave 22**（2026-12-24，ADR-038）：壓力與負載測試（`perf/`、`docs/performance.md`）並修正 13 項問題，第五輪獨立審查另修 14 項。單一副本（1 CPU）Bearer 可持續 1,037 → 4,578 RPS、簽章 816 → 1,953；超載快速回 503；另修正多副本遙測死結、稽核匯出耗盡記憶體、LOH 配置、停機日誌暴增。含 migration `StoreAuditExportsInChunks`。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
 **驗收證據**：full gate 綠（功能測試 657 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
@@ -31,8 +32,11 @@
 - 一般互動式 Codex session 首次載入或 hook definition 變更後，仍須由使用者在 Codex `/hooks` 檢視並 trust。
 - 尚未部署到使用者的實際環境：Ingress、憑證、真實 IdP、Gateway 整合、真實 webhook 與 GeoIP 資料未驗證。`deploy/k8s/components/web-ingress` 只驗過渲染。
 
+- `OidcAuthenticationTests.ASystemToken_ReachesValidateKey` 在整機滿載時失敗過一次，之後重跑約 940 個同組測試未重現，原因未查明。再發生時先看回應狀態碼。
+
 ## 已嘗試且失敗的方法
 
+- 以「連續通過的最高階」比較容量：偶發停頓會讓單次結果差一倍。重複三次，並同時看固定流量下的 P99。
 - `until ! pgrep -f "<腳本>"` 等待背景指令：會比對到自己而永不結束。長指令在前景跑。
 - 多條 worktree 同時跑 `scripts/ci-checks.sh full`：共用 `$TMPDIR/ci-checks-coverage` 會互刪，每條線要設自己的 `TMPDIR`。
 
@@ -54,16 +58,18 @@
 1. **正式 Gateway 配合請求簽章**：Gateway 不在本 repo，須依 `docs/design/api-spec.md` §4.1 的義務清單修改（自行計算內容雜湊、固定主機名稱、路徑解讀與上游一致、驗證通過才轉發），參考 `samples/request-signing/csharp/Gateway/`。
 2. **接上公司 IdP**：依 `docs/operations.md`「身分提供者（OIDC）」設定 issuer、audience、claim 名稱與 client；不需改程式。
 3. **首次實際部署**：依 `docs/operations.md` 由 `deploy/k8s/overlays/example` 複製出目標環境，補 Ingress、憑證、Secret 與可信代理網段。
-4. **Team Access 未做項**：申請與核准的通知（OQ3）、移除 scope、授權定期審查，皆待真實需求。
-5. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。
-6. **Agent Engineering Kit Phase 0（未排程，須使用者指示後開始）**：依 ADR-025 Decision §5 盤點現有 hooks／skills／rules／templates／gates，逐項分類 Core／Stack Profile／Project Overlay，並以反向搜尋列出 domain coupling；只產 inventory 與排除清單，不搬檔、不建 kit repo、不實作 installer。Codex adapter 部分須引用 ADR-026 capability audit，不重複判定。
-7. **觸發制（勿提前實作）**：見 `tasks/todo.md`「觸發制擱置項」段；checkpoint 分流規格見 ADR-021 §2／§3。
+4. **目標環境的容量驗證**：依 `docs/performance.md`「上線前仍須在目標環境驗證」；熱路徑或背景工作變更後重跑 `perf/run.sh`，含 `allocations`（不在 CI）。
+5. **Team Access 未做項**：申請與核准的通知（OQ3）、移除 scope、授權定期審查，皆待真實需求。
+6. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。
+7. **Agent Engineering Kit Phase 0（未排程，須使用者指示後開始）**：依 ADR-025 Decision §5 盤點現有 hooks／skills／rules／templates／gates，逐項分類 Core／Stack Profile／Project Overlay，並以反向搜尋列出 domain coupling；只產 inventory 與排除清單，不搬檔、不建 kit repo、不實作 installer。Codex adapter 部分須引用 ADR-026 capability audit，不重複判定。
+8. **觸發制（勿提前實作）**：見 `tasks/todo.md`「觸發制擱置項」段；checkpoint 分流規格見 ADR-021 §2／§3。
 
 ## 工作區狀態警告
 
 - `.agents/skills/tessl__*`、`.tessl/`、`tessl.json`、`.claude/parked/`：依 `tasks/archive/process-improvement-plan.md` §9.3 D-2 裁決維持 untracked，不要 `git add`。
 - GitHub Actions 對 `actions/checkout@v4`、`actions/setup-dotnet@v4` 有 Node.js 20 淘汰警告，非阻塞。
 - 2026-12-23 failure triage：REPEAT 以 heredoc 被 hook 擋下最多（既有 lesson `20260705-heredoc-write-tool.md` 已覆蓋，防線有效，不另立案）；lessons active=19 < 20。
+- 2026-12-24 failure triage：無 REPEAT；lessons 達 20 條門檻，歸檔 1 條（JWT claim 改名，已由授權測試涵蓋），active=19。
 
 ## 如何接上
 

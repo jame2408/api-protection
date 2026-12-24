@@ -29,8 +29,9 @@
 
 ## Non-blocking follow-ups（已登記，未排程）
 
-- `UsageBaseline` 沒有 `xmin` 並行權杖：同一金鑰的兩個事件被並行消費時，後寫者可能蓋掉較新的狀態（影響限於基線暫停／恢復，機率低）。加上時需一併處理每小時計算工作遇衝突的重試。
-- 稽核匯出內容存在資料庫欄位（每租戶同時 3 筆、每筆上限 10 萬列、保留 7 天）；量大時改外部物件儲存與串流下載。
+- 稽核匯出內容存在資料庫（`AuditExportChunks`；每租戶同時 3 筆、每筆上限 10 萬列、保留 7 天）；量大時改外部物件儲存。
+- 稽核搜尋每次計算總數，成本隨租戶資料量線性成長（9.6 萬筆約 43ms）；變慢時改為估計值或只算到上限。
+- 驗章每次重建公鑰物件（約 88µs）；簽章容量不足時再評估快取，須處理物件不可跨執行緒共用。
 
 - Value-level secret redaction coverage could be extended for additional token shapes:
   - Slack tokens: `xoxb-` / `xoxp-`
