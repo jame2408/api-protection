@@ -16,6 +16,9 @@ public class EvaluateSecurityAlertsHandler(
     private const int AlertsPerRead = 500;
     private const int NewTargetsPerRound = 100;
 
+    // 不斷換來源的攻擊會一直產生新告警，每輪重算的成本跟著成長。
+    private const int MaxUnresolvedPerType = 1000;
+
     public async Task<Result<EvaluateSecurityAlertsResponse, Failure>> HandleAsync(
         CancellationToken cancel = default)
     {
@@ -24,6 +27,7 @@ public class EvaluateSecurityAlertsHandler(
         var now = clock.GetUtcNow();
         var raised = 0;
         var errors = new List<Exception>();
+        var warnings = new List<string>();
 
         foreach (var rule in settings.Rules.Where(r => r.Enabled))
         {
@@ -31,7 +35,7 @@ public class EvaluateSecurityAlertsHandler(
             {
                 var definition = SecurityAlertDefinition.Find(rule.Type)!;
                 await RecountAsync(definition, rule, cooldown, now, cancel);
-                raised += await RaiseAsync(definition, rule, now, cancel);
+                raised += await RaiseAsync(definition, rule, now, warnings, cancel);
                 await NotifyAsync(definition, now, cancel);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -42,7 +46,7 @@ public class EvaluateSecurityAlertsHandler(
             }
         }
 
-        return new EvaluateSecurityAlertsResponse(raised) { Errors = errors };
+        return new EvaluateSecurityAlertsResponse(raised) { Errors = errors, Warnings = warnings };
     }
 
     /// <summary>
@@ -85,7 +89,8 @@ public class EvaluateSecurityAlertsHandler(
     }
 
     private async Task<int> RaiseAsync(
-        SecurityAlertDefinition definition, SecurityAlertRule rule, DateTimeOffset now, CancellationToken cancel)
+        SecurityAlertDefinition definition, SecurityAlertRule rule, DateTimeOffset now, List<string> warnings,
+        CancellationToken cancel)
     {
         var windowStart = now.AddMinutes(-rule.WindowMinutes);
         var targets = await statistics.OffendingTargetsAsync(
@@ -93,10 +98,20 @@ public class EvaluateSecurityAlertsHandler(
         if (targets.Count == 0)
             return 0;
 
-        var resolutions = await alertRepository.LatestResolutionsAsync(definition.Type, targets, cancel);
+        // 空目標每種類型至多一筆，不占名額。
+        var room = MaxUnresolvedPerType
+            - await alertRepository.CountUnresolvedTargetsAsync(definition.Type, cancel);
+        var admitted = targets.Where(target => target.Length == 0 || room-- > 0).ToList();
+        if (admitted.Count < targets.Count)
+        {
+            warnings.Add(
+                $"{definition.Type} has {MaxUnresolvedPerType} unresolved alerts; further targets get none");
+        }
+
+        var resolutions = await alertRepository.LatestResolutionsAsync(definition.Type, admitted, cancel);
         var raised = 0;
         // 剛結案的目標只看結案之後的事件，否則窗口內的舊事件會讓它立刻重開。
-        foreach (var group in targets.GroupBy(target => resolutions.TryGetValue(target, out var resolvedAt)
+        foreach (var group in admitted.GroupBy(target => resolutions.TryGetValue(target, out var resolvedAt)
             ? Later(windowStart, resolvedAt.AddMicroseconds(1))
             : windowStart))
         {

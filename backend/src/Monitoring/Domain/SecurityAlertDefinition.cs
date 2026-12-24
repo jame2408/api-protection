@@ -21,14 +21,14 @@ public sealed record SecurityAlertDefinition(
 
     public static IReadOnlyList<SecurityAlertDefinition> All { get; } =
     [
-        new("KEY_GUESSING", "猜測 API 金鑰", SecurityEventTypes.ApiKeyRejected,
+        new("KEY_GUESSING", "猜測金鑰", SecurityEventTypes.ApiKeyRejected,
             ["KEY_NOT_FOUND", "KEY_FORMAT_INVALID", Overflow], AlertTargetKind.SourceIp, Severity.High, 50, 5),
-        new("TOKEN_FORGERY", "偽造或竄改登入權杖", SecurityEventTypes.TokenRejected,
+        new("TOKEN_FORGERY", "偽造登入權杖", SecurityEventTypes.TokenRejected,
             ["invalid_signature", "invalid_claims", "invalid", Overflow], AlertTargetKind.SourceIp, Severity.High,
             20, 5),
-        new("CROSS_TENANT_ATTEMPT", "嘗試存取其他租戶", SecurityEventTypes.CrossTenantDenied,
+        new("CROSS_TENANT_ATTEMPT", "嘗試跨租戶存取", SecurityEventTypes.CrossTenantDenied,
             ["tenant", Overflow], AlertTargetKind.Subject, Severity.High, 1, 5),
-        new("REVOKED_KEY_USED", "已撤銷的金鑰仍在使用", SecurityEventTypes.ApiKeyRejected,
+        new("REVOKED_KEY_USED", "使用已撤銷的金鑰", SecurityEventTypes.ApiKeyRejected,
             ["KEY_REVOKED"], AlertTargetKind.Key, Severity.Medium, 10, 60),
     ];
 

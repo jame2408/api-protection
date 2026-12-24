@@ -263,7 +263,11 @@ public class BackgroundServiceTests(MessagingFixture fixture)
         public Task<Result<EvaluateSecurityAlertsResponse, Failure>> HandleAsync(CancellationToken cancel = default)
         {
             Interlocked.Increment(ref _runs);
-            var response = new EvaluateSecurityAlertsResponse(0) { Errors = [new TimeoutException("rule")] };
+            var response = new EvaluateSecurityAlertsResponse(0)
+            {
+                Errors = [new TimeoutException("rule")],
+                Warnings = ["full"],
+            };
             return Task.FromResult<Result<EvaluateSecurityAlertsResponse, Failure>>(response);
         }
     }

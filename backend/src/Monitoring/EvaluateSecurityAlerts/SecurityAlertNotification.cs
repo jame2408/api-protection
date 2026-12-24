@@ -20,7 +20,7 @@ internal static class SecurityAlertNotification
         var label = definition.TargetKind switch
         {
             AlertTargetKind.SourceIp => "來源 IP",
-            AlertTargetKind.Subject => "帳號",
+            AlertTargetKind.Subject => "使用者",
             _ => "金鑰",
         };
         foreach (var alert in pending.Busiest)

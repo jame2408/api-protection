@@ -21,6 +21,7 @@ public sealed class RetentionOptions
 
 /// <summary>
 /// Purges delivery bookkeeping and expired export files. Messages still awaiting delivery stay;
+/// security event alerts that went quiet are resolved;
 /// abandoned ones are kept longer for someone to act on; audit entries are never purged, security
 /// events and resolved security event alerts are kept as long as the platform setting says.
 /// </summary>
@@ -67,7 +68,20 @@ public sealed class DataRetention(
         {
         }
 
-        // 未結案的告警不論多舊都留著。
+        var now = clock.GetUtcNow().ToUniversalTime();
+        var idleCutoff = now - SecurityEventAlert.IdleLimit;
+        await db.SecurityEventAlerts
+            .Where(a => a.Status != AlertStatus.Resolved && a.LastSeenAt < idleCutoff)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(a => a.Status, AlertStatus.Resolved)
+                    .SetProperty(a => a.ResolvedBy, SecurityEventAlert.SystemResolver)
+                    .SetProperty(a => a.Resolution, SecurityEventAlert.IdleResolution)
+                    .SetProperty(a => a.ResolvedAt, now)
+                    .SetProperty(a => a.NotificationPending, false),
+                cancel);
+
+        // 未結案的告警不在此刪除。
         while (await db.SecurityEventAlerts
             .Where(a => a.Status == AlertStatus.Resolved && a.ResolvedAt < eventCutoff)
             .OrderBy(a => a.ResolvedAt)

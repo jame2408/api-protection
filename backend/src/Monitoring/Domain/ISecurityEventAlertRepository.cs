@@ -19,6 +19,9 @@ public interface ISecurityEventAlertRepository
     Task<IReadOnlyDictionary<string, DateTimeOffset>> LatestResolutionsAsync(
         string type, IReadOnlyCollection<string> targets, CancellationToken cancel = default);
 
+    /// <summary>Unresolved alerts of this type that name a target.</summary>
+    Task<int> CountUnresolvedTargetsAsync(string type, CancellationToken cancel = default);
+
     Task<PendingNotifications> PendingNotificationsAsync(string type, int take, CancellationToken cancel = default);
 
     Task<DateTimeOffset?> LastNotifiedAtAsync(string type, CancellationToken cancel = default);

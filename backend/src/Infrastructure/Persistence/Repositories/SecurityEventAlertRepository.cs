@@ -56,6 +56,9 @@ public class SecurityEventAlertRepository(AppDbContext db)
             .Select(g => new { Target = g.Key, ResolvedAt = g.Max(a => a.ResolvedAt!.Value) })
             .ToDictionaryAsync(r => r.Target, r => r.ResolvedAt, cancel);
 
+    public Task<int> CountUnresolvedTargetsAsync(string type, CancellationToken cancel = default)
+        => Unresolved(type).CountAsync(a => a.Target != string.Empty, cancel);
+
     public async Task<PendingNotifications> PendingNotificationsAsync(
         string type, int take, CancellationToken cancel = default)
     {

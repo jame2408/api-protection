@@ -21,7 +21,7 @@ public interface ISecurityEventStatistics
 {
     /// <summary>
     /// Targets with at least <paramref name="threshold"/> occurrences since <paramref name="since"/> and
-    /// no unresolved alert of this type, busiest first.
+    /// no unresolved alert of this type, busiest first; the empty target, if it qualifies, comes before all.
     /// </summary>
     Task<IReadOnlyList<string>> OffendingTargetsAsync(
         SecurityAlertDefinition definition, DateTimeOffset since, long threshold, int take,

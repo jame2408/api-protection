@@ -9,6 +9,12 @@ namespace ApiKeyManagement.Monitoring.Domain;
 /// </summary>
 public class SecurityEventAlert : AggregateRoot<Guid>
 {
+    /// <summary>An unresolved alert with no event for this long is closed by the system.</summary>
+    public static TimeSpan IdleLimit { get; } = TimeSpan.FromDays(7);
+
+    public const string SystemResolver = "system";
+    public const string IdleResolution = "7 天沒有再發生，系統自動結案";
+
     public string Type { get; private set; } = string.Empty;
 
     /// <summary>Empty when the sources are too spread out or unknown.</summary>

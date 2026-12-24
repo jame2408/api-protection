@@ -27,7 +27,7 @@ public class SecurityEventStatistics(AppDbContext db) : ISecurityEventStatistics
             .Where(g => g.Total >= threshold
                 && !db.SecurityEventAlerts.Any(
                     a => a.Type == type && a.Target == g.Target && a.Status != AlertStatus.Resolved))
-            .OrderByDescending(g => g.Total).ThenBy(g => g.Target)
+            .OrderByDescending(g => g.Target == string.Empty).ThenByDescending(g => g.Total).ThenBy(g => g.Target)
             .Take(take)
             .Select(g => g.Target)
             .ToListAsync(cancel);

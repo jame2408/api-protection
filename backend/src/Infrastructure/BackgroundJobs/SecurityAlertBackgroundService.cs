@@ -26,6 +26,8 @@ public sealed class SecurityAlertBackgroundService(
 
                 foreach (var error in result.Value.Errors)
                     logger.LogError(error, "A security alert rule could not be evaluated");
+                foreach (var warning in result.Value.Warnings)
+                    logger.LogWarning("Security alert limit reached: {Warning}", warning);
             },
             cancel);
 }

@@ -36,15 +36,16 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
     public Task DisposeAsync() => ClearAsync();
 
     [Theory]
-    [InlineData("KEY_GUESSING", "API_KEY_REJECTED", "KEY_NOT_FOUND", 50, "High", "SourceIp")]
-    [InlineData("KEY_GUESSING", "API_KEY_REJECTED", "KEY_FORMAT_INVALID", 50, "High", "SourceIp")]
-    [InlineData("TOKEN_FORGERY", "TOKEN_REJECTED", "invalid_signature", 20, "High", "SourceIp")]
-    [InlineData("TOKEN_FORGERY", "TOKEN_REJECTED", "invalid_claims", 20, "High", "SourceIp")]
-    [InlineData("TOKEN_FORGERY", "TOKEN_REJECTED", "invalid", 20, "High", "SourceIp")]
-    [InlineData("CROSS_TENANT_ATTEMPT", "CROSS_TENANT_DENIED", "tenant", 1, "High", "Subject")]
-    [InlineData("REVOKED_KEY_USED", "API_KEY_REJECTED", "KEY_REVOKED", 10, "Medium", "Key")]
+    [InlineData("KEY_GUESSING", "API_KEY_REJECTED", "KEY_NOT_FOUND", 50, "High", "SourceIp", "猜測金鑰")]
+    [InlineData("KEY_GUESSING", "API_KEY_REJECTED", "KEY_FORMAT_INVALID", 50, "High", "SourceIp", "猜測金鑰")]
+    [InlineData("TOKEN_FORGERY", "TOKEN_REJECTED", "invalid_signature", 20, "High", "SourceIp", "偽造登入權杖")]
+    [InlineData("TOKEN_FORGERY", "TOKEN_REJECTED", "invalid_claims", 20, "High", "SourceIp", "偽造登入權杖")]
+    [InlineData("TOKEN_FORGERY", "TOKEN_REJECTED", "invalid", 20, "High", "SourceIp", "偽造登入權杖")]
+    [InlineData("CROSS_TENANT_ATTEMPT", "CROSS_TENANT_DENIED", "tenant", 1, "High", "Subject", "嘗試跨租戶存取")]
+    [InlineData("REVOKED_KEY_USED", "API_KEY_REJECTED", "KEY_REVOKED", 10, "Medium", "Key", "使用已撤銷的金鑰")]
     public async Task ARule_FiresAtItsThresholdAndNotOneBefore(
-        string type, string eventType, string reason, int threshold, string severity, string targetKind)
+        string type, string eventType, string reason, int threshold, string severity, string targetKind,
+        string title)
     {
         if (threshold > 1)
             await RecordAsync(eventType, reason, threshold - 1);
@@ -74,6 +75,9 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
             ["target"] = expected,
             ["count"] = $"{threshold}",
         });
+        notification.Subject.Should().Contain(title);
+        var label = targetKind switch { "SourceIp" => "來源 IP", "Subject" => "使用者", _ => "金鑰" };
+        notification.Message.Should().Contain($"{label} {expected}");
         notification.Message.Should().Contain(expected).And.Contain($"{threshold} 次").And.Contain("UTC");
     }
 
@@ -308,6 +312,35 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
     }
 
     [Fact]
+    public async Task UnresolvedAlertsOfAType_AreCapped_ExceptTheOneWithoutATarget()
+    {
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var at = _clock.GetUtcNow();
+            db.SecurityEventAlerts.AddRange(Enumerable.Range(0, 999).Select(i => SecurityEventAlert.Raise(
+                new SecurityAlertRule("KEY_GUESSING", true, 50, 5),
+                new TargetActivity($"old-{i}", 0, 50, 50, at, at, null), at, at)));
+            await db.SaveChangesAsync();
+        }
+
+        (await EvaluateAsync()).Warnings.Should().BeEmpty("nothing was held back");
+        await GuessAsync(60, "192.0.2.1");
+        await GuessAsync(70, "192.0.2.2");
+        await RecordAsync("API_KEY_REJECTED", "overflow", 50, sourceIp: string.Empty);
+
+        var first = await EvaluateAsync();
+        var second = await EvaluateAsync();
+
+        first.Warnings.Should().ContainSingle().Which.Should().Contain("KEY_GUESSING");
+        second.Warnings.Should().ContainSingle();
+        first.AlertsRaised.Should().Be(2);
+        second.AlertsRaised.Should().Be(0);
+        var targets = (await AlertsAsync()).Select(a => a.Target).ToList();
+        targets.Should().HaveCount(1001).And.Contain([string.Empty, "192.0.2.2"]).And.NotContain("192.0.2.1");
+    }
+
+    [Fact]
     public async Task ADisabledRule_IsNotEvaluated()
     {
         await ConfigureAsync("KEY_GUESSING", enabled: false);
@@ -373,7 +406,7 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
             .ExecuteUpdateAsync(set => set.SetProperty(e => e.Count, e => e.Count + by));
     }
 
-    private async Task EvaluateAsync()
+    private async Task<EvaluateSecurityAlertsResponse> EvaluateAsync()
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
 
@@ -382,6 +415,8 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
             .HandleAsync();
 
         result.Value.Errors.Should().BeEmpty();
+
+        return result.Value;
     }
 
     private async Task ConfigureAsync(
