@@ -23,6 +23,7 @@ public class WebhookNotificationSenderTests
         (await Sender(handler).SendAsync(Sample)).Should().BeTrue();
 
         handler.Body.Should().Contain("\"tenantId\":\"tenant-A\"").And.Contain("\"keyId\":\"k-1\"");
+        handler.HadLength.Should().BeTrue("many receivers cannot read a chunked body");
     }
 
     [Fact]
@@ -111,9 +112,13 @@ public class WebhookNotificationSenderTests
     {
         public string Body { get; private set; } = string.Empty;
 
+        public bool HadLength { get; private set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            // 要在讀內容之前看：讀取本身就會算出長度。
+            HadLength = request.Content!.Headers.ContentLength is not null;
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
             return status is { } code
                 ? new HttpResponseMessage(code)

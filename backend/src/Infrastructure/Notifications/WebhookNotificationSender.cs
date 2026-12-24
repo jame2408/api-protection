@@ -31,7 +31,10 @@ public sealed partial class WebhookNotificationSender : INotificationSender
         try
         {
             using var client = _clients.CreateClient(nameof(WebhookNotificationSender));
-            using var response = await client.PostAsJsonAsync(_url, notification, cancel);
+            using var content = JsonContent.Create(notification);
+            // 先算出長度：預設以 chunked 傳送，不少 webhook 接收端讀不到內容。
+            await content.LoadIntoBufferAsync(cancel);
+            using var response = await client.PostAsync(_url, content, cancel);
             response.EnsureSuccessStatusCode();
             return true;
         }

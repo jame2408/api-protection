@@ -185,6 +185,8 @@ export const RESOURCE_TYPES: Record<string, string> = {
   DetectionRule: '偵測規則',
   AuditExportJob: '稽核匯出',
   PlatformSettings: '平台設定',
+  SecurityEventAlert: '安全告警',
+  SecurityAlertSettings: '安全告警設定',
 }
 
 export function options<T extends string>(map: Record<T, string | Label>): { label: string, value: T }[] {

@@ -34,7 +34,7 @@ const resolution = ref('')
 const revision = ref(0)
 
 const ACTIONS = {
-  acknowledge: { title: '確認告警', confirm: '標記為已確認', description: '確認之後不再通知，仍會累計次數。' },
+  acknowledge: { title: '確認告警', confirm: '標記為已確認', description: '確認之後不再通知，仍會累計次數。處理完請結案，否則之後的攻擊也不會通知。' },
   resolve: { title: '結案', confirm: '結案', description: '結案後，之後再發生會開新的告警。' },
 }
 
