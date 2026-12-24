@@ -22,11 +22,15 @@ public sealed partial class WebhookNotificationSender(
         catch (Exception ex) when (!cancel.IsCancellationRequested)
         {
             // 通知失敗不得影響警報本身（含逾時）。
-            LogFailed(logger, ex, notification.TenantId, notification.Subject);
+            // 例外訊息可能帶網址，只記分類。
+            var cause = ex is HttpRequestException { StatusCode: { } status }
+                ? $"HTTP {(int)status}"
+                : ex.GetType().Name;
+            LogFailed(logger, notification.TenantId, notification.Subject, cause);
             return false;
         }
     }
 
-    [LoggerMessage(LogLevel.Error, "Webhook notification for tenant {TenantId} failed: {Subject}")]
-    private static partial void LogFailed(ILogger logger, Exception exception, string tenantId, string subject);
+    [LoggerMessage(LogLevel.Error, "Webhook notification for tenant {TenantId} failed: {Subject} ({Cause})")]
+    private static partial void LogFailed(ILogger logger, string tenantId, string subject, string cause);
 }

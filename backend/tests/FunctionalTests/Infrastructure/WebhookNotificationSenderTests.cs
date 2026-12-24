@@ -4,6 +4,7 @@ using ApiKeyManagement.SharedKernel.Contracts;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
@@ -49,6 +50,32 @@ public class WebhookNotificationSenderTests
         services.GetRequiredService<INotificationSender>().Should().BeOfType(expected);
     }
 
+    // 網址常內含權杖：成功與失敗都不得寫進日誌。
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(null)]
+    public async Task TheUrl_NeverReachesTheLog(HttpStatusCode? status)
+    {
+        var log = new CapturingLoggerProvider();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Notifications:WebhookUrl"] = "https://hooks.example.test/T0/topsecret?token=topsecret",
+            })
+            .Build();
+        var collection = new ServiceCollection()
+            .AddLogging(logging => logging.AddProvider(log).SetMinimumLevel(LogLevel.Trace))
+            .AddNotifications(configuration);
+        collection.AddHttpClient(nameof(WebhookNotificationSender))
+            .ConfigurePrimaryHttpMessageHandler(() => new StubHandler(status));
+        await using var services = collection.BuildServiceProvider();
+
+        await services.GetRequiredService<INotificationSender>().SendAsync(Sample);
+
+        log.Entries.Should().NotContain(e => e.Message.Contains("topsecret", StringComparison.Ordinal));
+    }
+
     private static WebhookNotificationSender Sender(StubHandler handler) => new(
         new StubFactory(handler), new Uri("http://localhost/hook"),
         NullLogger<WebhookNotificationSender>.Instance);
@@ -58,7 +85,8 @@ public class WebhookNotificationSenderTests
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
-    private sealed class StubHandler(HttpStatusCode status) : HttpMessageHandler
+    /// <param name="status">Null fails the connection with a message that repeats the address.</param>
+    private sealed class StubHandler(HttpStatusCode? status) : HttpMessageHandler
     {
         public string Body { get; private set; } = string.Empty;
 
@@ -66,7 +94,9 @@ public class WebhookNotificationSenderTests
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
-            return new HttpResponseMessage(status);
+            return status is { } code
+                ? new HttpResponseMessage(code)
+                : throw new HttpRequestException($"Cannot reach {request.RequestUri}");
         }
     }
 }
