@@ -200,7 +200,7 @@ const environments = [
             </UBadge>
           </p>
           <p class="break-all font-mono text-xs text-neutral-600">
-            {{ key.credentialType === 'Signature' ? `公鑰指紋 ${key.publicKeyThumbprint}` : `${key.keyPrefix} ${key.truncatedKey}` }}
+            {{ keyIdentity(key) }}
           </p>
           <p class="break-words text-sm text-neutral-600">
             {{ usage(key) }}

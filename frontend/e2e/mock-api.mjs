@@ -42,6 +42,12 @@ const keys = [
   makeKey(7, 'pause-me', 'Rotating', { scopes: ['archive:read'], consumerId: reportConsumerId }),
   makeKey(8, 'grace-limit', 'Active', { scopes: ['archive:read'], consumerId: reportConsumerId }),
 ]
+const suspendable = (key, bySecurity) => ['Active', 'Rotating'].includes(key.lifecycleStatus)
+  || (key.lifecycleStatus === 'Suspended' && bySecurity && !key.suspendedBySecurity)
+// api-spec.md §3.2.5：同一次輪替的另一把。
+const rotationPartner = key => key.successorKeyId
+  ? keys.find(k => k.keyId === key.successorKeyId)
+  : keys.find(k => k.keyId === key.predecessorKeyId && k.successorKeyId === key.keyId)
 const alerts = [{
   alertId: '66666666-6666-4666-8666-666666666666', tenantId, ruleId: 'r1', ruleName: 'High Frequency Auth Failure',
   keyId: keys[1].keyId, severity: 'High', status: 'Open', detectedAt: iso(-3600_000),
@@ -446,15 +452,15 @@ createServer(async (request, response) => {
       return send(response, 200, { keyId: key.keyId, lifecycleStatus: 'Revoked' })
     }
     const bySecurity = ['PlatformAdmin', 'SecurityAdmin'].includes(claims.role)
-    if (match[2] === 'suspend' && key.lifecycleStatus === 'Rotating') {
-      key.statusBeforeSuspension = key.lifecycleStatus
-      Object.assign(key, { lifecycleStatus: 'Suspended', suspendedBySecurity: bySecurity })
-      return send(response, 200, key)
-    }
-    // 資安層級把租戶下的暫停升級。
-    if (match[2] === 'suspend' && key.lifecycleStatus === 'Suspended' && bySecurity && !key.suspendedBySecurity) {
-      key.suspendedBySecurity = true
-      return send(response, 200, key)
+    // 資安層級也可以把租戶下的暫停升級。
+    if (match[2] === 'suspend' && suspendable(key, bySecurity)) {
+      const partner = body.includeRotationPair ? rotationPartner(key) : undefined
+      const paired = partner && suspendable(partner, bySecurity) ? partner : undefined
+      for (const target of paired ? [key, paired] : [key]) {
+        if (target.lifecycleStatus !== 'Suspended') target.statusBeforeSuspension = target.lifecycleStatus
+        Object.assign(target, { lifecycleStatus: 'Suspended', suspendedBySecurity: bySecurity })
+      }
+      return send(response, 200, { ...key, pairedKeyId: paired?.keyId ?? null })
     }
     // 只恢復在這裡暫停的金鑰：預先放好的 Suspended 金鑰用來測 API 錯誤的顯示。
     if (match[2] === 'resume' && key.statusBeforeSuspension) {
@@ -475,8 +481,9 @@ createServer(async (request, response) => {
       if (signature.errorCode) return fail(response, signature.status, signature.errorCode)
       key.lifecycleStatus = 'Rotating'
       const next = makeKey(keys.length + 1, key.name, 'Active', {
-        scopes: key.scopes, grantId, consumerId: key.consumerId, ...signature.fields,
+        scopes: key.scopes, grantId, consumerId: key.consumerId, predecessorKeyId: key.keyId, ...signature.fields,
       })
+      key.successorKeyId = next.keyId
       keys.push(next)
       const newKey = signed ? next : { ...next, rawKey: 'apk_fake_rotated_0000000000NOTAREALKEY_0000' }
       return send(response, 200, { oldKey: key, newKey })

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { login } from './login'
+import { login, tenantId } from './login'
 
 const menu = (page: Page) => page.getByRole('navigation', { name: '主選單' })
 
@@ -386,4 +386,101 @@ test('安全事件告警設定：SecurityAdmin 唯讀；兩塊設定各自載入
   await page.reload()
   await expect(section.getByRole('group')).toHaveCount(4)
   await expect(grace).toHaveCount(0)
+})
+
+test.describe('暫停輪替中的金鑰', () => {
+  const consumerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+
+  async function openKeys(page: Page) {
+    await login(page)
+    await menu(page).getByRole('link', { name: '金鑰', exact: true }).click()
+  }
+
+  /** 用介面的工作階段建立金鑰，需要時再輪替一次。 */
+  async function seedKey(page: Page, name: string, rotate: boolean) {
+    const headers = { origin: new URL(page.url()).origin }
+    const post = async (url: string, data: object) => {
+      const response = await page.request.post(`/api/bff/tenants/${tenantId}${url}`, { headers, data })
+      expect(response.ok()).toBe(true)
+      return response.json()
+    }
+    const old = await post(`/consumers/${consumerId}/keys`, { name, environment: 'Sandbox', scopes: ['archive:read'] })
+    const successor = rotate ? (await post(`/keys/${old.keyId}/rotate`, { gracePeriod: 'PT24H' })).newKey : undefined
+    return { old, successor }
+  }
+
+  const rowOf = (page: Page, keyId: string) =>
+    page.getByTestId('key-row').filter({ has: page.locator(`a[href="/keys/${keyId}"]`) })
+
+  async function confirmSuspend(page: Page) {
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('textbox', { name: '原因' }).fill('金鑰外洩')
+    const sent = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/suspend'))
+    await dialog.getByRole('button', { name: '確認暫停' }).click()
+    const body = (await sent).postDataJSON()
+    await expect(dialog).toBeHidden()
+    return body
+  }
+
+  test('從舊的那把：沒選不能送出，選兩把都暫停', async ({ page }) => {
+    await openKeys(page)
+    const { old, successor } = await seedKey(page, 'pair-from-old', true)
+    await page.getByRole('button', { name: '查詢' }).click()
+    await rowOf(page, old.keyId).getByRole('button', { name: '暫停' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('這把金鑰正在輪替，另一把仍可使用')
+    await expect(dialog).toContainText(`另一把是新的金鑰：${successor.keyPrefix} ${successor.truncatedKey}`)
+    await expect(dialog.getByRole('radio', { checked: true })).toHaveCount(0)
+    await dialog.getByRole('textbox', { name: '原因' }).fill('金鑰外洩')
+    await expect(dialog.getByRole('button', { name: '確認暫停' })).toBeDisabled()
+    await dialog.getByRole('radio', { name: '兩把都暫停' }).click()
+    expect(await confirmSuspend(page)).toEqual({ reason: '金鑰外洩', includeRotationPair: true })
+
+    await expect(rowOf(page, old.keyId)).toContainText('已暫停')
+    await expect(rowOf(page, successor.keyId)).toContainText('已暫停')
+  })
+
+  test('從新的那把（明細頁）：只暫停這一把', async ({ page }) => {
+    await openKeys(page)
+    const { old, successor } = await seedKey(page, 'pair-from-new', true)
+    await page.getByRole('button', { name: '查詢' }).click()
+    await rowOf(page, successor.keyId).getByRole('link', { name: '詳情' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('pair-from-new')
+    await page.getByRole('button', { name: '暫停' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText(`另一把是舊的金鑰：${old.keyPrefix} ${old.truncatedKey}`)
+    await dialog.getByRole('radio', { name: '只暫停這一把' }).click()
+    expect(await confirmSuspend(page)).toEqual({ reason: '金鑰外洩', includeRotationPair: false })
+    await expect(page.getByRole('button', { name: '恢復' })).toBeVisible()
+
+    await page.getByRole('link', { name: '回金鑰列表' }).click()
+    await expect(rowOf(page, old.keyId)).toContainText('輪替中')
+  })
+
+  test('沒有輪替時畫面與送出的內容不變', async ({ page }) => {
+    await openKeys(page)
+    const { old } = await seedKey(page, 'no-pair', false)
+    await page.getByRole('button', { name: '查詢' }).click()
+    await rowOf(page, old.keyId).getByRole('button', { name: '暫停' }).click()
+    expect(await confirmSuspend(page)).toEqual({ reason: '金鑰外洩' })
+    await expect(rowOf(page, old.keyId)).toContainText('已暫停')
+  })
+
+  test('讀不到另一把時顯示錯誤、不能送出，重試後可選', async ({ page }) => {
+    await openKeys(page)
+    const { old, successor } = await seedKey(page, 'pair-unreadable', true)
+    await page.getByRole('button', { name: '查詢' }).click()
+    await page.route(`**/keys/${successor.keyId}`, route => route.fulfill({ status: 500, json: { errorCode: 'INTERNAL_ERROR' } }))
+    await rowOf(page, old.keyId).getByRole('button', { name: '暫停' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('alert')).toContainText('INTERNAL_ERROR')
+    await dialog.getByRole('textbox', { name: '原因' }).fill('金鑰外洩')
+    await expect(dialog.getByRole('button', { name: '確認暫停' })).toBeDisabled()
+    await page.unroute(`**/keys/${successor.keyId}`)
+    await dialog.getByRole('button', { name: '重新整理' }).click()
+    await expect(dialog.getByRole('radio')).toHaveCount(2)
+  })
 })

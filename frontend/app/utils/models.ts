@@ -237,3 +237,10 @@ export interface AccessGrant {
   createdAt: string
   updatedAt: string
 }
+
+/** 列表上辨認金鑰用的識別。 */
+export function keyIdentity(key: Pick<KeySummary, 'credentialType' | 'publicKeyThumbprint' | 'keyPrefix' | 'truncatedKey'>): string {
+  return key.credentialType === 'Signature'
+    ? `公鑰指紋 ${key.publicKeyThumbprint}`
+    : `${key.keyPrefix} ${key.truncatedKey ?? ''}`
+}

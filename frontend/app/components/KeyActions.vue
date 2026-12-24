@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { MAX_GRACE_DAYS, checkGraceHours, checkReason, toHourDuration } from '~~/shared/utils/validation'
 import { keyActions, type KeyAction, type KeyStatus } from '~~/shared/utils/roles'
+import { findRotationPartner } from '~~/shared/utils/rotation'
 import { usableGrants } from '~~/shared/utils/grant'
 import { checkPublicKey, parsePublicKey } from '~~/shared/utils/signing-key'
-import type { CredentialType, IssuedKey, PlatformSettings } from '~/utils/models'
+import type { CredentialType, IssuedKey, KeyDetail, PlatformSettings } from '~/utils/models'
 
 const props = defineProps<{
   keyId: string
@@ -55,6 +56,29 @@ const graceHelp = computed(() => maxGraceDays.value
   ? `預設 24 小時；最長 ${maxGraceDays.value} 天（${maxGraceDays.value * 24} 小時）。`
   : '預設 24 小時；7 天為 168 小時。')
 
+// 暫停輪替中的一把時另一把仍能用，要讓操作者明確選擇。
+const readKey = (keyId: string) => api<KeyDetail>(path(`/keys/${encodeURIComponent(keyId)}`))
+const partner = useResource(async () => findRotationPartner(
+  await readKey(props.keyId),
+  readKey,
+  other => keyActions(user.value?.role, other.lifecycleStatus, other.suspendedBySecurity).includes('suspend'),
+))
+const scope = ref<'single' | 'pair'>()
+// 資安層級接手時，另一把可能早已被租戶暫停，不能說它還能用。
+const partnerSuspended = computed(() => partner.data.value?.key.lifecycleStatus === 'Suspended')
+const scopeItems = computed(() => [
+  {
+    label: '只暫停這一把',
+    value: 'single',
+    description: partnerSuspended.value
+      ? '另一把維持租戶暫停，租戶管理員可以自行恢復'
+      : '另一把繼續提供服務，適合只有這一把外洩時',
+  },
+  { label: '兩把都暫停', value: 'pair', description: '使用這組金鑰的服務會立即中斷' },
+])
+const unanswered = computed(() => active.value === 'suspend'
+  && (partner.loading.value || partner.error.value !== null || (partner.data.value !== null && !scope.value)))
+
 const description = computed(() => {
   if (!active.value) return ''
   if (active.value === 'suspend' && props.status === 'Suspended') {
@@ -73,6 +97,8 @@ function start(action: KeyAction) {
   graceHours.value = 24
   grant.value = 'keep'
   publicKey.value = ''
+  scope.value = undefined
+  if (action === 'suspend') partner.reload()
   if (action === 'rotate') {
     grants.reload()
     settings.reload()
@@ -92,7 +118,12 @@ function checkInput(action: KeyAction): string | null {
 }
 
 function requestBody(action: KeyAction) {
-  if (META[action].needsReason) return { reason: reason.value.trim() }
+  if (META[action].needsReason) {
+    return {
+      reason: reason.value.trim(),
+      ...(action === 'suspend' && partner.data.value && { includeRotationPair: scope.value === 'pair' }),
+    }
+  }
   if (action !== 'rotate') return undefined
   return {
     gracePeriod: toHourDuration(graceHours.value),
@@ -137,7 +168,7 @@ async function run() {
       :description="description"
       :confirm-label="`確認${META[active].label}`"
       :danger="META[active].danger"
-      :disabled="active === 'revoke' && !confirmed"
+      :disabled="(active === 'revoke' && !confirmed) || unanswered"
       :pending="form.pending.value"
       :invalid="form.invalid.value"
       :error="form.error.value"
@@ -156,6 +187,29 @@ async function run() {
           :maxlength="1000"
         />
       </UFormField>
+      <template v-if="active === 'suspend'">
+        <ErrorAlert
+          :error="partner.error.value"
+          @retry="partner.reload()"
+        />
+        <div
+          v-if="!partner.loading.value && partner.data.value"
+          class="space-y-2"
+          data-testid="rotation-partner"
+        >
+          <p class="text-sm font-medium">
+            {{ partnerSuspended ? '這把金鑰正在輪替，另一把目前由租戶暫停' : '這把金鑰正在輪替，另一把仍可使用' }}
+          </p>
+          <p class="break-all text-sm text-neutral-600">
+            另一把是{{ partner.data.value.side === 'new' ? '新' : '舊' }}的金鑰：<span class="font-mono">{{ keyIdentity(partner.data.value.key) }}</span>
+          </p>
+          <URadioGroup
+            v-model="scope"
+            :items="scopeItems"
+            aria-label="暫停範圍"
+          />
+        </div>
+      </template>
       <UFormField
         v-if="active === 'rotate'"
         label="寬限期（小時）"
