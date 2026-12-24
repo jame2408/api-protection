@@ -64,7 +64,8 @@ Event:    KeyRotationInitiated { oldKeyId, newKeyId, graceDeadline }
 Side Effect:
   1. 設定 Key A.successorKeyId = Key B.id
   2. 設定 Key B.predecessorKeyId = Key A.id
-  3. 設定 Key A.graceDeadline = now + gracePeriod（或系統預設值）
+  3. 設定 Key A.graceDeadline = now + gracePeriod（或系統預設值 24 小時）
+     gracePeriod 超過平台設定 maxGracePeriodDays → VALIDATION_ERROR:grace_period_invalid
   4. ApiKeyFactory 產生 Key B 的金鑰材料
   5. 同一交易內為 Key B 建立 AccessPolicy，複製 Key A 的 IP 白名單與速率限制（I2: Partnership）
      Key A 查無 policy → POLICY_NOT_FOUND

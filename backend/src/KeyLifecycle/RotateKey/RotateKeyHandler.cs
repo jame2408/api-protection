@@ -11,6 +11,7 @@ public class RotateKeyHandler(
     KeyGrantGuard grantGuard,
     CredentialRequirement credentialRequirement,
     IAccessPolicyService accessPolicyService,
+    IPlatformSettingsReader settingsReader,
     IApiKeyHasher keyHasher,
     TimeProvider clock
 ) : IRotateKeyHandler
@@ -35,8 +36,10 @@ public class RotateKeyHandler(
         if (command.ActorConsumerId is not null && command.ActorConsumerId != keyA.ConsumerId)
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.Forbidden);
 
+        // 上限是平台設定，只在新的輪替套用；已在寬限期內的金鑰不受影響。
         if (command.GracePeriod is { } grace
-            && (grace <= TimeSpan.Zero || grace > TimeSpan.FromDays(ApiKey.GetMaxValidityDays())))
+            && (grace <= TimeSpan.Zero
+                || grace > TimeSpan.FromDays((await settingsReader.ReadAsync(cancel)).MaxGracePeriodDays)))
         {
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.ValidationErrorGracePeriodInvalid);
         }

@@ -56,6 +56,36 @@ public class KeyHardeningTests(MessagingFixture fixture)
             .Should().Be(1));
     }
 
+    [Theory]
+    [InlineData(null, "P7D", HttpStatusCode.OK)]
+    [InlineData(null, "P7DT1S", HttpStatusCode.BadRequest)]
+    [InlineData(30, "P30D", HttpStatusCode.OK)]
+    [InlineData(30, "P31D", HttpStatusCode.BadRequest)]
+    public async Task Rotation_IsBoundedByTheConfiguredMaximumGracePeriod(
+        int? configured, string gracePeriod, HttpStatusCode expected)
+    {
+        await ResetSettingsAsync();
+        var seed = await SeedAsync();
+        using var client = PlatformClient();
+        try
+        {
+            if (configured is { } days)
+                await ShouldSucceedAsync(client.PutAsJsonAsync(SettingsUrl, Settings("0", maxGrace: days)));
+            var key = await CreateKeyAsync(client, seed);
+
+            using var response = await client.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/rotate", new { gracePeriod });
+
+            if (expected == HttpStatusCode.OK)
+                response.StatusCode.Should().Be(expected);
+            else
+                await ShouldFailAsync(response, expected, "VALIDATION_ERROR:grace_period_invalid");
+        }
+        finally
+        {
+            await ResetSettingsAsync();
+        }
+    }
+
     private const string SettingsUrl = "/api/v1/admin/settings";
 
     [Fact]

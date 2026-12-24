@@ -704,7 +704,7 @@ JWT Claims：
 
 | 欄位 | 類型 | 必填 | 說明 |
 |:-----|:-----|:-----|:-----|
-| `gracePeriod` | Duration | 否 | 新舊金鑰並行的寬限期，未提供則使用系統預設值（24 小時） |
+| `gracePeriod` | Duration | 否 | 新舊金鑰並行的寬限期，未提供則使用系統預設值（24 小時）；上限為平台設定 `maxGracePeriodDays`（§3.7，預設 7 天） |
 | `grantId` | UUID | 否 | 未提供時沿用原金鑰的授權（§3.6） |
 
 **Response `200 OK`：**
@@ -748,7 +748,7 @@ JWT Claims：
 | ROTATION_IN_PROGRESS | 409 | 同 Consumer + Environment 下已有 Rotating 金鑰（INV-4） |
 | KEY_ALREADY_EXPIRED | 409 | 金鑰已到期，無法輪替 |
 | POLICY_NOT_FOUND | 409 | 原金鑰查無存取策略（資料異常） |
-| VALIDATION_ERROR | 400 | `gracePeriod` 格式錯誤、非正值或超過 365 天 |
+| VALIDATION_ERROR | 400 | `gracePeriod` 格式錯誤、非正值或超過 `maxGracePeriodDays` |
 
 ---
 
