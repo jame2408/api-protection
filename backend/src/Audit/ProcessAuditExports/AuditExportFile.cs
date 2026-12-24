@@ -4,13 +4,14 @@ using ApiKeyManagement.Audit.Domain;
 namespace ApiKeyManagement.Audit.ProcessAuditExports;
 
 /// <summary>Writes an export's text as chunks small enough to stay off the large object heap.</summary>
-internal sealed class AuditExportFile(IAuditExportJobRepository jobs, Guid jobId)
+internal sealed class AuditExportFile(IAuditExportJobRepository jobs, Guid fileId, Guid jobId)
 {
     // 門檻是 85,000 bytes：在記憶體中每字元 2 bytes，寫成 UTF-8 最多 3 bytes。
     public const int MaxChunkLength = 24_000;
 
     private readonly StringBuilder _pending = new();
-    private int _sequence;
+
+    public int ChunkCount { get; private set; }
 
     public async Task AppendAsync(string text, CancellationToken cancel)
     {
@@ -28,7 +29,16 @@ internal sealed class AuditExportFile(IAuditExportJobRepository jobs, Guid jobId
 
     private async Task WriteAsync(int length, CancellationToken cancel)
     {
-        await jobs.AppendChunkAsync(jobId, _sequence++, _pending.ToString(0, length), cancel);
+        await jobs.AppendChunkAsync(
+            new AuditExportChunk
+            {
+                FileId = fileId,
+                JobId = jobId,
+                Sequence = ChunkCount,
+                Content = _pending.ToString(0, length),
+            },
+            cancel);
+        ChunkCount++;
         _pending.Remove(0, length);
     }
 }

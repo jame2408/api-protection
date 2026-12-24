@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using ApiKeyManagement.Audit.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,23 +44,30 @@ public class AuditExportJobRepository(AppDbContext db) : IAuditExportJobReposito
         return db.AuditExportJobs.SingleOrDefaultAsync(j => j.Id == id, cancel);
     }
 
-    public Task AppendChunkAsync(Guid id, int sequence, string content, CancellationToken cancel = default)
+    public Task AppendChunkAsync(AuditExportChunk chunk, CancellationToken cancel = default)
         // 不進變更追蹤：否則整份檔案仍會留在記憶體。
         => db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO "AuditExportChunks" ("JobId", "Sequence", "Content") VALUES ({id}, {sequence}, {content})
+            INSERT INTO "AuditExportChunks" ("FileId", "Sequence", "JobId", "Content")
+            VALUES ({chunk.FileId}, {chunk.Sequence}, {chunk.JobId}, {chunk.Content})
             """,
             cancel);
 
-    public Task DeleteChunksAsync(Guid id, CancellationToken cancel = default)
-        => db.AuditExportChunks.Where(c => c.JobId == id).ExecuteDeleteAsync(cancel);
+    public Task DeleteFileAsync(Guid fileId, CancellationToken cancel = default)
+        => db.AuditExportChunks.Where(c => c.FileId == fileId).ExecuteDeleteAsync(cancel);
 
-    public IAsyncEnumerable<string> ReadChunksAsync(Guid id)
-        => db.AuditExportChunks.AsNoTracking()
-            .Where(c => c.JobId == id)
-            .OrderBy(c => c.Sequence)
-            .Select(c => c.Content)
-            .AsAsyncEnumerable();
+    public async IAsyncEnumerable<string> ReadFileAsync(
+        Guid fileId, int chunkCount, [EnumeratorCancellation] CancellationToken cancel = default)
+    {
+        for (var sequence = 0; sequence < chunkCount; sequence++)
+        {
+            yield return await db.AuditExportChunks
+                .Where(c => c.FileId == fileId && c.Sequence == sequence)
+                .Select(c => c.Content)
+                .SingleOrDefaultAsync(cancel)
+                ?? throw new InvalidOperationException($"Export file {fileId} has no piece {sequence}.");
+        }
+    }
 
     public Task SaveChangesAsync(CancellationToken cancel = default) => db.SaveChangesAsync(cancel);
 }

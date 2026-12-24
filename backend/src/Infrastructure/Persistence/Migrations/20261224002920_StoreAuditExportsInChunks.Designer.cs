@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261223191910_StoreAuditExportsInChunks")]
+    [Migration("20261224002920_StoreAuditExportsInChunks")]
     partial class StoreAuditExportsInChunks
     {
         /// <inheritdoc />
@@ -157,7 +157,7 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("ApiKeyManagement.Audit.Domain.AuditExportChunk", b =>
                 {
-                    b.Property<Guid>("JobId")
+                    b.Property<Guid>("FileId")
                         .HasColumnType("uuid");
 
                     b.Property<int>("Sequence")
@@ -167,7 +167,12 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.HasKey("JobId", "Sequence");
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("FileId", "Sequence");
+
+                    b.HasIndex("JobId");
 
                     b.ToTable("AuditExportChunks", (string)null);
                 });
@@ -176,6 +181,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("ChunkCount")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
@@ -189,6 +197,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<string>("FailureReason")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Format")
                         .IsRequired()

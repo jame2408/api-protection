@@ -14,9 +14,13 @@ public enum AuditExportFormat
     Csv
 }
 
-/// <summary>One piece of an export's file; the pieces in order are the file.</summary>
+/// <summary>
+/// One piece of a file. Every attempt writes a file of its own, so that attempts never touch each other's
+/// pieces; the job names the one that counts.
+/// </summary>
 public sealed class AuditExportChunk
 {
+    public Guid FileId { get; init; }
     public Guid JobId { get; init; }
     public int Sequence { get; init; }
     public string Content { get; init; } = string.Empty;
@@ -41,6 +45,11 @@ public sealed class AuditExportJob
     public AuditExportStatus Status { get; private set; } = AuditExportStatus.Processing;
     public DateTimeOffset? CompletedAt { get; private set; }
 
+    /// <summary>The finished file; null until the job completes.</summary>
+    public Guid? FileId { get; private set; }
+
+    public int ChunkCount { get; private set; }
+
     public int FailedAttempts { get; private set; }
 
     /// <summary>Why a <see cref="AuditExportStatus.Failed"/> job was given up; shown to the requester.</summary>
@@ -61,8 +70,10 @@ public sealed class AuditExportJob
             Fail(reason, now);
     }
 
-    public void Complete(DateTimeOffset now)
+    public void Complete(Guid fileId, int chunkCount, DateTimeOffset now)
     {
+        FileId = fileId;
+        ChunkCount = chunkCount;
         CompletedAt = now;
         Status = AuditExportStatus.Completed;
     }

@@ -22,12 +22,15 @@ public interface IAuditExportJobRepository
     Task<AuditExportJob?> ReloadAsync(Guid id, CancellationToken cancel = default);
 
     /// <summary>Stored at once, independent of <see cref="SaveChangesAsync"/>.</summary>
-    Task AppendChunkAsync(Guid id, int sequence, string content, CancellationToken cancel = default);
+    Task AppendChunkAsync(AuditExportChunk chunk, CancellationToken cancel = default);
 
-    Task DeleteChunksAsync(Guid id, CancellationToken cancel = default);
+    Task DeleteFileAsync(Guid fileId, CancellationToken cancel = default);
 
-    /// <summary>The file piece by piece, never held as a whole.</summary>
-    IAsyncEnumerable<string> ReadChunksAsync(Guid id);
+    /// <summary>
+    /// The file piece by piece, never held as a whole. No connection is held between two pieces: how fast
+    /// they are taken is up to the client. Throws when a piece is missing, for instance purged meanwhile.
+    /// </summary>
+    IAsyncEnumerable<string> ReadFileAsync(Guid fileId, int chunkCount, CancellationToken cancel = default);
 
     Task SaveChangesAsync(CancellationToken cancel = default);
 }

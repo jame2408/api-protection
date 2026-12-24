@@ -23,14 +23,15 @@ public class AuditExportFailureTests
 
         var first = await handler.HandleAsync();
 
-        first.Value.Should().Be(new ProcessAuditExportsResponse(1, 0));
+        (first.Value.Completed, first.Value.Failed).Should().Be((1, 0));
+        first.Value.Errors.Should().ContainSingle().Which.Should().BeOfType<TimeoutException>();
         healthy.Status.Should().Be(AuditExportStatus.Completed);
         broken.Status.Should().Be(AuditExportStatus.Processing);
 
         await handler.HandleAsync();
         var third = await handler.HandleAsync();
 
-        third.Value.Should().Be(new ProcessAuditExportsResponse(0, 1));
+        (third.Value.Completed, third.Value.Failed).Should().Be((0, 1));
         broken.Status.Should().Be(AuditExportStatus.Failed);
         broken.FailureReason.Should().Contain("TimeoutException").And.NotContain("query timed out");
         _notifications.Sent.Should().ContainSingle().Which.TenantId.Should().Be("healthy");
@@ -44,9 +45,41 @@ public class AuditExportFailureTests
 
         var result = await handler.HandleAsync();
 
-        result.Value.Should().Be(new ProcessAuditExportsResponse(0, 1));
+        (result.Value.Completed, result.Value.Failed).Should().Be((0, 1));
+        result.Value.Errors.Should().BeEmpty("being over the limit is the requester's to solve");
         job.Status.Should().Be(AuditExportStatus.Failed);
         job.FailureReason.Should().Contain("100000");
+        _chunks.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ASaveWhoseReplyWasLost_KeepsTheFinishedFile()
+    {
+        var job = Job("lost-reply");
+        var handler = Handler([job], _ => [], onSave: () => throw new TimeoutException("no reply"));
+
+        var result = await handler.HandleAsync();
+
+        result.Value.Completed.Should().Be(1);
+        job.Status.Should().Be(AuditExportStatus.Completed);
+        _chunks.Should().HaveCount(job.ChunkCount).And.OnlyContain(c => c.FileId == job.FileId);
+        _notifications.Sent.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task AFailedAttempt_LeavesNoPiecesBehind()
+    {
+        var job = Job("broken");
+        var handler = Handler([job], _ => [], onSave: () =>
+        {
+            // 存檔確實沒有成功。
+            typeof(AuditExportJob).GetProperty(nameof(AuditExportJob.Status))!.SetValue(job, AuditExportStatus.Processing);
+            throw new TimeoutException("not saved");
+        });
+
+        var attempt = () => handler.HandleAsync();
+
+        await attempt.Should().ThrowAsync<TimeoutException>("recording the attempt fails as well");
         _chunks.Should().BeEmpty();
     }
 
@@ -66,12 +99,13 @@ public class AuditExportFailureTests
     }
 
     private ProcessAuditExportsHandler Handler(
-        List<AuditExportJob> jobs, Func<string, IReadOnlyList<AuditEntry>> list, int count = 0)
-        => new(new FakeJobs(jobs, _chunks), new FakeEntries(list, count), _notifications, TimeProvider.System);
+        List<AuditExportJob> jobs, Func<string, IReadOnlyList<AuditEntry>> list, int count = 0, Action? onSave = null)
+        => new(new FakeJobs(jobs, _chunks, onSave), new FakeEntries(list, count), _notifications, TimeProvider.System);
 
     private static AuditExportJob Job(string tenantId) => new() { Id = Guid.NewGuid(), TenantId = tenantId };
 
-    private sealed class FakeJobs(List<AuditExportJob> jobs, List<AuditExportChunk> chunks) : IAuditExportJobRepository
+    private sealed class FakeJobs(List<AuditExportJob> jobs, List<AuditExportChunk> chunks, Action? onSave)
+        : IAuditExportJobRepository
     {
         public Task<bool> TryAddAsync(
             AuditExportJob job, int maxProcessing, CancellationToken cancel = default)
@@ -88,21 +122,26 @@ public class AuditExportFailureTests
         public Task<AuditExportJob?> ReloadAsync(Guid id, CancellationToken cancel = default)
             => Task.FromResult(jobs.SingleOrDefault(j => j.Id == id));
 
-        public Task AppendChunkAsync(Guid id, int sequence, string content, CancellationToken cancel = default)
+        public Task AppendChunkAsync(AuditExportChunk chunk, CancellationToken cancel = default)
         {
-            chunks.Add(new AuditExportChunk { JobId = id, Sequence = sequence, Content = content });
+            chunks.Add(chunk);
             return Task.CompletedTask;
         }
 
-        public Task DeleteChunksAsync(Guid id, CancellationToken cancel = default)
+        public Task DeleteFileAsync(Guid fileId, CancellationToken cancel = default)
         {
-            chunks.RemoveAll(c => c.JobId == id);
+            chunks.RemoveAll(c => c.FileId == fileId);
             return Task.CompletedTask;
         }
 
-        public IAsyncEnumerable<string> ReadChunksAsync(Guid id) => throw new NotSupportedException();
+        public IAsyncEnumerable<string> ReadFileAsync(Guid fileId, int chunkCount, CancellationToken cancel = default)
+            => throw new NotSupportedException();
 
-        public Task SaveChangesAsync(CancellationToken cancel = default) => Task.CompletedTask;
+        public Task SaveChangesAsync(CancellationToken cancel = default)
+        {
+            onSave?.Invoke();
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeEntries(Func<string, IReadOnlyList<AuditEntry>> list, int count) : IAuditEntryRepository

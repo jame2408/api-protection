@@ -31,7 +31,7 @@ public class AuditExportChunkConfiguration : IEntityTypeConfiguration<AuditExpor
     public void Configure(EntityTypeBuilder<AuditExportChunk> builder)
     {
         builder.ToTable("AuditExportChunks");
-        builder.HasKey(c => new { c.JobId, c.Sequence });
+        builder.HasKey(c => new { c.FileId, c.Sequence });
         builder.HasOne<AuditExportJob>().WithMany().HasForeignKey(c => c.JobId);
     }
 }

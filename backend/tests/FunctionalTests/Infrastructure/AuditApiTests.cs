@@ -153,6 +153,26 @@ public class AuditApiTests(MessagingFixture fixture)
     }
 
     [Fact]
+    public async Task Export_WithAMissingPiece_NeverLooksComplete()
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        var job = new AuditExportJob { Id = Guid.NewGuid(), TenantId = tenantId, RequestedBy = "admin" };
+        job.Complete(Guid.NewGuid(), chunkCount: 2, DateTimeOffset.UtcNow);
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.AuditExportJobs.Add(job);
+            db.AuditExportChunks.Add(new AuditExportChunk { FileId = job.FileId!.Value, JobId = job.Id, Content = "[" });
+            await db.SaveChangesAsync();
+        }
+
+        using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
+        var download = () => client.GetStringAsync($"/api/v1/tenants/{tenantId}/audit-logs/exports/exp-{job.Id}");
+
+        await download.Should().ThrowAsync<Exception>();
+    }
+
+    [Fact]
     public async Task Export_Json_HasTheSearchEntryShape()
     {
         using var document = JsonDocument.Parse(await ExportAsync("JSON", "=kept as is"));
@@ -238,8 +258,10 @@ public class AuditApiTests(MessagingFixture fixture)
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.AuditExportJobs.AddRange(old, recent);
             db.AuditExportChunks.AddRange(
-                new AuditExportChunk { JobId = old.Id, Content = "[]" },
-                new AuditExportChunk { JobId = recent.Id, Content = "[]" });
+                new AuditExportChunk { FileId = old.FileId!.Value, JobId = old.Id, Content = "[]" },
+                new AuditExportChunk { FileId = recent.FileId!.Value, JobId = recent.Id, Content = "[]" },
+                // 行程中斷時留下、不屬於結果的檔案。
+                new AuditExportChunk { FileId = Guid.NewGuid(), JobId = recent.Id, Content = "[" });
             await db.SaveChangesAsync();
 
             await scope.ServiceProvider.GetRequiredService<DataRetention>().PurgeAsync();
@@ -262,7 +284,7 @@ public class AuditApiTests(MessagingFixture fixture)
     private static AuditExportJob Completed(string tenantId, DateTimeOffset at)
     {
         var job = new AuditExportJob { Id = Guid.NewGuid(), TenantId = tenantId, RequestedBy = "admin" };
-        job.Complete(at);
+        job.Complete(Guid.NewGuid(), chunkCount: 1, at);
 
         return job;
     }

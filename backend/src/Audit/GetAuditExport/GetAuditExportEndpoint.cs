@@ -52,13 +52,20 @@ public static class GetAuditExportEndpoint
                     ? ("text/csv; charset=utf-8", "csv")
                     : ("application/json; charset=utf-8", "json");
 
+                // 送出標頭前先取得第一段，資料庫有問題時才回得了 503。
+                var pieces = content.GetAsyncEnumerator(cancel);
+                await pieces.MoveNextAsync();
+
                 return Results.Stream(
                     async body =>
                     {
                         // 以小緩衝區邊轉碼邊送，不為每段另配一份 byte[]。
+                        // 中途缺段會丟例外、中斷連線，用戶端不會把不完整的檔案當成完整的。
+                        await using var _ = pieces;
                         await using var writer = new StreamWriter(body, new UTF8Encoding(false), leaveOpen: true);
-                        await foreach (var chunk in content.WithCancellation(cancel))
-                            await writer.WriteAsync(chunk.AsMemory(), cancel);
+                        do
+                            await writer.WriteAsync(pieces.Current.AsMemory(), cancel);
+                        while (await pieces.MoveNextAsync());
                     },
                     contentType,
                     $"audit-{export.ExportId}.{extension}");
