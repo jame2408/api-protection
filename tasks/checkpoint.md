@@ -27,9 +27,10 @@
 - **Wave 25**（2026-12-24，ADR-040）：安全事件告警（四種規則、門檻與冷卻可調、合併通知、確認與結案，介面 `/security-alerts`）；以 OTLP 匯出指標與 Prometheus 規則範例（`deploy/monitoring/`）；資安層級的暫停只有資安層級能解除。第七輪獨立審查與實機攻擊另修 10 項，含「填滿告警名額後新來源不再通知」與 webhook 沒有 `Content-Length`。含 migration `AddSecurityEventAlerts`、`AddKeySuspensionLevel`。
 - **Wave 26**（2026-12-24）：備份與還原腳本、演練（`deploy/backup/`，`.github/workflows/restore-drill.yml` 每週執行）與手冊；暫停輪替中的金鑰時可一併暫停另一把（`includeRotationPair`），介面要求明確選擇。演練證實還原後「備份之後才撤銷的金鑰」會復活，手冊已寫明補做步驟。
 - **Wave 27**（2026-12-24，ADR-041）：`System` 拆成 `KeyValidator`、`LeakReporter`、`KeyLocker`，舊角色過渡期可用、可由設定關閉並看得出誰還在用；13 份 SOP 與上線檢查表（`docs/sop/`），指令以本機 compose、真瀏覽器與 kind 叢集實測。叢集實測另修正：當機瞬間正在收資料的連線約 16 分鐘才釋放，改為約 30 秒（`tcp_user_timeout`）。
+- **Wave 28**（2026-12-24，ADR-042）：管理 API 限速（每個登入者每分鐘 300、較重操作 30、未登入來源 60；平台設定可調、各副本各自計數），系統帳號端點不限。API 金鑰的限流仍由 Gateway 執行。含 migration `AddManagementRateLimits`。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
-**驗收證據**：full gate 綠（功能測試 1,126 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
+**驗收證據**：full gate 綠（功能測試 1,177 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
 
 ## 待驗證
 
