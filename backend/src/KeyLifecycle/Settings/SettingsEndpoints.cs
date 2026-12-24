@@ -14,6 +14,9 @@ public static class SettingsEndpoints
         int? MaxGracePeriodDays,
         bool? SuspendedTenantBlocksKeys,
         int? SecurityEventRetentionDays,
+        int? ManagementRequestsPerMinute,
+        int? HeavyOperationsPerMinute,
+        int? AnonymousRequestsPerMinute,
         string? Version);
 
     public static void Map(IEndpointRouteBuilder app)
@@ -42,6 +45,9 @@ public static class SettingsEndpoints
                     request.MaxGracePeriodDays,
                     request.SuspendedTenantBlocksKeys,
                     request.SecurityEventRetentionDays,
+                    request.ManagementRequestsPerMinute,
+                    request.HeavyOperationsPerMinute,
+                    request.AnonymousRequestsPerMinute,
                     request.Version,
                     Actor.FromClaims(httpContext.User));
 

@@ -201,14 +201,30 @@ public class AuditEventRulesTests
     {
         var (_, entries) = await RecordAsync("PlatformSettingsChanged", new
         {
-            before = new { maxGracePeriodDays = 7, secret = "no" },
-            after = new { maxGracePeriodDays = 30, secret = "no" },
+            before = new
+            {
+                maxGracePeriodDays = 7,
+                managementRequestsPerMinute = 300,
+                heavyOperationsPerMinute = 30,
+                anonymousRequestsPerMinute = 60,
+                secret = "no"
+            },
+            after = new
+            {
+                maxGracePeriodDays = 30,
+                managementRequestsPerMinute = 600,
+                heavyOperationsPerMinute = 40,
+                anonymousRequestsPerMinute = 90,
+                secret = "no"
+            },
         });
 
         var entry = entries.Should().ContainSingle().Subject;
         entry.Action.Should().Be("PLATFORM_SETTINGS_CHANGED");
-        SameJson(entry.SnapshotBefore, """{"maxGracePeriodDays":7}""");
-        SameJson(entry.SnapshotAfter, """{"maxGracePeriodDays":30}""");
+        SameJson(entry.SnapshotBefore,
+            """{"maxGracePeriodDays":7,"managementRequestsPerMinute":300,"heavyOperationsPerMinute":30,"anonymousRequestsPerMinute":60}""");
+        SameJson(entry.SnapshotAfter,
+            """{"maxGracePeriodDays":30,"managementRequestsPerMinute":600,"heavyOperationsPerMinute":40,"anonymousRequestsPerMinute":90}""");
     }
 
     [Fact]

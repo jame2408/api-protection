@@ -1731,6 +1731,7 @@ JWT Claims：
 
 ```json
 { "maxGracePeriodDays": 7, "suspendedTenantBlocksKeys": true, "securityEventRetentionDays": 90,
+  "managementRequestsPerMinute": 300, "heavyOperationsPerMinute": 30, "anonymousRequestsPerMinute": 60,
   "version": "123", "updatedAt": null, "updatedBy": null }
 ```
 
@@ -1739,9 +1740,12 @@ JWT Claims：
 | maxGracePeriodDays | 7 | 1–365 | 輪替寬限期上限（§3.2.4）；不影響已在輪替中的金鑰 |
 | suspendedTenantBlocksKeys | true | — | 暫停中租戶的金鑰驗證失敗（§4.1 `TENANT_SUSPENDED`） |
 | securityEventRetentionDays | 90 | 7–365 | 安全事件保留天數 |
+| managementRequestsPerMinute | 300 | 60–10000 | 每個登入者每分鐘的管理 API 請求數（§2.8） |
+| heavyOperationsPerMinute | 30 | 5–1000 | 每個登入者每分鐘的較重操作數（§2.8） |
+| anonymousRequestsPerMinute | 60 | 10–10000 | 每個來源每分鐘沒有有效權杖的請求數（§2.8） |
 
-PUT 整份取代，body 為前三欄與 `version`，回傳更新後的設定。缺欄或超出範圍回 400 `VALIDATION_ERROR:settings_invalid`；`version` 不是目前值回 409 `CONFLICT`。尚未儲存過時 `version` 為 `"0"`。值沒有改變時不寫入、不產生稽核。
-變更產生稽核動作 `PLATFORM_SETTINGS_CHANGED`（租戶 `platform`，before／after 為三個設定值）。
+PUT 整份取代，body 為上表各欄與 `version`，回傳更新後的設定。缺欄或超出範圍回 400 `VALIDATION_ERROR:settings_invalid`；`version` 不是目前值回 409 `CONFLICT`。尚未儲存過時 `version` 為 `"0"`。值沒有改變時不寫入、不產生稽核。
+變更產生稽核動作 `PLATFORM_SETTINGS_CHANGED`（租戶 `platform`，before／after 為上表各設定值）。
 
 ---
 

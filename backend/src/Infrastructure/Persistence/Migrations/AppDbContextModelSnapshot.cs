@@ -568,6 +568,15 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<int>("AnonymousRequestsPerMinute")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("HeavyOperationsPerMinute")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ManagementRequestsPerMinute")
+                        .HasColumnType("integer");
+
                     b.Property<int>("MaxGracePeriodDays")
                         .HasColumnType("integer");
 

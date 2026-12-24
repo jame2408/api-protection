@@ -371,6 +371,9 @@ public class KeyHardeningTests(MessagingFixture fixture)
             root.GetProperty("maxGracePeriodDays").GetInt32().Should().Be(7);
             root.GetProperty("suspendedTenantBlocksKeys").GetBoolean().Should().BeTrue();
             root.GetProperty("securityEventRetentionDays").GetInt32().Should().Be(90);
+            root.GetProperty("managementRequestsPerMinute").GetInt32().Should().Be(300);
+            root.GetProperty("heavyOperationsPerMinute").GetInt32().Should().Be(30);
+            root.GetProperty("anonymousRequestsPerMinute").GetInt32().Should().Be(60);
             root.GetProperty("version").GetString().Should().Be("0");
             root.GetProperty("updatedAt").ValueKind.Should().Be(JsonValueKind.Null);
             root.GetProperty("updatedBy").ValueKind.Should().Be(JsonValueKind.Null);
@@ -411,22 +414,66 @@ public class KeyHardeningTests(MessagingFixture fixture)
     }
 
     [Theory]
-    [InlineData("""{"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90,"version":"0"}""")]
-    [InlineData("""{"maxGracePeriodDays":7,"securityEventRetentionDays":90,"version":"0"}""")]
-    [InlineData("""{"maxGracePeriodDays":7,"suspendedTenantBlocksKeys":true,"version":"0"}""")]
-    [InlineData("""{"maxGracePeriodDays":7,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90}""")]
-    [InlineData("""{"maxGracePeriodDays":0,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90,"version":"0"}""")]
-    [InlineData("""{"maxGracePeriodDays":366,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90,"version":"0"}""")]
-    [InlineData("""{"maxGracePeriodDays":7,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":6,"version":"0"}""")]
-    [InlineData("""{"maxGracePeriodDays":7,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":366,"version":"0"}""")]
-    public async Task Settings_RejectMissingOrOutOfRangeValues(string json)
+    [InlineData("maxGracePeriodDays", null)]
+    [InlineData("suspendedTenantBlocksKeys", null)]
+    [InlineData("securityEventRetentionDays", null)]
+    [InlineData("managementRequestsPerMinute", null)]
+    [InlineData("heavyOperationsPerMinute", null)]
+    [InlineData("anonymousRequestsPerMinute", null)]
+    [InlineData("version", null)]
+    [InlineData("maxGracePeriodDays", 0)]
+    [InlineData("maxGracePeriodDays", 366)]
+    [InlineData("securityEventRetentionDays", 6)]
+    [InlineData("securityEventRetentionDays", 366)]
+    [InlineData("managementRequestsPerMinute", 59)]
+    [InlineData("managementRequestsPerMinute", 10001)]
+    [InlineData("heavyOperationsPerMinute", 4)]
+    [InlineData("heavyOperationsPerMinute", 1001)]
+    [InlineData("anonymousRequestsPerMinute", 9)]
+    [InlineData("anonymousRequestsPerMinute", 10001)]
+    public async Task Settings_RejectMissingOrOutOfRangeValues(string field, int? value)
     {
         using var platform = PlatformClient();
+        // 只有一個欄位有問題，其餘都可接受。
+        var body = JsonSerializer.SerializeToNode(Settings("0"))!.AsObject();
+        if (value is null)
+            body.Remove(field);
+        else
+            body[field] = value.Value;
 
-        using var response = await platform.PutAsync(
-            SettingsUrl, new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+        using var response = await platform.PutAsJsonAsync(SettingsUrl, body);
 
         await ShouldFailAsync(response, HttpStatusCode.BadRequest, "VALIDATION_ERROR:settings_invalid");
+    }
+
+    [Theory]
+    [InlineData(60, 5, 10)]
+    [InlineData(10000, 1000, 10000)]
+    public async Task Settings_AcceptTheLimitsOfEachRange(int management, int heavy, int anonymous)
+    {
+        await ResetSettingsAsync();
+        using var platform = PlatformClient();
+        try
+        {
+            using var saved = await ReadAsync(platform.PutAsJsonAsync(SettingsUrl, new
+            {
+                maxGracePeriodDays = 7,
+                suspendedTenantBlocksKeys = true,
+                securityEventRetentionDays = 90,
+                managementRequestsPerMinute = management,
+                heavyOperationsPerMinute = heavy,
+                anonymousRequestsPerMinute = anonymous,
+                version = "0",
+            }));
+
+            saved.RootElement.GetProperty("managementRequestsPerMinute").GetInt32().Should().Be(management);
+            saved.RootElement.GetProperty("heavyOperationsPerMinute").GetInt32().Should().Be(heavy);
+            saved.RootElement.GetProperty("anonymousRequestsPerMinute").GetInt32().Should().Be(anonymous);
+        }
+        finally
+        {
+            await ResetSettingsAsync();
+        }
     }
 
     [Fact]
@@ -628,6 +675,9 @@ public class KeyHardeningTests(MessagingFixture fixture)
             maxGracePeriodDays = maxGrace,
             suspendedTenantBlocksKeys = blocks,
             securityEventRetentionDays = 90,
+            managementRequestsPerMinute = 300,
+            heavyOperationsPerMinute = 30,
+            anonymousRequestsPerMinute = 60,
             version,
         };
 

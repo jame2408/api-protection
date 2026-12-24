@@ -16,6 +16,9 @@ public record SettingsView(
     int MaxGracePeriodDays,
     bool SuspendedTenantBlocksKeys,
     int SecurityEventRetentionDays,
+    int ManagementRequestsPerMinute,
+    int HeavyOperationsPerMinute,
+    int AnonymousRequestsPerMinute,
     string Version,
     DateTimeOffset? UpdatedAt,
     string? UpdatedBy)
@@ -24,6 +27,9 @@ public record SettingsView(
         settings.MaxGracePeriodDays,
         settings.SuspendedTenantBlocksKeys,
         settings.SecurityEventRetentionDays,
+        settings.ManagementRequestsPerMinute,
+        settings.HeavyOperationsPerMinute,
+        settings.AnonymousRequestsPerMinute,
         settings.Version.ToString(CultureInfo.InvariantCulture),
         settings.UpdatedAt,
         settings.UpdatedBy);
@@ -45,6 +51,9 @@ public record UpdateSettingsCommand(
     int? MaxGracePeriodDays,
     bool? SuspendedTenantBlocksKeys,
     int? SecurityEventRetentionDays,
+    int? ManagementRequestsPerMinute,
+    int? HeavyOperationsPerMinute,
+    int? AnonymousRequestsPerMinute,
     string? Version,
     Actor UpdatedBy);
 
@@ -63,13 +72,14 @@ public class UpdateSettingsHandler(IPlatformSettingsRepository repository, TimeP
         if (command is not
             {
                 MaxGracePeriodDays: { } maxGrace, SuspendedTenantBlocksKeys: { } blocks,
-                SecurityEventRetentionDays: { } retention, Version: { } version
+                SecurityEventRetentionDays: { } retention, ManagementRequestsPerMinute: { } management,
+                HeavyOperationsPerMinute: { } heavy, AnonymousRequestsPerMinute: { } anonymous, Version: { } version
             })
         {
             return FailureProvider.CreateFailure(SettingsFailureCodes.ValidationErrorSettingsInvalid);
         }
 
-        var values = new PlatformSettingsSnapshot(maxGrace, blocks, retention);
+        var values = new PlatformSettingsSnapshot(maxGrace, blocks, retention, management, heavy, anonymous);
         if (!PlatformSettings.IsValid(values))
             return FailureProvider.CreateFailure(SettingsFailureCodes.ValidationErrorSettingsInvalid);
 
