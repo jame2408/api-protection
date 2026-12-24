@@ -37,15 +37,26 @@ public class ProblemAuthorizationResultHandler(ISecurityEventRecorder events)
 
         if (authorizeResult.Forbidden)
         {
-            events.Record(HttpSecurityEvents.From(context, SecurityEventTypes.RoleDenied) with
-            {
-                TargetTenantId = context.Request.RouteValues["tenantId"] as string,
-            });
+            RecordForbidden(context);
             await WriteProblemAsync(context, ApiProblem.ForbiddenCode);
             return;
         }
 
         await DefaultHandler.HandleAsync(next, context, policy, authorizeResult);
+    }
+
+    // 角色先擋下的請求走不到 TenantScopeFilter；衝著別的租戶來的仍是跨租戶嘗試。
+    private void RecordForbidden(HttpContext context)
+    {
+        var target = context.Request.RouteValues["tenantId"] as string;
+        var own = context.User.FindFirst("tenantId")?.Value;
+        var crossTenant = target is not null && !string.IsNullOrEmpty(own)
+                                             && !string.Equals(own, target, StringComparison.Ordinal);
+        var securityEvent = crossTenant
+            ? HttpSecurityEvents.From(context, SecurityEventTypes.CrossTenantDenied, "tenant")
+            : HttpSecurityEvents.From(context, SecurityEventTypes.RoleDenied);
+
+        events.Record(securityEvent with { TargetTenantId = target });
     }
 
     // 只回報分類：例外訊息可能帶 token 內容。

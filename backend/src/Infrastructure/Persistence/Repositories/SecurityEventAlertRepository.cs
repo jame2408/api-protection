@@ -48,13 +48,14 @@ public class SecurityEventAlertRepository(AppDbContext db)
         return await unresolved.OrderBy(a => a.Target).Take(take).ToListAsync(cancel);
     }
 
-    public async Task<IReadOnlyDictionary<string, DateTimeOffset>> LatestResolutionsAsync(
-        string type, IReadOnlyCollection<string> targets, CancellationToken cancel = default)
-        => await db.SecurityEventAlerts
-            .Where(a => a.Type == type && targets.Contains(a.Target) && a.ResolvedAt != null)
-            .GroupBy(a => a.Target)
-            .Select(g => new { Target = g.Key, ResolvedAt = g.Max(a => a.ResolvedAt!.Value) })
-            .ToDictionaryAsync(r => r.Target, r => r.ResolvedAt, cancel);
+    public Task<SecurityEventAlert?> FindUnresolvedAsync(
+        string type, string target, CancellationToken cancel = default)
+        => Unresolved(type).FirstOrDefaultAsync(a => a.Target == target, cancel);
+
+    public Task<DateTimeOffset?> LastResolvedAtAsync(string type, string target, CancellationToken cancel = default)
+        => db.SecurityEventAlerts
+            .Where(a => a.Type == type && a.Target == target)
+            .MaxAsync(a => a.ResolvedAt, cancel);
 
     public Task<int> CountUnresolvedTargetsAsync(string type, CancellationToken cancel = default)
         => Unresolved(type).CountAsync(a => a.Target != string.Empty, cancel);

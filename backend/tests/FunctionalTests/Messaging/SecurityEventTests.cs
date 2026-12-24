@@ -99,6 +99,41 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
     }
 
     [Theory]
+    [InlineData("tenant-2", "CROSS_TENANT_DENIED", "tenant")]
+    [InlineData("tenant-1", "ROLE_DENIED", null)]
+    public async Task ARoleRefusalInAnotherTenant_IsACrossTenantAttempt(string tenant, string type, string? reason)
+    {
+        var consumer = TestTokenFactory.CreateConsumerToken(sub: "prober", tenantId: "tenant-1");
+
+        (await SendAsync(HttpMethod.Get, $"/api/v1/tenants/{tenant}/alerts", consumer))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var row = (await EventsAsync("?subject=prober")).Should().ContainSingle().Subject;
+        (Text(row, "type"), Text(row, "reason"), Text(row, "targetTenantId"), row.GetProperty("count").GetInt32())
+            .Should().Be((type, reason, tenant, 1));
+    }
+
+    [Theory]
+    [InlineData("::ffff:192.0.2.20", "192.0.2.20")]
+    [InlineData("2001:DB8:0:0:0:0:0:1", "2001:db8::1")]
+    [InlineData("fe80::1%25", "fe80::1")]
+    [InlineData("198.51.100.7", "198.51.100.7")]
+    [InlineData("12345", null)]
+    [InlineData("192.0.2.1 or 1=1", null)]
+    [InlineData("gateway.internal", null)]
+    public async Task ARejectedValidation_RecordsTheSourceAddressInItsCanonicalForm(
+        string sent, string? recorded)
+    {
+        (await SendAsync(
+            HttpMethod.Post, Validate, TestTokenFactory.CreateSystemToken(),
+            new { apiKey = "NOTAKEY", sourceIp = sent, requestedScope = "orders:read" }))
+            .StatusCode.Should().NotBe(HttpStatusCode.InternalServerError);
+
+        var row = (await EventsAsync("?type=API_KEY_REJECTED")).Should().ContainSingle().Subject;
+        Text(row, "sourceIp").Should().Be(recorded);
+    }
+
+    [Theory]
     [InlineData("PlatformAdmin", true)]
     [InlineData("SecurityAdmin", true)]
     [InlineData("TenantAdmin", false)]
