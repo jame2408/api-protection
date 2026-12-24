@@ -344,7 +344,7 @@ public class ConcurrencyTests(MessagingFixture fixture)
     {
         using var scope = fixture.Factory.Services.CreateScope();
         var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
-        var key = ctx.AddSeedKey(name, status: status);
+        var key = ctx.AddSeedKey(name, consumerId: ConsumerOf(tenantId), status: status);
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
 
         return key.Id;

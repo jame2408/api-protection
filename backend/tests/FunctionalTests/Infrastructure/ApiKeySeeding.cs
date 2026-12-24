@@ -8,16 +8,22 @@ namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 
 /// <summary>
 /// Shared aliased-seed-key creation for Given steps that need a bare ApiKey row as a starting
-/// point. Handlers under test in this slice validate neither tenant nor consumer existence
-/// (RevokeKeyHandler.cs et al.), so no Tenant/Consumer row is seeded here — CurrentTenantId is
-/// only needed as a valid URL segment.
+/// point. The key's tenant and consumer are seeded with it: validation refuses a key without a
+/// tenant, and rotation needs both.
 /// </summary>
 public static class ApiKeySeeding
 {
+    private static void SeedOwnerOfKey(this FunctionalTestContext ctx, string consumerId)
+    {
+        ctx.AddSeedTenant(ctx.CurrentTenantId);
+        ctx.AddSeedConsumer(consumerId, ctx.CurrentTenantId);
+    }
+
     public static ApiKey AddSeedSignatureKey(
         this FunctionalTestContext ctx, string keyAlias, TestSigner signer, string scope, string consumerId)
     {
         var db = ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+        ctx.SeedOwnerOfKey(consumerId);
         var keyId = Guid.NewGuid();
         var policy = AccessPolicyEntity.CreateDefault(keyId, ctx.CurrentTenantId, DateTimeOffset.UtcNow);
         var key = ApiKey.CreateSigned(
@@ -74,6 +80,7 @@ public static class ApiKeySeeding
     {
         var db = ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
         var hasher = ctx.ServiceScope!.ServiceProvider.GetRequiredService<IApiKeyHasher>();
+        ctx.SeedOwnerOfKey(consumerId);
 
         var keyId = Guid.NewGuid();
         var policy = AccessPolicyEntity.CreateDefault(keyId, ctx.CurrentTenantId, DateTimeOffset.UtcNow);

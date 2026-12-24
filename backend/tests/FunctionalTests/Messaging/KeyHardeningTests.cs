@@ -5,6 +5,7 @@ using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
+using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -132,6 +133,80 @@ public class KeyHardeningTests(MessagingFixture fixture)
         detail.RootElement.GetProperty("lifecycleStatus").GetString().Should().Be("Revoked");
         (await PayloadAsync("KeyGracePeriodExpired", key.Id)).GetProperty("previousStatus").GetString()
             .Should().Be("Suspended");
+    }
+
+    [Fact]
+    public async Task ASuspendedTenantsKeys_AreRefused_UntilItIsReactivatedOrTheSettingIsOff()
+    {
+        await ResetSettingsAsync();
+        var seed = await SeedAsync();
+        using var client = PlatformClient();
+        var key = await CreateKeyAsync(client, seed);
+        var tenantUrl = $"/api/v1/admin/tenants/{seed.TenantId}";
+        try
+        {
+            await ShouldSucceedAsync(client.PostAsJsonAsync($"{tenantUrl}/suspend", new { reason = "unpaid" }));
+
+            using (var gateway = Client(TestTokenFactory.CreateSystemToken()))
+            using (var refused = await ReadAsync(gateway.PostAsJsonAsync(
+                       "/api/internal/v1/validate-key",
+                       new { apiKey = key.Raw, sourceIp = "203.0.113.9", requestedScope = seed.Scope })))
+            {
+                refused.RootElement.GetProperty("errorCode").GetString().Should().Be("TENANT_SUSPENDED");
+                refused.RootElement.GetProperty("httpStatusHint").GetInt32().Should().Be(403);
+            }
+
+            (await RecordedAttemptsAsync(key.Id)).Should().Be(0, "the key did nothing wrong");
+            using (var rotate = await client.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/rotate", new { }))
+                await ShouldFailAsync(rotate, HttpStatusCode.Forbidden, "TENANT_SUSPENDED");
+
+            await ShouldSucceedAsync(client.PutAsJsonAsync(SettingsUrl, Settings("0", blocks: false)));
+            (await ValidateAsync(seed, key)).Should().BeNull();
+
+            await ResetSettingsAsync();
+            (await ValidateAsync(seed, key)).Should().Be("TENANT_SUSPENDED");
+            await ShouldSucceedAsync(client.PostAsJsonAsync($"{tenantUrl}/reactivate", new { }));
+            (await ValidateAsync(seed, key)).Should().BeNull();
+            (await RecordedAttemptsAsync(key.Id)).Should().BeGreaterThan(0);
+        }
+        finally
+        {
+            await ResetSettingsAsync();
+        }
+    }
+
+    [Fact]
+    public async Task AKeyWhoseTenantIsMissing_IsRefused()
+    {
+        var seed = await SeedAsync();
+        using var client = PlatformClient();
+        var key = await CreateKeyAsync(client, seed);
+        await WithDbAsync(db => db.Tenants.Where(t => t.Id == seed.TenantId).ExecuteDeleteAsync());
+
+        (await ValidateAsync(seed, key)).Should().Be("TENANT_SUSPENDED");
+    }
+
+    [Fact]
+    public async Task Rotation_NeedsTheConsumerToStillExist()
+    {
+        var seed = await SeedAsync();
+        using var client = PlatformClient();
+        var key = await CreateKeyAsync(client, seed);
+        await WithDbAsync(db => db.Consumers.Where(c => c.Id == seed.ConsumerId).ExecuteDeleteAsync());
+
+        using var response = await client.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/rotate", new { });
+
+        await ShouldFailAsync(response, HttpStatusCode.NotFound, "CONSUMER_NOT_FOUND");
+    }
+
+    private async Task<long> RecordedAttemptsAsync(Guid keyId)
+    {
+        await fixture.Factory.Services.FlushTelemetryAsync();
+        using var scope = fixture.Factory.Services.CreateScope();
+        var counts = await scope.ServiceProvider.GetRequiredService<IUsageMetricsStore>().CountAsync(
+            [keyId], DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1));
+
+        return counts.Sum(c => c.Total);
     }
 
     /// <returns>The error code, or null when the key is accepted.</returns>

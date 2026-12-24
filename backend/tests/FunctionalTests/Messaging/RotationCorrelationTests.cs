@@ -49,7 +49,7 @@ public class RotationCorrelationTests(MessagingFixture fixture)
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
-        var key = ctx.AddSeedKey("rotating");
+        var key = ctx.AddSeedKey("rotating", consumerId: "c-" + tenantId);
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
 
         return key.Id;

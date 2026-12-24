@@ -130,7 +130,8 @@ Actor {
 
 | 場景 | 說明 |
 |:-----|:-----|
-| 金鑰建立 | KL 需驗證 ConsumerId 屬於指定 TenantId，且 Tenant 狀態為 Active |
+| 金鑰建立、輪替 | KL 需驗證 ConsumerId 屬於指定 TenantId，且 Tenant 狀態為 Active |
+| 金鑰驗證 | 查詢金鑰時一併讀取租戶狀態：暫停（且平台設定啟用）或查無租戶 → `TENANT_SUSPENDED` |
 | 金鑰查詢 | KL 的所有查詢都攜帶 TenantId 作為隔離條件 |
 
 #### 通訊方式：同步查詢
@@ -158,7 +159,7 @@ Errors:
 
 #### 未解問題
 
-- **Q8**（Design Doc）：Tenant 被暫停時是否級聯影響其下所有金鑰？若需級聯，需新增 TM → KL 的事件通道（TenantSuspended → 批次暫停金鑰）。目前 KL 僅在金鑰建立時查詢 TM，不訂閱 TM 事件。
+- **Q8**（Design Doc，已決定）：Tenant 暫停時不改動金鑰狀態、不需事件通道；驗證時讀取租戶狀態即停用，恢復租戶後立即可用。平台設定 `suspendedTenantBlocksKeys`（預設 true）可關閉。
 
 ---
 

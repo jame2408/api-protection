@@ -123,6 +123,26 @@ public class SignatureApiTests(MessagingFixture fixture)
     }
 
     [Fact]
+    public async Task ASuspendedTenantsSignatureKey_IsRefused_OnlyAfterTheSignatureVerifies()
+    {
+        var tenant = await SeedTenantAsync();
+        using var signer = new TestSigner();
+        using var impostor = new TestSigner();
+        var keyId = await SeedSignatureKeyAsync(tenant, signer);
+        using var admin = Admin();
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateSystemToken());
+        var suspended = await admin.PostAsJsonAsync(
+            $"/api/v1/admin/tenants/{tenant.Id}/suspend", new { reason = "unpaid" });
+        suspended.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var request = Signed(keyId, signer);
+
+        (await VerdictAsync(gateway, Signed(keyId, impostor))).Should().Be("SIGNATURE_INVALID");
+        (await VerdictAsync(gateway, request)).Should().Be("TENANT_SUSPENDED");
+        (await VerdictAsync(gateway, request)).Should().Be("SIGNATURE_REPLAYED", "the nonce was spent");
+    }
+
+    [Fact]
     public async Task ABearerKeyWithAPublicKey_IsRefused_RatherThanSilentlyIgnoringIt()
     {
         var tenant = await SeedTenantAsync();

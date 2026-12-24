@@ -7,6 +7,7 @@ using ApiKeyManagement.SharedKernel.Domain;
 namespace ApiKeyManagement.KeyLifecycle.RotateKey;
 
 public class RotateKeyHandler(
+    IConsumerValidator consumerValidator,
     IApiKeyRepository keyRepository,
     KeyGrantGuard grantGuard,
     CredentialRequirement credentialRequirement,
@@ -35,6 +36,11 @@ public class RotateKeyHandler(
         //    the endpoint to TenantAdmin/Consumer upstream (RotateKeyEndpoint.cs).
         if (command.ActorConsumerId is not null && command.ActorConsumerId != keyA.ConsumerId)
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.Forbidden);
+
+        // 新金鑰等同建立：租戶要啟用中、consumer 要存在（I1）。
+        var validation = await consumerValidator.ValidateAsync(command.TenantId, keyA.ConsumerId, cancel);
+        if (!validation.IsValid)
+            return FailureProvider.CreateFailure(validation.ErrorCode!);
 
         // 上限是平台設定，只在新的輪替套用；已在寬限期內的金鑰不受影響。
         if (command.GracePeriod is { } grace

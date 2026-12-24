@@ -748,6 +748,9 @@ JWT Claims：
 | ROTATION_IN_PROGRESS | 409 | 同 Consumer + Environment 下已有 Rotating 金鑰（INV-4） |
 | KEY_ALREADY_EXPIRED | 409 | 金鑰已到期，無法輪替 |
 | POLICY_NOT_FOUND | 409 | 原金鑰查無存取策略（資料異常） |
+| TENANT_NOT_FOUND | 404 | Tenant 不存在（I1） |
+| TENANT_SUSPENDED | 403 | Tenant 已暫停（I1） |
+| CONSUMER_NOT_FOUND | 404 | 原金鑰的 Consumer 不存在（I1） |
 | VALIDATION_ERROR | 400 | `gracePeriod` 格式錯誤、非正值或超過 `maxGracePeriodDays` |
 
 ---
@@ -1842,6 +1845,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | CONTENT_DIGEST_MISMATCH | 401 | 簽章 | 簽章通過但內容雜湊與 `Content-Digest` 不符 |
 | SIGNATURE_REPLAYED | 401 | 簽章 | 同一把金鑰的 nonce 已用過（包含先前被狀態、IP、scope 拒絕的請求）；重試必須重新簽章 |
 | SIGNATURE_REQUIRED | 401 | Layer 5: 權限檢查 | `Bearer` 金鑰持有需要簽章的 scope；不計入金鑰的失敗指標 |
+| TENANT_SUSPENDED | 403 | 租戶狀態 | 租戶為暫停且平台設定 `suspendedTenantBlocksKeys` 為 true（§3.7），或租戶查無資料；先於金鑰的狀態、IP、scope 判定，簽章請求仍在驗章與 nonce 之後；不計入金鑰的失敗指標。恢復租戶後立即可用 |
 
 > **安全設計**：401 代表「你是誰」辨識失敗（金鑰無效）；403 代表「你不能」（金鑰有效但權限不足）。
 > Gateway 根據 `httpStatusHint` 直接回傳對應的 HTTP Status 給客戶端。

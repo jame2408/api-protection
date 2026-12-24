@@ -43,7 +43,7 @@ State:    status → Suspended
 Event:    無 Domain Event
 
 備註：
-  Tenant 暫停後，其下所有金鑰是否連帶暫停為 Open Question（Q8）。
+  Tenant 暫停後，其下金鑰狀態不變，但驗證一律回 TENANT_SUSPENDED（平台設定 suspendedTenantBlocksKeys，預設 true）。
   目前 KL 僅在金鑰建立時查詢 TM，不訂閱 TM 事件。
   暫停的 Tenant 下無法建立新金鑰（I1 ValidateConsumer 回傳 TENANT_SUSPENDED）。
 ```
@@ -191,4 +191,4 @@ TM 是 Generic Subdomain，下游 BC（Key Lifecycle）以 Conformist 模式同�
 2. KL 只在金鑰建立時需要驗證身份，不需要持續追蹤 TM 狀態
 3. 避免為低頻場景引入事件通道的複雜度
 
-**Q8 的影響：** 若未來決定 Tenant 暫停需級聯影響其下金鑰，則需新增 TenantSuspended 事件供 KL 訂閱。此變更的影響範圍：TM 新增 Outbox、KL 新增事件消費者、Integration Spec 新增整合關係。目前不實作。
+**Q8（已決定）：** 不以事件級聯改動金鑰；金鑰驗證時讀取租戶狀態即停用（Integration Spec I1）。

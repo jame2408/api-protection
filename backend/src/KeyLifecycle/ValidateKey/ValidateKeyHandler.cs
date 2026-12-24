@@ -56,12 +56,20 @@ public class ValidateKeyHandler(
         // 查無金鑰時沒有 keyId 可歸屬，因此只記錄已識別金鑰的嘗試。
         // 簽章要求是政策變更而不是攻擊訊號：計入失敗率會讓開啟要求的瞬間自動鎖定仍在使用的金鑰。
         if (!(result.IsFailure && result.Error.Code == ValidateKeyFailureCodes.SignatureRequired))
-        {
-            telemetry.Record(new ValidationAttempt(
-                apiKey.Id, apiKey.TenantId, command.SourceIp, now, result.IsSuccess));
-        }
+            Record(apiKey, command, now, result);
 
         return result;
+    }
+
+    // 租戶暫停是平台的決定，不是這把金鑰的異常：不能讓它觸發自動鎖定。
+    private void Record(
+        ApiKey apiKey, ValidateKeyCommand command, DateTimeOffset now, Result<ValidateKeyResponse, Failure> result)
+    {
+        if (result.IsFailure && result.Error.Code == ValidateKeyFailureCodes.TenantSuspended)
+            return;
+
+        telemetry.Record(new ValidationAttempt(
+            apiKey.Id, apiKey.TenantId, command.SourceIp, now, result.IsSuccess));
     }
 
     /// <summary>The signature path (ADR-037 §5): nothing about the key is revealed until it verifies.</summary>
@@ -101,8 +109,7 @@ public class ValidateKeyHandler(
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureReplayed);
 
         var result = ValidateIdentifiedKey(view, command, now);
-        telemetry.Record(new ValidationAttempt(
-            apiKey.Id, apiKey.TenantId, command.SourceIp, now, result.IsSuccess));
+        Record(apiKey, command, now, result);
 
         return result;
     }
@@ -127,6 +134,12 @@ public class ValidateKeyHandler(
         KeyValidationView view, ValidateKeyCommand command, DateTimeOffset now)
     {
         var apiKey = view.Key;
+
+        // 暫停的租戶整個停用，先於金鑰本身的任何判定。
+        if (view.TenantBlocked)
+        {
+            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.TenantSuspended);
+        }
 
         // Layer 2（狀態檢查）。層號不等於執行順序：查不到金鑰就無狀態可查，故排在 Layer 4 之後。
         if (apiKey.Status == ApiKeyStatus.Revoked)

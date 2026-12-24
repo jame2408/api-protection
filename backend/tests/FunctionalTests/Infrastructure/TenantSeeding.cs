@@ -4,7 +4,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 
-/// <summary>Shared Tenant / Consumer seeding for Given steps; callers own SaveChangesAsync.</summary>
+/// <summary>
+/// Shared Tenant / Consumer seeding for Given steps; callers own SaveChangesAsync. Idempotent: seeding a
+/// key brings its tenant and consumer along, and a step may name them again.
+/// </summary>
 public static class TenantSeeding
 {
     /// <summary>Seeds a tenant whose name defaults to its id.</summary>
@@ -12,13 +15,17 @@ public static class TenantSeeding
         this FunctionalTestContext ctx, string tenantId, TenantStatus status = TenantStatus.Active)
     {
         var db = ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
-        var tenant = Tenant.Create(tenantId, tenantId, DateTimeOffset.UtcNow);
-        if (status == TenantStatus.Suspended)
+        var tenant = db.Tenants.Find(tenantId);
+        if (tenant is null)
+        {
+            tenant = Tenant.Create(tenantId, tenantId, DateTimeOffset.UtcNow);
+            db.Tenants.Add(tenant);
+        }
+
+        if (status == TenantStatus.Suspended && tenant.Status == TenantStatus.Active)
         {
             tenant.Suspend("seed");
         }
-
-        db.Tenants.Add(tenant);
 
         return tenant;
     }
@@ -27,8 +34,12 @@ public static class TenantSeeding
     public static Consumer AddSeedConsumer(this FunctionalTestContext ctx, string consumerId, string tenantId)
     {
         var db = ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
-        var consumer = Consumer.Create(consumerId, tenantId, consumerId, null, DateTimeOffset.UtcNow);
-        db.Consumers.Add(consumer);
+        var consumer = db.Consumers.Find(consumerId);
+        if (consumer is null)
+        {
+            consumer = Consumer.Create(consumerId, tenantId, consumerId, null, DateTimeOffset.UtcNow);
+            db.Consumers.Add(consumer);
+        }
 
         return consumer;
     }

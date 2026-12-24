@@ -6,7 +6,11 @@ namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
 /// <summary>Everything one validation needs to know about a key, as of one moment.</summary>
 /// <param name="Policy">Null when the key has no policy.</param>
 /// <param name="SignatureRequired">Whether one of its scopes obliges a key to sign (ADR-037 §2).</param>
-public sealed record KeyValidationView(ApiKey Key, IAccessPolicyRules? Policy, bool SignatureRequired);
+/// <param name="TenantBlocked">
+/// The tenant is missing, or suspended while the platform setting stops a suspended tenant's keys.
+/// </param>
+public sealed record KeyValidationView(
+    ApiKey Key, IAccessPolicyRules? Policy, bool SignatureRequired, bool TenantBlocked);
 
 /// <summary>
 /// The validation hot path's only read: one round trip, never cached, so that a revocation counts from

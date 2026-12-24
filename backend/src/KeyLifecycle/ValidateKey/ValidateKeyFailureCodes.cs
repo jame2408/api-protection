@@ -35,6 +35,9 @@ public static class ValidateKeyFailureCodes
 
     public const string SignatureReplayed = "SIGNATURE_REPLAYED";
 
+    // 暫停中的租戶（平台設定 suspendedTenantBlocksKeys）；不計入金鑰的失敗指標。
+    public const string TenantSuspended = "TENANT_SUSPENDED";
+
     // errorCode → httpStatusHint 的映射見 ValidateKeyFailureMapping，不在此類——「宣告即映射」：
     // 本類新增一個碼時，該映射須在同一 commit 補上對應一列（理由見該檔註解），此類本身只負責
     // 常數宣告，避免裸字串散落（exceptions.rule.md）。
