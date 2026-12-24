@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUDIT_ACTIONS } from '../app/utils/labels'
+import { AUDIT_ACTIONS, EVENT_ROLE_NAMES } from '../app/utils/labels'
 import { errorMessage, toApiError } from '../shared/utils/errors'
 import { can, keyActions } from '../shared/utils/roles'
 import { checkRuleDraft, durationMinutes, toRuleBody, type RuleDraft } from '../shared/utils/rule'
@@ -7,6 +7,18 @@ import {
   checkAlertSettings, checkCidrList, checkExpiresAt, checkGraceHours, checkName, checkRateLimit, checkReason, checkScopes, parseCidrList,
 } from '../shared/utils/validation'
 import { isAllowedOrigin } from '../server/utils/origin'
+
+describe('安全事件的角色名稱', () => {
+  it.each([
+    ['KeyValidator', '金鑰驗證服務'],
+    ['LeakReporter', '洩漏通報服務'],
+    ['KeyLocker', '金鑰鎖定服務'],
+    ['System', '系統（舊）'],
+    ['SecurityAdmin', '安全管理員'],
+  ])('%s 顯示為 %s', (role, name) => {
+    expect(EVENT_ROLE_NAMES[role]).toBe(name)
+  })
+})
 
 describe('錯誤對照', () => {
   it('依 errorCode 給中文訊息，未知的子代碼退回通用訊息', () => {

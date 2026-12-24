@@ -43,7 +43,7 @@ onMounted(() => {
 function actor(event: SecurityEvent): string {
   return [
     event.sourceIp && `來源 ${event.sourceIp}`,
-    event.subject && `使用者 ${event.subject}${event.role ? `（${ROLE_NAMES[event.role as keyof typeof ROLE_NAMES] ?? event.role}）` : ''}`,
+    event.subject && `使用者 ${event.subject}${event.role ? `（${EVENT_ROLE_NAMES[event.role] ?? event.role}）` : ''}`,
     event.tenantId && `租戶 ${tenantName(event.tenantId)}`,
     event.targetTenantId && `目標租戶 ${tenantName(event.targetTenantId)}`,
     event.keyId && `金鑰 ${event.keyId}`,
