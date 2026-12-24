@@ -2043,6 +2043,11 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | C5: ResolveAlert | POST | /tenants/{tenantId}/alerts/{alertId}/resolve | ✅ |
 | Q: ListRules | GET | /admin/detection-rules | ✅ |
 | Q: ListAlerts | GET | /tenants/{tenantId}/alerts | ✅ |
+| Q: ListSecurityAlerts | GET | /admin/security-alerts | ✅ |
+| AcknowledgeSecurityAlert | POST | /admin/security-alerts/{alertId}/acknowledge | ✅ |
+| ResolveSecurityAlert | POST | /admin/security-alerts/{alertId}/resolve | ✅ |
+| Q: GetSecurityAlertSettings | GET | /admin/security-alert-settings | ✅ |
+| UpdateSecurityAlertSettings | PUT | /admin/security-alert-settings | ✅ |
 
 ### 5.5 Audit & Compliance
 
@@ -2086,8 +2091,8 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Tenant Management | 9 |
 | Key Lifecycle | 12 |
 | Access Policy | 3 |
-| Monitoring & Detection | 7 |
+| Monitoring & Detection | 12 |
 | Audit & Compliance | 5 |
 | Team Access | 19 |
 | Data Plane (Internal) | 1 |
-| **總計** | **56** |
+| **總計** | **61** |
