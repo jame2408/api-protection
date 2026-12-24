@@ -107,7 +107,7 @@ Event:    KeyUnlocked { keyId, unlockedBy }
 ```
 Command:  SuspendKey
 Actor:    Security Admin / Service Owner
-Input:    { keyId, tenantId, reason }
+Input:    { keyId, tenantId, reason, includeRotationPair = false }
 
 Guard:
   ( 金鑰狀態 ∈ { Active, Rotating }                            (INV-6)
@@ -121,7 +121,10 @@ State:    Active | Rotating → Suspended（接手時 Suspended → Suspended）
           恢復（C6）、撤銷（C7）、寬限期完成（C9）、到期（C8）清為 false
           輪替中暫停保留 successorKeyId 與 graceDeadline：寬限期不延長，到期仍完成輪替（Suspended → Revoked）；
           恢復回到 Rotating；INV-4 仍計入
-Event:    KeySuspended { keyId, suspendedBy, reason, previousStatus, bySecurity }
+          includeRotationPair 時，同一次存檔一併暫停同一次輪替的另一把（舊 → successorKeyId；
+          新 → predecessorKeyId，限其 successorKeyId 仍指向本金鑰且輪替進行中）；另一把不符上述狀態 Guard
+          即略過；任一把並行衝突則整筆不寫入。恢復（C6）不連動
+Event:    KeySuspended { keyId, suspendedBy, reason, previousStatus, bySecurity }（實際暫停的每把各一筆）
 ```
 
 #### C6: ResumeKey

@@ -7,5 +7,6 @@ public record SuspendKeyCommand(
     Guid KeyId,
     string Reason,
     Actor SuspendedBy,
-    bool BySecurity
+    bool BySecurity,
+    bool IncludeRotationPair
 );

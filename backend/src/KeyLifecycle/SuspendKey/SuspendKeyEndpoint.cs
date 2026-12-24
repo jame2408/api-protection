@@ -10,7 +10,7 @@ public static class SuspendKeyEndpoint
 {
     public const string Route = "/api/v1/tenants/{tenantId}/keys/{keyId}/suspend";
 
-    public record Request(string Reason);
+    public record Request(string Reason, bool IncludeRotationPair = false);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -29,7 +29,8 @@ public static class SuspendKeyEndpoint
                     KeyId: keyId,
                     Reason: request.Reason,
                     SuspendedBy: Actor.FromClaims(httpContext.User),
-                    BySecurity: SecurityLevel.IsHeldBy(httpContext.User));
+                    BySecurity: SecurityLevel.IsHeldBy(httpContext.User),
+                    IncludeRotationPair: request.IncludeRotationPair);
 
                 var result = await handler.HandleAsync(command, cancel);
 

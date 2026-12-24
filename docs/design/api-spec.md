@@ -771,13 +771,15 @@ JWT Claims：
 
 ```json
 {
-  "reason": "Suspicious activity under investigation"
+  "reason": "Suspicious activity under investigation",
+  "includeRotationPair": false
 }
 ```
 
 | 欄位 | 類型 | 必填 | 說明 |
 |:-----|:-----|:-----|:-----|
 | `reason` | String | 是 | 暫停原因 |
+| `includeRotationPair` | Boolean | 否 | 省略即 `false`。`true` 時一併暫停同一次輪替的另一把（見下） |
 
 **Response `200 OK`：**
 
@@ -786,7 +788,8 @@ JWT Claims：
   "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   "lifecycleStatus": "Suspended",
   "suspendedBy": "user-admin-001",
-  "reason": "Suspicious activity under investigation"
+  "reason": "Suspicious activity under investigation",
+  "pairedKeyId": null
 }
 ```
 
@@ -804,6 +807,8 @@ JWT Claims：
 輪替中的金鑰也可暫停：暫停期間驗證一律失敗，`graceDeadline` 不變，到期仍完成輪替（撤銷），同 Consumer + Environment 仍不能開始另一次輪替。恢復時回到 `Rotating`。
 
 **暫停分級：** 操作者為 SecurityAdmin 或 PlatformAdmin 時，這次暫停屬資安層級（`suspendedBySecurity: true`），TenantAdmin 不能恢復。資安層級可以對「由租戶暫停」的金鑰再下一次暫停，接手為資安暫停（否則租戶管理員搶先自行暫停即可避開）；已是資安暫停、或操作者為 TenantAdmin 時回 `INVALID_STATE_TRANSITION`。`KeySuspended` 事件帶 `bySecurity`，稽核記錄的 after 為 `suspendedBySecurity`。恢復、撤銷、到期時清除。TenantAdmin 仍可撤銷資安暫停的金鑰。
+
+**一併暫停輪替的另一把（`includeRotationPair: true`）：** 指定的是舊金鑰時，另一把是 `successorKeyId`；指定的是新金鑰時，另一把是 `predecessorKeyId`，且僅限該舊金鑰的輪替仍在進行（其 `successorKeyId` 指向本金鑰）。另一把套用相同的理由、操作者與暫停層級，各自產生一筆 `KeySuspended` 事件與稽核記錄；不能暫停者（終態、`Locked`、已是資安暫停等）略過，不算失敗。兩把在同一次存檔，任一把有並行衝突則整個請求回 409 `CONFLICT`。回應的 `pairedKeyId` 是實際一併暫停的另一把，沒有則為 `null`。指定金鑰本身的檢查與錯誤碼不變。恢復不連動，仍逐把恢復。
 
 #### 3.2.6 POST /tenants/{tenantId}/keys/{keyId}/resume — 恢復金鑰
 

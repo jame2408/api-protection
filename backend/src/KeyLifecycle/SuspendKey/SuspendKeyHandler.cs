@@ -30,14 +30,35 @@ public class SuspendKeyHandler(
         if (!apiKey.CanSuspend(command.BySecurity))
             return FailureProvider.CreateFailure(SuspendKeyFailureCodes.InvalidStateTransition);
 
-        // 5. Transition, persist
+        // 5. Transition, persist. A partner that cannot be suspended is skipped, never a failure.
+        var partner = command.IncludeRotationPair ? await FindRotationPartnerAsync(apiKey, cancel) : null;
+        if (partner?.CanSuspend(command.BySecurity) == false)
+            partner = null;
+
         apiKey.Suspend(command.Reason, command.SuspendedBy, command.BySecurity);
+        partner?.Suspend(command.Reason, command.SuspendedBy, command.BySecurity);
+        // One save covers both, so a concurrent change to either rejects the whole suspension.
         await keyRepository.UpdateAsync(apiKey, cancel);
 
         return new SuspendKeyResponse(
             KeyId: apiKey.Id,
             LifecycleStatus: apiKey.Status,
             SuspendedBy: command.SuspendedBy.Id,
-            Reason: command.Reason);
+            Reason: command.Reason,
+            PairedKeyId: partner?.Id);
+    }
+
+    private async Task<ApiKey?> FindRotationPartnerAsync(ApiKey apiKey, CancellationToken cancel)
+    {
+        if (apiKey.SuccessorKeyId is { } successorId)
+            return await keyRepository.GetByIdAsync(successorId, apiKey.TenantId, cancel);
+        if (apiKey.PredecessorKeyId is not { } predecessorId)
+            return null;
+
+        // The predecessor link outlives the rotation.
+        var predecessor = await keyRepository.GetByIdAsync(predecessorId, apiKey.TenantId, cancel);
+        return predecessor is { HasRotationInProgress: true } && predecessor.SuccessorKeyId == apiKey.Id
+            ? predecessor
+            : null;
     }
 }

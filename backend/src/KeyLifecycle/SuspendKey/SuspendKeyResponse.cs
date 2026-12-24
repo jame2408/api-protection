@@ -6,5 +6,6 @@ public record SuspendKeyResponse(
     Guid KeyId,
     ApiKeyStatus LifecycleStatus,
     string SuspendedBy,
-    string Reason
+    string Reason,
+    Guid? PairedKeyId
 );
