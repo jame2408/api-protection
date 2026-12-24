@@ -98,6 +98,16 @@ public class StartupConfigurationTests
         new NpgsqlConnectionStringBuilder(effective).MaxPoolSize.Should().Be(expected);
     }
 
+    [Fact]
+    public void ConnectionOptions_OfTheOperatorComeLastAndWin()
+    {
+        var effective = InfrastructureModule.WithConnectionDefaults(
+            "Host=db;Options=-c tcp_keepalives_idle=60", Build(new Dictionary<string, string?>()));
+
+        new NpgsqlConnectionStringBuilder(effective).Options.Should()
+            .StartWith("-c tcp_keepalives_idle=15").And.EndWith("-c tcp_keepalives_idle=60");
+    }
+
     [Theory]
     [InlineData("ScopeRegistry:Scopes:1", "   ")]
     [InlineData("ScopeRegistry:Scopes:1", null)]

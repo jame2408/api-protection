@@ -189,6 +189,7 @@ DIAG_AT=290 MIX=signature perf/run.sh load --diagnose --label base-diag-signatur
 | 剛啟動時的 JIT 停頓 | 20 秒後接 1,908 RPS 的 P99 70.8 → 8.5ms | ReadyToRun、關閉動態 PGO |
 | `UsageBaselines` 並行重複建立 | smoke 的 `23505` | 每把金鑰的交易級鎖 |
 
+叢集實測另發現：強制刪除的 Pod 會在 PostgreSQL 留下連線（與鎖）約兩小時，改由連線設定要求伺服器偵測。
 量測之後的獨立審查另找出 14 項，多數是上述修正引入的（失敗率因裁切偏高、下載占用連線、匯出缺段、逐列掃描 scope 等），
 皆已修正；效能數字正常不代表行為正確。
 

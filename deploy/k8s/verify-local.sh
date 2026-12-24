@@ -431,6 +431,8 @@ check_pdb() {
     wait_rollouts
 }
 
+connections_from() { psql_super "SELECT count(*) FROM pg_stat_activity WHERE client_addr='$1'"; }
+
 # 等指定金鑰的稽核動作出現。wait_audit <keyId> <action>
 wait_audit() {
     local attempt
@@ -446,12 +448,13 @@ wait_audit() {
 check_takeover() {
     say "刪除一個 API Pod（替補排不上去），另一副本接手背景工作"
     load_env state.env
-    local round victim survivor key keys="" pods attempt
+    local round victim victim_ip survivor key keys="" pods attempt
     for round in 1 2; do
         kc rollout status deployment/apikeymgmt-api --timeout=180s
         pods=$(kc get pods -l "$API_PODS" --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[*].metadata.name}')
         # 第二輪刪掉第一輪的倖存者（較舊的那個），且不給收尾時間，模擬當機。
         read -r victim survivor <<< "$pods"
+        victim_ip=$(kc get pod "$victim" -o jsonpath='{.status.podIP}')
         kube cordon "$WORKER1" "$WORKER2"
         if [[ "$round" == 1 ]]; then
             kc delete pod "$victim"
@@ -472,6 +475,13 @@ check_takeover() {
         kc get pods -l "$API_PODS"
         [[ "$(ready_api_endpoints)" == 1 ]] || die "預期只有倖存者在服務"
         echo "金鑰 $key 的到期掃描、outbox 轉送與稽核由 $survivor 完成"
+        # 當機的副本沒有關閉連線；資料庫要自己發現，否則連線名額與鎖會被占住約兩小時。
+        for attempt in $(seq 1 30); do
+            [[ "$(connections_from "$victim_ip")" != 0 ]] || break
+            sleep 2
+        done
+        [[ "$(connections_from "$victim_ip")" == 0 ]] || die "$victim 的資料庫連線沒有釋放"
+        echo "$victim 的資料庫連線已釋放"
         kube uncordon "$WORKER1" "$WORKER2"
     done
     kc rollout status deployment/apikeymgmt-api --timeout=180s

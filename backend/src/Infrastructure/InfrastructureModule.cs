@@ -32,6 +32,11 @@ public static class InfrastructureModule
 
     private const int DefaultMaxAutoPrepare = 20;
 
+    // 行程或節點當機時沒有人關閉連線，伺服器預設約兩小時後才發現；期間連線名額與持有的鎖都不釋放，
+    // 其他副本的背景工作會停住。約 30 秒內偵測。
+    private const string DeadPeerDetection =
+        "-c tcp_keepalives_idle=15 -c tcp_keepalives_interval=5 -c tcp_keepalives_count=3";
+
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -97,8 +102,8 @@ public static class InfrastructureModule
     }
 
     /// <summary>
-    /// Bounds the pool (a lower limit in the connection string itself still wins) and lets the server plan
-    /// recurring statements once per connection instead of once per call.
+    /// Bounds the pool (a lower limit in the connection string itself still wins), lets the server plan
+    /// recurring statements once per connection instead of once per call, and has it notice a dead peer.
     /// </summary>
     public static string WithConnectionDefaults(string connectionString, IConfiguration configuration)
     {
@@ -110,6 +115,8 @@ public static class InfrastructureModule
         // 有已備妥的敘述時，驅動程式的重置是一串個別指令，每個請求都要付一次。
         if (builder.MaxAutoPrepare > 0)
             builder.NoResetOnClose = true;
+        // 連線字串自己的值寫在後面，優先採用。
+        builder.Options = $"{DeadPeerDetection} {builder.Options}".TrimEnd();
 
         return builder.ConnectionString;
     }

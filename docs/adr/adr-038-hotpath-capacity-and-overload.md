@@ -56,6 +56,8 @@ var view = await reader.FindByHashAsync(computedHash, command.SourceIp, cancel);
 
 `Database:MaxPoolSize`（預設 30）與連線字串的 `Maximum Pool Size` 取較小者。`Database:MaxAutoPrepare`（預設 20）讓驅動程式自動備妥常用敘述，並停用歸還連線時的重置：程式不使用 session 層級的狀態，而有已備妥的敘述時，重置是每次歸還都要送的一串指令。`Database:MaxPoolSize` 不得低於 20，每個背景工作同時用兩條連線。
 
+每條連線帶上伺服器端的 TCP keepalive 設定，約 30 秒內清掉當機副本的連線。預設約兩小時：期間連線名額與交易級鎖都不釋放，只容許單一副本執行的背景工作會停住。
+
 ### 3. 超過併發上限立即回 503
 
 `ValidationLoad:MaxConcurrentRequests`（預設 512）限制單一副本同時處理的 validate-key，超出者在認證與讀取 body 之前回 503 `SERVICE_UNAVAILABLE`、附 `Retry-After: 1`，不排隊、不寫日誌，只累加指標 `apikeymgmt.validation.shed`。被拒的請求沒有消耗 nonce，同一個簽章可以重送。
@@ -151,10 +153,11 @@ Rejected. 工作量本身是不必要的，移走只是換地方花費；多一�
 7. 背景工作不得把筆數隨資料量成長的結果整份放在記憶體；多列 upsert 依主鍵排序後寫入。
    `perf/run.sh allocations` 的報告中，本專案的程式不得出現 LOH 配置（唯一例外：管理 API 收到超過 85,000 bytes 的 request body，上限 1 MiB）。
 8. 變更熱路徑時以 `perf/run.sh` 與 `perf/compare.sh` 前後各量三次，差異不大於離散程度即不採用。
-9. **驗收**：
+9. 當機副本的連線與鎖須在一分鐘內釋放；`deploy/k8s/verify-local.sh` 的 `check_takeover` 驗證。
+10. **驗收**：
 
    ```bash
    perf/run.sh cost    # bearer 1 次往返、signature 2 次往返
    ```
 
-10. 任何提案修改 1–9，必須先開新 ADR。
+11. 任何提案修改 1–10，必須先開新 ADR。

@@ -205,8 +205,10 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 
 - **連線數**：`Database:MaxPoolSize` ×（副本數＋滾動更新多出的 1 個）要小於 PostgreSQL 的 `max_connections`，並留給
   migration 與維運連線。預設值配 `max_connections=100` 最多 2 個副本；要加副本就調低本值，或調高資料庫上限、改用連線池代理。
+- **當機副本的連線**：API 連線時以 `Options` 要求伺服器做 TCP keepalive，約 30 秒內清掉。要調整就在連線字串加自己的
+  `Options`，後寫的優先。
 - **連線池代理**：PgBouncer 的交易模式須 1.21 以上並設定 `max_prepared_statements`，否則把 `Database:MaxAutoPrepare` 設為
-  `0`。應用程式不使用 session 層級的狀態，歸還連線時不重置；新增這類用法前要先改掉這項假設。
+  `0`；另把 `options` 加進 `ignore_startup_parameters`，並由代理自己設定對資料庫的 keepalive。應用程式不使用 session 層級的狀態，歸還連線時不重置；新增這類用法前要先改掉這項假設。
 - **資料庫暫時性錯誤**：請求回 503。每個副本對每種錯誤（日誌的 `Kind`：SQLSTATE 或連線錯誤類型）每 10 秒最多記一筆 Error，
   內含這段期間另外失敗的請求數。`40P01`（死結）、`TimeoutException`（逾時）不是停機，依端點查原因。
 - **503**：Gateway 收到 503、逾時或連不上時一律不放行請求。503 可依 `Retry-After` 重送；簽章請求重送後若得到
