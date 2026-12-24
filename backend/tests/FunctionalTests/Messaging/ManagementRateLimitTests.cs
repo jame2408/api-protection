@@ -388,7 +388,7 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    // TOKEN_FORGERY 的預設門檻是 5 分鐘 20 次（api-spec.md §3.9.1）：預設的匿名額度不能讓它永遠到不了。
+    // TOKEN_FORGERY 的預設門檻是 5 分鐘 20 次（api-spec.md §3.9.1）：在匿名額度內也要能達到。
     [Fact]
     public async Task ByDefault_ForgedTokensStillReachTheForgeryThreshold()
     {

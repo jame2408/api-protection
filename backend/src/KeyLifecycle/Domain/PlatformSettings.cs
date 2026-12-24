@@ -17,7 +17,7 @@ public class PlatformSettings : AggregateRoot<string>
     private const int MaxManagementRate = 10_000;
     private const int MinHeavyRate = 5;
     private const int MaxHeavyRate = 1_000;
-    // 下限 10：被擋下的匿名請求不記 TOKEN_REJECTED，太低會讓「偽造登入權杖」告警（5 分鐘 20 次）永遠到不了。
+    // 下限 10：登入失敗的回報也走匿名額度，太低會讓正常的登入問題都沒有紀錄。
     private const int MinAnonymousRate = 10;
     private const int MaxAnonymousRate = 10_000;
 
