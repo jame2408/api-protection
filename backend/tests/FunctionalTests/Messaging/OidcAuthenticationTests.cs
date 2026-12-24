@@ -168,7 +168,8 @@ public sealed class OidcAuthenticationTests(MessagingFixture fixture) : IAsyncLi
             "/api/internal/v1/validate-key",
             new { apiKey = "NOTAREALKEY", sourceIp = "203.0.113.1", requestedScope = "orders:read" });
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        // 曾在整機滿載時偶發 401、未能重現；標頭帶有拒絕原因。
+        response.StatusCode.Should().Be(HttpStatusCode.OK, "WWW-Authenticate: {0}", response.Headers.WwwAuthenticate);
     }
 
     [Fact]
