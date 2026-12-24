@@ -4,7 +4,7 @@ import { errorMessage, toApiError } from '../shared/utils/errors'
 import { can, keyActions } from '../shared/utils/roles'
 import { checkRuleDraft, durationMinutes, toRuleBody, type RuleDraft } from '../shared/utils/rule'
 import {
-  checkCidrList, checkExpiresAt, checkGraceHours, checkName, checkRateLimit, checkReason, checkScopes, parseCidrList,
+  checkAlertSettings, checkCidrList, checkExpiresAt, checkGraceHours, checkName, checkRateLimit, checkReason, checkScopes, parseCidrList,
 } from '../shared/utils/validation'
 import { isAllowedOrigin } from '../server/utils/origin'
 
@@ -73,6 +73,25 @@ describe('表單前置檢查', () => {
     expect(durationMinutes('PT1H30M')).toBe(90)
     expect(durationMinutes('P1D')).toBe(1440)
     expect(durationMinutes('P1M')).toBeNull()
+  })
+})
+
+describe('安全告警設定', () => {
+  const rule = { threshold: 1, windowMinutes: 1 }
+  const check = (cooldownMinutes: number, change: Partial<typeof rule> = {}) =>
+    checkAlertSettings({ cooldownMinutes, rules: [{ ...rule, ...change }] })
+
+  it('範圍內通過', () => {
+    expect(check(5)).toBeNull()
+    expect(check(1440, { threshold: 100000, windowMinutes: 1440 })).toBeNull()
+  })
+
+  it('超出範圍、小數與空值擋下', () => {
+    for (const cooldown of [4, 1441, 10.5]) expect(check(cooldown), String(cooldown)).toContain('冷卻時間')
+    for (const threshold of [0, 100001, 1.5, '' as unknown as number]) {
+      expect(check(60, { threshold }), String(threshold)).toContain('門檻')
+    }
+    for (const windowMinutes of [0, 1441]) expect(check(60, { windowMinutes }), String(windowMinutes)).toContain('時間範圍')
   })
 })
 

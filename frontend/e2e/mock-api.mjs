@@ -75,6 +75,13 @@ let settings = {
   version: '1', updatedAt: null, updatedBy: null,
 }
 
+let alertSettings = {
+  cooldownMinutes: 60,
+  rules: [['KEY_GUESSING', 50, 5], ['TOKEN_FORGERY', 20, 5], ['CROSS_TENANT_ATTEMPT', 1, 5], ['REVOKED_KEY_USED', 10, 60]]
+    .map(([type, threshold, windowMinutes]) => ({ type, enabled: true, threshold, windowMinutes })),
+  version: '0', updatedAt: null, updatedBy: null,
+}
+
 const securityEvent = (index, type, reason, extra) => ({
   eventId: `99999999-0000-4000-8000-00000000000${index}`, type, reason, count: 1,
   firstSeenAt: iso(-index * 3600_000), lastSeenAt: iso(-index * 3600_000 + 30_000),
@@ -363,6 +370,13 @@ createServer(async (request, response) => {
       settings = { ...settings, ...body, version: String(Number(settings.version) + 1), updatedAt: iso(0), updatedBy: claims.sub }
     }
     return send(response, 200, settings)
+  }
+  if (path === '/admin/security-alert-settings') {
+    if (method === 'PUT') {
+      if (body.version !== alertSettings.version) return fail(response, 409, 'CONFLICT')
+      alertSettings = { ...alertSettings, ...body, version: String(Number(alertSettings.version) + 1), updatedAt: iso(0), updatedBy: claims.sub }
+    }
+    return send(response, 200, alertSettings)
   }
   if (path === '/admin/security-events') return send(response, 200, securityPage(url.searchParams))
   if (path === '/admin/security-alerts') return send(response, 200, securityAlertPage(url.searchParams))

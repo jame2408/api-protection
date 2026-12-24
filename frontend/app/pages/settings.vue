@@ -176,5 +176,7 @@ async function refresh() {
         :title="warning"
       />
     </FormModal>
+
+    <SecurityAlertSettings />
   </div>
 </template>

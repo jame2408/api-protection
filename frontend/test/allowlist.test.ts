@@ -34,6 +34,12 @@ describe('BFF 允許清單', () => {
     expect(resolve('GET', '/admin/security-alerts/a1/resolve')).toBeNull()
   })
 
+  it('轉發安全告警設定', () => {
+    expect(resolve('GET', '/admin/security-alert-settings', 'evil=1')).toBe('/api/v1/admin/security-alert-settings')
+    expect(resolve('PUT', '/admin/security-alert-settings')).toBe('/api/v1/admin/security-alert-settings')
+    expect(resolve('POST', '/admin/security-alert-settings')).toBeNull()
+  })
+
   it('只帶清單內且有值的查詢參數，並重新編碼', () => {
     expect(resolve('GET', '/tenants/t1/keys', 'name=a%26b&status=&evil=1&pageSize=1'))
       .toBe('/api/v1/tenants/t1/keys?name=a%26b&pageSize=1')

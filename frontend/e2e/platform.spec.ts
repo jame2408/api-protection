@@ -314,3 +314,76 @@ test('租戶管理員沒有安全告警入口', async ({ page }) => {
   await page.goto('/security-alerts')
   await expect(page).toHaveURL(/\/$/)
 })
+
+test('安全事件告警設定：確認變更與停用後果，版本過期時提示重新載入', async ({ page }) => {
+  await login(page, { role: 'PlatformAdmin' })
+  await menu(page).getByRole('link', { name: '平台設定' }).click()
+
+  const section = page.getByRole('region', { name: '安全事件告警' })
+  const cooldown = section.getByRole('spinbutton', { name: '冷卻時間（分鐘）' })
+  const guessing = section.getByRole('group', { name: '猜測金鑰' })
+  const threshold = guessing.getByRole('spinbutton', { name: '門檻（次）' })
+  const save = section.getByRole('button', { name: '儲存告警設定' })
+  await expect(section.getByRole('group')).toHaveCount(4)
+  await expect(cooldown).toHaveValue('60')
+  await expect(threshold).toHaveValue('50')
+  await expect(guessing.getByRole('spinbutton', { name: '時間範圍（分鐘）' })).toHaveValue('5')
+  await expect(guessing).toContainText('同一來源 IP')
+
+  await save.click()
+  await expect(section.getByRole('alert')).toContainText('沒有任何變更')
+  await threshold.fill('0')
+  await save.click()
+  await expect(section.getByRole('alert')).toContainText('門檻須為 1 到 100000')
+
+  await threshold.fill('30')
+  await cooldown.fill('120')
+  await guessing.getByRole('checkbox', { name: '啟用' }).click()
+  await save.click()
+  const dialog = page.getByRole('dialog')
+  for (const text of ['冷卻時間（分鐘）：60 → 120', '猜測金鑰門檻（次）：50 → 30', '猜測金鑰啟用：開啟 → 關閉', '停用後，這類攻擊不會通知任何人']) {
+    await expect(dialog).toContainText(text)
+  }
+  await dialog.getByRole('button', { name: '確認儲存' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('安全事件告警設定已更新。')).toBeVisible()
+  await expect(threshold).toHaveValue('30')
+  await expect(guessing.getByRole('checkbox', { name: '啟用' })).not.toBeChecked()
+
+  // 別的管理員先改了。
+  const current = await (await page.request.get('/api/bff/admin/security-alert-settings')).json()
+  expect((await page.request.put('/api/bff/admin/security-alert-settings', {
+    headers: { origin: new URL(page.url()).origin },
+    data: { cooldownMinutes: 15, rules: current.rules, version: current.version },
+  })).status()).toBe(200)
+  await threshold.fill('40')
+  await save.click()
+  await dialog.getByRole('button', { name: '確認儲存' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('資料已被其他人變更')
+  await dialog.getByRole('button', { name: '重新整理' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(cooldown).toHaveValue('15')
+  await expect(threshold).toHaveValue('30')
+})
+
+test('安全事件告警設定：SecurityAdmin 唯讀；兩塊設定各自載入', async ({ page }) => {
+  await login(page, { role: 'SecurityAdmin' })
+  await menu(page).getByRole('link', { name: '平台設定' }).click()
+  const section = page.getByRole('region', { name: '安全事件告警' })
+  await expect(section.getByRole('spinbutton', { name: '冷卻時間（分鐘）' })).toBeDisabled()
+  await expect(section.getByRole('checkbox').first()).toBeDisabled()
+  await expect(section.getByRole('button', { name: '儲存告警設定' })).toHaveCount(0)
+
+  const grace = page.getByRole('spinbutton', { name: '輪替寬限期上限（天）' })
+  const broken = { status: 500, json: { errorCode: 'INTERNAL_ERROR' } }
+  await page.route('**/api/bff/admin/security-alert-settings', route => route.fulfill(broken))
+  await page.reload()
+  await expect(section.getByRole('alert')).toContainText('伺服器發生內部錯誤')
+  await expect(grace).toBeVisible()
+
+  await page.unroute('**/api/bff/admin/security-alert-settings')
+  await page.route('**/api/bff/admin/settings', route => route.fulfill(broken))
+  await page.reload()
+  await expect(section.getByRole('group')).toHaveCount(4)
+  await expect(grace).toHaveCount(0)
+})

@@ -164,6 +164,14 @@ export interface SecurityAlert {
   resolution: string | null
 }
 
+export interface AlertSettings {
+  cooldownMinutes: number
+  rules: { type: string, enabled: boolean, threshold: number, windowMinutes: number }[]
+  version: string
+  updatedAt: string | null
+  updatedBy: string | null
+}
+
 export interface SecurityEvent {
   eventId: string
   type: string
