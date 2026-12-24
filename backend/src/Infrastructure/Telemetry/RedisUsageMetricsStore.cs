@@ -68,9 +68,27 @@ public sealed class RedisUsageMetricsStore(
 
         var counts = new List<AttemptCounts>(reads.Count);
         foreach (var (keyId, total, failures) in reads)
-            counts.Add(Clamped(keyId, await total, await failures));
+        {
+            var attempts = await total;
+            var failed = attempts >= options.Value.MaxAttemptsPerKey
+                ? await CountFailuresSinceOldestAttemptAsync(keyId, since, until, cancel)
+                : await failures;
+            // 兩個集合先後讀取，其間寫入的失敗可能只算進後者。
+            counts.Add(new AttemptCounts(keyId, attempts, Math.Min(failed, attempts)));
+        }
 
         return counts;
+    }
+
+    // 筆數達上限的金鑰只留下窗口的後段；失敗的集合較小、留得更久，不從同一點起算會高估失敗率。
+    private async Task<long> CountFailuresSinceOldestAttemptAsync(
+        Guid keyId, DateTimeOffset since, DateTimeOffset until, CancellationToken cancel)
+    {
+        var database = redis.GetDatabase();
+        var oldest = await database.SortedSetRangeByRankWithScoresAsync(AttemptsKey(keyId), 0, 0).WaitAsync(cancel);
+        var from = oldest.Length == 0 ? Score(since) : Math.Max(Score(since), oldest[0].Score);
+
+        return await database.SortedSetLengthAsync(FailuresKey(keyId), from, Score(until)).WaitAsync(cancel);
     }
 
     public async Task<string?> FindTenantIdAsync(Guid keyId, CancellationToken cancel = default)
@@ -99,24 +117,26 @@ public sealed class RedisUsageMetricsStore(
         Guid keyId, DateTimeOffset since, DateTimeOffset until,
         [EnumeratorCancellation] CancellationToken cancel = default)
     {
-        SortedSetEntry[] page;
-        for (var skip = 0L; ; skip += page.Length)
+        // 從上一頁最後的時間接續，只略過同一毫秒已讀過的；以總筆數略過的成本會隨筆數平方成長。
+        var from = Score(since);
+        var readAtFrom = 0L;
+        while (true)
         {
-            page = await redis.GetDatabase()
+            var page = await redis.GetDatabase()
                 .SortedSetRangeByScoreWithScoresAsync(
-                    AttemptsKey(keyId), Score(since), Score(until), skip: skip, take: PageSize)
+                    AttemptsKey(keyId), from, Score(until), skip: readAtFrom, take: PageSize)
                 .WaitAsync(cancel);
             foreach (var entry in page)
+            {
+                readAtFrom = entry.Score == from ? readAtFrom + 1 : 1;
+                from = entry.Score;
                 yield return Decode(entry);
+            }
 
             if (page.Length < PageSize)
                 yield break;
         }
     }
-
-    // 兩個集合先後讀取，其間寫入的失敗可能只算進後者。
-    private static AttemptCounts Clamped(Guid keyId, long total, long failures)
-        => new(keyId, total, Math.Min(failures, total));
 
     private static RedisKey AttemptsKey(Guid keyId) => $"mon:attempts:{keyId:N}";
 

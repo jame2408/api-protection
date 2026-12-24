@@ -16,6 +16,7 @@ public sealed partial class ValidationTelemetryWriter(
     RedisUsageMetricsStore store,
     IDetectionRuleRepository rules,
     AppDbContext db,
+    TimeProvider clock,
     ILogger<ValidationTelemetryWriter> logger)
 {
     private const int BatchSize = 1000;
@@ -23,11 +24,13 @@ public sealed partial class ValidationTelemetryWriter(
     // 剛啟用的規則馬上有一段歷史可看；多留的一分鐘讓偵測在寫入之後才跑也讀得到完整窗口。
     private static readonly TimeSpan MinimumRetention = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan WindowMargin = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan RetentionRefresh = TimeSpan.FromSeconds(30);
 
     public async Task FlushAsync(CancellationToken cancel = default)
     {
         var batch = new List<ValidationAttempt>(BatchSize);
         TimeSpan? keepFor = null;
+        long? readAt = null;
         while (true)
         {
             while (batch.Count < BatchSize && channel.Reader.TryRead(out var attempt))
@@ -36,7 +39,13 @@ public sealed partial class ValidationTelemetryWriter(
                 return;
 
             // 各寫入目的地各自失敗，互不牽連。
-            keepFor ??= await FindRetentionAsync(cancel);
+            // 流量大時佇列一直有新資料，這個迴圈可能長時間不結束：依時間重讀，新啟用的規則才會生效。
+            if (readAt is null || clock.GetElapsedTime(readAt.Value) >= RetentionRefresh)
+            {
+                readAt = clock.GetTimestamp();
+                keepFor = await FindRetentionAsync(cancel);
+            }
+
             await TryWriteAsync(() => store.AppendAsync(batch, keepFor, cancel), cancel);
             await TryWriteAsync(() => CountPerMinuteAsync(batch, cancel), cancel);
             await TryWriteAsync(() => TouchLastUsedAsync(batch, cancel), cancel);

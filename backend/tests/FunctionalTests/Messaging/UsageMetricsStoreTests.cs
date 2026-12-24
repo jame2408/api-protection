@@ -3,6 +3,7 @@ using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
 
@@ -43,6 +44,36 @@ public class UsageMetricsStoreTests(MessagingFixture fixture)
         counts.Should().BeEquivalentTo([new AttemptCounts(busy, 3, 1), new AttemptCounts(idle, 0, 0)]);
         (await Store.FindTenantIdAsync(busy)).Should().Be("tenant-metrics");
         (await Store.FindTenantIdAsync(idle)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Count_OfAKeyBeyondTheAttemptLimit_KeepsTheFailureRateTrue()
+    {
+        // 每 10 次失敗 1 次；上限 100 只留得下最後一段。
+        const int limit = 100;
+        var keyId = Guid.NewGuid();
+        var store = ActivatorUtilities.CreateInstance<RedisUsageMetricsStore>(
+            fixture.Factory.Services, Options.Create(new TelemetryOptions { MaxAttemptsPerKey = limit }));
+        await store.AppendAsync([.. Enumerable.Range(0, 5 * limit)
+            .Select(i => Attempt(keyId, TimeSpan.FromSeconds((5 * limit) - i), success: i % 10 != 0))]);
+
+        var counts = await store.CountAsync([keyId], Now.AddHours(-1), Now);
+
+        counts.Should().Equal(new AttemptCounts(keyId, limit, limit / 10));
+    }
+
+    [Fact]
+    public async Task ReadingInPages_CopesWithMoreAttemptsInOneMillisecondThanAPageHolds()
+    {
+        const int count = 1100;
+        var keyId = Guid.NewGuid();
+        await Store.AppendAsync([.. Enumerable.Range(0, count).Select(_ => Attempt(keyId, TimeSpan.Zero, success: true))]);
+        await Store.AppendAsync([Attempt(keyId, TimeSpan.FromSeconds(1), success: false)]);
+
+        var samples = await Store.ReadSamplesAsync(keyId, Now.AddMinutes(-1), Now).ToListAsync();
+
+        samples.Should().HaveCount(count + 1);
+        samples[0].Success.Should().BeFalse();
     }
 
     [Theory]
