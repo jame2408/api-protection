@@ -51,6 +51,8 @@ public class SecurityAlertRepository(AppDbContext db) : ISecurityAlertRepository
         => db.SecurityAlerts.AnyAsync(
             a => a.RuleId == ruleId && a.KeyId == keyId && a.DetectedAt > since, cancel);
 
+    public void DiscardChanges() => db.ChangeTracker.Clear();
+
     public Task SaveChangesAsync(CancellationToken cancel = default)
         => db.SaveChangesAsync(cancel);
 }

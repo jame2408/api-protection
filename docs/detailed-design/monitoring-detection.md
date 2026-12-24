@@ -24,7 +24,7 @@ Input:    { name, condition: RuleCondition, action: RuleAction, cooldown: Durati
 Guard:
   name 不可為空且不重複                                         (INV-1)
   condition 結構合法（見 §3 Value Objects）                     (輸入驗證)
-  cooldown > 0                                                  (輸入驗證)
+  0 < cooldown ≤ 30 天                                          (輸入驗證)
 
 State:    → Created（isActive = true）
 Event:    無 Domain Event（BC 內部配置變更）
@@ -65,7 +65,7 @@ Event:    無 Domain Event
 - `name`：去頭尾空白後非空、至多 200 字元；重複回 `RULE_NAME_DUPLICATE`。
 - `window`：ISO 8601 duration，大於 0 且不超過 24 小時。
 - 靜態門檻 `value` ≥ 0；基線門檻 `multiplier` > 0、`baseline` ∈ P95／AVG，且只允許搭配 `REQUEST_RATE`。
-- `action` 只收 `Lock`／`Notify`；`cooldown` > 0。
+- `action` 只收 `Lock`／`Notify`；`cooldown` > 0 且 ≤ 30 天。每條規則的例外各自隔離：一條算不出來時丟棄它未存檔的變更、其他規則照常評估，例外由背景工作記錄。
 - `AUTH_FAILURE_RATE` 的門檻單位是百分比（0–100）。
 
 ---

@@ -1,3 +1,6 @@
+using ApiKeyManagement.Audit.Domain.Events;
+using ApiKeyManagement.SharedKernel.Domain;
+
 namespace ApiKeyManagement.Audit.Domain;
 
 public enum AuditExportStatus
@@ -27,8 +30,10 @@ public sealed class AuditExportChunk
 }
 
 /// <summary>An asynchronous export request; its file is stored as <see cref="AuditExportChunk"/>s.</summary>
-public sealed class AuditExportJob
+public sealed class AuditExportJob : IHasDomainEvents
 {
+    private readonly List<IDomainEvent> _domainEvents = [];
+
     /// <summary>Unfinished jobs one tenant may hold at a time.</summary>
     public const int MaxProcessingPerTenant = 3;
 
@@ -54,6 +59,15 @@ public sealed class AuditExportJob
 
     /// <summary>Why a <see cref="AuditExportStatus.Failed"/> job was given up; shown to the requester.</summary>
     public string? FailureReason { get; private set; }
+
+    public IReadOnlyList<IDomainEvent> DomainEvents => _domainEvents;
+
+    public void ClearDomainEvents() => _domainEvents.Clear();
+
+    /// <summary>Puts the request itself on the audit trail; call once, before the job is first saved.</summary>
+    public void RecordRequest()
+        => _domainEvents.Add(new AuditExportRequested(
+            Guid.NewGuid(), CreatedAt, TimeFrom, TimeTo, Format.ToString()));
 
     public void Fail(string reason, DateTimeOffset now)
     {

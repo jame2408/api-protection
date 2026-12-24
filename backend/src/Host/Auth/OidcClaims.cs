@@ -29,7 +29,7 @@ public static class OidcClaims
     /// <summary>Null when the token cannot be mapped to exactly one identity; it must be rejected.</summary>
     public static ClaimsPrincipal? Normalize(ClaimsPrincipal principal, OidcClaimNames names)
     {
-        if (string.IsNullOrEmpty(principal.FindFirst("sub")?.Value))
+        if (!ControlPlaneAuthentication.HasUsableSubject(principal))
             return null;
 
         // IdP 常把自家的角色放在同一個 claim，只挑本系統認得的。

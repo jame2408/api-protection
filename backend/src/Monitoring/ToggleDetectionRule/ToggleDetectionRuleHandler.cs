@@ -3,7 +3,7 @@ using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.Monitoring.ToggleDetectionRule;
 
-public class ToggleDetectionRuleHandler(IDetectionRuleRepository repository) : IToggleDetectionRuleHandler
+public class ToggleDetectionRuleHandler(IDetectionRuleRepository repository, TimeProvider clock) : IToggleDetectionRuleHandler
 {
     public async Task<Result<ToggleDetectionRuleResponse, Failure>> HandleAsync(
         ToggleDetectionRuleCommand command, CancellationToken cancel = default)
@@ -15,7 +15,7 @@ public class ToggleDetectionRuleHandler(IDetectionRuleRepository repository) : I
         if (rule is null)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.NotFound);
 
-        rule.SetActive(isActive);
+        rule.SetActive(isActive, clock.GetUtcNow());
         await repository.SaveChangesAsync(cancel);
 
         return new ToggleDetectionRuleResponse(rule.Id, rule.Name, rule.IsActive);

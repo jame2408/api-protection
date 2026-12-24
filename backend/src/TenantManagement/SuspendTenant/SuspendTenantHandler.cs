@@ -3,7 +3,7 @@ using ApiKeyManagement.TenantManagement.Domain;
 
 namespace ApiKeyManagement.TenantManagement.SuspendTenant;
 
-public class SuspendTenantHandler(ITenantRepository repository) : ISuspendTenantHandler
+public class SuspendTenantHandler(ITenantRepository repository, TimeProvider clock) : ISuspendTenantHandler
 {
     public async Task<Result<SuspendTenantResponse, Failure>> HandleAsync(
         SuspendTenantCommand command, CancellationToken cancel = default)
@@ -13,7 +13,7 @@ public class SuspendTenantHandler(ITenantRepository repository) : ISuspendTenant
         if (tenant is null)
             return FailureProvider.CreateFailure(TenantManagementFailureCodes.NotFound);
 
-        var suspended = tenant.Suspend(command.Reason);
+        var suspended = tenant.Suspend(command.Reason, clock.GetUtcNow());
         if (suspended.IsFailure)
             return suspended.Error;
 

@@ -78,7 +78,21 @@ AuditAction ∈ {
   ACCESS_GRANT_AMENDMENT_REQUESTED,
   ACCESS_GRANT_AMENDED,
   ACCESS_GRANT_AMENDMENT_REJECTED,
-  ACCESS_GRANT_REVOKED
+  ACCESS_GRANT_REVOKED,
+
+  // 管理操作
+  TENANT_CREATED,
+  TENANT_SUSPENDED,
+  TENANT_REACTIVATED,
+  CONSUMER_REGISTERED,
+  CONSUMER_UPDATED,
+  DETECTION_RULE_CREATED,
+  DETECTION_RULE_UPDATED,
+  DETECTION_RULE_TOGGLED,
+  ALERT_ACKNOWLEDGED,
+  ALERT_RESOLVED,
+  AUDIT_EXPORT_REQUESTED,
+  PLATFORM_SETTINGS_CHANGED
 }
 ```
 
@@ -131,12 +145,28 @@ EventToAuditEntry(envelope: EventEnvelope):
 | KeyExpired | { status: previousStatus } | { status: Expired } | — |
 | KeyLocked | { status: Active } | { status: Locked } | payload.reason |
 | KeyUnlocked | { status: Locked } | { status: Active } | — |
-| KeySuspended | { status: Active } | { status: Suspended } | payload.reason |
-| KeyResumed | { status: Suspended } | { status: Active } | — |
+| KeySuspended | { status: previousStatus }（Active 或 Rotating） | { status: Suspended } | payload.reason |
+| KeyResumed | { status: Suspended } | { status: 恢復後的狀態 }（Active 或 Rotating） | — |
+| KeyGracePeriodExpired | { status: previousStatus }（Rotating 或 Suspended） | { status: Revoked } | — |
 | PolicyCreated | null | 完整策略配置 | — |
 | PolicyUpdated | payload.before | payload.after | — |
+| ScopeReopened（動作 `SCOPE_APPROVED`） | { status: Disabled } | { status: Approved, requiresSignature } | — |
 | AnomalyDetected | null | payload.details | — |
 | ImpossibleTravelDetected | null | payload（含 locations） | — |
+| TenantCreated | null | { tenantId, name, status: Active } | — |
+| TenantSuspended | { status: Active } | { status: Suspended } | payload.reason |
+| TenantReactivated | { status: Suspended } | { status: Active } | — |
+| ConsumerRegistered | null | { consumerId, tenantId, name, description } | — |
+| ConsumerUpdated | { name, description } | { name, description } | — |
+| DetectionRuleCreated | null | 規則（wire 格式） | — |
+| DetectionRuleUpdated | 修改前規則 | 修改後規則 | — |
+| DetectionRuleToggled | { isActive } | { isActive } | — |
+| AlertAcknowledged | { status: Open } | { status: Acknowledged } | — |
+| AlertResolved | { status: previousStatus } | { status: Resolved, resolution } | — |
+| AuditExportRequested | null | { timeFrom, timeTo, format } | — |
+| PlatformSettingsChanged | 三個設定值 | 三個設定值 | — |
+
+偵測規則、平台設定與重新開放的 scope 不屬於任何租戶，歸 `platform`。快照採欄位白名單，聯絡人 email 不進快照。
 
 ---
 
@@ -216,7 +246,18 @@ on DomainEvent(envelope):
 
 ---
 
-## 7. 設計模式
+## 7. 安全事件紀錄
+
+不是 AuditEntry：來源是被拒絕的請求（沒有領域事件），量可被攻擊者放大，因此允許合併、丟棄與到期刪除。契約見 [API Spec §3.8](../design/api-spec.md)。
+
+- 記錄點經 `ISecurityEventRecorder`（SharedKernel/Contracts）：同步、不丟例外、不阻塞；驗證成功路徑不做任何事。
+- 行程內有界佇列，背景每秒批次寫入 `SecurityEvents`；主鍵由分鐘與各維度雜湊而得，多副本以 upsert 累加，依主鍵排序寫入。
+- 查詢以 `(FirstSeenAt, EventId)` 游標；索引支援時間、`subject`、`sourceIp`。
+- `DataRetention` 依 `IPlatformSettingsReader` 的保留天數分批刪除。
+
+---
+
+## 8. 設計模式
 
 | Pattern | 用途 | 說明 |
 |:--------|:-----|:-----|
@@ -226,6 +267,6 @@ on DomainEvent(envelope):
 
 ---
 
-## 8. 上層文件回饋
+## 9. 上層文件回饋
 
 1. **Design Doc §4.4 AuditEntry 缺少 resourceType 和 correlationId**：目前 AuditEntry 屬性表中沒有 resourceType（無法區分是 ApiKey 還是 AccessPolicy 的操作）和 correlationId（無法追蹤同一業務流程的多筆記錄）。建議補充這兩個欄位。

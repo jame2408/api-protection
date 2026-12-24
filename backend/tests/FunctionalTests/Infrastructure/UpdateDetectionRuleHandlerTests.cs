@@ -38,7 +38,7 @@ public class UpdateDetectionRuleHandlerTests
     [Fact]
     public async Task Toggle_WithoutIsActive_IsRejected()
     {
-        var result = await new ToggleDetectionRuleHandler(_repository).HandleAsync(
+        var result = await new ToggleDetectionRuleHandler(_repository, TimeProvider.System).HandleAsync(
             new ToggleDetectionRuleCommand(_repository.Rule.Id, null));
 
         result.Error.Code.Should().Be(MonitoringFailureCodes.ValidationErrorIsActiveRequired);
@@ -47,7 +47,7 @@ public class UpdateDetectionRuleHandlerTests
 
     private Task<SharedKernel.Domain.Result<DetectionRuleView, SharedKernel.Domain.Failure>> HandleAsync(
         string? action, string? cooldown)
-        => new UpdateDetectionRuleHandler(_repository).HandleAsync(
+        => new UpdateDetectionRuleHandler(_repository, TimeProvider.System).HandleAsync(
             new UpdateDetectionRuleCommand(_repository.Rule.Id, null, action, cooldown));
 
     private sealed class SingleRuleRepository : IDetectionRuleRepository

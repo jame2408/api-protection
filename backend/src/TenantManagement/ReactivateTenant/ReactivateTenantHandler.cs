@@ -3,7 +3,7 @@ using ApiKeyManagement.TenantManagement.Domain;
 
 namespace ApiKeyManagement.TenantManagement.ReactivateTenant;
 
-public class ReactivateTenantHandler(ITenantRepository repository) : IReactivateTenantHandler
+public class ReactivateTenantHandler(ITenantRepository repository, TimeProvider clock) : IReactivateTenantHandler
 {
     public async Task<Result<ReactivateTenantResponse, Failure>> HandleAsync(
         ReactivateTenantCommand command, CancellationToken cancel = default)
@@ -13,7 +13,7 @@ public class ReactivateTenantHandler(ITenantRepository repository) : IReactivate
         if (tenant is null)
             return FailureProvider.CreateFailure(TenantManagementFailureCodes.NotFound);
 
-        var reactivated = tenant.Reactivate();
+        var reactivated = tenant.Reactivate(clock.GetUtcNow());
         if (reactivated.IsFailure)
             return reactivated.Error;
 

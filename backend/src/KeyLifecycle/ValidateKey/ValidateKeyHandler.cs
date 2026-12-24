@@ -20,6 +20,7 @@ public class ValidateKeyHandler(
     IValidationTelemetry telemetry,
     ISignatureNonceStore nonces,
     SignatureMetrics metrics,
+    ISecurityEventRecorder events,
     IOptions<SignatureValidationOptions> signatureOptions,
     TimeProvider clock
 ) : IValidateKeyHandler
@@ -34,7 +35,7 @@ public class ValidateKeyHandler(
         // 前綴／長度／checksum 不需 I/O，能在雜湊運算與 DB 往返之前擋掉明顯不合法的輸入。
         if (command.ApiKey is null || !ApiKeyFormat.IsWellFormed(command.ApiKey))
         {
-            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyFormatInvalid);
+            return Rejected(command, FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyFormatInvalid));
         }
 
         // ADR-017 Rule 6(a) 的 KeyHash 唯一索引把等值查找收斂到 DB 層（至多一筆候選），
@@ -46,7 +47,7 @@ public class ValidateKeyHandler(
 
         if (view is null || !view.Key.MatchesHash(computedHash))
         {
-            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyNotFound);
+            return Rejected(command, FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyNotFound));
         }
 
         var apiKey = view.Key;
@@ -58,7 +59,7 @@ public class ValidateKeyHandler(
         if (!(result.IsFailure && result.Error.Code == ValidateKeyFailureCodes.SignatureRequired))
             Record(apiKey, command, now, result);
 
-        return result;
+        return result.IsFailure ? Rejected(command, result.Error, apiKey) : result;
     }
 
     // 租戶暫停是平台的決定，不是這把金鑰的異常：不能讓它觸發自動鎖定。
@@ -77,9 +78,9 @@ public class ValidateKeyHandler(
         SignedRequestFacts facts, ValidateKeyCommand command, CancellationToken cancel)
     {
         if (!SignatureProfile.TryParse(facts, out var signature))
-            return SignatureRejected("malformed");
+            return SignatureRejected(command, "malformed");
         if (!IsAllowedAuthority(facts.Authority))
-            return SignatureRejected("authority_not_allowed");
+            return SignatureRejected(command, "authority_not_allowed");
 
         var view = await reader.FindByIdAsync(signature!.KeyId, cancel);
         var apiKey = view?.Key;
@@ -88,35 +89,58 @@ public class ValidateKeyHandler(
         var verified = SignaturePublicKey.Verify(
             publicKey ?? SignaturePublicKey.Decoy, signature.SignatureBase, signature.Signature);
         if (view is null || apiKey is null || publicKey is null)
-            return SignatureRejected("unknown_key");
+            return SignatureRejected(command, "unknown_key");
 
         var now = clock.GetUtcNow();
         if (!signature.IsCurrent(now.ToUnixTimeSeconds()))
-            return SignatureRejected("outside_window");
+            return SignatureRejected(command, "outside_window");
         if (!verified)
-            return SignatureRejected("bad_signature");
+            return SignatureRejected(command, "bad_signature");
 
         // 抄到簽章的人就能換掉內容重送，所以這個失敗同樣不歸屬金鑰。
         if (signature.CoversContentDigest
             && !SignatureProfile.MatchesContentDigest(facts.ContentDigest, facts.BodySha256))
         {
-            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.ContentDigestMismatch);
+            return Rejected(
+                command, FailureProvider.CreateFailure(ValidateKeyFailureCodes.ContentDigestMismatch), apiKey);
         }
 
         // 驗過章的請求只能用一次，與後續檢查的結果無關：否則抄到一個被拒絕請求的人能在時間窗內
         // 反覆重送，把這把金鑰推到自動鎖定。寫在驗簽之後，沒有私鑰就灌不進資料。
         if (!await nonces.TryUseAsync(apiKey.Id, signature.Nonce, signature.NonceExpiresAt, cancel))
-            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureReplayed);
+            return Rejected(
+                command, FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureReplayed), apiKey);
 
         var result = ValidateIdentifiedKey(view, command, now);
         Record(apiKey, command, now, result);
 
-        return result;
+        return result.IsFailure ? Rejected(command, result.Error, apiKey) : result;
     }
 
-    private Failure SignatureRejected(string reason)
+    /// <summary>Logs a refused credential; a key is named only once it has been identified.</summary>
+    private Failure Rejected(ValidateKeyCommand command, Failure failure, ApiKey? key = null)
+    {
+        events.Record(RejectionOf(SecurityEventTypes.ApiKeyRejected, command, failure.Code) with
+        {
+            KeyId = key?.Id,
+            TenantId = key?.TenantId,
+        });
+
+        return failure;
+    }
+
+    private static SecurityEvent RejectionOf(string type, ValidateKeyCommand command, string reason) => new(type)
+    {
+        Reason = reason,
+        SourceIp = command.SourceIp,
+        Method = "POST",
+        Route = ValidateKeyEndpoint.Route,
+    };
+
+    private Failure SignatureRejected(ValidateKeyCommand command, string reason)
     {
         metrics.Rejected(reason);
+        events.Record(RejectionOf(SecurityEventTypes.SignatureRejected, command, reason));
         return FailureProvider.CreateFailure(ValidateKeyFailureCodes.SignatureInvalid);
     }
 

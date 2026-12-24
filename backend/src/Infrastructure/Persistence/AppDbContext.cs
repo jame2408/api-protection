@@ -41,6 +41,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<AuditExportJob> AuditExportJobs => Set<AuditExportJob>();
     public DbSet<AuditExportChunk> AuditExportChunks => Set<AuditExportChunk>();
+    public DbSet<SecurityEventRecord> SecurityEvents => Set<SecurityEventRecord>();
 
     public DbSet<DetectionRule> DetectionRules => Set<DetectionRule>();
     public DbSet<SecurityAlert> SecurityAlerts => Set<SecurityAlert>();

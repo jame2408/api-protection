@@ -35,6 +35,11 @@ internal static class AuditEventRules
 
     private static readonly string[] PolicyAttributes = ["policyId", "keyId", "ipAllowlist", "rateLimitConfig"];
 
+    private static readonly string[] ConsumerAttributes = ["consumerId", "tenantId", "name", "description"];
+
+    private static readonly string[] SettingAttributes =
+        ["maxGracePeriodDays", "suspendedTenantBlocksKeys", "securityEventRetentionDays"];
+
     private static readonly (string, string) Scope = ("Scope", "scope");
 
     /// <summary>Events that are deliberately not part of the audit trail.</summary>
@@ -147,11 +152,6 @@ internal static class AuditEventRules
                 HasReason = true,
             },
             ["AccessGrantRevoked"] = Transition(AuditActions.AccessGrantRevoked, "Active", "Revoked") with { HasReason = true },
-            ["PlatformSettingsChanged"] = new(AuditActions.PlatformSettingsChanged)
-            {
-                Before = payload => Copy(payload.GetProperty("before")),
-                After = payload => Copy(payload.GetProperty("after")),
-            },
             ["AnomalyDetected"] = new(AuditActions.AnomalyDetected)
             {
                 After = payload => Copy(payload.GetProperty("details")),
@@ -162,7 +162,67 @@ internal static class AuditEventRules
                 After = Copy,
                 PayloadResource = ("ApiKey", "keyId"),
             },
+            ["TenantCreated"] = new(AuditActions.TenantCreated)
+            {
+                After = payload =>
+                {
+                    var after = Pick(payload, ["tenantId", "name"]);
+                    after["status"] = "Active";
+                    return after;
+                },
+            },
+            ["TenantSuspended"] =
+                Transition(AuditActions.TenantSuspended, "Active", "Suspended") with { HasReason = true },
+            ["TenantReactivated"] = Transition(AuditActions.TenantReactivated, "Suspended", "Active"),
+            ["ConsumerRegistered"] = new(AuditActions.ConsumerRegistered)
+            {
+                After = payload => Pick(payload, ConsumerAttributes),
+            },
+            ["ConsumerUpdated"] = new(AuditActions.ConsumerUpdated)
+            {
+                Before = payload => Copy(payload.GetProperty("before")),
+                After = payload => Copy(payload.GetProperty("after")),
+            },
+            ["DetectionRuleCreated"] = new(AuditActions.DetectionRuleCreated)
+            {
+                After = payload => Copy(payload.GetProperty("rule")),
+            },
+            ["DetectionRuleUpdated"] = new(AuditActions.DetectionRuleUpdated)
+            {
+                Before = payload => Copy(payload.GetProperty("before")),
+                After = payload => Copy(payload.GetProperty("after")),
+            },
+            ["DetectionRuleToggled"] = new(AuditActions.DetectionRuleToggled)
+            {
+                Before = payload => Activation(payload.GetProperty("previousIsActive")),
+                After = payload => Activation(payload.GetProperty("isActive")),
+            },
+            ["AlertAcknowledged"] = Transition(AuditActions.AlertAcknowledged, "Open", "Acknowledged"),
+            ["AlertResolved"] = new(AuditActions.AlertResolved)
+            {
+                Before = payload => Status(payload.GetProperty("previousStatus").GetString()),
+                After = payload =>
+                {
+                    var after = Pick(payload, ["resolution"]);
+                    after["status"] = "Resolved";
+                    return after;
+                },
+            },
+            ["AuditExportRequested"] = new(AuditActions.AuditExportRequested)
+            {
+                After = payload => Pick(payload, ["timeFrom", "timeTo", "format"]),
+            },
+            ["PlatformSettingsChanged"] = new(AuditActions.PlatformSettingsChanged)
+            {
+                Before = payload => Settings(payload, "before"),
+                After = payload => Settings(payload, "after"),
+            },
         };
+
+    private static JsonObject? Settings(JsonElement payload, string side)
+        => payload.TryGetProperty(side, out var settings) ? Pick(settings, SettingAttributes) : null;
+
+    private static JsonObject Activation(JsonElement isActive) => new() { ["isActive"] = Copy(isActive) };
 
     private static AuditEventRule Transition(string action, string before, string after) =>
         new(action) { Before = _ => Status(before), After = _ => Status(after) };

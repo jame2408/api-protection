@@ -3,7 +3,7 @@ using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.Monitoring.UpdateDetectionRule;
 
-public class UpdateDetectionRuleHandler(IDetectionRuleRepository repository) : IUpdateDetectionRuleHandler
+public class UpdateDetectionRuleHandler(IDetectionRuleRepository repository, TimeProvider clock) : IUpdateDetectionRuleHandler
 {
     public async Task<Result<DetectionRuleView, Failure>> HandleAsync(
         UpdateDetectionRuleCommand command, CancellationToken cancel = default)
@@ -45,7 +45,7 @@ public class UpdateDetectionRuleHandler(IDetectionRuleRepository repository) : I
             cooldown = parsed.Value;
         }
 
-        rule.Update(condition, action, cooldown);
+        rule.Update(condition, action, cooldown, clock.GetUtcNow());
         await repository.SaveChangesAsync(cancel);
 
         return DetectionRuleView.From(rule);

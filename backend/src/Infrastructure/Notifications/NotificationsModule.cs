@@ -21,7 +21,9 @@ public static class NotificationsModule
             return services.AddSingleton<INotificationSender, LogNotificationSender>();
         }
 
-        services.AddHttpClient(nameof(WebhookNotificationSender), client => client.Timeout = WebhookTimeout);
+        // 內建的 HTTP 日誌會記下完整網址，而 webhook 網址常內含權杖。
+        services.AddHttpClient(nameof(WebhookNotificationSender), client => client.Timeout = WebhookTimeout)
+            .RemoveAllLoggers();
 
         return services.AddSingleton<INotificationSender>(sp => new WebhookNotificationSender(
             sp.GetRequiredService<IHttpClientFactory>(),

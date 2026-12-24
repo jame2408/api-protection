@@ -1,8 +1,10 @@
 using System.Security.Claims;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ApiKeyManagement.SharedWeb;
 
@@ -25,19 +27,43 @@ public sealed class TenantScopeFilter : IEndpointFilter
     {
         var http = context.HttpContext;
 
-        return IsWithinScope(http.User, http.Request.RouteValues)
-            ? next(context)
-            : ValueTask.FromResult<object?>(ApiProblem.FromFailure(
+        var platformOnly = IsPlatformOnly(http.User);
+
+        if (!platformOnly && !IsWithinScope(http.User, http.Request.RouteValues))
+        {
+            RecordDenial(http);
+            return ValueTask.FromResult<object?>(ApiProblem.FromFailure(
                 FailureProvider.CreateFailure(ApiProblem.ForbiddenCode), http));
+        }
+
+        if (platformOnly && IsPlatformStaffInATenant(http))
+            Record(http, SecurityEventTypes.CrossTenantAccess);
+
+        return next(context);
     }
+
+    // 機器身分的呼叫不是人跨租戶查看。
+    private static bool IsPlatformStaffInATenant(HttpContext http)
+        => !http.User.IsInRole("System")
+           && http.GetEndpoint() is RouteEndpoint route
+           && route.RoutePattern.RawText?.TrimStart('/')
+               .StartsWith("api/v1/tenants/{tenantId}", StringComparison.Ordinal) == true;
+
+    private static void RecordDenial(HttpContext http)
+        => Record(
+            http, SecurityEventTypes.CrossTenantDenied,
+            // 同租戶內越過自己的 consumer 範圍也由這裡擋下。
+            MatchesClaim(http.User, http.Request.RouteValues, "tenantId") ? "consumer" : "tenant");
+
+    private static void Record(HttpContext http, string type, string? reason = null)
+        => http.RequestServices.GetService<ISecurityEventRecorder>()?.Record(
+            HttpSecurityEvents.From(http, type, reason) with
+            {
+                TargetTenantId = http.Request.RouteValues["tenantId"] as string,
+            });
 
     private static bool IsWithinScope(ClaimsPrincipal user, RouteValueDictionary route)
     {
-        if (IsPlatformOnly(user))
-        {
-            return true;
-        }
-
         return MatchesClaim(user, route, "tenantId")
                && (!user.IsInRole("Consumer") || MatchesClaim(user, route, "consumerId"));
     }

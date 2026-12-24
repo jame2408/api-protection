@@ -48,5 +48,7 @@ public class AlertHandlerTests
             => throw new NotSupportedException();
 
         public Task SaveChangesAsync(CancellationToken cancel = default) => Task.CompletedTask;
+
+        public void DiscardChanges() { }
     }
 }

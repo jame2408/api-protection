@@ -1,6 +1,7 @@
 using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -19,10 +20,14 @@ public sealed class RetentionOptions
 
 /// <summary>
 /// Purges delivery bookkeeping and expired export files. Messages still awaiting delivery stay;
-/// abandoned ones are kept longer for someone to act on; audit entries are never purged.
+/// abandoned ones are kept longer for someone to act on; audit entries are never purged, security
+/// events are kept as long as the platform setting says.
 /// </summary>
-public sealed class DataRetention(AppDbContext db, TimeProvider clock, IOptions<RetentionOptions> options)
+public sealed class DataRetention(
+    AppDbContext db, TimeProvider clock, IOptions<RetentionOptions> options, IPlatformSettingsReader settings)
 {
+    private const int DeleteBatchSize = 5000;
+
     public async Task PurgeAsync(CancellationToken cancel = default)
     {
         var cutoff = clock.GetUtcNow().ToUniversalTime().AddDays(-options.Value.Days);
@@ -49,5 +54,16 @@ public sealed class DataRetention(AppDbContext db, TimeProvider clock, IOptions<
                 && (j.Status == AuditExportStatus.Expired
                     || (j.Status != AuditExportStatus.Processing && j.FileId != c.FileId))))
             .ExecuteDeleteAsync(cancel);
+
+        var retentionDays = (await settings.ReadAsync(cancel)).SecurityEventRetentionDays;
+        var eventCutoff = clock.GetUtcNow().ToUniversalTime().AddDays(-retentionDays);
+        // 分批刪除：被灌爆後的一次清理不能鎖住整張表或撐爆單一交易。
+        while (await db.SecurityEvents
+            .Where(e => e.FirstSeenAt < eventCutoff)
+            .OrderBy(e => e.FirstSeenAt)
+            .Take(DeleteBatchSize)
+            .ExecuteDeleteAsync(cancel) == DeleteBatchSize)
+        {
+        }
     }
 }

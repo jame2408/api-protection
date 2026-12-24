@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using ApiKeyManagement.Api.Health;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -11,6 +12,13 @@ namespace ApiKeyManagement.Api.Auth;
 /// </summary>
 public static class ControlPlaneAuthentication
 {
+    /// <summary>The subject names the actor in the audit trail, which holds this many characters.</summary>
+    private const int MaxSubjectLength = 200;
+
+    public static bool HasUsableSubject(ClaimsPrincipal principal)
+        => principal.FindFirst("sub")?.Value is { Length: <= MaxSubjectLength } subject
+           && !string.IsNullOrWhiteSpace(subject);
+
     private static readonly string[] AsymmetricAlgorithms =
     [
         SecurityAlgorithms.RsaSha256, SecurityAlgorithms.RsaSha384, SecurityAlgorithms.RsaSha512,
@@ -54,7 +62,8 @@ public static class ControlPlaneAuthentication
             : app.UseMiddleware<OidcSigningKeysGate>();
 
     private static void UseSigningKey(JwtBearerOptions options, string signingKey)
-        => options.TokenValidationParameters = new TokenValidationParameters
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
         {
             // issuer / audience intentionally unvalidated (single symmetric signer; ADR-024).
             ValidateIssuerSigningKey = true,
@@ -65,6 +74,17 @@ public static class ControlPlaneAuthentication
             NameClaimType = "sub",
             RoleClaimType = "role"
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                if (!HasUsableSubject(context.Principal!))
+                    context.Fail("The token does not carry a usable sub claim.");
+
+                return Task.CompletedTask;
+            }
+        };
+    }
 
     private static void UseIdentityProvider(
         JwtBearerOptions options, IConfiguration configuration, IHostEnvironment environment, string authority)

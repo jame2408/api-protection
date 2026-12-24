@@ -78,6 +78,12 @@ public static class InfrastructureModule
         services.AddScoped<IAccessGrantRepository, AccessGrantRepository>();
         services.AddScoped<IAuditEntryRepository, AuditEntryRepository>();
         services.AddScoped<IAuditExportJobRepository, AuditExportJobRepository>();
+        services.AddScoped<ISecurityEventRepository, SecurityEventRepository>();
+        services.AddMetrics();
+        services.AddSingleton<SecurityEventChannel>();
+        services.AddSingleton<ISecurityEventRecorder>(sp => sp.GetRequiredService<SecurityEventChannel>());
+        services.AddSingleton<SecurityEventGroupLimit>();
+        services.AddScoped<SecurityEventWriter>();
         services.AddScoped<IDetectionRuleRepository, DetectionRuleRepository>();
         services.AddScoped<IDetectionRuleReadRepository, DetectionRuleRepository>();
         services.AddScoped<ISecurityAlertRepository, SecurityAlertRepository>();

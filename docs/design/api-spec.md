@@ -53,7 +53,7 @@ URL Path Versioning：`/api/v1/...`
 
 JWT Claims：
 
-- `sub` — 使用者 ID
+- `sub` — 使用者 ID（必填、非空白、不超過 200 字元，否則 401；兩種認證模式相同）
 - `tenantId` — 所屬租戶（PlatformAdmin 不含此欄位）
 - `role` — 角色
 - `consumerId` — 所屬 Consumer（僅 Consumer 角色）
@@ -1193,7 +1193,7 @@ JWT Claims：
 | `condition.operator` | String | 是 | `GT` / `GTE` |
 | `condition.threshold` | Object | 是 | 靜態 `{ "type": "static", "value": N }` 或基線 `{ "type": "baseline", "multiplier": N, "baseline": "P95" }` |
 | `action` | String | 是 | `Lock` / `Notify` |
-| `cooldown` | Duration | 是 | 冷卻時間，防止重複觸發，必須 > 0 |
+| `cooldown` | Duration | 是 | 冷卻時間，防止重複觸發，必須 > 0 且不超過 30 天 |
 
 **Response `201 Created`：**
 
@@ -1295,7 +1295,7 @@ JWT Claims：
 | errorCode | HTTP | 條件 |
 |:----------|:-----|:-----|
 | NOT_FOUND | 404 | Rule 不存在 |
-| VALIDATION_ERROR | 400 | 未提供任何欄位、condition 結構不合法、action 不支援、cooldown ≤ 0 |
+| VALIDATION_ERROR | 400 | 未提供任何欄位、condition 結構不合法、action 不支援、cooldown ≤ 0 或超過 30 天 |
 
 ---
 
@@ -1722,6 +1722,54 @@ PUT 整份取代，body 為前三欄與 `version`，回傳更新後的設定。�
 
 ---
 
+### 3.8 安全事件
+
+> 認證、授權與金鑰驗證的拒絕，跨租戶存取，以及管理介面登入。與 §3.5 稽核日誌分開：量大、可清除、依保留天數刪除。
+
+#### 3.8.1 GET /admin/security-events — 查詢安全事件
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | PlatformAdmin, SecurityAdmin |
+
+Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `targetTenantId`）、`from`、`to`（比對 `firstSeenAt`）、`pageSize`（預設 20，上限 100）、`cursor`。新到舊；分頁沒有 `totalCount`。`type` 不認得回 `400 VALIDATION_ERROR:unknown_type`。
+
+```json
+{
+  "data": [
+    {
+      "eventId": "0f0b6a0e-…", "type": "TOKEN_REJECTED", "reason": "expired", "count": 12,
+      "firstSeenAt": "2024-01-21T10:00:01Z", "lastSeenAt": "2024-01-21T10:00:48Z",
+      "sourceIp": "203.0.113.10", "subject": null, "role": null, "tenantId": null, "targetTenantId": null,
+      "keyId": null, "method": "GET", "route": "/api/v1/tenants/{tenantId}/keys", "userAgent": "…"
+    }
+  ],
+  "pagination": { "nextCursor": null, "hasMore": false }
+}
+```
+
+| type | reason | 記錄時機 |
+|:-----|:-------|:---------|
+| `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject` |
+| `ROLE_DENIED` | — | 角色不足的 403 |
+| `CROSS_TENANT_DENIED` | `tenant`、`consumer` | 跨租戶或跨 consumer 的 403 |
+| `CROSS_TENANT_ACCESS` | — | PlatformAdmin、SecurityAdmin 存取 `/tenants/{tenantId}/…` |
+| `API_KEY_REJECTED` | validate-key 的 errorCode | 已識別的金鑰帶 `keyId`、`tenantId`；`sourceIp` 取請求內容 |
+| `SIGNATURE_REJECTED` | `malformed`、`authority_not_allowed`、`unknown_key`、`outside_window`、`bad_signature` | 簽章驗過前的拒絕，不帶 `keyId` |
+| `CONSOLE_LOGIN_SUCCEEDED` | — | §3.8.2 |
+
+同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。每個副本每分鐘每種 `type` 最多 500 個不同組合，其餘併入 `reason`＝`overflow`、來源欄位為空的一列。`route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。保留天數由平台設定 `securityEventRetentionDays` 決定（預設 90）。
+
+#### 3.8.2 POST /console/sessions — 記錄管理介面登入
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer（System 不可） |
+
+無 body，回 `204`。管理介面登入時以使用者的 token 呼叫：成功記 `CONSOLE_LOGIN_SUCCEEDED`；token 無效走一般 401，記 `TOKEN_REJECTED`，`route` 即可看出是登入。沒有 token 可送的登入失敗，呼叫時不帶 `Authorization`、改帶 `X-Console-Login-Failure`（`state`、`expired`、`idp`、`role`、`size`），記為 `login_<值>`；其他值忽略。
+
+---
+
 ## 4. Data Plane API（Internal）
 
 > **用途**：Gateway / Sidecar / SDK 在每次 API 請求時呼叫，執行金鑰驗證與存取控制。
@@ -1920,6 +1968,8 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Q: SearchAuditLogs | GET | /tenants/{tenantId}/audit-logs | ✅ |
 | Q: ExportAuditLogs | POST | /tenants/{tenantId}/audit-logs/export | ✅ |
 | Q: ExportAuditLogs（下載） | GET | /tenants/{tenantId}/audit-logs/exports/{exportId} | ✅ |
+| Q: SearchSecurityEvents | GET | /admin/security-events | ✅ |
+| CreateConsoleSession | POST | /console/sessions | ✅（僅管理介面伺服器端呼叫） |
 
 ### 5.7 Team Access
 
@@ -1950,10 +2000,10 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | 分類 | Endpoint 數 |
 |:-----|:-----------|
 | Tenant Management | 9 |
-| Key Lifecycle | 10 |
+| Key Lifecycle | 12 |
 | Access Policy | 3 |
 | Monitoring & Detection | 7 |
-| Audit & Compliance | 3 |
+| Audit & Compliance | 5 |
 | Team Access | 19 |
 | Data Plane (Internal) | 1 |
-| **總計** | **52** |
+| **總計** | **56** |

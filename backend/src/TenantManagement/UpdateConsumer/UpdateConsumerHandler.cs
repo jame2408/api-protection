@@ -3,7 +3,7 @@ using ApiKeyManagement.TenantManagement.Domain;
 
 namespace ApiKeyManagement.TenantManagement.UpdateConsumer;
 
-public class UpdateConsumerHandler(IConsumerRepository repository) : IUpdateConsumerHandler
+public class UpdateConsumerHandler(IConsumerRepository repository, TimeProvider clock) : IUpdateConsumerHandler
 {
     public async Task<Result<UpdateConsumerResponse, Failure>> HandleAsync(
         UpdateConsumerCommand command, CancellationToken cancel = default)
@@ -20,7 +20,7 @@ public class UpdateConsumerHandler(IConsumerRepository repository) : IUpdateCons
         if (await repository.ExistsByNameAsync(name.Value, command.TenantId, consumer.Id, cancel))
             return FailureProvider.CreateFailure(TenantManagementFailureCodes.ConsumerNameDuplicate);
 
-        var updated = consumer.Update(name.Value, command.Description);
+        var updated = consumer.Update(name.Value, command.Description, clock.GetUtcNow());
         if (updated.IsFailure)
             return updated.Error;
 

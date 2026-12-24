@@ -14,14 +14,14 @@ public class RowVersionTests(MessagingFixture fixture)
     [Fact]
     public Task Tenant() => AssertStaleWriteIsRefusedAsync(
         async (db, seed) => await db.Tenants.SingleAsync(t => t.Id == seed.TenantId),
-        tenant => tenant.Suspend("first"),
-        tenant => tenant.Suspend("second"));
+        tenant => tenant.Suspend("first", DateTimeOffset.UtcNow),
+        tenant => tenant.Suspend("second", DateTimeOffset.UtcNow));
 
     [Fact]
     public Task Consumer() => AssertStaleWriteIsRefusedAsync(
         async (db, seed) => await db.Consumers.SingleAsync(c => c.TenantId == seed.TenantId),
-        consumer => consumer.Update(consumer.Name, "first"),
-        consumer => consumer.Update(consumer.Name, "second"));
+        consumer => consumer.Update(consumer.Name, "first", DateTimeOffset.UtcNow),
+        consumer => consumer.Update(consumer.Name, "second", DateTimeOffset.UtcNow));
 
     [Fact]
     public Task IpAllowlist() => AssertStaleWriteIsRefusedAsync(
@@ -45,8 +45,8 @@ public class RowVersionTests(MessagingFixture fixture)
     [Fact]
     public Task DetectionRule() => AssertStaleWriteIsRefusedAsync(
         async (db, seed) => await db.DetectionRules.SingleAsync(r => r.Id == seed.RuleId),
-        rule => rule.SetActive(false),
-        rule => rule.SetActive(false));
+        rule => rule.SetActive(false, DateTimeOffset.UtcNow),
+        rule => rule.SetActive(false, DateTimeOffset.UtcNow));
 
     private static AccessPolicy.Domain.CidrRange Range(string cidr) => AccessPolicy.Domain.CidrRange.Parse(cidr).Value;
 

@@ -13,6 +13,7 @@ public sealed class BackgroundJobOptions
     public TimeSpan KeyLifecycleInterval { get; set; } = TimeSpan.FromMinutes(1);
     public TimeSpan AuditExportInterval { get; set; } = TimeSpan.FromSeconds(10);
     public TimeSpan TelemetryFlushInterval { get; set; } = TimeSpan.FromSeconds(1);
+    public TimeSpan SecurityEventFlushInterval { get; set; } = TimeSpan.FromSeconds(1);
     public TimeSpan DetectionInterval { get; set; } = TimeSpan.FromSeconds(10);
     public TimeSpan BaselineCalculationInterval { get; set; } = TimeSpan.FromHours(1);
     public TimeSpan RetentionInterval { get; set; } = TimeSpan.FromDays(1);
@@ -43,6 +44,7 @@ public static class BackgroundJobsModule
         services.AddHostedService<KeyLifecycleJobsBackgroundService>();
         services.AddHostedService<AuditExportBackgroundService>();
         services.AddHostedService<ValidationTelemetryBackgroundService>();
+        services.AddHostedService<SecurityEventBackgroundService>();
         services.AddHostedService<DetectionBackgroundService>();
         services.AddHostedService<UsageBaselineBackgroundService>();
         services.AddHostedService<RetentionBackgroundService>();

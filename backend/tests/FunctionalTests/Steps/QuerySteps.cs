@@ -78,7 +78,7 @@ public class QuerySteps(FunctionalTestContext ctx)
     public async Task GivenRules(string active, string inactive)
     {
         AddRule(active);
-        AddRule(inactive).SetActive(false);
+        AddRule(inactive).SetActive(false, DateTimeOffset.UtcNow);
         await Db.SaveChangesAsync();
     }
 

@@ -24,7 +24,7 @@ public static class TenantSeeding
 
         if (status == TenantStatus.Suspended && tenant.Status == TenantStatus.Active)
         {
-            tenant.Suspend("seed");
+            tenant.Suspend("seed", DateTimeOffset.UtcNow);
         }
 
         return tenant;
