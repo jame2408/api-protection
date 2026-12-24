@@ -38,6 +38,7 @@ export const GRANT_STATUS: Record<GrantStatus, Label> = {
 export const SCOPE_STATUS: Record<ScopeStatus, Label> = {
   Pending: { text: '待核可', color: 'warning' },
   Approved: { text: '已核可', color: 'success' },
+  Disabled: { text: '已停用', color: 'neutral' },
 }
 
 export const ALERT_STATUS: Record<string, Label> = {
@@ -58,6 +59,33 @@ export const ROLE_NAMES: Record<Role, string> = {
   SecurityAdmin: '安全管理員',
   TenantAdmin: '租戶管理員',
   Consumer: 'API 消費者',
+}
+
+export const SECURITY_EVENT_TYPES: Record<string, string> = {
+  TOKEN_REJECTED: '登入權杖遭拒',
+  ROLE_DENIED: '角色不足',
+  CROSS_TENANT_DENIED: '跨租戶存取遭拒',
+  CROSS_TENANT_ACCESS: '平台角色存取租戶資料',
+  API_KEY_REJECTED: 'API 金鑰驗證失敗',
+  SIGNATURE_REJECTED: '請求簽章遭拒',
+  CONSOLE_LOGIN_SUCCEEDED: '管理介面登入成功',
+}
+
+/** 沒列到的原因（多為錯誤碼）原樣顯示。 */
+export const SECURITY_EVENT_REASONS: Record<string, string> = {
+  missing: '未帶權杖',
+  expired: '已過期',
+  invalid_signature: '簽章不符',
+  invalid_claims: '宣告不合規定',
+  invalid: '格式不合',
+  login_state: '登入狀態不符',
+  login_expired: '登入流程逾時或重複使用',
+  login_idp: '身分提供者未完成登入',
+  login_role: '角色不能使用管理介面',
+  login_size: '登入資訊太大',
+  tenant: '存取其他租戶',
+  consumer: '存取其他 Consumer',
+  overflow: '該分鐘的來源組合過多，已合併為一筆且不記來源',
 }
 
 export const METRICS: Record<string, string> = {
@@ -95,6 +123,18 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   ACCESS_GRANT_AMENDED: '核准授權修改',
   ACCESS_GRANT_AMENDMENT_REJECTED: '拒絕授權修改',
   ACCESS_GRANT_REVOKED: '收回存取授權',
+  TENANT_CREATED: '建立租戶',
+  TENANT_SUSPENDED: '暫停租戶',
+  TENANT_REACTIVATED: '重新啟用租戶',
+  CONSUMER_REGISTERED: '註冊 Consumer',
+  CONSUMER_UPDATED: '修改 Consumer',
+  DETECTION_RULE_CREATED: '建立偵測規則',
+  DETECTION_RULE_UPDATED: '修改偵測規則',
+  DETECTION_RULE_TOGGLED: '啟停偵測規則',
+  ALERT_ACKNOWLEDGED: '確認警報',
+  ALERT_RESOLVED: '解決警報',
+  AUDIT_EXPORT_REQUESTED: '申請稽核匯出',
+  PLATFORM_SETTINGS_CHANGED: '修改平台設定',
 }
 
 export const RESOURCE_TYPES: Record<string, string> = {
@@ -104,6 +144,11 @@ export const RESOURCE_TYPES: Record<string, string> = {
   Team: '團隊',
   AccessGrant: '存取授權',
   Scope: 'Scope',
+  Tenant: '租戶',
+  Consumer: 'Consumer',
+  DetectionRule: '偵測規則',
+  AuditExportJob: '稽核匯出',
+  PlatformSettings: '平台設定',
 }
 
 export function options<T extends string>(map: Record<T, string | Label>): { label: string, value: T }[] {

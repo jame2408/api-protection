@@ -43,6 +43,8 @@ afterAll(() => idp.close())
 beforeEach(() => {
   idp.state.apiStatus = 200
   idp.state.nonceOverride = ''
+  idp.state.sessionStatus = null
+  idp.state.records.length = 0
   Object.assign(config.oidc, { roleClaim: 'role', tenantIdClaim: 'tenantId', consumerIdClaim: 'consumerId' })
 })
 
@@ -334,6 +336,138 @@ describe('OIDC 模式的登入與登出', () => {
     }
     finally {
       config.oidc.issuer = issuer
+    }
+  })
+})
+
+describe('登入紀錄', () => {
+  const issuer = () => idp.state.issuer
+  const paste = async (token: string, client = browser()) => {
+    config.oidc.issuer = ''
+    try {
+      const response = await client.request('/api/auth/login', {
+        method: 'POST', body: JSON.stringify({ token }), headers: { 'content-type': 'application/json' },
+      })
+      return { client, status: response.status, body: await response.json() as { data?: { errorCode: string } } }
+    }
+    finally {
+      config.oidc.issuer = issuer()
+    }
+  }
+
+  it('貼 token 成功時以該 token 記錄', async () => {
+    const token = fakeToken()
+    const { status, client } = await paste(token)
+
+    expect(status).toBe(200)
+    expect(client.jar.has('apikm_session')).toBe(true)
+    expect(idp.state.records).toEqual([{ token, failure: null }])
+  })
+
+  it('API 不接受就不建立工作階段', async () => {
+    idp.state.apiStatus = 401
+    const { status, client } = await paste(fakeToken())
+
+    expect(status).toBe(401)
+    expect(client.jar.size).toBe(0)
+    expect(idp.state.records).toHaveLength(1)
+  })
+
+  it.each([404, 429, 500])('記錄端點回 %i 時仍以唯讀端點確認 token', async (sessionStatus) => {
+    idp.state.sessionStatus = sessionStatus
+    expect((await paste(fakeToken())).status).toBe(200)
+
+    idp.state.apiStatus = 401
+    const rejected = await paste(fakeToken())
+    expect(rejected.status).toBe(401)
+    expect(rejected.client.jar.size).toBe(0)
+
+    idp.state.apiStatus = 500
+    const unknown = await paste(fakeToken())
+    expect(unknown.status).toBe(502)
+    expect(unknown.client.jar.size).toBe(0)
+  })
+
+  it.each(['not-a-jwt', 'a.b.c'])('格式不合的 token %s 也送去讓 API 記錄', async (token) => {
+    idp.state.apiStatus = 401
+    const { status } = await paste(token)
+
+    expect(status).toBe(401)
+    expect(idp.state.records).toEqual([{ token, failure: null }])
+  })
+
+  it.each(['abc\r\nX-Injected: 1', 'abc def', '中文'])('不能放進標頭的內容 %j 不送出', async (token) => {
+    expect((await paste(token)).status).toBe(401)
+    expect(idp.state.records).toEqual([{ token: null, failure: null }])
+  })
+
+  it('超過貼上上限的不送 token，記為 size', async () => {
+    const { status } = await paste(fakeToken({ groups: 'g'.repeat(3000) }))
+
+    expect(status).toBe(401)
+    expect(idp.state.records).toEqual([{ token: null, failure: 'size' }])
+  })
+
+  it('記錄呼叫失敗不改變拒絕結果', async () => {
+    idp.state.sessionStatus = 500
+    const { status, body } = await paste('not-a-jwt')
+
+    expect(status).toBe(401)
+    expect(body.data?.errorCode).toBe('INVALID_TOKEN')
+  })
+
+  it('OIDC 成功時以 access token 記錄', async () => {
+    const { accessToken } = await login()
+
+    expect(idp.state.records).toEqual([{ token: accessToken, failure: null }])
+  })
+
+  it('沒有交易 cookie 記為 expired', async () => {
+    const { url } = await start(browser())
+    await finish(browser(), idp.authorize(url).search)
+
+    expect(idp.state.records).toEqual([{ token: null, failure: 'expired' }])
+  })
+
+  it.each([
+    ['state', '?code=x&state=forged'],
+    ['idp', '?error=access_denied&state=STATE'],
+  ])('換不到 token 記為 %s', async (failure, search) => {
+    const client = browser()
+    const { url } = await start(client)
+    await finish(client, search.replace('STATE', url.searchParams.get('state')!))
+
+    expect(idp.state.records).toEqual([{ token: null, failure }])
+  })
+
+  it('角色不能用記為 role', async () => {
+    await login({ role: 'System' })
+
+    expect(idp.state.records).toEqual([{ token: null, failure: 'role' }])
+  })
+
+  it('工作階段放不下只記 size，不記成功', async () => {
+    await login({ groups: 'g'.repeat(4500) })
+
+    expect(idp.state.records).toEqual([{ token: null, failure: 'size' }])
+  })
+
+  it('access token 宣告不合時送去讓 API 記錄', async () => {
+    idp.state.apiStatus = 401
+    const { accessToken } = await login({ tenantId: ['a', 'b'] })
+
+    expect(idp.state.records).toEqual([{ token: accessToken, failure: null }])
+  })
+
+  it('探索 IdP 失敗記為 idp', async () => {
+    config.oidc.issuer = `${issuer().replace(/\/$/, '')}/missing`
+    const real = idp.state.issuer
+    try {
+      expect((await browser().request('/api/auth/oidc/login')).headers.get('location')).toBe('/login?error=unavailable')
+      expect(idp.state.records).toEqual([{ token: null, failure: 'idp' }])
+    }
+    finally {
+      config.oidc.issuer = real
     }
   })
 })

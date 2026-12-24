@@ -39,6 +39,8 @@ const keys = [
   makeKey(4, 'rotation-candidate', 'Active'),
   makeKey(5, 'legacy-payments', 'Active', { scopes: ['payments:read'] }),
   makeKey(6, 'legacy-billing', 'Active', { scopes: ['billing:read'], consumerId: reportConsumerId }),
+  makeKey(7, 'pause-me', 'Rotating', { scopes: ['archive:read'], consumerId: reportConsumerId }),
+  makeKey(8, 'grace-limit', 'Active', { scopes: ['archive:read'], consumerId: reportConsumerId }),
 ]
 const alerts = [{
   alertId: '66666666-6666-4666-8666-666666666666', tenantId, ruleId: 'r1', ruleName: 'High Frequency Auth Failure',
@@ -58,9 +60,46 @@ const audit = [{
   context: { sourceIp: '203.0.113.42', userAgent: 'fake-agent', requestId: 'req-fake' },
   correlationId: 'corr-fake', occurredAt: iso(-day),
 }]
+const platformAudit = [{
+  ...audit[0], eventId: '88888888-8888-4888-8888-888888888889', tenantId: 'platform',
+  action: 'PLATFORM_SETTINGS_CHANGED', resourceType: 'PlatformSettings', resourceId: 'platform', reason: null,
+  snapshotBefore: { maxGracePeriodDays: 7 }, snapshotAfter: { maxGracePeriodDays: 14 },
+}]
 const policy = {
   policyId: '55555555-5555-4555-8555-555555555555', ipAllowlist: ['192.168.1.0/24'],
   rateLimitConfig: { quotaLimit: 10000, quotaPeriod: 'PT1H', rateLimit: 100, burstLimit: 150 },
+}
+
+let settings = {
+  maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90,
+  version: '1', updatedAt: null, updatedBy: null,
+}
+
+const securityEvent = (index, type, reason, extra) => ({
+  eventId: `99999999-0000-4000-8000-00000000000${index}`, type, reason, count: 1,
+  firstSeenAt: iso(-index * 3600_000), lastSeenAt: iso(-index * 3600_000 + 30_000),
+  sourceIp: '203.0.113.9', subject: null, role: null, tenantId: null, targetTenantId: null, keyId: null,
+  method: 'GET', route: '/api/v1/tenants/{tenantId}/keys', userAgent: 'fake-agent', ...extra,
+})
+const securityEvents = [
+  securityEvent(1, 'TOKEN_REJECTED', 'expired', { count: 12 }),
+  securityEvent(2, 'API_KEY_REJECTED', 'KEY_REVOKED', { sourceIp: '198.51.100.7', tenantId, keyId: keys[0].keyId }),
+  securityEvent(3, 'CROSS_TENANT_DENIED', 'tenant', { subject: 'fake-user', role: 'TenantAdmin', targetTenantId: tenantId }),
+  // 超出每分鐘組合上限的彙總列：來源欄位是空的。
+  securityEvent(4, 'ROLE_DENIED', 'overflow', { count: 340, sourceIp: null, method: null, route: null, userAgent: null }),
+]
+
+/** 每頁兩筆好測翻頁；和真 API 一樣不回總數。 */
+function securityPage(query) {
+  // 時間篩選與排序依 firstSeenAt（清單已由新到舊）；tenantId 同時比對目標租戶。
+  const matched = securityEvents.filter(e =>
+    ['type', 'subject', 'sourceIp'].every(name => !query.get(name) || e[name] === query.get(name))
+    && (!query.get('tenantId') || [e.tenantId, e.targetTenantId].includes(query.get('tenantId')))
+    && (!query.get('from') || e.firstSeenAt >= query.get('from'))
+    && (!query.get('to') || e.firstSeenAt <= query.get('to')))
+  const start = Number(query.get('cursor') ?? 0)
+  const hasMore = start + 2 < matched.length
+  return { data: matched.slice(start, start + 2), pagination: { nextCursor: hasMore ? String(start + 2) : null, hasMore } }
 }
 
 const page = items => ({ data: items, pagination: { nextCursor: null, hasMore: false, totalCount: items.length } })
@@ -127,15 +166,15 @@ function changeOwner(scope, teamId, force) {
   if (scope.ownerTeamId && grants.some(g => g.status === 'Active' && g.scopes.includes(scope.name))) {
     return { errorCode: 'SCOPE_IN_ACTIVE_GRANT' }
   }
+  // teamId 為 null 是收回：scope 停用，所有現存金鑰都受影響。
   const target = teams.find(t => t.teamId === teamId)
-  const affected = target
-    ? keys.filter(k => !['Revoked', 'Expired'].includes(k.lifecycleStatus)
-      && k.scopes.includes(scope.name) && k.consumerId !== target.consumerId)
-    : []
+  const affected = keys.filter(k => !['Revoked', 'Expired'].includes(k.lifecycleStatus)
+    && k.scopes.includes(scope.name) && k.consumerId !== target?.consumerId)
   if (affected.length > 0 && !force) {
     return { errorCode: 'SCOPE_IN_USE', affectedKeys: affected.length, affectedTenants: 1 }
   }
   scope.ownerTeamId = teamId
+  scope.status = teamId ? 'Approved' : 'Disabled'
   return null
 }
 
@@ -192,7 +231,8 @@ function teamAccess(response, method, path, query, body, claims) {
       scope.requiresSignature = body.required
       return reply(200, adminScope(scope))
     }
-    if (scope.status !== 'Pending') return refuse(409, 'INVALID_STATE_TRANSITION')
+    const reopening = match[2] === 'approve' && scope.status === 'Disabled'
+    if (scope.status !== 'Pending' && !reopening) return refuse(409, 'INVALID_STATE_TRANSITION')
     if (match[2] === 'approve') {
       scope.status = 'Approved'
       scope.requiresSignature = body.requiresSignature ?? true
@@ -272,6 +312,10 @@ createServer(async (request, response) => {
   }
 
   let match
+  if (path === '/console/sessions' && method === 'POST') {
+    response.writeHead(204)
+    return response.end()
+  }
   if (path === '/scopes') {
     // 回帶收到的轉送鏈，讓 e2e 能檢查 BFF 送了什麼。
     response.setHeader('content-type', 'application/json')
@@ -281,6 +325,14 @@ createServer(async (request, response) => {
     }))
   }
   const claims = JSON.parse(Buffer.from(request.headers.authorization.split('.')[1], 'base64url'))
+  if (path === '/admin/settings') {
+    if (method === 'PUT') {
+      if (body.version !== settings.version) return fail(response, 409, 'CONFLICT')
+      settings = { ...settings, ...body, version: String(Number(settings.version) + 1), updatedAt: iso(0), updatedBy: claims.sub }
+    }
+    return send(response, 200, settings)
+  }
+  if (path === '/admin/security-events') return send(response, 200, securityPage(url.searchParams))
   if (teamAccess(response, method, path, url.searchParams, body, claims)) return
   if (path === '/admin/tenants' && method === 'POST') {
     const tenant = { tenantId: randomUUID(), name: body.name, status: 'Active', createdAt: iso(0) }
@@ -303,6 +355,7 @@ createServer(async (request, response) => {
     })
     return response.end('eventId,action\nfake,KEY_CREATED\n')
   }
+  if (path.endsWith('/tenants/platform/audit-logs')) return send(response, 200, page(platformAudit))
   if (path.endsWith('/audit-logs')) return send(response, 200, page(audit))
   if (path.endsWith('/consumers') && method === 'GET') return send(response, 200, page(consumers))
   if (path.match(/^\/tenants\/[^/]+(\/consumers\/[^/]+)?\/keys$/) && method === 'GET') {
@@ -334,7 +387,20 @@ createServer(async (request, response) => {
       audit.unshift({ ...audit[0], eventId: randomUUID(), action: 'KEY_REVOKED', resourceId: key.keyId, reason: body.reason, occurredAt: iso(0) })
       return send(response, 200, { keyId: key.keyId, lifecycleStatus: 'Revoked' })
     }
+    if (match[2] === 'suspend' && key.lifecycleStatus === 'Rotating') {
+      key.statusBeforeSuspension = key.lifecycleStatus
+      key.lifecycleStatus = 'Suspended'
+      return send(response, 200, key)
+    }
+    // 只恢復在這裡暫停的金鑰：預先放好的 Suspended 金鑰用來測 API 錯誤的顯示。
+    if (match[2] === 'resume' && key.statusBeforeSuspension) {
+      key.lifecycleStatus = key.statusBeforeSuspension
+      return send(response, 200, key)
+    }
     if (match[2] === 'rotate') {
+      if (Number(body.gracePeriod?.match(/^PT(\d+)H$/)?.[1]) > settings.maxGracePeriodDays * 24) {
+        return fail(response, 400, 'VALIDATION_ERROR:grace_period_invalid')
+      }
       const grantId = body.grantId ?? key.grantId
       const refused = checkGrant(grantId, key.consumerId, key.scopes)
       if (refused) return fail(response, 422, refused)

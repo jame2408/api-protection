@@ -1,6 +1,6 @@
 import { createApp, eventHandler, getQuery, toWebHandler } from 'h3'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { endSession, readSession, SESSION_COOKIE, startSession } from '../server/utils/session'
+import { endSession, prepareSession, readSession, SESSION_COOKIE } from '../server/utils/session'
 import { MAX_SESSION_SECONDS, readToken, sessionLifetime } from '../server/utils/token'
 import { fakeToken } from './fake-token'
 
@@ -16,13 +16,16 @@ beforeAll(() => {
     const token = event.headers.get('x-test-token')!
     const result = readToken(token, Date.now() / 1000)
     if (!result.ok) return { ok: false }
-    await startSession(event, token, result.user)
+    const write = await prepareSession(event, token, result.user)
+    write?.()
     return { ok: true }
   }))
   app.use('/store', eventHandler(async (event) => {
     const { token, id } = getQuery(event)
     const user = { sub: 's', name: 'n', role: 'TenantAdmin' as const, tenantId: 't', consumerId: null, exp: Date.now() / 1000 + 60 }
-    return { stored: await startSession(event, 't'.repeat(Number(token)), user, 'i'.repeat(Number(id))) }
+    const write = await prepareSession(event, 't'.repeat(Number(token)), user, 'i'.repeat(Number(id)))
+    write?.()
+    return { stored: Boolean(write) }
   }))
   app.use('/read', eventHandler(async event => ({ session: await readSession(event) })))
   app.use('/logout', eventHandler(async (event) => {

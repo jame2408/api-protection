@@ -82,9 +82,14 @@ export function checkRateLimit(input: RateLimitInput): string | null {
   return input.burstLimit < input.rateLimit ? '突發容忍量不可小於速率上限。' : null
 }
 
+/** 平台設定可設的最大值；取不到設定時只擋超過它的輸入。 */
+export const MAX_GRACE_DAYS = 365
+
 /** 寬限期以小時輸入，送出時轉成 ISO 8601 duration。 */
-export function checkGraceHours(hours: number): string | null {
-  return Number.isInteger(hours) && hours >= 1 && hours <= 365 * 24 ? null : '寬限期須為 1 到 8760 之間的整數小時。'
+export function checkGraceHours(hours: number, maxDays?: number): string | null {
+  const max = (maxDays ?? MAX_GRACE_DAYS) * 24
+  if (Number.isInteger(hours) && hours >= 1 && hours <= max) return null
+  return `寬限期須為 1 到 ${max} 之間的整數小時${maxDays ? `（平台上限 ${maxDays} 天）` : ''}。`
 }
 
 export function toHourDuration(hours: number): string {
@@ -93,4 +98,11 @@ export function toHourDuration(hours: number): string {
 
 export function checkPositive(value: number, label: string): string | null {
   return Number.isFinite(value) && value > 0 ? null : `${label}必須大於 0。`
+}
+
+/** 範圍與平台設定 API 一致。 */
+export function checkSettings(input: { maxGracePeriodDays: number, securityEventRetentionDays: number }): string | null {
+  const within = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max
+  if (!within(input.maxGracePeriodDays, 1, 365)) return '寬限期上限須為 1 到 365 之間的整數天。'
+  return within(input.securityEventRetentionDays, 7, 365) ? null : '安全事件保留天數須為 7 到 365 之間的整數。'
 }

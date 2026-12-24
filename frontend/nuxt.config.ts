@@ -21,6 +21,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     apiBaseUrl: '',
     sessionPassword: '',
+    // NUXT_ALLOW_DEVELOPMENT_SECRETS=true：本機 compose 用公開的開發值啟動。
+    allowDevelopmentSecrets: '',
     cookieSecure: !import.meta.dev,
     // NUXT_APP_ORIGIN：OIDC 模式必填，redirect_uri 由它組出。
     appOrigin: '',
@@ -56,8 +58,10 @@ export default defineNuxtConfig({
   // 外部字型與圖示 CDN 一律不用（CSP 只允許同源）。
   ui: { fonts: false, colorMode: false },
   icon: {
-    provider: 'server',
+    // 圖示在建置時打包進前端：伺服器端點未登入即可呼叫，不同查詢會一直占用記憶體。
+    provider: 'none',
     fallbackToApi: false,
-    serverBundle: { collections: ['lucide'] },
+    serverBundle: false,
+    clientBundle: { scan: true },
   },
 })

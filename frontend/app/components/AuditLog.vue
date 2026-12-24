@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import type { AuditEntry, Paged } from '~/utils/models'
 
+/** 省略時是目前選擇的租戶。 */
+const props = defineProps<{ tenant?: string }>()
+
 const { path } = useTenant()
 const api = useApi()
 
 const filter = reactive({ timeFrom: '', timeTo: '', actor: '', action: ALL, resourceType: ALL, resourceId: '' })
 const chosen = (value: string) => (value === ALL ? undefined : value)
 
-const logs = usePaged(cursor => api<Paged<AuditEntry>>(path('/audit-logs'), {
+const logs = usePaged(cursor => api<Paged<AuditEntry>>(path('/audit-logs', props.tenant), {
   query: {
     timeFrom: toIso(filter.timeFrom),
     timeTo: toIso(filter.timeTo),
@@ -122,5 +125,5 @@ const json = (value: unknown) => JSON.stringify(value, null, 2)
     @next="logs.next()"
   />
 
-  <AuditExports />
+  <AuditExports :tenant="tenant" />
 </template>

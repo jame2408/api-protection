@@ -4,8 +4,8 @@ import { HUMAN_ROLES, type Role, type SessionUser } from '../../shared/utils/rol
 export const MAX_SESSION_SECONDS = 8 * 60 * 60
 
 // 貼上的 token 與 IdP 簽發的 access token 上限；後者常帶很多群組，cookie 分段存放。
-const MAX_PASTED_TOKEN_LENGTH = 2500
-const MAX_ISSUED_TOKEN_LENGTH = 8000
+export const MAX_PASTED_TOKEN_LENGTH = 2500
+export const MAX_ISSUED_TOKEN_LENGTH = 8000
 
 /** IdP 使用的 claim 名稱，需與 API 的 Jwt:Claims:* 一致。 */
 export interface ClaimNames {

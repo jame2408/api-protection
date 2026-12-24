@@ -13,11 +13,13 @@ const views = [
   { label: '待核可', value: 'pending' },
   { label: '無主', value: 'unowned' },
   { label: '已指派', value: 'owned' },
+  { label: '已停用', value: 'disabled' },
 ]
 const QUERIES: Record<string, Record<string, unknown>> = {
   pending: { status: 'Pending' },
   unowned: { status: 'Approved', owned: false },
   owned: { status: 'Approved', owned: true },
+  disabled: { status: 'Disabled' },
 }
 const filter = reactive({ view: 'pending', name: '' })
 
@@ -44,6 +46,12 @@ watch(() => filter.view, () => scopes.search())
 
 const deciding = ref<{ scope: AdminScope, approve: boolean } | null>(null)
 const reason = ref('')
+const decision = computed(() => {
+  if (!deciding.value?.approve) return { verb: '拒絕', description: '這筆註冊會刪除，名稱之後可以再被註冊。' }
+  return deciding.value.scope.status === 'Disabled'
+    ? { verb: '開放', description: '開放後不屬於任何團隊，所有租戶都能使用它建立金鑰。' }
+    : { verb: '核可', description: '核可後擁有團隊可以用它建立金鑰，其他團隊可以申請授權。' }
+})
 const owning = ref<{ scope: AdminScope, action: OwnerAction } | null>(null)
 const signing = ref<AdminScope | null>(null)
 const requiresSignature = ref(true)
@@ -51,7 +59,8 @@ const requiresSignature = ref(true)
 function decide(scope: AdminScope, approve: boolean) {
   form.reset()
   reason.value = ''
-  requiresSignature.value = true
+  // 重新開放停用的 scope 時沿用它原本的簽章要求。
+  requiresSignature.value = scope.status === 'Disabled' ? scope.requiresSignature : true
   deciding.value = { scope, approve }
 }
 
@@ -170,7 +179,16 @@ async function changed() {
               {{ scope.requiresSignature ? '取消簽章要求' : '要求簽章' }}
             </UButton>
             <UButton
-              v-if="scope.status === 'Approved' && !scope.ownerTeamId"
+              v-if="scope.status === 'Disabled'"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              @click="decide(scope, true)"
+            >
+              開放給所有租戶
+            </UButton>
+            <UButton
+              v-if="scope.status === 'Disabled' || (scope.status === 'Approved' && !scope.ownerTeamId)"
               color="neutral"
               variant="outline"
               size="sm"
@@ -212,11 +230,9 @@ async function changed() {
     <FormModal
       v-if="deciding"
       :open="true"
-      :title="`${deciding.approve ? '核可' : '拒絕'} ${deciding.scope.name}`"
-      :description="deciding.approve
-        ? '核可後擁有團隊可以用它建立金鑰，其他團隊可以申請授權。'
-        : '這筆註冊會刪除，名稱之後可以再被註冊。'"
-      :confirm-label="deciding.approve ? '確認核可' : '確認拒絕'"
+      :title="`${decision.verb} ${deciding.scope.name}`"
+      :description="decision.description"
+      :confirm-label="`確認${decision.verb}`"
       :danger="!deciding.approve"
       :pending="form.pending.value"
       :invalid="form.invalid.value"

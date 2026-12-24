@@ -13,7 +13,7 @@ const form = useSubmit()
 const META: Record<OwnerAction, { title: string, confirm: string, description: string }> = {
   assign: { title: '指派擁有團隊', confirm: '確認指派', description: '指派後只有該團隊與取得授權的團隊能使用。已發出的金鑰不會被撤銷。' },
   transfer: { title: '轉移擁有團隊', confirm: '確認轉移', description: '擁有權改到另一個團隊。已發出的金鑰不會被撤銷。' },
-  release: { title: '收回擁有權', confirm: '確認收回', description: '收回後成為無主 scope，不需要授權即可使用。已發出的金鑰不會被撤銷。' },
+  release: { title: '收回擁有權', confirm: '確認收回', description: '收回後這個 scope 停用：不能再用它建立或輪替金鑰，也不出現在可選清單；既有金鑰仍有效。之後可以指派給團隊，或開放給所有租戶。' },
 }
 
 const draft = reactive({ tenantId: '', teamId: '' })
@@ -111,7 +111,7 @@ async function save() {
       />
       <UCheckbox
         v-model="confirmed"
-        label="我了解這些金鑰之後無法照原樣輪替"
+        :label="action === 'release' ? '我了解停用後這些金鑰仍有效，但無法照原樣輪替' : '我了解這些金鑰之後無法照原樣輪替'"
       />
     </template>
   </FormModal>

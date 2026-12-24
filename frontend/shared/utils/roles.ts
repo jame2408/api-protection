@@ -37,6 +37,9 @@ const PERMISSIONS = {
   revokeAnyGrant: ['PlatformAdmin', 'SecurityAdmin'],
   viewScopes: ['PlatformAdmin', 'SecurityAdmin'],
   manageScopes: ['PlatformAdmin'],
+  viewSettings: ['PlatformAdmin', 'SecurityAdmin'],
+  manageSettings: ['PlatformAdmin'],
+  viewSecurityEvents: ['PlatformAdmin', 'SecurityAdmin'],
 } satisfies Record<string, Role[]>
 
 export type Permission = keyof typeof PERMISSIONS
@@ -50,7 +53,7 @@ export type KeyAction = 'rotate' | 'suspend' | 'resume' | 'unlock' | 'revoke'
 
 const KEY_ACTIONS: Record<KeyAction, { permission: Permission, from: KeyStatus[] }> = {
   rotate: { permission: 'rotateKey', from: ['Active'] },
-  suspend: { permission: 'suspendKey', from: ['Active'] },
+  suspend: { permission: 'suspendKey', from: ['Active', 'Rotating'] },
   resume: { permission: 'suspendKey', from: ['Suspended'] },
   unlock: { permission: 'unlockKey', from: ['Locked'] },
   revoke: { permission: 'revokeKey', from: ['Active', 'Rotating', 'Locked', 'Suspended'] },

@@ -1,8 +1,8 @@
 import { readLimitedBody } from '../../utils/body'
+import { recordLoginFailure, recordRejectedToken, verifyAndRecordLogin } from '../../utils/login-record'
 import { oidcEnabled } from '../../utils/oidc-config'
-import { problem, startSession } from '../../utils/session'
-import { readToken } from '../../utils/token'
-import { callUpstream } from '../../utils/upstream'
+import { prepareSession, problem } from '../../utils/session'
+import { MAX_PASTED_TOKEN_LENGTH, readToken } from '../../utils/token'
 
 function parse(raw: string): { token?: unknown } | null {
   try {
@@ -20,13 +20,19 @@ export default defineEventHandler(async (event) => {
   const body = parse(await readLimitedBody(event))
   const token = typeof body?.token === 'string' ? body.token.trim().replace(/^Bearer\s+/i, '') : ''
   const result = readToken(token, Date.now() / 1000)
-  if (!result.ok) throw problem(result.errorCode === 'UNSUPPORTED_ROLE' ? 403 : 401, result.errorCode)
+  if (!result.ok) {
+    if (token) await recordRejectedToken(event, token, MAX_PASTED_TOKEN_LENGTH)
+    throw problem(result.errorCode === 'UNSUPPORTED_ROLE' ? 403 : 401, result.errorCode)
+  }
 
-  // 讓 API 驗一次簽章；所有人為角色都能查 scopes，只有 401 代表 token 本身不被接受。
-  const probe = await callUpstream(event, '/api/v1/scopes', { method: 'GET', token })
-  await probe.body?.cancel()
-  if (probe.status === 401) throw problem(401, 'INVALID_TOKEN')
+  const startSession = await prepareSession(event, token, result.user)
+  if (!startSession) {
+    await recordLoginFailure(event, 'size')
+    throw problem(413, 'SESSION_TOO_LARGE')
+  }
+  // 讓 API 驗一次簽章並留下登入紀錄。
+  if (!await verifyAndRecordLogin(event, token)) throw problem(401, 'INVALID_TOKEN')
 
-  if (!await startSession(event, token, result.user)) throw problem(413, 'SESSION_TOO_LARGE')
+  startSession()
   return { user: result.user }
 })

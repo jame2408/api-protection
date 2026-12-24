@@ -3,7 +3,7 @@ import { createServer, request, type OutgoingHttpHeaders, type Server } from 'no
 import type { AddressInfo } from 'node:net'
 import { createApp, createRouter, eventHandler, toNodeListener, toWebHandler, type App, type EventHandler } from 'h3'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { startSession } from '../server/utils/session'
+import { prepareSession } from '../server/utils/session'
 import { readToken } from '../server/utils/token'
 import { fakeToken } from './fake-token'
 
@@ -44,7 +44,7 @@ beforeAll(async () => {
     .get('/start', eventHandler(async (event) => {
       const token = fakeToken()
       const result = readToken(token, Date.now() / 1000)
-      if (result.ok) await startSession(event, token, result.user)
+      if (result.ok) (await prepareSession(event, token, result.user))?.()
       return {}
     }))
   app = createApp().use(router)

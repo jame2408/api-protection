@@ -2,8 +2,13 @@
 import type { GrantStatus } from '~~/shared/utils/grant'
 import type { KeyStatus } from '~~/shared/utils/roles'
 
-export interface Paged<T> {
+export interface CursorPage<T> {
   data: T[]
+  pagination: { nextCursor: string | null, hasMore: boolean, totalCount?: number }
+}
+
+/** 大部分列表都帶總數；安全事件不算。 */
+export interface Paged<T> extends CursorPage<T> {
   pagination: { nextCursor: string | null, hasMore: boolean, totalCount: number }
 }
 
@@ -122,6 +127,34 @@ export interface AuditExport {
   failureReason?: string
 }
 
+export interface PlatformSettings {
+  maxGracePeriodDays: number
+  suspendedTenantBlocksKeys: boolean
+  securityEventRetentionDays: number
+  /** 並行控制用；儲存時原樣帶回。 */
+  version: string
+  updatedAt: string | null
+  updatedBy: string | null
+}
+
+export interface SecurityEvent {
+  eventId: string
+  type: string
+  reason: string | null
+  count: number
+  firstSeenAt: string
+  lastSeenAt: string
+  sourceIp: string | null
+  subject: string | null
+  role: string | null
+  tenantId: string | null
+  targetTenantId: string | null
+  keyId: string | null
+  method: string | null
+  route: string | null
+  userAgent: string | null
+}
+
 /** 看不到的欄位為 null（team-access.md §6）。 */
 export interface Team {
   teamId: string
@@ -133,7 +166,7 @@ export interface Team {
   createdAt: string
 }
 
-export type ScopeStatus = 'Pending' | 'Approved'
+export type ScopeStatus = 'Pending' | 'Approved' | 'Disabled'
 
 export interface TeamScope {
   name: string
