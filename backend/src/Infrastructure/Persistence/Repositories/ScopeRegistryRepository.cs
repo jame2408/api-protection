@@ -19,6 +19,14 @@ public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
         return existingCount == scopeList.Count;
     }
 
+    public Task<bool> AnyDisabledAsync(IReadOnlyList<string> scopes, CancellationToken cancel = default)
+    {
+        var names = scopes.ToList();
+
+        return db.ScopeRegistryEntries.AnyAsync(
+            s => names.Contains(s.ScopeName) && s.Status == ScopeStatus.Disabled, cancel);
+    }
+
     public Task<bool> AnyRequiresSignatureAsync(
         IReadOnlyList<string> scopes, CancellationToken cancel = default)
     {

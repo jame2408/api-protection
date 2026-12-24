@@ -23,7 +23,7 @@ public static class ReviewScopeEndpoints
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
-                var command = new ApproveScopeCommand(scope, request?.RequiresSignature ?? true);
+                var command = new ApproveScopeCommand(scope, request?.RequiresSignature);
                 var result = await handler.HandleAsync(command, cancel);
 
                 return result.IsFailure

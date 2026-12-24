@@ -32,6 +32,9 @@ public interface IApiKeyRepository
     Task<bool> ExistsThumbprintAsync(
         string tenantId, string publicKeyThumbprint, CancellationToken cancel = default);
 
+    /// <summary>The tenant of each non-terminal key holding the scope, across tenants.</summary>
+    Task<IReadOnlyList<string>> ListTenantsOfHoldersAsync(string scope, CancellationToken cancel = default);
+
     /// <summary>The tenant of each non-terminal bearer key holding the scope, across tenants.</summary>
     Task<IReadOnlyList<string>> ListTenantsOfBearerHoldersAsync(string scope, CancellationToken cancel = default);
 

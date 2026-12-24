@@ -49,10 +49,12 @@ public class AssignScopeOwnerHandler(
             return FailureProvider.CreateFailure(TeamFailureCodes.ScopeInActiveGrant);
         }
 
-        if (newOwner is not null && !command.Force)
+        if (!command.Force)
         {
-            var impact = await scopes.CountKeysOfOthersAsync(
-                scope.Name, newOwner.TenantId, newOwner.ConsumerId, cancel);
+            // 收回會停用 scope：持有它的金鑰都無法再輪替。
+            var impact = newOwner is null
+                ? await scopes.CountKeysAsync(scope.Name, cancel)
+                : await scopes.CountKeysOfOthersAsync(scope.Name, newOwner.TenantId, newOwner.ConsumerId, cancel);
             if (impact.Keys > 0)
                 return new AssignScopeOwnerResponse(Assigned: null, impact);
         }
@@ -67,7 +69,7 @@ public class AssignScopeOwnerHandler(
         auditTeam.RecordScopeOwnerChanged(scope.Name, scope.OwnerTeamId, newOwner?.Id, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);
 
-        return new AssignScopeOwnerResponse(
-            new ScopeOwnerResponse(scope.Name, newOwner?.Id, scope.Status), InUse: null);
+        var status = newOwner is null ? ScopeStatus.Disabled : ScopeStatus.Approved;
+        return new AssignScopeOwnerResponse(new ScopeOwnerResponse(scope.Name, newOwner?.Id, status), InUse: null);
     }
 }

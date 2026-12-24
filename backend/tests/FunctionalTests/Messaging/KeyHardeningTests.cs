@@ -10,6 +10,8 @@ using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
 
@@ -199,6 +201,100 @@ public class KeyHardeningTests(MessagingFixture fixture)
         await ShouldFailAsync(response, HttpStatusCode.NotFound, "CONSUMER_NOT_FOUND");
     }
 
+    [Fact]
+    public async Task ReclaimingAScope_DisablesIt_UntilItIsOpenedToEveryoneOrAssignedAgain()
+    {
+        var seed = await SeedAsync();
+        var teamId = await OwnScopeAsync(seed);
+        using var client = PlatformClient();
+        var key = await CreateKeyAsync(client, seed);
+        var scopeUrl = $"/api/v1/admin/scopes/{seed.Scope}";
+        var reclaim = new { teamId = (Guid?)null };
+
+        using (var inUse = await client.PutAsJsonAsync($"{scopeUrl}/owner", reclaim))
+        {
+            using var problem = JsonDocument.Parse(await inUse.Content.ReadAsStringAsync());
+            await ShouldFailAsync(inUse, HttpStatusCode.Conflict, "SCOPE_IN_USE");
+            problem.RootElement.GetProperty("affectedKeys").GetInt32().Should().Be(1);
+            problem.RootElement.GetProperty("affectedTenants").GetInt32().Should().Be(1);
+        }
+
+        using (var reclaimed = await ReadAsync(client.PutAsJsonAsync(
+                   $"{scopeUrl}/owner", new { teamId = (Guid?)null, force = true })))
+        {
+            reclaimed.RootElement.GetProperty("status").GetString().Should().Be("Disabled");
+            reclaimed.RootElement.GetProperty("ownerTeamId").ValueKind.Should().Be(JsonValueKind.Null);
+        }
+
+        (await SelectableScopesAsync(client)).Should().NotContain(seed.Scope);
+        using (var create = await client.PostAsJsonAsync(
+                   $"/api/v1/tenants/{seed.TenantId}/consumers/{seed.ConsumerId}/keys",
+                   new
+                   {
+                       name = "second",
+                       environment = "Production",
+                       scopes = new[] { seed.Scope },
+                       expiresAt = DateTimeOffset.UtcNow.AddDays(30),
+                   }))
+            await ShouldFailAsync(create, HttpStatusCode.UnprocessableEntity, "SCOPE_NOT_FOUND");
+        using (var rotate = await client.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/rotate", new { }))
+            await ShouldFailAsync(rotate, HttpStatusCode.UnprocessableEntity, "SCOPE_NOT_FOUND");
+        (await ValidateAsync(seed, key)).Should().BeNull("existing keys keep working");
+        using (var reject = await client.PostAsJsonAsync($"{scopeUrl}/reject", new { reason = "x" }))
+            await ShouldFailAsync(reject, HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
+
+        await SyncConfiguredScopeAsync(seed.Scope);
+        await ShouldBeDisabledAsync(seed.Scope);
+
+        using (var reopened = await ReadAsync(client.PostAsync($"{scopeUrl}/approve", content: null)))
+        {
+            reopened.RootElement.GetProperty("status").GetString().Should().Be("Approved");
+            reopened.RootElement.GetProperty("ownerTeamId").ValueKind.Should().Be(JsonValueKind.Null);
+        }
+
+        (await SelectableScopesAsync(client)).Should().Contain(seed.Scope);
+        (await ValidateAsync(seed, key)).Should().BeNull("reopening keeps the signature requirement");
+        (await PayloadAsync("ScopeReopened", seed.Scope)).GetProperty("requiresSignature").GetBoolean()
+            .Should().BeFalse();
+
+        await ShouldSucceedAsync(client.PutAsJsonAsync($"{scopeUrl}/owner", new { teamId, force = true }));
+        await ShouldSucceedAsync(client.PutAsJsonAsync(
+            $"{scopeUrl}/owner", new { teamId = (Guid?)null, force = true }));
+        await ShouldBeDisabledAsync(seed.Scope);
+        using var assigned = await ReadAsync(client.PutAsJsonAsync($"{scopeUrl}/owner", new { teamId, force = true }));
+        assigned.RootElement.GetProperty("status").GetString().Should().Be("Approved");
+    }
+
+    private async Task<Guid> OwnScopeAsync(Seed seed)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = seed.TenantId };
+        // 金鑰持有者就是擁有團隊的 consumer，建立時不需要授權。
+        var team = ctx.AddSeedTeam("holder", seed.ConsumerId, "admin-1");
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.ScopeRegistryEntries.SingleAsync(s => s.ScopeName == seed.Scope)).OwnerTeamId = team.Id;
+        await db.SaveChangesAsync();
+
+        return team.Id;
+    }
+
+    private static async Task<IReadOnlyList<string?>> SelectableScopesAsync(HttpClient client)
+    {
+        using var body = await ReadAsync(client.GetAsync("/api/v1/scopes"));
+
+        return body.RootElement.GetProperty("data").EnumerateArray()
+            .Select(s => s.GetProperty("name").GetString()).ToList();
+    }
+
+    private async Task SyncConfiguredScopeAsync(string name)
+        => await WithDbAsync(db => new ScopeRegistrySync(
+            db, Options.Create(new ScopeRegistryOptions { Scopes = [name] }),
+            NullLogger<ScopeRegistrySync>.Instance).RunAsync());
+
+    private Task ShouldBeDisabledAsync(string scope)
+        => WithDbAsync(async db => (await db.ScopeRegistryEntries.AsNoTracking()
+            .SingleAsync(s => s.ScopeName == scope)).Status.ToString().Should().Be("Disabled"));
+
     private async Task<long> RecordedAttemptsAsync(Guid keyId)
     {
         await fixture.Factory.Services.FlushTelemetryAsync();
@@ -222,11 +318,14 @@ public class KeyHardeningTests(MessagingFixture fixture)
             : body.RootElement.GetProperty("errorCode").GetString();
     }
 
-    private async Task<JsonElement> PayloadAsync(string eventType, Guid aggregateId)
+    private Task<JsonElement> PayloadAsync(string eventType, Guid aggregateId)
+        => PayloadAsync(eventType, aggregateId.ToString());
+
+    private async Task<JsonElement> PayloadAsync(string eventType, string aggregateId)
     {
         var payload = "";
         await WithDbAsync(async db => payload = (await db.OutboxMessages.SingleAsync(
-            m => m.EventType == eventType && m.AggregateId == aggregateId.ToString())).Payload);
+            m => m.EventType == eventType && m.AggregateId == aggregateId)).Payload);
         using var document = JsonDocument.Parse(payload);
 
         return document.RootElement.Clone();

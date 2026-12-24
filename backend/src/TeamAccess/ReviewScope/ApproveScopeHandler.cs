@@ -5,8 +5,10 @@ using ApiKeyManagement.TeamAccess.RegisterScope;
 
 namespace ApiKeyManagement.TeamAccess.ReviewScope;
 
-/// <param name="RequiresSignature">Signing is required unless the reviewer says otherwise (ADR-037 §2).</param>
-public record ApproveScopeCommand(string Scope, bool RequiresSignature = true);
+/// <param name="RequiresSignature">
+/// When omitted: a pending scope requires signing (ADR-037 §2); a disabled one keeps what its keys already live with.
+/// </param>
+public record ApproveScopeCommand(string Scope, bool? RequiresSignature = null);
 
 public interface IApproveScopeHandler
 {
@@ -27,6 +29,8 @@ public class ApproveScopeHandler(
         if (scope is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.ScopeNotFound);
 
+        if (scope.Status == ScopeStatus.Disabled)
+            return await ReopenAsync(scope, command.RequiresSignature ?? scope.RequiresSignature, cancel);
         if (scope.Status != ScopeStatus.Pending)
             return FailureProvider.CreateFailure(TeamFailureCodes.ScopeInvalidStateTransition);
 
@@ -34,10 +38,20 @@ public class ApproveScopeHandler(
         if (team is null)
             return FailureProvider.CreateFailure(TeamFailureCodes.TeamNotFound);
 
-        await scopes.ApproveAsync(scope.Name, command.RequiresSignature, cancel);
-        team.RecordScopeApproved(scope.Name, command.RequiresSignature, clock.GetUtcNow());
+        var requiresSignature = command.RequiresSignature ?? true;
+        await scopes.ApproveAsync(scope.Name, requiresSignature, cancel);
+        team.RecordScopeApproved(scope.Name, requiresSignature, clock.GetUtcNow());
         await teams.SaveChangesAsync(cancel);
 
         return new ScopeOwnerResponse(scope.Name, team.Id, ScopeStatus.Approved);
+    }
+
+    private async Task<Result<ScopeOwnerResponse, Failure>> ReopenAsync(
+        ScopeOwnership scope, bool requiresSignature, CancellationToken cancel)
+    {
+        await scopes.ReopenAsync(scope.Name, requiresSignature, clock.GetUtcNow(), cancel);
+        await teams.SaveChangesAsync(cancel);
+
+        return new ScopeOwnerResponse(scope.Name, null, ScopeStatus.Approved);
     }
 }

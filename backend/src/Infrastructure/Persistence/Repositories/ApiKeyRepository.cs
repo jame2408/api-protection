@@ -124,6 +124,16 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
         => db.ApiKeys.AnyAsync(
             k => k.TenantId == tenantId && k.PublicKeyThumbprint == publicKeyThumbprint, cancel);
 
+    public async Task<IReadOnlyList<string>> ListTenantsOfHoldersAsync(
+        string scope, CancellationToken cancel = default)
+        => await db.ApiKeys.AsNoTracking()
+            .Where(k =>
+                EF.Functions.JsonExists(k.Scopes, scope) &&
+                k.Status != ApiKeyStatus.Revoked &&
+                k.Status != ApiKeyStatus.Expired)
+            .Select(k => k.TenantId)
+            .ToListAsync(cancel);
+
     public async Task<IReadOnlyList<string>> ListTenantsOfBearerHoldersAsync(
         string scope, CancellationToken cancel = default)
         => await db.ApiKeys.AsNoTracking()

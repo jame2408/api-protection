@@ -19,7 +19,8 @@ Team { teamId, tenantId, name, consumerId, adminSubjects[], createdAt }
 | C1 RegisterTeam | TenantAdmin、PlatformAdmin | Tenant／Consumer 有效（I1）；name 1–200 且租戶內唯一（INV-1）；Consumer 尚未屬於任何團隊（INV-2）；名單非空（INV-3） | 建立 | TeamRegistered |
 | C2 ChangeAdmins | TenantAdmin、PlatformAdmin | Team 存在；名單非空（INV-3） | 名單整批取代 | TeamAdminsChanged |
 | C3 RegisterScope | 該團隊管理者 | Team 存在；格式 `resource:action`（INV-4）；名稱全域唯一（INV-5） | 新增 `Pending` scope，擁有者為本團隊 | TeamScopeRegistered |
-| C4 AssignScopeOwner | PlatformAdmin | scope 存在且為 `Approved`；新 Team 存在（或 null）；無 Active 授權包含它（INV-9）；受影響金鑰需 `force` | 指派、轉移或收回擁有者 | ScopeOwnerChanged |
+| C4 AssignScopeOwner | PlatformAdmin | scope 存在且非 `Pending`；新 Team 存在（或 null）；無 Active 授權包含它（INV-9）；受影響金鑰需 `force` | 指派、轉移（→ `Approved`）或收回（→ `Disabled`） | ScopeOwnerChanged |
+| ReopenScope（approve 端點） | PlatformAdmin | scope 為 `Disabled` | → `Approved`、無擁有者 | ScopeReopened |
 | C12 ApproveScope | PlatformAdmin | scope 存在且為 `Pending` | `Approved` | ScopeApproved（含 requiresSignature） |
 | C13 RejectScope | PlatformAdmin | scope 存在且為 `Pending`；reason 必填 | 刪除，名稱可再註冊 | ScopeRejected |
 

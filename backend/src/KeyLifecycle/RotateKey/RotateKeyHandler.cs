@@ -1,3 +1,4 @@
+using ApiKeyManagement.KeyLifecycle.CreateApiKey;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Scopes;
 using ApiKeyManagement.KeyLifecycle.Signatures;
@@ -9,6 +10,7 @@ namespace ApiKeyManagement.KeyLifecycle.RotateKey;
 public class RotateKeyHandler(
     IConsumerValidator consumerValidator,
     IApiKeyRepository keyRepository,
+    IScopeRegistry scopeRegistry,
     KeyGrantGuard grantGuard,
     CredentialRequirement credentialRequirement,
     IAccessPolicyService accessPolicyService,
@@ -80,6 +82,10 @@ public class RotateKeyHandler(
         //    first I/O guard after them.
         if (await keyRepository.ExistsRotatingAsync(keyA.ConsumerId, keyA.Environment, command.TenantId, cancel))
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.RotationInProgress);
+
+        // 停用的 scope 不發給新金鑰，輪替也算。
+        if (await scopeRegistry.AnyDisabledAsync(keyA.Scopes, cancel))
+            return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ScopeNotFound);
 
         // 新金鑰依當下的 scope 歸屬與授權檢查（ADR-035 §3）。
         var grant = await grantGuard.CheckAsync(

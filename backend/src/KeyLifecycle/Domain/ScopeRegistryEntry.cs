@@ -31,4 +31,13 @@ public class ScopeRegistryEntry(string scopeName) : IHasDomainEvents
         RequiresSignature = required;
         _domainEvents.Add(new ScopeSignatureRequirementChanged(Guid.NewGuid(), now, ScopeName, required, auditTenantId));
     }
+
+    /// <summary>No team is left to record it under, so it goes to the platform's audit trail.</summary>
+    public void Reopen(bool requiresSignature, DateTimeOffset now)
+    {
+        Status = ScopeStatus.Approved;
+        RequiresSignature = requiresSignature;
+        _domainEvents.Add(new ScopeReopened(
+            Guid.NewGuid(), now, ScopeName, requiresSignature, PlatformSettings.PlatformId));
+    }
 }

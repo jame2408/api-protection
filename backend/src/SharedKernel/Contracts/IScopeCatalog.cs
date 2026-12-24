@@ -2,11 +2,14 @@ using ApiKeyManagement.SharedKernel.Application;
 
 namespace ApiKeyManagement.SharedKernel.Contracts;
 
-/// <summary>Only an approved scope can be used by keys and grants (ADR-035 §6).</summary>
+/// <summary>Only an approved scope can be used by new keys and grants (ADR-035 §6).</summary>
 public enum ScopeStatus
 {
     Approved,
-    Pending
+    Pending,
+
+    /// <summary>Its owner was reclaimed: keys that hold it keep working, no new key can.</summary>
+    Disabled
 }
 
 /// <param name="OwnerTeamId">Null when no team owns the scope.</param>
@@ -39,8 +42,16 @@ public interface IScopeCatalog
     /// <summary>Deletes the entry, so the name can be registered again.</summary>
     Task RemoveAsync(string name, CancellationToken cancel = default);
 
-    /// <summary>Changes the owner of an existing scope.</summary>
+    /// <summary>
+    /// Changes the owner of an existing scope: a team makes it Approved, no team makes it Disabled.
+    /// </summary>
     Task SetOwnerAsync(string name, Guid? ownerTeamId, CancellationToken cancel = default);
+
+    /// <summary>Opens a disabled scope to every tenant, with nobody owning it.</summary>
+    Task ReopenAsync(string name, bool requiresSignature, DateTimeOffset now, CancellationToken cancel = default);
+
+    /// <summary>Non-terminal keys holding the scope: disabling it stops them from being rotated.</summary>
+    Task<ScopeKeyImpact> CountKeysAsync(string name, CancellationToken cancel = default);
 
     /// <returns>Names of the team's approved scopes, in ordinal order.</returns>
     Task<IReadOnlyList<string>> ListOwnedByAsync(Guid teamId, CancellationToken cancel = default);

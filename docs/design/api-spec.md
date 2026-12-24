@@ -1652,7 +1652,8 @@ JWT Claims：
 
 #### scope 的核可與歸屬
 
-- `status` 為 `Approved` 或 `Pending`。團隊註冊者為 `Pending`，核可前不可用於金鑰（`SCOPE_NOT_FOUND`）與授權（`SCOPE_NOT_OWNED_BY_PROVIDER`），不出現在 `GET /api/v1/scopes`。
+- `status` 為 `Approved`、`Pending` 或 `Disabled`。團隊註冊者為 `Pending`，核可前不可用於金鑰（`SCOPE_NOT_FOUND`）與授權（`SCOPE_NOT_OWNED_BY_PROVIDER`），不出現在 `GET /api/v1/scopes`。
+- 收回擁有權（`teamId: null`）使 scope 成為 `Disabled`、無擁有者：不能用於新建或輪替金鑰（`SCOPE_NOT_FOUND`），不出現在 `GET /api/v1/scopes`；既有金鑰仍可驗證。有非終態金鑰持有它且未帶 `force: true` 時回 `SCOPE_IN_USE`（`affectedKeys`、`affectedTenants`）。`Disabled` 可再指派團隊（回 `Approved`），或由 PlatformAdmin 以 approve 開放給所有租戶（`Approved`、無擁有者）。設定檔同步不改變它。
 - `GET /api/v1/admin/scopes` 查詢參數：`status`、`owned`（`true`／`false`）、`name`（部分符合，不分大小寫）、`pageSize`、`cursor`。依名稱遞增分頁（§2.3）。元素：
 
 ```json
@@ -1662,11 +1663,11 @@ JWT Claims：
 
 無主者三個 `owner*` 欄位為 `null`；設定檔登錄與升級前的列 `createdAt` 為 `null`。
 
-- approve、reject 只適用 `Pending`，否則 `INVALID_STATE_TRANSITION`。reject 刪除該列，名稱可再註冊。
-- approve 的 body 可省略或帶 `{ "requiresSignature": false }`；省略即需要簽章（ADR-037 §2）。
+- approve 只適用 `Pending`、`Disabled`，reject 只適用 `Pending`，否則 `INVALID_STATE_TRANSITION`。reject 刪除該列，名稱可再註冊。
+- approve 的 body 可省略或帶 `{ "requiresSignature": false }`。`Pending` 省略即需要簽章（ADR-037 §2）；`Disabled` 省略則沿用原設定。
 - `PUT /api/v1/admin/scopes/{scope}/signature-requirement`（PlatformAdmin），body `{ "required": true, "force": false }`，回 `{ "name", "requiresSignature" }`。只適用 `Approved`。開啟時有非終態 `Bearer` 金鑰持有該 scope 且未帶 `force`，回 409 `SCOPE_IN_USE`，problem 另含 `affectedKeys`、`affectedTenants`。稽核動作 `SCOPE_SIGNATURE_REQUIREMENT_CHANGED`；無擁有者的 scope 記在保留租戶 `platform`。
 - 變更擁有者：`Pending` scope 回 `INVALID_STATE_TRANSITION`；指定目前的擁有者為無操作。轉移或收回時仍有 Active 授權包含該 scope，回 `SCOPE_IN_ACTIVE_GRANT`（`force` 不能略過，須先修改或收回授權）。指派或轉移會使其他租戶、或同租戶其他 Consumer 的非終態金鑰無法照原樣輪替時，未帶 `force: true` 回 `SCOPE_IN_USE`，problem 另含 `affectedKeys`、`affectedTenants`（只有數量）。
-- 稽核動作 `SCOPE_APPROVED`、`SCOPE_REJECTED`、`SCOPE_OWNER_CHANGED`（resourceType `Scope`）。事件歸屬擁有團隊的租戶；收回為無主時歸原擁有者的租戶。`SCOPE_APPROVED` 的 after 含 `requiresSignature`（核可者的決定，ADR-037 §2）。
+- 稽核動作 `SCOPE_APPROVED`、`SCOPE_REJECTED`、`SCOPE_OWNER_CHANGED`（resourceType `Scope`）。事件歸屬擁有團隊的租戶；收回為無主時歸原擁有者的租戶。`SCOPE_APPROVED` 的 after 含 `requiresSignature`（核可者的決定，ADR-037 §2）。`Disabled` 的重新開放同樣記 `SCOPE_APPROVED`（before 為 `Disabled`，租戶 `platform`）。
 
 #### 金鑰端點的變動
 

@@ -33,9 +33,25 @@ public class ScopeCatalog(IScopeRegistry registry, IApiKeyRepository keys) : ISc
     public async Task SetOwnerAsync(string name, Guid? ownerTeamId, CancellationToken cancel = default)
     {
         var entry = await registry.FindAsync(name, cancel);
-        if (entry is not null)
-            entry.OwnerTeamId = ownerTeamId;
+        if (entry is null)
+            return;
+
+        entry.OwnerTeamId = ownerTeamId;
+        entry.Status = ownerTeamId is null ? ScopeStatus.Disabled : ScopeStatus.Approved;
     }
+
+    public async Task ReopenAsync(
+        string name, bool requiresSignature, DateTimeOffset now, CancellationToken cancel = default)
+    {
+        var entry = await registry.FindAsync(name, cancel);
+        entry?.Reopen(requiresSignature, now);
+    }
+
+    public async Task<ScopeKeyImpact> CountKeysAsync(string name, CancellationToken cancel = default)
+        => Impact(await keys.ListTenantsOfHoldersAsync(name, cancel));
+
+    private static ScopeKeyImpact Impact(IReadOnlyList<string> tenantPerKey)
+        => new(tenantPerKey.Count, tenantPerKey.Distinct(StringComparer.Ordinal).Count());
 
     public async Task<IReadOnlyList<string>> ListOwnedByAsync(Guid teamId, CancellationToken cancel = default)
     {
@@ -66,17 +82,11 @@ public class ScopeCatalog(IScopeRegistry registry, IApiKeyRepository keys) : ISc
     public async Task<ScopeKeyImpact> CountKeysOfOthersAsync(
         string name, string tenantId, string consumerId, CancellationToken cancel = default)
     {
-        var tenants = await keys.ListTenantsOfOtherHoldersAsync(name, tenantId, consumerId, cancel);
-
-        return new ScopeKeyImpact(tenants.Count, tenants.Distinct(StringComparer.Ordinal).Count());
+        return Impact(await keys.ListTenantsOfOtherHoldersAsync(name, tenantId, consumerId, cancel));
     }
 
     public async Task<ScopeKeyImpact> CountBearerKeysAsync(string name, CancellationToken cancel = default)
-    {
-        var tenants = await keys.ListTenantsOfBearerHoldersAsync(name, cancel);
-
-        return new ScopeKeyImpact(tenants.Count, tenants.Distinct(StringComparer.Ordinal).Count());
-    }
+        => Impact(await keys.ListTenantsOfBearerHoldersAsync(name, cancel));
 
     public async Task SetSignatureRequirementAsync(
         string name, bool required, string auditTenantId, DateTimeOffset now, CancellationToken cancel = default)

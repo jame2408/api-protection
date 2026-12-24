@@ -100,6 +100,12 @@ internal static class AuditEventRules
                 After = Approval,
                 PayloadResource = Scope,
             },
+            ["ScopeReopened"] = new(AuditActions.ScopeApproved)
+            {
+                Before = _ => Status("Disabled"),
+                After = Approval,
+                PayloadResource = Scope,
+            },
             ["ScopeRejected"] = new(AuditActions.ScopeRejected)
             {
                 Before = _ => Status("Pending"),
