@@ -16,8 +16,8 @@ public class CompleteGracePeriodHandler(
         if (key is null)
             return FailureProvider.CreateFailure(CompleteGracePeriodFailureCodes.KeyNotFound);
 
-        // 2. Guard: status = Rotating.
-        if (key.Status != ApiKeyStatus.Rotating)
+        // 2. Guard: rotating; suspending the key does not stop the clock.
+        if (!key.HasRotationInProgress)
             return FailureProvider.CreateFailure(CompleteGracePeriodFailureCodes.InvalidStateTransition);
 
         var now = clock.GetUtcNow();

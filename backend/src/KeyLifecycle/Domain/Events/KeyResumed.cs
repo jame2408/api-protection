@@ -6,5 +6,6 @@ public record KeyResumed(
     Guid EventId,
     DateTimeOffset OccurredAt,
     Guid KeyId,
-    Actor ResumedBy
+    Actor ResumedBy,
+    string? Status = null
 ) : IDomainEvent;

@@ -7,5 +7,6 @@ public record KeySuspended(
     DateTimeOffset OccurredAt,
     Guid KeyId,
     Actor SuspendedBy,
-    string Reason
+    string Reason,
+    string? PreviousStatus = null
 ) : IDomainEvent;

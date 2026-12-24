@@ -86,7 +86,7 @@ public record KeyDetailView(
             key.Environment, key.Scopes, key.Status, key.PolicyId, key.CreatedAt, key.ExpiresAt, row.LastUsedAt,
             key.SuccessorKeyId, key.PredecessorKeyId,
             // 寬限期結束後欄位仍留在資料上作紀錄，對外只在輪替中有值。
-            key.Status == ApiKeyStatus.Rotating ? key.GraceDeadline : null,
+            key.HasRotationInProgress ? key.GraceDeadline : null,
             key.GrantId, key.CredentialType, KeySummaryView.AlgorithmOf(key), key.PublicKeyThumbprint);
     }
 }

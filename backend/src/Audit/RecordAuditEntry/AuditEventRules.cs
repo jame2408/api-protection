@@ -54,14 +54,27 @@ internal static class AuditEventRules
                     ["successorKeyId"] = Copy(payload.GetProperty("newKeyId")),
                 },
             },
-            ["KeyGracePeriodExpired"] = Transition(AuditActions.KeyGracePeriodExpired, "Rotating", "Revoked"),
+            // 暫停中的輪替讓前後狀態不固定；沒有這個欄位的是升級前寫入的事件。
+            ["KeyGracePeriodExpired"] = new(AuditActions.KeyGracePeriodExpired)
+            {
+                Before = payload => Status(StringOr(payload, "previousStatus", "Rotating")),
+                After = _ => Status("Revoked"),
+            },
             ["KeyRevoked"] = FromPreviousStatus(AuditActions.KeyRevoked, "Revoked") with { HasReason = true },
             ["KeyExpired"] = FromPreviousStatus(AuditActions.KeyExpired, "Expired"),
             ["KeyLocked"] = Transition(AuditActions.KeyLocked, "Active", "Locked") with { HasReason = true },
             ["KeyUnlocked"] = Transition(AuditActions.KeyUnlocked, "Locked", "Active"),
-            ["KeySuspended"] =
-                Transition(AuditActions.KeySuspended, "Active", "Suspended") with { HasReason = true },
-            ["KeyResumed"] = Transition(AuditActions.KeyResumed, "Suspended", "Active"),
+            ["KeySuspended"] = new(AuditActions.KeySuspended)
+            {
+                Before = payload => Status(StringOr(payload, "previousStatus", "Active")),
+                After = _ => Status("Suspended"),
+                HasReason = true,
+            },
+            ["KeyResumed"] = new(AuditActions.KeyResumed)
+            {
+                Before = _ => Status("Suspended"),
+                After = payload => Status(StringOr(payload, "status", "Active")),
+            },
             ["PolicyCreated"] = new(AuditActions.PolicyCreated)
             {
                 After = payload => Pick(payload, PolicyAttributes),
@@ -163,6 +176,9 @@ internal static class AuditEventRules
     }
 
     private static JsonNode? Copy(JsonElement element) => JsonNode.Parse(element.GetRawText());
+
+    private static string? StringOr(JsonElement payload, string name, string fallback)
+        => (payload.TryGetProperty(name, out var value) ? value.GetString() : null) ?? fallback;
 
     private static JsonObject Admins(JsonElement subjects) => new() { ["adminSubjects"] = Copy(subjects) };
 

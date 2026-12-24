@@ -194,11 +194,19 @@ public class ApiKey : AggregateRoot<Guid>
     }
 
     /// <summary>
-    /// Suspends the key. Guards (not-found / non-Active status) are the handler's
-    /// responsibility; mirrors <see cref="Revoke"/>.
+    /// Rotating, or suspended in the middle of a rotation: only a rotating key keeps a successor
+    /// while suspended, so the link is what remembers which state to go back to.
+    /// </summary>
+    public bool HasRotationInProgress =>
+        Status == ApiKeyStatus.Rotating || (Status == ApiKeyStatus.Suspended && SuccessorKeyId is not null);
+
+    /// <summary>
+    /// Suspends the key; a rotation in progress keeps its deadline. Guards (not-found / status) are
+    /// the handler's responsibility; mirrors <see cref="Revoke"/>.
     /// </summary>
     public void Suspend(string reason, Actor suspendedBy)
     {
+        var previousStatus = Status;
         Status = ApiKeyStatus.Suspended;
 
         AddDomainEvent(new KeySuspended(
@@ -206,7 +214,8 @@ public class ApiKey : AggregateRoot<Guid>
             OccurredAt: DateTimeOffset.UtcNow,
             KeyId: Id,
             SuspendedBy: suspendedBy,
-            Reason: reason));
+            Reason: reason,
+            PreviousStatus: previousStatus.ToString()));
     }
 
     /// <summary>
@@ -237,13 +246,14 @@ public class ApiKey : AggregateRoot<Guid>
     /// </summary>
     public void Resume(Actor resumedBy)
     {
-        Status = ApiKeyStatus.Active;
+        Status = SuccessorKeyId is null ? ApiKeyStatus.Active : ApiKeyStatus.Rotating;
 
         AddDomainEvent(new KeyResumed(
             EventId: Guid.NewGuid(),
             OccurredAt: DateTimeOffset.UtcNow,
             KeyId: Id,
-            ResumedBy: resumedBy));
+            ResumedBy: resumedBy,
+            Status: Status.ToString()));
     }
 
     /// <summary>
@@ -310,6 +320,7 @@ public class ApiKey : AggregateRoot<Guid>
     public void CompleteGracePeriod(DateTimeOffset now)
     {
         var successorKeyId = SuccessorKeyId!.Value;
+        var previousStatus = Status;
 
         Status = ApiKeyStatus.Revoked;
         SuccessorKeyId = null;
@@ -318,7 +329,8 @@ public class ApiKey : AggregateRoot<Guid>
             EventId: Guid.NewGuid(),
             OccurredAt: now,
             KeyId: Id,
-            SuccessorKeyId: successorKeyId));
+            SuccessorKeyId: successorKeyId,
+            PreviousStatus: previousStatus.ToString()));
     }
 
     /// <summary>

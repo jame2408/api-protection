@@ -26,8 +26,8 @@ public class SuspendKeyHandler(
         if (command.Reason.Length > InputLimits.MaxTextLength)
             return FailureProvider.CreateFailure(SuspendKeyFailureCodes.ValidationErrorReasonTooLong);
 
-        // 4. Guard: must be Active (INV-6)
-        if (apiKey.Status != ApiKeyStatus.Active)
+        // 4. Guard: must be Active or Rotating (INV-6)
+        if (apiKey.Status is not (ApiKeyStatus.Active or ApiKeyStatus.Rotating))
             return FailureProvider.CreateFailure(SuspendKeyFailureCodes.InvalidStateTransition);
 
         // 5. Transition, persist

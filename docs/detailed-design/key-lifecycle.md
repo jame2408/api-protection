@@ -110,12 +110,14 @@ Actor:    Security Admin / Service Owner
 Input:    { keyId, tenantId, reason }
 
 Guard:
-  金鑰狀態 = Active                                            (INV-6)
+  金鑰狀態 ∈ { Active, Rotating }                              (INV-6)
   AND Actor.type = User                                        (INV-6)
   AND 操作者具備暫停權限
   AND reason 不為空
 
-State:    Active → Suspended
+State:    Active | Rotating → Suspended
+          輪替中暫停保留 successorKeyId 與 graceDeadline：寬限期不延長，到期仍完成輪替（Suspended → Revoked）；
+          恢復回到 Rotating；INV-4 仍計入
 Event:    KeySuspended { keyId, suspendedBy, reason }
 ```
 
@@ -130,7 +132,7 @@ Guard:
   金鑰狀態 = Suspended
   AND 操作者具備恢復權限
 
-State:    Suspended → Active
+State:    Suspended → Active（輪替中暫停者 → Rotating）
 Event:    KeyResumed { keyId, resumedBy }
 ```
 

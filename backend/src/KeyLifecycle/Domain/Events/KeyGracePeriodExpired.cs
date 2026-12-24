@@ -6,5 +6,6 @@ public record KeyGracePeriodExpired(
     Guid EventId,
     DateTimeOffset OccurredAt,
     Guid KeyId,
-    Guid SuccessorKeyId
+    Guid SuccessorKeyId,
+    string? PreviousStatus = null
 ) : IDomainEvent;

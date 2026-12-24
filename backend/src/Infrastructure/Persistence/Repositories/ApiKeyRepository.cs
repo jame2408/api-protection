@@ -163,7 +163,8 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
             k.ConsumerId == consumerId &&
             k.Environment == environment &&
             k.TenantId == tenantId &&
-            k.Status == ApiKeyStatus.Rotating, cancel);
+            (k.Status == ApiKeyStatus.Rotating
+                || (k.Status == ApiKeyStatus.Suspended && k.SuccessorKeyId != null)), cancel);
     }
 
     // Tracked (no AsNoTracking) — caller mutates and persists via UpdateAsync.
@@ -221,7 +222,9 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
         DateTimeOffset now, CancellationToken cancel = default)
     {
         return await db.ApiKeys
-            .Where(k => k.Status == ApiKeyStatus.Rotating && k.GraceDeadline <= now)
+            .Where(k => k.GraceDeadline <= now
+                && (k.Status == ApiKeyStatus.Rotating
+                    || (k.Status == ApiKeyStatus.Suspended && k.SuccessorKeyId != null)))
             .ToListAsync(cancel);
     }
 

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -84,6 +85,76 @@ public class KeyHardeningTests(MessagingFixture fixture)
         {
             await ResetSettingsAsync();
         }
+    }
+
+    [Fact]
+    public async Task ARotatingKey_CanBeSuspended_AndResumesTheSameRotation()
+    {
+        var seed = await SeedAsync();
+        using var client = PlatformClient();
+        var key = await CreateKeyAsync(client, seed);
+        using var rotated = await ReadAsync(client.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/rotate", new { }));
+        var successor = rotated.RootElement.GetProperty("newKey").GetProperty("keyId").GetGuid();
+        var deadline = rotated.RootElement.GetProperty("oldKey").GetProperty("graceDeadline").GetDateTimeOffset();
+
+        await ShouldSucceedAsync(client.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/suspend", new { reason = "leak?" }));
+
+        (await ValidateAsync(seed, key)).Should().Be("KEY_INACTIVE");
+        using (var again = await client.PostAsJsonAsync($"{seed.KeyUrl(successor)}/rotate", new { }))
+            await ShouldFailAsync(again, HttpStatusCode.Conflict, "ROTATION_IN_PROGRESS");
+
+        await ShouldSucceedAsync(client.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/resume", new { }));
+
+        using var detail = await ReadAsync(client.GetAsync(seed.KeyUrl(key.Id)));
+        detail.RootElement.GetProperty("lifecycleStatus").GetString().Should().Be("Rotating");
+        detail.RootElement.GetProperty("graceDeadline").GetDateTimeOffset()
+            .Should().BeCloseTo(deadline, TimeSpan.FromMilliseconds(1));
+        (await ValidateAsync(seed, key)).Should().BeNull();
+        (await PayloadAsync("KeySuspended", key.Id)).GetProperty("previousStatus").GetString().Should().Be("Rotating");
+        (await PayloadAsync("KeyResumed", key.Id)).GetProperty("status").GetString().Should().Be("Rotating");
+    }
+
+    [Fact]
+    public async Task AGracePeriodThatEndsWhileSuspended_StillRevokesTheOldKey()
+    {
+        var seed = await SeedAsync();
+        using var client = PlatformClient();
+        var key = await CreateKeyAsync(client, seed);
+        await ShouldSucceedAsync(client.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/rotate", new { }));
+        await ShouldSucceedAsync(client.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/suspend", new { reason = "leak?" }));
+        await WithDbAsync(db => db.ApiKeys.Where(k => k.Id == key.Id).ExecuteUpdateAsync(
+            set => set.SetProperty(k => k.GraceDeadline, DateTimeOffset.UtcNow.AddDays(-1))));
+
+        using (var scope = fixture.Factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<ICompleteGracePeriodScanHandler>().HandleAsync();
+
+        using var detail = await ReadAsync(client.GetAsync(seed.KeyUrl(key.Id)));
+        detail.RootElement.GetProperty("lifecycleStatus").GetString().Should().Be("Revoked");
+        (await PayloadAsync("KeyGracePeriodExpired", key.Id)).GetProperty("previousStatus").GetString()
+            .Should().Be("Suspended");
+    }
+
+    /// <returns>The error code, or null when the key is accepted.</returns>
+    private async Task<string?> ValidateAsync(Seed seed, CreatedKey key)
+    {
+        using var gateway = Client(TestTokenFactory.CreateSystemToken());
+        using var body = await ReadAsync(gateway.PostAsJsonAsync(
+            "/api/internal/v1/validate-key",
+            new { apiKey = key.Raw, sourceIp = "203.0.113.9", requestedScope = seed.Scope }));
+
+        return body.RootElement.GetProperty("valid").GetBoolean()
+            ? null
+            : body.RootElement.GetProperty("errorCode").GetString();
+    }
+
+    private async Task<JsonElement> PayloadAsync(string eventType, Guid aggregateId)
+    {
+        var payload = "";
+        await WithDbAsync(async db => payload = (await db.OutboxMessages.SingleAsync(
+            m => m.EventType == eventType && m.AggregateId == aggregateId.ToString())).Payload);
+        using var document = JsonDocument.Parse(payload);
+
+        return document.RootElement.Clone();
     }
 
     private const string SettingsUrl = "/api/v1/admin/settings";
