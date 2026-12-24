@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { checkGraceHours, checkReason, toHourDuration } from '~~/shared/utils/validation'
+import { MAX_GRACE_DAYS, checkGraceHours, checkReason, toHourDuration } from '~~/shared/utils/validation'
 import { keyActions, type KeyAction, type KeyStatus } from '~~/shared/utils/roles'
 import { usableGrants } from '~~/shared/utils/grant'
 import { checkPublicKey, parsePublicKey } from '~~/shared/utils/signing-key'
-import type { CredentialType, IssuedKey } from '~/utils/models'
+import type { CredentialType, IssuedKey, PlatformSettings } from '~/utils/models'
 
 const props = defineProps<{
   keyId: string
@@ -17,14 +17,14 @@ const props = defineProps<{
 const emit = defineEmits<{ changed: [], rotated: [key: IssuedKey] }>()
 
 const META: Record<KeyAction, { label: string, description: string, needsReason?: boolean, danger?: boolean }> = {
-  rotate: { label: '輪替', description: '產生新金鑰；寬限期內新舊金鑰同時有效，期滿舊金鑰自動撤銷。' },
+  rotate: { label: '輪替', description: '產生新金鑰，沿用原金鑰的 IP 白名單與限流；寬限期內新舊金鑰同時有效，期滿舊金鑰自動撤銷。' },
   suspend: { label: '暫停', description: '暫停是可逆的，適合調查期間使用。', needsReason: true },
-  resume: { label: '恢復', description: '金鑰恢復啟用後立即可通過驗證。' },
+  resume: { label: '恢復', description: '恢復到暫停前的狀態後立即可通過驗證。' },
   unlock: { label: '解鎖', description: '請先確認異常已排除，再解除系統鎖定。' },
   revoke: { label: '撤銷', description: '撤銷是永久的，使用這把金鑰的服務會立即失效。', needsReason: true, danger: true },
 }
 
-const { user } = useAuth()
+const { user, allows } = useAuth()
 const { path } = useTenant()
 const api = useApi()
 const form = useSubmit()
@@ -47,6 +47,21 @@ const grantItems = computed(() => [
   ...otherGrants.value.map(grantItem),
 ])
 
+// 只有平台角色讀得到設定；其他角色不預先限制，超過由 API 回錯誤碼。
+const settings = useResource(async () => (allows('viewSettings') ? api<PlatformSettings>('/admin/settings') : null))
+const maxGraceDays = computed(() => settings.data.value?.maxGracePeriodDays)
+const graceHelp = computed(() => maxGraceDays.value
+  ? `預設 24 小時；最長 ${maxGraceDays.value} 天（${maxGraceDays.value * 24} 小時）。`
+  : '預設 24 小時；7 天為 168 小時。')
+
+const description = computed(() => {
+  if (!active.value) return ''
+  if (active.value === 'suspend' && props.status === 'Rotating') {
+    return '暫停期間這把金鑰無法通過驗證；恢復後回到輪替中，寬限期截止時間不變，期滿仍會撤銷。'
+  }
+  return META[active.value].description
+})
+
 function start(action: KeyAction) {
   form.reset()
   reason.value = ''
@@ -54,7 +69,10 @@ function start(action: KeyAction) {
   graceHours.value = 24
   grant.value = 'keep'
   publicKey.value = ''
-  if (action === 'rotate') grants.reload()
+  if (action === 'rotate') {
+    grants.reload()
+    settings.reload()
+  }
   active.value = action
 }
 
@@ -66,7 +84,7 @@ const open = computed({
 function checkInput(action: KeyAction): string | null {
   if (META[action].needsReason) return checkReason(reason.value)
   if (action !== 'rotate') return null
-  return checkGraceHours(graceHours.value) ?? (needsPublicKey.value ? checkPublicKey(publicKey.value) : null)
+  return checkGraceHours(graceHours.value, maxGraceDays.value) ?? (needsPublicKey.value ? checkPublicKey(publicKey.value) : null)
 }
 
 function requestBody(action: KeyAction) {
@@ -112,7 +130,7 @@ async function run() {
       v-if="active"
       v-model:open="open"
       :title="`${META[active].label}金鑰「${name}」`"
-      :description="META[active].description"
+      :description="description"
       :confirm-label="`確認${META[active].label}`"
       :danger="META[active].danger"
       :disabled="active === 'revoke' && !confirmed"
@@ -137,13 +155,13 @@ async function run() {
       <UFormField
         v-if="active === 'rotate'"
         label="寬限期（小時）"
-        help="預設 24 小時；7 天為 168 小時。"
+        :help="graceHelp"
       >
         <UInput
           v-model.number="graceHours"
           type="number"
           :min="1"
-          :max="8760"
+          :max="(maxGraceDays ?? MAX_GRACE_DAYS) * 24"
           class="w-full"
         />
       </UFormField>

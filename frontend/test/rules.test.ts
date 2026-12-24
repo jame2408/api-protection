@@ -82,6 +82,9 @@ describe('角色可見性', () => {
     expect(keyActions('SecurityAdmin', 'Locked')).toEqual(['unlock', 'revoke'])
     expect(keyActions('TenantAdmin', 'Locked')).toEqual(['revoke'])
     expect(keyActions('PlatformAdmin', 'Revoked')).toEqual([])
+    // 輪替中也能暫停（恢復後回到輪替中）。
+    expect(keyActions('TenantAdmin', 'Rotating')).toEqual(['suspend', 'revoke'])
+    expect(keyActions('Consumer', 'Rotating')).toEqual([])
     expect(can('SecurityAdmin', 'viewKey')).toBe(true)
     expect(can('SecurityAdmin', 'viewConsumers')).toBe(true)
     for (const manage of ['manageConsumers', 'createKey', 'rotateKey', 'editPolicy'] as const) {
@@ -101,5 +104,18 @@ describe('Origin 檢查', () => {
     expect(isAllowedOrigin('POST', undefined, 'admin.example.test')).toBe(false)
     expect(isAllowedOrigin('PUT', 'null', 'admin.example.test')).toBe(false)
     expect(isAllowedOrigin('POST', 'https://admin.example.test', 'admin.example.test', 'same-site')).toBe(false)
+  })
+})
+
+describe('寬限期上限', () => {
+  it('依平台設定的天數限制', () => {
+    expect(checkGraceHours(168, 7)).toBeNull()
+    expect(checkGraceHours(169, 7)).toBe('寬限期須為 1 到 168 之間的整數小時（平台上限 7 天）。')
+  })
+
+  it('取不到設定時不預先限制，只擋 API 一定拒絕的值', () => {
+    expect(checkGraceHours(8760)).toBeNull()
+    expect(checkGraceHours(8761)).not.toBeNull()
+    expect(checkGraceHours(0)).not.toBeNull()
   })
 })

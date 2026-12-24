@@ -11,7 +11,7 @@ const MESSAGES: Record<string, string> = {
   'VALIDATION_ERROR:environment_invalid': '環境只能是 Sandbox 或 Production。',
   'VALIDATION_ERROR:expires_at_past': '到期時間必須晚於現在。',
   'VALIDATION_ERROR:format_unsupported': '匯出格式只支援 JSON 或 CSV。',
-  'VALIDATION_ERROR:grace_period_invalid': '寬限期格式不正確，或超過 365 天。',
+  'VALIDATION_ERROR:grace_period_invalid': '寬限期格式不正確，或超過平台設定的上限。',
   'VALIDATION_ERROR:ip_allowlist_required': '請提供 IP 白名單。',
   'VALIDATION_ERROR:ip_allowlist_too_many': 'IP 白名單最多 500 筆。',
   'VALIDATION_ERROR:is_active_required': '請指定啟用或停用。',

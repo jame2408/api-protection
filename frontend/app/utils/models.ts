@@ -166,7 +166,7 @@ export interface Team {
   createdAt: string
 }
 
-export type ScopeStatus = 'Pending' | 'Approved'
+export type ScopeStatus = 'Pending' | 'Approved' | 'Disabled'
 
 export interface TeamScope {
   name: string

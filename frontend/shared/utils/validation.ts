@@ -83,8 +83,13 @@ export function checkRateLimit(input: RateLimitInput): string | null {
 }
 
 /** 寬限期以小時輸入，送出時轉成 ISO 8601 duration。 */
-export function checkGraceHours(hours: number): string | null {
-  return Number.isInteger(hours) && hours >= 1 && hours <= 365 * 24 ? null : '寬限期須為 1 到 8760 之間的整數小時。'
+/** 平台設定可設的最大值；取不到設定時只擋超過它的輸入。 */
+export const MAX_GRACE_DAYS = 365
+
+export function checkGraceHours(hours: number, maxDays?: number): string | null {
+  const max = (maxDays ?? MAX_GRACE_DAYS) * 24
+  if (Number.isInteger(hours) && hours >= 1 && hours <= max) return null
+  return `寬限期須為 1 到 ${max} 之間的整數小時${maxDays ? `（平台上限 ${maxDays} 天）` : ''}。`
 }
 
 export function toHourDuration(hours: number): string {

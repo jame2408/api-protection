@@ -39,6 +39,8 @@ const keys = [
   makeKey(4, 'rotation-candidate', 'Active'),
   makeKey(5, 'legacy-payments', 'Active', { scopes: ['payments:read'] }),
   makeKey(6, 'legacy-billing', 'Active', { scopes: ['billing:read'], consumerId: reportConsumerId }),
+  makeKey(7, 'pause-me', 'Rotating', { scopes: ['archive:read'], consumerId: reportConsumerId }),
+  makeKey(8, 'grace-limit', 'Active', { scopes: ['archive:read'], consumerId: reportConsumerId }),
 ]
 const alerts = [{
   alertId: '66666666-6666-4666-8666-666666666666', tenantId, ruleId: 'r1', ruleName: 'High Frequency Auth Failure',
@@ -155,15 +157,15 @@ function changeOwner(scope, teamId, force) {
   if (scope.ownerTeamId && grants.some(g => g.status === 'Active' && g.scopes.includes(scope.name))) {
     return { errorCode: 'SCOPE_IN_ACTIVE_GRANT' }
   }
+  // teamId 為 null 是收回：scope 停用，所有現存金鑰都受影響。
   const target = teams.find(t => t.teamId === teamId)
-  const affected = target
-    ? keys.filter(k => !['Revoked', 'Expired'].includes(k.lifecycleStatus)
-      && k.scopes.includes(scope.name) && k.consumerId !== target.consumerId)
-    : []
+  const affected = keys.filter(k => !['Revoked', 'Expired'].includes(k.lifecycleStatus)
+    && k.scopes.includes(scope.name) && k.consumerId !== target?.consumerId)
   if (affected.length > 0 && !force) {
     return { errorCode: 'SCOPE_IN_USE', affectedKeys: affected.length, affectedTenants: 1 }
   }
   scope.ownerTeamId = teamId
+  scope.status = teamId ? 'Approved' : 'Disabled'
   return null
 }
 
@@ -220,7 +222,8 @@ function teamAccess(response, method, path, query, body, claims) {
       scope.requiresSignature = body.required
       return reply(200, adminScope(scope))
     }
-    if (scope.status !== 'Pending') return refuse(409, 'INVALID_STATE_TRANSITION')
+    const reopening = match[2] === 'approve' && scope.status === 'Disabled'
+    if (scope.status !== 'Pending' && !reopening) return refuse(409, 'INVALID_STATE_TRANSITION')
     if (match[2] === 'approve') {
       scope.status = 'Approved'
       scope.requiresSignature = body.requiresSignature ?? true
@@ -374,7 +377,20 @@ createServer(async (request, response) => {
       audit.unshift({ ...audit[0], eventId: randomUUID(), action: 'KEY_REVOKED', resourceId: key.keyId, reason: body.reason, occurredAt: iso(0) })
       return send(response, 200, { keyId: key.keyId, lifecycleStatus: 'Revoked' })
     }
+    if (match[2] === 'suspend' && key.lifecycleStatus === 'Rotating') {
+      key.statusBeforeSuspension = key.lifecycleStatus
+      key.lifecycleStatus = 'Suspended'
+      return send(response, 200, key)
+    }
+    // 只恢復在這裡暫停的金鑰：預先放好的 Suspended 金鑰用來測 API 錯誤的顯示。
+    if (match[2] === 'resume' && key.statusBeforeSuspension) {
+      key.lifecycleStatus = key.statusBeforeSuspension
+      return send(response, 200, key)
+    }
     if (match[2] === 'rotate') {
+      if (Number(body.gracePeriod?.match(/^PT(\d+)H$/)?.[1]) > settings.maxGracePeriodDays * 24) {
+        return fail(response, 400, 'VALIDATION_ERROR:grace_period_invalid')
+      }
       const grantId = body.grantId ?? key.grantId
       const refused = checkGrant(grantId, key.consumerId, key.scopes)
       if (refused) return fail(response, 422, refused)
