@@ -268,7 +268,7 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 |:-----|:---------|:-----|
 | `TOKEN_REJECTED` | 登入權杖缺少、過期、驗章失敗或內容不合 | `reason` 為 `invalid_signature` 且次數高：有人在偽造 |
 | `ROLE_DENIED` | 角色不足 | 同一人反覆出現 |
-| `CROSS_TENANT_DENIED` | 存取別的租戶被拒 | 正常使用不會發生，出現就查 |
+| `CROSS_TENANT_DENIED` | 存取別的租戶被拒，包括角色本來就不足的 | 正常使用不會發生，出現就查 |
 | `CROSS_TENANT_ACCESS` | 平台角色存取租戶資料 | 核對是否有對應的工作 |
 | `API_KEY_REJECTED` | API 金鑰驗證失敗 | 同一來源大量 `KEY_NOT_FOUND`、`KEY_FORMAT_INVALID`：有人在猜金鑰 |
 | `SIGNATURE_REJECTED` | 請求簽章未通過 | 新接入者多半是整合錯誤 |
@@ -277,7 +277,8 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 - 同一分鐘內相同的事件合併成一列，看「次數」。每個副本每分鐘每種類型最多 500 種組合（已識別的金鑰另計），其餘併入 `overflow`；看到它代表
   來源非常分散，要到 Gateway 的存取紀錄看細節。
 - **使用者打錯密碼不在這裡**。接 IdP 後，密碼由 IdP 檢查，要看 IdP 的登入紀錄。
-- 來源 IP 要正確，須先設定「可信代理與反向代理」。API 金鑰的來源 IP 是 Gateway 在請求內容送來的 `sourceIp`。
+- 來源 IP 要正確，須先設定「可信代理與反向代理」。API 金鑰的來源 IP 是 Gateway 在請求內容送來的 `sourceIp`，
+  只能是單一 IP，不帶埠號，也不要直接轉送 `X-Forwarded-For` 的整串內容；不是合法 IP 時記為空，告警就說不出來源。
 - 指標 `apikeymgmt.security_events.dropped` 增加，代表寫入跟不上或資料庫有狀況，有事件遺失。
 - 持續受攻擊時，每個副本每天最多約 290 萬列。資料庫空間吃緊就把保留天數調低，每日的清理會刪掉舊的。
 
