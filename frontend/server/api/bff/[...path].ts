@@ -1,6 +1,7 @@
-import { getRequestHeader, getRequestURL, setResponseHeader, setResponseStatus } from 'h3'
+import { getRequestHeader, getRequestURL, setResponseHeader } from 'h3'
 import { resolveUpstream } from '../../utils/allowlist'
 import { readLimitedBody } from '../../utils/body'
+import { clientGone, relayResponse } from '../../utils/relay'
 import { endSession, problem, readSession } from '../../utils/session'
 import { callUpstream } from '../../utils/upstream'
 
@@ -22,13 +23,12 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const response = await callUpstream(event, target.path, { method: event.method, token: session.token, body })
+  const response = await callUpstream(event, target.path, { method: event.method, token: session.token, body, signal: clientGone(event) })
   if (response.status === 401) await endSession(event)
 
-  setResponseStatus(event, response.status)
   for (const name of PASSED_HEADERS) {
     const value = response.headers.get(name)
     if (value) setResponseHeader(event, name, value)
   }
-  return response.body ?? null
+  return relayResponse(event, response)
 })

@@ -1,13 +1,14 @@
 import { getRequestHeader, type H3Event } from 'h3'
 import { forwardedFor } from './forwarded'
+import { fetchWithHeaderTimeout } from './relay'
 import { problem } from './session'
 
-const TIMEOUT_MS = 30_000
+const HEADER_TIMEOUT_MS = 30_000
 
 export async function callUpstream(
   event: H3Event,
   path: string,
-  options: { method: string, token: string, body?: string },
+  options: { method: string, token: string, body?: string, signal?: AbortSignal },
 ): Promise<Response> {
   const base = useRuntimeConfig(event).apiBaseUrl.replace(/\/+$/, '')
   const headers: Record<string, string> = { authorization: `Bearer ${options.token}` }
@@ -19,13 +20,13 @@ export async function callUpstream(
   if (chain) headers['x-forwarded-for'] = chain
 
   try {
-    return await fetch(`${base}${path}`, {
+    return await fetchWithHeaderTimeout(`${base}${path}`, {
       method: options.method,
       headers,
       body: options.body,
       redirect: 'error',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    })
+      signal: options.signal,
+    }, HEADER_TIMEOUT_MS)
   }
   catch {
     throw problem(502, 'UPSTREAM_UNAVAILABLE')
