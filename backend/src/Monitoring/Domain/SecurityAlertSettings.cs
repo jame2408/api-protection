@@ -1,3 +1,4 @@
+using ApiKeyManagement.Monitoring.Domain.Events;
 using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.Monitoring.Domain;
@@ -52,10 +53,13 @@ public class SecurityAlertSettings : AggregateRoot<string>
         if (cooldownMinutes == CooldownMinutes && ordered.SequenceEqual(Rules))
             return false;
 
+        var before = new AlertSettingsSnapshot(CooldownMinutes, Rules);
         CooldownMinutes = cooldownMinutes;
         Rules = ordered;
         UpdatedAt = now;
         UpdatedBy = by.Id;
+        AddDomainEvent(new SecurityAlertSettingsChanged(
+            Guid.NewGuid(), now, PlatformId, before, new AlertSettingsSnapshot(CooldownMinutes, Rules)));
         return true;
     }
 }

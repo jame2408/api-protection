@@ -40,6 +40,8 @@ internal static class AuditEventRules
     private static readonly string[] SettingAttributes =
         ["maxGracePeriodDays", "suspendedTenantBlocksKeys", "securityEventRetentionDays"];
 
+    private static readonly string[] AlertSettingAttributes = ["cooldownMinutes", "rules"];
+
     private static readonly (string, string) Scope = ("Scope", "scope");
 
     /// <summary>Events that are deliberately not part of the audit trail.</summary>
@@ -218,7 +220,29 @@ internal static class AuditEventRules
                 Before = payload => Settings(payload, "before"),
                 After = payload => Settings(payload, "after"),
             },
+            ["SecurityAlertSettingsChanged"] = new(AuditActions.SecurityAlertSettingsChanged)
+            {
+                Before = payload => Pick(payload.GetProperty("before"), AlertSettingAttributes),
+                After = payload => Pick(payload.GetProperty("after"), AlertSettingAttributes),
+            },
+            ["SecurityEventAlertAcknowledged"] = new(AuditActions.SecurityAlertAcknowledged)
+            {
+                Before = _ => Status("Open"),
+                After = payload => HandledAlert(payload, "Acknowledged", ["type", "target"]),
+            },
+            ["SecurityEventAlertResolved"] = new(AuditActions.SecurityAlertResolved)
+            {
+                Before = payload => Status(payload.GetProperty("previousStatus").GetString()),
+                After = payload => HandledAlert(payload, "Resolved", ["type", "target", "resolution"]),
+            },
         };
+
+    private static JsonObject HandledAlert(JsonElement payload, string status, IEnumerable<string> names)
+    {
+        var after = Pick(payload, names);
+        after["status"] = status;
+        return after;
+    }
 
     private static JsonObject? Settings(JsonElement payload, string side)
         => payload.TryGetProperty(side, out var settings) ? Pick(settings, SettingAttributes) : null;

@@ -1,6 +1,7 @@
 using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -21,7 +22,7 @@ public sealed class RetentionOptions
 /// <summary>
 /// Purges delivery bookkeeping and expired export files. Messages still awaiting delivery stay;
 /// abandoned ones are kept longer for someone to act on; audit entries are never purged, security
-/// events are kept as long as the platform setting says.
+/// events and resolved security event alerts are kept as long as the platform setting says.
 /// </summary>
 public sealed class DataRetention(
     AppDbContext db, TimeProvider clock, IOptions<RetentionOptions> options, IPlatformSettingsReader settings)
@@ -61,6 +62,15 @@ public sealed class DataRetention(
         while (await db.SecurityEvents
             .Where(e => e.FirstSeenAt < eventCutoff)
             .OrderBy(e => e.FirstSeenAt)
+            .Take(DeleteBatchSize)
+            .ExecuteDeleteAsync(cancel) == DeleteBatchSize)
+        {
+        }
+
+        // 未結案的告警不論多舊都留著。
+        while (await db.SecurityEventAlerts
+            .Where(a => a.Status == AlertStatus.Resolved && a.ResolvedAt < eventCutoff)
+            .OrderBy(a => a.ResolvedAt)
             .Take(DeleteBatchSize)
             .ExecuteDeleteAsync(cancel) == DeleteBatchSize)
         {

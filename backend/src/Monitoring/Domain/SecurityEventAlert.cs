@@ -1,3 +1,4 @@
+using ApiKeyManagement.Monitoring.Domain.Events;
 using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.Monitoring.Domain;
@@ -105,6 +106,8 @@ public class SecurityEventAlert : AggregateRoot<Guid>
         if (Status != AlertStatus.Open)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.InvalidStateTransition);
 
+        AddDomainEvent(new SecurityEventAlertAcknowledged(
+            Guid.NewGuid(), now, SecurityAlertSettings.PlatformId, Type, Target));
         Status = AlertStatus.Acknowledged;
         AcknowledgedBy = actorId;
         AcknowledgedAt = now;
@@ -123,6 +126,9 @@ public class SecurityEventAlert : AggregateRoot<Guid>
         if (resolution.Trim().Length > InputLimits.MaxTextLength)
             return FailureProvider.CreateFailure(MonitoringFailureCodes.ValidationErrorResolutionTooLong);
 
+        AddDomainEvent(new SecurityEventAlertResolved(
+            Guid.NewGuid(), now, SecurityAlertSettings.PlatformId, Type, Target, Status.ToString(),
+            resolution.Trim()));
         Status = AlertStatus.Resolved;
         ResolvedBy = actorId;
         ResolvedAt = now;

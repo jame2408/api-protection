@@ -112,6 +112,54 @@ public sealed class ManagementAuditTests(MessagingFixture fixture)
         Text(resolved.After, "resolution").Should().Be("rotated");
     }
 
+    [Fact]
+    public async Task SecurityAlertSettingsAndHandling_AreAuditedInThePlatform()
+    {
+        const string Settings = "/api/v1/admin/security-alert-settings";
+        var alert = SecurityEventAlert.Raise(
+            new SecurityAlertRule("KEY_GUESSING", true, 50, 5),
+            new TargetActivity(_actor, 0, 50, 50, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null),
+            DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.SecurityAlertSettings.ExecuteDeleteAsync();
+            db.SecurityEventAlerts.Add(alert);
+            await db.SaveChangesAsync();
+        }
+
+        var current = await SendAsync(HttpMethod.Get, Settings, null);
+        var rules = current.GetProperty("rules");
+        await SendAsync(HttpMethod.Put, Settings, new { cooldownMinutes = 30, rules, version = "0" });
+        var url = $"/api/v1/admin/security-alerts/{alert.Id}";
+        await SendAsync(HttpMethod.Post, $"{url}/acknowledge", null);
+        await SendAsync(HttpMethod.Post, $"{url}/resolve", new { resolution = "blocked" });
+
+        var entries = await AuditAsync("platform");
+
+        entries.Select(e => e.Action).Should().BeEquivalentTo(
+            "SECURITY_ALERT_SETTINGS_CHANGED", "SECURITY_ALERT_ACKNOWLEDGED", "SECURITY_ALERT_RESOLVED");
+        entries.Should().OnlyContain(e => e.ActorId == _actor);
+        var settings = entries.Single(e => e.Action == "SECURITY_ALERT_SETTINGS_CHANGED");
+        settings.Before.Should().Contain("\"cooldownMinutes\": 60").And.Contain("KEY_GUESSING");
+        settings.After.Should().Contain("\"cooldownMinutes\": 30");
+        var acknowledged = entries.Single(e => e.Action == "SECURITY_ALERT_ACKNOWLEDGED");
+        var resolved = entries.Single(e => e.Action == "SECURITY_ALERT_RESOLVED");
+        new[] { acknowledged, resolved }.Should().OnlyContain(
+            e => e.ResourceId == alert.Id.ToString() && Text(e.After, "target") == _actor);
+        Text(acknowledged.Before, "status").Should().Be("Open");
+        Text(acknowledged.After, "status").Should().Be("Acknowledged");
+        Text(resolved.Before, "status").Should().Be("Acknowledged");
+        Text(resolved.After, "status").Should().Be("Resolved");
+        Text(resolved.After, "resolution").Should().Be("blocked");
+        Text(resolved.After, "type").Should().Be("KEY_GUESSING");
+
+        await using var cleanup = fixture.Factory.Services.CreateAsyncScope();
+        var context = cleanup.ServiceProvider.GetRequiredService<AppDbContext>();
+        await context.SecurityAlertSettings.ExecuteDeleteAsync();
+        await context.SecurityEventAlerts.ExecuteDeleteAsync();
+    }
+
     private static string? Text(string? snapshot, string name)
     {
         using var json = JsonDocument.Parse(snapshot!);
