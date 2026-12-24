@@ -28,6 +28,8 @@ public static class ApiProblem
 
     public const string ServiceUnavailableCode = "SERVICE_UNAVAILABLE";
 
+    public const string RateLimitedCode = "RATE_LIMITED";
+
     /// <summary>Builds the RFC 9457 response for a failure. <c>errorCode</c> carries the stable
     /// <see cref="Failure.Code"/>; <c>traceId</c> ties the response to server logs.</summary>
     /// <param name="details">Extra members the caller needs to act on the failure (ADR-004 §4 keeps

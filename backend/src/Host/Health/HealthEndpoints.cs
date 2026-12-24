@@ -1,3 +1,4 @@
+using ApiKeyManagement.Api.Middleware;
 using ApiKeyManagement.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -24,8 +25,10 @@ public static class HealthEndpoints
 
     public static void MapHealthEndpoints(this IEndpointRouteBuilder app)
     {
+        var unlimited = new RateLimitMetadata(RateLimitClass.Exempt);
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false })
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .WithMetadata(unlimited);
         app.MapHealthChecks(
                 "/health/ready",
                 new HealthCheckOptions
@@ -36,7 +39,8 @@ public static class HealthEndpoints
                         [HealthStatus.Degraded] = StatusCodes.Status503ServiceUnavailable,
                     },
                 })
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .WithMetadata(unlimited);
     }
 
     private sealed class DatabaseHealthCheck(AppDbContext db) : IHealthCheck

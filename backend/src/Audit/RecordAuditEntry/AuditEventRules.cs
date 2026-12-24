@@ -38,7 +38,10 @@ internal static class AuditEventRules
     private static readonly string[] ConsumerAttributes = ["consumerId", "tenantId", "name", "description"];
 
     private static readonly string[] SettingAttributes =
-        ["maxGracePeriodDays", "suspendedTenantBlocksKeys", "securityEventRetentionDays"];
+    [
+        "maxGracePeriodDays", "suspendedTenantBlocksKeys", "securityEventRetentionDays",
+        "managementRequestsPerMinute", "heavyOperationsPerMinute", "anonymousRequestsPerMinute"
+    ];
 
     private static readonly string[] AlertSettingAttributes = ["cooldownMinutes", "rules"];
 

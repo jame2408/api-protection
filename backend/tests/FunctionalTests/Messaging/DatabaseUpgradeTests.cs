@@ -178,6 +178,36 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
         securityLevel.Should().Equal(suspendedId);
     }
 
+    [Fact]
+    public async Task UpgradingAPopulatedDatabase_GivesSavedSettingsTheDefaultRateLimits()
+    {
+        await using var db = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_postgres.GetConnectionString()).Options);
+        var migrator = db.GetService<IMigrator>();
+        var beforeRateLimits = db.Database.GetMigrations()
+            .TakeWhile(id => !id.EndsWith("_AddManagementRateLimits", StringComparison.Ordinal))
+            .Last();
+        await migrator.MigrateAsync(beforeRateLimits);
+        await db.Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO "PlatformSettings" ("Id", "MaxGracePeriodDays", "SuspendedTenantBlocksKeys",
+                 "SecurityEventRetentionDays")
+             VALUES ('platform', 14, true, 30);
+             """);
+
+        await migrator.MigrateAsync();
+
+        var saved = await db.Database
+            .SqlQuery<string>(
+                $"""
+                 SELECT concat_ws(',', "MaxGracePeriodDays", "ManagementRequestsPerMinute",
+                     "HeavyOperationsPerMinute", "AnonymousRequestsPerMinute") AS "Value"
+                 FROM "PlatformSettings"
+                 """)
+            .SingleAsync();
+        saved.Should().Be("14,300,30,60");
+    }
+
     private static Task<int> SeedOldMessageAsync(AppDbContext db, string eventType, string aggregateId, string payload)
         => db.Database.ExecuteSqlAsync(
             $"""

@@ -1,8 +1,14 @@
 namespace ApiKeyManagement.SharedKernel.Contracts;
 
 /// <summary>The platform-wide settings an administrator can change at run time.</summary>
+/// <remarks>The three per-minute limits apply to the management API, on each replica separately.</remarks>
 public record PlatformSettingsSnapshot(
-    int MaxGracePeriodDays, bool SuspendedTenantBlocksKeys, int SecurityEventRetentionDays);
+    int MaxGracePeriodDays,
+    bool SuspendedTenantBlocksKeys,
+    int SecurityEventRetentionDays,
+    int ManagementRequestsPerMinute,
+    int HeavyOperationsPerMinute,
+    int AnonymousRequestsPerMinute);
 
 public interface IPlatformSettingsReader
 {
