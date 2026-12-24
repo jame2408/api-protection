@@ -26,9 +26,10 @@
 - **Wave 24**（2026-12-24，ADR-039）：對自建環境實際攻擊後修正。輪替沿用 policy、寬限期上限 7 天、暫停租戶即停用金鑰、收回 scope 即停用；平台設定頁與安全事件頁（登入異常、錯誤金鑰、跨租戶嘗試，只記錄不告警）；管理操作補稽核；拒絕公開的開發用機密；管理介面移除可耗盡記憶體的圖示端點、下載流量控制、HSTS。CI 固定 action 版本，新增每週弱點掃描。第六輪獨立審查另修 13 項。含 migration `AddPlatformSettingsAndSuspension`、`AddSecurityEvents`。
 - **Wave 25**（2026-12-24，ADR-040）：安全事件告警（四種規則、門檻與冷卻可調、合併通知、確認與結案，介面 `/security-alerts`）；以 OTLP 匯出指標與 Prometheus 規則範例（`deploy/monitoring/`）；資安層級的暫停只有資安層級能解除。第七輪獨立審查與實機攻擊另修 10 項，含「填滿告警名額後新來源不再通知」與 webhook 沒有 `Content-Length`。含 migration `AddSecurityEventAlerts`、`AddKeySuspensionLevel`。
 - **Wave 26**（2026-12-24）：備份與還原腳本、演練（`deploy/backup/`，`.github/workflows/restore-drill.yml` 每週執行）與手冊；暫停輪替中的金鑰時可一併暫停另一把（`includeRotationPair`），介面要求明確選擇。演練證實還原後「備份之後才撤銷的金鑰」會復活，手冊已寫明補做步驟。
+- **Wave 27**（2026-12-24，ADR-041）：`System` 拆成 `KeyValidator`、`LeakReporter`、`KeyLocker`，舊角色過渡期可用、可由設定關閉並看得出誰還在用；13 份 SOP 與上線檢查表（`docs/sop/`），指令以本機 compose、真瀏覽器與 kind 叢集實測。叢集實測另修正：當機瞬間正在收資料的連線約 16 分鐘才釋放，改為約 30 秒（`tcp_user_timeout`）。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
-**驗收證據**：full gate 綠（功能測試 1,070 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
+**驗收證據**：full gate 綠（功能測試 1,129 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
 
 ## 待驗證
 
@@ -55,7 +56,7 @@
 
 ## 下一步（每項獨立可中斷）
 
-1. **拆分 `System` 角色**：驗證、掃描、鎖定共用一個角色，Gateway 的權杖外洩時能鎖定別人的金鑰。需配合 IdP 設定，並先決定角色名稱。
+1. **上線準備**：依 `docs/sop/README.md` 的上線檢查表逐項完成；「待負責人確認的預設值」要由使用者或負責人決定。多數項目需要 IdP、Gateway、維運與資安配合。
 2. **Gateway 處理租戶暫停**：訂閱 `TenantSuspended`、`PlatformSettingsChanged` 清除快取，並處理 `TENANT_SUSPENDED`（`docs/design/context-integration-spec.md`「主動快取失效規則」）。否則暫停租戶要等快取過期才生效。
 3. **正式 Gateway 配合請求簽章**：Gateway 不在本 repo，須依 `docs/design/api-spec.md` §4.1 的義務清單修改（自行計算內容雜湊、固定主機名稱、路徑解讀與上游一致、驗證通過才轉發），參考 `samples/request-signing/csharp/Gateway/`。
 4. **接上公司 IdP**：依 `docs/operations.md`「身分提供者（OIDC）」設定 issuer、audience、claim 名稱與 client；不需改程式。
