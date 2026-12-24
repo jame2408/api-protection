@@ -1,0 +1,60 @@
+# 還原演練用的拋棄式環境，由 drill.sh 啟動。資料庫帳號分成擁有者與執行期，與正式環境相同。
+name: apikeymgmt-drill
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    # 複製再設執行權限：直接掛載的檔案在 macOS 的 Docker 上不能執行。
+    entrypoint: ["sh", "-c", "install -m 755 /init/postgres-init.sh /docker-entrypoint-initdb.d/init.sh && exec docker-entrypoint.sh postgres"]
+    environment:
+      POSTGRES_PASSWORD: ${DRILL_DB_PASSWORD:?run via drill.sh}
+      OWNER_PASSWORD: ${DRILL_DB_PASSWORD}
+      APP_PASSWORD: ${DRILL_DB_PASSWORD}
+      # 供在容器內執行的 psql 與備份腳本使用。
+      PGPASSWORD: ${DRILL_DB_PASSWORD}
+    volumes:
+      - ../k8s/overlays/local/postgres-init.sh:/init/postgres-init.sh:ro
+      - .:/backup:ro
+      - ${DRILL_WORK}:/work
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "apikeymgmt"]
+      interval: 1s
+      retries: 60
+
+  redis:
+    image: redis:7-alpine
+
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 2s
+      retries: 60
+
+  migrate:
+    image: apikeymgmt-drill/migrations:local
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+      target: migrations
+    environment:
+      ConnectionStrings__Default: "Host=postgres;Database=apikeymgmt;Username=apikeymgmt_owner;Password=${DRILL_DB_PASSWORD}"
+
+  api:
+    image: apikeymgmt-drill/api:local
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
+      target: api
+    environment:
+      ConnectionStrings__Default: "Host=postgres;Database=apikeymgmt;Username=apikeymgmt_app;Password=${DRILL_DB_PASSWORD}"
+      Redis__ConnectionString: "redis:6379"
+      RabbitMq__Host: "amqp://guest:guest@rabbitmq:5672/"
+      ApiKeyHashing__Pepper: ${DRILL_PEPPER}
+      # scripts/dev-jwt.sh 以這把公開的開發用金鑰簽 token。
+      Jwt__SigningKey: "TzFKmqZI5kbLcO/Cb+m/dWAYo2Ep8PxebhpxBuwrnto="
+      Security__AllowDevelopmentSecrets: "true"
+      ScopeRegistry__Scopes__0: "orders:read"
+      ScopeRegistry__RequireSignatureByDefault: "false"
+    ports:
+      - "127.0.0.1:${DRILL_PORT:-18090}:8080"

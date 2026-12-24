@@ -1,0 +1,31 @@
+name: Restore drill
+
+# A backup nobody has restored is not a backup (docs/operations.md, 備份與還原). A red run means the
+# scripts or a new migration broke the restore: fix it before relying on the backups again.
+
+on:
+  schedule:
+    - cron: "43 1 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - deploy/backup/**
+      - deploy/k8s/overlays/local/postgres-init.sh
+      - backend/src/Infrastructure/Persistence/Migrations/**
+      - .github/workflows/restore-drill.yml
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Back up, destroy, restore, verify
+        run: bash deploy/backup/drill.sh

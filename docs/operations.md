@@ -142,7 +142,7 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 
 ## 升版與回滾
 
-升版：備份資料庫，改 overlay 的版本號，照「部署順序」第 3 步執行。migration 在新版 API 上線前套用，此時
+升版：備份資料庫（「備份與還原」），改 overlay 的版本號，照「部署順序」第 3 步執行。migration 在新版 API 上線前套用，此時
 舊版 API 仍在服務；含刪欄、改名等不相容變更的版本要先停 API（`kubectl scale --replicas=0`）。
 
 回滾：
@@ -203,6 +203,60 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 - `StoreAuditExportsInChunks` 移除 `AuditExportJobs.Content`：滾動更新期間，舊版副本的稽核匯出（申請、查詢、下載）會失敗，其餘不受影響。
 - schema 也要退：用**新版**的 migrations image 執行，參數給舊版最後一個 migration 名稱（舊版 image 不含較新的
   migration，退不了）。down migration 可能丟資料，先備份；不確定時以備份還原。
+
+## 備份與還原
+
+**要備份兩樣東西，而且分開存放**。少了任何一樣，已發出的金鑰全部失效，無法補救：
+
+| 對象 | 怎麼備份 |
+|:-----|:---------|
+| PostgreSQL | 優先用資料庫服務的持續備份（可還原到任一時間點），把可能遺失的時間壓在數分鐘內；另外每天以 `deploy/backup/backup.sh` 匯出一份，存到別的帳號或區域 |
+| `ApiKeyHashing__Pepper` | 存在機密管理工具，另留一份離線副本。不要和資料庫備份放在一起 |
+
+其他 Secret 遺失可以重新產生，影響見「機密」。Redis 只有用量統計，RabbitMQ 只有傳送中的事件，不必備份；但 RabbitMQ 遺失時，
+還沒寫進稽核的事件會跟著遺失。備份檔含金鑰雜湊、使用者識別碼與聯絡人 email，存放處要加密並限制存取。
+
+準備一把 **canary 金鑰**：在一個專用租戶建立，完整金鑰存在機密管理工具。還原後拿它驗證，就知道資料庫與 pepper 是不是同一組。
+
+### 備份
+
+以資料表擁有者帳號執行。沒有安裝 PostgreSQL 17 用戶端時，在 image 內執行：
+
+```bash
+docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt -e PGSSLMODE=require \
+  -v "$PWD/deploy/backup:/backup:ro" -v "<輸出目錄>:/out" \
+  postgres:17-alpine sh /backup/backup.sh /out
+```
+
+產生 `.dump` 與 `.sha256`，兩個檔案一起保存。指令失敗就是沒有備份成功，排程要能發出告警。
+
+### 還原
+
+> **還原會讓時間倒退**：備份之後才撤銷或暫停的金鑰會重新可用，之後才建立的金鑰則不存在。第 5 步沒做完之前，不要讓流量進來。
+
+1. 停止 API：`kubectl scale deployment/apikeymgmt-api --replicas=0`。Gateway 驗證不到時必須拒絕請求。
+2. 舊資料庫還讀得到就先保留，**不要刪除或覆蓋**。
+3. 建立新的空資料庫與兩個帳號（「資料庫帳號」），執行期帳號的名稱要與原本相同。執行上面的 `docker run`，改成
+   `-e APP_ROLE=<執行期帳號>` 與 `sh /backup/restore.sh /out/<檔案>`。它會拒絕不是空的資料庫與損壞的檔案，並檢查稽核的防竄改
+   與帳號權限。記下它印出的 `data ends at`。
+4. 找出這個時間之後的管理操作：
+   - 舊資料庫還讀得到：對它執行 `psql -X -v since='<data ends at>' --csv -f deploy/backup/changes-since.sql`。
+   - 讀不到：查定期匯出到外部的稽核檔、安全告警的通知紀錄與工單。都沒有時，向各租戶確認，或把無法確認的租戶先暫停。
+5. 更新連線字串並啟動 API，但**先不要讓 Gateway 連進來**（例如暫時移除它的 `apikeymgmt/api-client` label）：
+   - 用 canary 金鑰呼叫 validate-key。回 `KEY_NOT_FOUND` 代表 pepper 不對，先解決再繼續。
+   - 補做清單中標示「1 開放流量前必須補做」的操作。當時由系統鎖定的金鑰無法手動鎖定，改為暫停。
+   - 清除 Gateway 的驗證結果快取。
+6. 讓 Gateway 連回來，再處理標示 2 與 3 的項目：重做設定變更，並通知使用方重新申請遺失的金鑰。
+7. 立刻做一次新的備份。
+
+### 演練
+
+```bash
+bash deploy/backup/drill.sh
+```
+
+在本機起一套拋棄式環境，實際走完備份、刪除資料庫、還原與補做，約兩分鐘。CI 每週執行一次，改到 migration 或備份腳本時也會
+執行。它用的是很小的資料量，**正式環境每季至少用真的備份檔還原到一個隔離的資料庫一次**，並記下花了多久。
 
 ## 可信代理與反向代理
 
