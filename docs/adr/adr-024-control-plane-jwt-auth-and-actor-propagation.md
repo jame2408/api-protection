@@ -8,6 +8,8 @@
 
 Accepted (2026-07-10)
 
+- §2 的 `System` 角色由 `docs/adr/adr-041-machine-roles.md` 拆成三個用途專用的角色；`System` 只供過渡。
+
 同步項目：`docs/design/api-spec.md` §2.1（System 內部 JWT 條目＋`name` claim 增列）與本 ADR 同 commit；`tasks/todo.md` #25 結案註記、`tasks/bdd-progress.md` 解鎖表「已建立」標記，因描述**落地完成態**，於 Phase 2 實作 commit 同步（ADR-020 Status 欄「後續 commit 落地不在同 commit 義務內」先例）。
 
 ---

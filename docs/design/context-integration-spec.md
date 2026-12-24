@@ -110,6 +110,8 @@ Actor {
   id:    String             — User: 使用者 ID；System: 服務名稱（如 "monitoring-service"）
   name:  String             — 顯示名稱
 }
+
+RabbitMQ 訊息中的 `type` 序列化為整數（0 = User、1 = System），事件本體在 MassTransit 信封的 `message` 欄位。
 ```
 
 **設計規則：**
@@ -391,7 +393,7 @@ KL 端的 LockKey 天然冪等——金鑰已為 Locked 時回傳 KEY_ALREADY_LO
 | KeyRotationInitiated | 舊金鑰 status → Rotating | 否 |
 | KeyGracePeriodExpired | 舊金鑰 status → Revoked | **是** |
 | KeyRevoked | status → Revoked | **是** |
-| KeyExpired | status → Expired | 否（已過期金鑰不會再被查詢） |
+| KeyExpired | status → Expired | 否。驗證回應不含到期時間，所以有快取的 Gateway 會讓到期的金鑰多用最長一個快取時間；快取時間要據此設定上限 |
 | KeyLocked | status → Locked | **是** |
 | KeyUnlocked | status → Active | 否（延遲恢復不構成安全風險） |
 | KeySuspended | status → Suspended | **是** |

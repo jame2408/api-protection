@@ -64,7 +64,7 @@ dotnet run --project backend/src/Host
 bash scripts/dev-jwt.sh PlatformAdmin
 bash scripts/dev-jwt.sh TenantAdmin <tenantId>
 bash scripts/dev-jwt.sh Consumer <tenantId> <consumerId>
-bash scripts/dev-jwt.sh System          # validate-key 的呼叫端（Gateway）
+bash scripts/dev-jwt.sh KeyValidator    # validate-key 的呼叫端（Gateway）
 bash scripts/dev-jwt.sh SecurityAdmin
 ```
 
@@ -85,7 +85,7 @@ bash scripts/dev-jwt.sh SecurityAdmin
 | 建立租戶 `{"name"}` | `POST /api/v1/admin/tenants` | PlatformAdmin |
 | 註冊 consumer `{"name"}` | `POST /api/v1/tenants/{tenantId}/consumers` | TenantAdmin |
 | 建立金鑰 `{"name","environment","scopes","expiresAt"}` | `POST /api/v1/tenants/{tenantId}/consumers/{consumerId}/keys` | TenantAdmin |
-| 驗證 `{"apiKey","sourceIp","requestedScope"}` | `POST /api/internal/v1/validate-key` | System |
+| 驗證 `{"apiKey","sourceIp","requestedScope"}` | `POST /api/internal/v1/validate-key` | KeyValidator |
 | 撤銷 `{"reason"}` | `POST /api/v1/tenants/{tenantId}/keys/{keyId}/revoke` | TenantAdmin |
 | 查稽核紀錄 | `GET /api/v1/tenants/{tenantId}/audit-logs` | TenantAdmin |
 
@@ -107,7 +107,7 @@ NUXT_SESSION_PASSWORD=dev-only-session-password-change-me-000 \
 npm run dev
 ```
 
-開啟 `http://localhost:3000`，貼上 JWT 登入（開發用 token 見上方「開發用 JWT」；`System` 角色不能登入介面）。
+開啟 `http://localhost:3000`，貼上 JWT 登入（開發用 token 見上方「開發用 JWT」；系統帳號的角色不能登入介面）。
 
 | 環境變數 | 說明 |
 |:---|:---|

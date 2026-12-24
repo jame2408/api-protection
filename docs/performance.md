@@ -117,7 +117,7 @@ perf/run.sh cost --repeat 3 --label base-cost                                   
 perf/run.sh lb --label base-lb                                                  # 約 7 分
 MIX=bearer    perf/run.sh breakpoint --repeat 3 --label base-bp-bearer          # 約 22 分
 MIX=signature perf/run.sh breakpoint --repeat 3 --label base-bp-signature       # 約 22 分
-MIX=mixed     perf/run.sh breakpoint --repeat 3 --label base-bp-mixed           # 約 22 分
+MIX=mixed START=1000 FACTOR=1.25 STEPS=8 perf/run.sh breakpoint --repeat 3 --label base-bp-mixed   # 1,000 到 4,768 RPS
 STEPS=16      perf/run.sh breakpoint --profile host --repeat 3 --label base-bp-host   # 約 26 分
 export CAPACITY=<base-bp-mixed 的可持續 RPS 中位數>
 perf/run.sh load,spike,overload,dependency,control-plane,console --label base-suite  # 約 28 分
@@ -126,6 +126,9 @@ perf/run.sh soak --label base-soak                                              
 DIAG_AT=290 MIX=bearer    perf/run.sh load --diagnose --label base-diag-bearer      # 約 9 分
 DIAG_AT=290 MIX=signature perf/run.sh load --diagnose --label base-diag-signature   # 約 9 分
 ```
+
+breakpoint 不指定階梯時從 100 RPS 起跳、最高約 1,800，量不到混合流量的上限；下面結果用的是上列的階梯。階梯不同的結果
+不能互相比較，前段流量也是暖機。
 
 改一項設定或程式後，用同樣的指令、換一個 label 重跑，再 `perf/compare.sh perf/results/<基準> perf/results/<新>`。
 

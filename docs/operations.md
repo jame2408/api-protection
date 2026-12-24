@@ -1,5 +1,7 @@
 # 維運手冊
 
+本手冊是參考資料。要照步驟執行時看[標準作業程序](sop/README.md)，那裡也有上線檢查表。
+
 ## 部署形態（ADR-034）
 
 API、管理介面、migration 各是一個 image；PostgreSQL、RabbitMQ、Redis 視為外部服務。
@@ -7,7 +9,8 @@ API、管理介面、migration 各是一個 image；PostgreSQL、RabbitMQ、Redi
 - migration 以獨立的 Job 用資料表擁有者帳號執行，API 啟動時不遷移，執行期帳號不需要 DDL 權限。
 - 機密只以 Secret 名稱引用，清單與 image 不含任何值。
 - `/api/internal/*` 與 `/internal/*` 只供叢集內部呼叫（Gateway、內部自動化），**不得經由 Ingress 對外**。
-  對外開放 API 時，Ingress 只放行 `/api/v1/`。
+  對外開放 API 時，Ingress 只放行 `/api/v1/`，並在 Ingress controller 的 Pod 加上 `apikeymgmt/api-client: "true"`，否則
+  NetworkPolicy 會擋下它。
 - `/health/live` 只代表行程存活；`/health/ready` 檢查資料庫，OIDC 模式另要求已取得過一次 IdP 簽章金鑰。RabbitMQ 或
   Redis 故障時驗證仍能服務，所以不影響 ready。兩者匿名，回應只有狀態字樣。
 
@@ -58,7 +61,7 @@ kubectl -n apikeymgmt create secret generic apikeymgmt-api --from-env-file=<不�
 - 版本庫裡的開發用機密是公開的，非 Development 環境用到它們時，API 與管理介面都拒絕啟動。
   `Security__AllowDevelopmentSecrets`、`NUXT_ALLOW_DEVELOPMENT_SECRETS` 只供本機 compose 放行，部署環境不要設。
 - 更換 `Jwt__SigningKey` 會讓既有 token 失效；更換 `NUXT_SESSION_PASSWORD` 會讓使用者重新登入。
-- Secret 改值後要 `kubectl rollout restart deployment/<名稱>` 才會生效。
+- Secret 與 ConfigMap 改值後，都要 `kubectl rollout restart deployment/<名稱>` 才會生效。
 
 ## 部署順序
 
@@ -147,7 +150,9 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 
 回滾：
 
-- 只退程式：把版本號改回舊版再 `kubectl apply -k`（或 `kubectl rollout undo`）。前提是舊版能在新 schema 上運作。
+- 只退程式：把版本號改回舊版，再執行 `kubectl apply -k <overlay> -l 'app.kubernetes.io/component!=migration'`。要跳過
+  migration：既有的 Job 不能改 image，會報錯。不要用 `kubectl rollout undo`：改設定後重啟過的話，它退到的可能仍是新版。
+  前提是舊版能在新 schema 上運作。
 - 退回沒有 ADR-039 的版本前，下列三個查詢都應為空，先處理再退：
   - 停用的 scope：舊版讀不懂這個狀態。指派給一個團隊即可；「重新開放」會讓所有租戶都能用。
   - 輪替中被暫停的金鑰：在舊版恢復後，舊憑證會一直有效到金鑰到期。先恢復或撤銷。
@@ -181,6 +186,8 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
     SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Active' AND "SuccessorKeyId" IS NOT NULL;
     ```
   - 沿用版本庫開發用機密的環境會啟動失敗。換掉 pepper 會使已發出的金鑰全部失效。
+- 升到含 ADR-041 的版本：舊的 `System` 權杖照常可用，不必同時換。依 [SOP-03](sop/sop-03-machine-roles.md) 逐一切換後再關閉。
+  退回舊版前，先把呼叫者換回 `System` 的帳號：舊版不認得新角色，會全部拒絕。
 - 升到含 ADR-040 的版本前後：
   - 升版當下在暫停中的金鑰，一律視為資安層級的暫停，租戶管理員不能自行恢復；要由 SecurityAdmin 或 PlatformAdmin 恢復。
   - 滾動更新完成前不要暫停或恢復金鑰，也不要處理安全告警或改告警設定：舊副本不檢查暫停層級、不會記下是誰暫停的，也不認得
@@ -216,7 +223,8 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 其他 Secret 遺失可以重新產生，影響見「機密」。Redis 只有用量統計，RabbitMQ 只有傳送中的事件，不必備份；但 RabbitMQ 遺失時，
 還沒寫進稽核的事件會跟著遺失。備份檔含金鑰雜湊、使用者識別碼與聯絡人 email，存放處要加密並限制存取。
 
-準備一把 **canary 金鑰**：在一個專用租戶建立，完整金鑰存在機密管理工具。還原後拿它驗證，就知道資料庫與 pepper 是不是同一組。
+準備一把 **canary 金鑰**：在專用租戶建立，使用專用 scope `ops:canary` 並取消該 scope 的簽章要求（正式環境預設需要簽章，
+Bearer 金鑰會被拒），完整金鑰存在機密管理工具。還原後拿它驗證，就知道資料庫與 pepper 是不是同一組。
 
 ### 備份
 
@@ -289,13 +297,14 @@ bash deploy/backup/drill.sh
 
 - Ingress 只收 HTTPS，HTTP 一律轉址。管理介面在 cookie 設為 secure 時會送 HSTS；TLS 在 Ingress 終止，憑證由它管理。
 - `/api/internal/*`、`/internal/*`、`/health/*` 不對外。
-- `NetworkPolicy` 只決定連不連得到。能在叢集建立 Pod 的人都能加上 `apikeymgmt/api-client` label，所以 `System` 角色的
-  token 只發給 Gateway 與內部自動化。
+- `NetworkPolicy` 只決定連不連得到。能在叢集建立 Pod 的人都能加上 `apikeymgmt/api-client` label，所以系統帳號的
+  權杖只發給對應的程式，每個用途一個（「系統帳號」）。
 
 **權限**
 
-- RabbitMQ：API 的帳號要能建立 exchange 與佇列並讀寫。Gateway 等訂閱者用另外的帳號，只給自己佇列的設定與讀取，
-  不給事件 exchange 的寫入：能寫入的人可以偽造領域事件，包括稽核紀錄的來源。
+- RabbitMQ：API 的帳號要能建立 exchange 與佇列並讀寫。Gateway 等訂閱者用另外的帳號：自己的佇列給設定、寫入、
+  讀取（綁定佇列需要寫入），事件 exchange 只給讀取。能寫入 exchange 的人可以偽造領域事件，包括稽核紀錄的來源。指令見
+  [SOP-04](sop/sop-04-gateway-integration.md)。
 - namespace 加上 Pod Security 標籤 `pod-security.kubernetes.io/enforce: restricted`，本專案的 Pod 都符合。
 - 稽核紀錄擋得住執行期帳號的竄改，擋不住資料庫的擁有者與 superuser。需要更強的保證時，定期匯出到另一個不可改寫的儲存。
 
@@ -379,6 +388,7 @@ OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
 | `apikeymgmt.security_events.dropped` | 有安全事件沒寫進資料庫，告警可能漏判 |
 | `apikeymgmt.notifications.failed` | webhook 送不出去，資安告警沒有人收到 |
 | `apikeymgmt.signature.rejected`（`reason`） | 請求簽章未通過。第一次發生後才會出現 |
+| `apikeymgmt.auth.legacy_system_role` | 還有呼叫者使用舊的 `System` 角色 |
 | `http.server.request.duration` | 各端點的次數、延遲與狀態碼 |
 | `db.client.*`、`dotnet.*` | 資料庫連線池、.NET 執行階段 |
 
@@ -448,7 +458,7 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 2. 管理介面用 confidential client：授權碼＋PKCE（S256），redirect URI `<管理介面 origin>/api/auth/oidc/callback`，
    post-logout redirect URI `<管理介面 origin>/login`。client id 不可與 API 的 audience 相同，否則 ID token 也會被 API 收下。
 3. access token 帶角色、`tenantId`、`consumerId` claim（名稱可對應）。這三者只能由管理者指派，使用者不得自行修改。
-4. Gateway 等系統呼叫者另建 client credentials 的 client，指派 `System` 角色，audience 同上。
+4. Gateway 等系統呼叫者各建一個 client credentials 的 client，依用途指派一個角色（見「系統帳號」），audience 同上。
 5. access token 效期就是管理介面的登入時間（上限 8 小時，不使用 refresh token），建議 15 到 30 分鐘。
 
 ### 設定
@@ -493,6 +503,22 @@ docker compose --profile oidc down -v
 `dev-only-password`。帳號、client 與 claim 對應定義在 `docker/keycloak/apikeymgmt-realm.json`。
 `tenant-admin` 與 `consumer` 的 `tenantId`／`consumerId` 是固定的假值；要操作實際資料時，在 Keycloak 管理介面改成
 建立出來的 ID。換埠時一併設定 `E2E_BASE_URL`、`E2E_API_URL`、`E2E_IDP_URL`。
+
+## 系統帳號（ADR-041）
+
+程式呼叫內部端點時，依用途使用不同的角色，每個角色只能呼叫一個端點：
+
+| 角色 | 能呼叫的端點 | 給誰 |
+|:-----|:-------------|:-----|
+| `KeyValidator` | `POST /api/internal/v1/validate-key` | Gateway |
+| `LeakReporter` | `POST /internal/security/leaked-keys` | 洩漏掃描工具 |
+| `KeyLocker` | `POST /internal/keys/{keyId}/lock` | 外部偵測系統。內建的偵測規則在 API 內執行，不需要它 |
+
+- 一個權杖只能有一個本系統認得的角色，同時有兩個就回 401。所以切換時**不要在舊 client 上加新角色**，要另建 client。
+- 舊角色 `System` 能呼叫全部三個端點，只供過渡。`Jwt__AcceptLegacySystemRole` 預設 `true`；切換完成後設為 `false`，帶
+  `System` 的權杖就一律回 401。步驟見 [SOP-03](sop/sop-03-machine-roles.md)。
+- 還有誰在用舊角色：看指標 `apikeymgmt.auth.legacy_system_role` 是否還在增加，以及日誌裡的 Warning（每個呼叫者在每個副本
+  第一次出現時記一筆，內含它的識別碼）。
 
 ## Scope 登錄
 

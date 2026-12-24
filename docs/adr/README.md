@@ -46,3 +46,4 @@
 | [038](adr-038-hotpath-capacity-and-overload.md) | 2026-12-24 | 驗證熱路徑的容量與超載行為 |
 | [039](adr-039-security-hardening-and-platform-settings.md) | 2026-12-24 | 資安測試後的收斂：輪替、暫停與收回的語意，平台設定，安全事件 |
 | [040](adr-040-security-alerts-metrics-export-and-suspension-level.md) | 2026-12-24 | 安全事件告警、指標匯出，以及暫停的權限分級 |
+| [041](adr-041-machine-roles.md) | 2026-12-24 | 系統帳號角色拆分：驗證、洩漏通報、鎖定各用各的 |

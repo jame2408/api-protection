@@ -8,6 +8,8 @@
 
 Accepted (2026-12-23)
 
+- §2 的角色清單由 `docs/adr/adr-041-machine-roles.md` 擴充；「恰好一個角色」的規則不變。
+
 - 修訂 `docs/adr/adr-024-control-plane-jwt-auth-and-actor-propagation.md` §1：對稱金鑰由唯一模式改為兩種模式之一；§2 claims 語意不變。
 - 補充 `docs/adr/adr-034-admin-console-and-deployment.md` §1 的登入方式；token 不進瀏覽器腳本的規則不變。
 

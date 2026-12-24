@@ -4,7 +4,7 @@
 
 > **操作入口**：如何驅動整套多模型開發 loop（你要做什麼、說什麼、看什麼）見 [使用者操作手冊](./user-guide.md)；模型側協調規則見 [orchestration.md](./orchestration.md)。
 >
-> **維運**：死信的查詢與人工重送見 [operations.md](./operations.md)。
+> **維運**：照步驟執行看 [標準作業程序](./sop/README.md)；設定與背景說明看 [operations.md](./operations.md)。
 
 ## 設計方法論
 
