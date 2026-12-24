@@ -59,8 +59,8 @@ public class ProblemAuthorizationResultHandler(ISecurityEventRecorder events)
         events.Record(securityEvent with { TargetTenantId = target });
     }
 
-    // 只回報分類：例外訊息可能帶 token 內容。
-    private static async Task<string> RejectionReasonAsync(HttpContext context)
+    /// <summary>Why the request has no usable token; a category only, as exception messages may quote it.</summary>
+    internal static async Task<string> RejectionReasonAsync(HttpContext context)
     {
         if (context.Request.Headers.Authorization.Count == 0)
         {

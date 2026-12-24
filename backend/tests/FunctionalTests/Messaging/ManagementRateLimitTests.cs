@@ -380,7 +380,7 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
             ("heavy", "rl-event", "192.0.2.50", "/api/v1/tenants/{tenantId}/keys/{keyId}/rotate"))
             .And.Contain(("anonymous", "", "192.0.2.51", Read));
         limited.Should().Contain(e => e.Reason == "user" && e.Subject == "rl-event");
-        events.Where(e => e.Type == "TOKEN_REJECTED").Sum(e => e.Count).Should().Be(10);
+        events.Where(e => e.Type == "TOKEN_REJECTED").Sum(e => e.Count).Should().Be(11);
 
         using var response = await SendAsync(
             client, "/api/v1/admin/security-events?type=RATE_LIMITED",
@@ -406,6 +406,27 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
             .AsNoTracking().ToListAsync();
         events.Where(e => e.Type == "TOKEN_REJECTED" && e.Reason == "invalid_signature")
             .Sum(e => e.Count).Should().Be(20);
+    }
+
+    // 有效的權杖不看來源額度，429 因此仍能分辨真假：先用垃圾請求打空額度，不能讓偽造的嘗試沒有紀錄。
+    [Fact]
+    public async Task ForgedTokens_AreStillRecorded_OnceTheSourceIsLimited()
+    {
+        await using var host = Host(new FakeSettings(anonymous: 10));
+        using var client = host.CreateClient();
+        await ClearEventsAsync();
+        await SendManyAsync(client, 30, "/api/v1/no-such-path", token: null, peer: "192.0.2.61");
+
+        var statuses = await SendManyAsync(
+            client, 25, Read, TestTokenFactory.CreateTokenSignedWithAnotherKey(), peer: "192.0.2.61");
+
+        statuses.Should().Contain(HttpStatusCode.TooManyRequests);
+        await using var scope = host.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<SecurityEventWriter>().FlushAsync();
+        var events = await scope.ServiceProvider.GetRequiredService<AppDbContext>().SecurityEvents
+            .AsNoTracking().ToListAsync();
+        events.Where(e => e.Type == "TOKEN_REJECTED" && e.Reason == "invalid_signature" && e.SourceIp == "192.0.2.61")
+            .Sum(e => e.Count).Should().Be(25);
     }
 
     [Fact]

@@ -93,7 +93,7 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
     }
 
     // 不寫一般日誌：被灌爆時每個請求一筆只會雪上加霜；安全事件會合併計數。
-    private Task RefuseAsync(HttpContext context, Kind kind, TimeSpan wait)
+    private async Task RefuseAsync(HttpContext context, Kind kind, TimeSpan wait)
     {
         Interlocked.Increment(ref _refused[(int)kind]);
         var refused = HttpSecurityEvents.From(context, SecurityEventTypes.RateLimited, Reasons[(int)kind]);
@@ -101,10 +101,19 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
         _events.Record(kind == Kind.Anonymous
             ? refused with { SourceIp = Source(context.Connection.RemoteIpAddress) }
             : refused);
+        // 有效的權杖不受來源額度影響，所以 429 仍分辨得出真假。不記下來，先把額度打空的人就能一直試而不觸發
+        // 「偽造登入權杖」告警。
+        if (kind == Kind.Anonymous && context.Request.Headers.Authorization.Count > 0)
+        {
+            _events.Record(HttpSecurityEvents.From(
+                context, SecurityEventTypes.TokenRejected,
+                await ProblemAuthorizationResultHandler.RejectionReasonAsync(context)));
+        }
+
         context.Response.Headers.RetryAfter =
             Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
 
-        return ApiProblem.FromFailure(
+        await ApiProblem.FromFailure(
                 FailureProvider.CreateFailure(HostMiddlewareFailureCodes.RateLimited), context)
             .ExecuteAsync(context);
     }

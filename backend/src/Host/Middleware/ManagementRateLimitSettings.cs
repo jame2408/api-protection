@@ -31,7 +31,10 @@ public sealed class ManagementRateLimitSettings(TimeProvider clock, ILogger<Mana
             using var timeout = new CancellationTokenSource(ReadTimeout);
             var read = await request.GetRequiredService<IPlatformSettingsReader>().ReadAsync(timeout.Token);
             // 有人直接改資料庫寫入 0 時，不能讓每個請求都失敗、連設定頁都進不去。
-            _current = PlatformSettings.IsValid(read) ? read : PlatformSettings.Defaults;
+            var usable = PlatformSettings.IsValid(read);
+            if (!usable)
+                StartupLog.RateLimitSettingsInvalid(logger);
+            _current = usable ? read : PlatformSettings.Defaults;
         }
         catch (Exception exception)
         {
