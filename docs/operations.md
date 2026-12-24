@@ -514,7 +514,9 @@ docker compose --profile oidc down -v
 | `LeakReporter` | `POST /internal/security/leaked-keys` | 洩漏掃描工具 |
 | `KeyLocker` | `POST /internal/keys/{keyId}/lock` | 外部偵測系統。內建的偵測規則在 API 內執行，不需要它 |
 
-- 一個權杖只能有一個本系統認得的角色，同時有兩個就回 401。所以切換時**不要在舊 client 上加新角色**，要另建 client。
+- 接 IdP 時，一個權杖只能有一個本系統認得的角色，同時有兩個就回 401。所以切換時**不要在舊 client 上加新角色**，要另建
+  client。對稱金鑰模式不做這項檢查，由簽發權杖的人負責。
+- 全新的環境沒有舊呼叫者，部署時就設 `Jwt__AcceptLegacySystemRole` 為 `false`。
 - 舊角色 `System` 能呼叫全部三個端點，只供過渡。`Jwt__AcceptLegacySystemRole` 預設 `true`；切換完成後設為 `false`，帶
   `System` 的權杖就一律回 401。步驟見 [SOP-03](sop/sop-03-machine-roles.md)。
 - 還有誰在用舊角色：看指標 `apikeymgmt.auth.legacy_system_role` 是否還在增加，以及日誌裡的 Warning（每個呼叫者在每個副本

@@ -12,3 +12,5 @@ data:
   # 接 IdP 時在 overlay 設定，並且不要在 Secret 放 Jwt__SigningKey（兩者互斥，見 docs/operations.md）。
   # Jwt__Authority: "https://idp.example.com/realms/apikeymgmt"
   # Jwt__Audience: "apikeymgmt-api"
+  # 舊的 System 角色能呼叫所有內部端點。全新環境直接設 "false"；既有環境依 docs/sop/sop-03-machine-roles.md 切換後再關。
+  # Jwt__AcceptLegacySystemRole: "false"
