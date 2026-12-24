@@ -34,9 +34,10 @@ public static class InfrastructureModule
     private const int DefaultMaxAutoPrepare = 20;
 
     // 行程或節點當機時沒有人關閉連線，伺服器預設約兩小時後才發現；期間連線名額與持有的鎖都不釋放，
-    // 其他副本的背景工作會停住。約 30 秒內偵測。
+    // 其他副本的背景工作會停住。約 30 秒內偵測。keepalive 只管閒置的連線；當機瞬間伺服器正在回傳資料時走的是重傳，
+    // 沒有 tcp_user_timeout 要約 16 分鐘。它也會切斷超過這段時間不收資料的用戶端，所以查詢結果不能邊等外部邊讀。
     private const string DeadPeerDetection =
-        "-c tcp_keepalives_idle=15 -c tcp_keepalives_interval=5 -c tcp_keepalives_count=3";
+        "-c tcp_keepalives_idle=15 -c tcp_keepalives_interval=5 -c tcp_keepalives_count=3 -c tcp_user_timeout=30000";
 
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,

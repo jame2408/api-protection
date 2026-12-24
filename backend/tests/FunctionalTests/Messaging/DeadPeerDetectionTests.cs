@@ -25,4 +25,17 @@ public class DeadPeerDetectionTests(MessagingFixture fixture)
 
         seconds.Should().Be(30);
     }
+
+    // 有資料還沒被確認時 keepalive 不會啟動，要靠這個上限。
+    [Fact]
+    public async Task TheServer_GivesUpOnUnacknowledgedDataWithinHalfAMinute()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+
+        var milliseconds = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database
+            .SqlQuery<int>($"SELECT setting::int AS \"Value\" FROM pg_settings WHERE name = 'tcp_user_timeout'")
+            .SingleAsync();
+
+        milliseconds.Should().Be(30_000);
+    }
 }
