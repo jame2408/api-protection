@@ -110,15 +110,18 @@ Actor:    Security Admin / Service Owner
 Input:    { keyId, tenantId, reason }
 
 Guard:
-  金鑰狀態 ∈ { Active, Rotating }                              (INV-6)
+  ( 金鑰狀態 ∈ { Active, Rotating }                            (INV-6)
+    OR 金鑰狀態 = Suspended AND 非資安暫停 AND 操作者為資安層級 )  （接手租戶的暫停）
   AND Actor.type = User                                        (INV-6)
   AND 操作者具備暫停權限
   AND reason 不為空
 
-State:    Active | Rotating → Suspended
+State:    Active | Rotating → Suspended（接手時 Suspended → Suspended）
+          SuspendedBySecurity = 操作者為資安層級（SecurityAdmin / PlatformAdmin）；
+          恢復（C6）、撤銷（C7）、寬限期完成（C9）、到期（C8）清為 false
           輪替中暫停保留 successorKeyId 與 graceDeadline：寬限期不延長，到期仍完成輪替（Suspended → Revoked）；
           恢復回到 Rotating；INV-4 仍計入
-Event:    KeySuspended { keyId, suspendedBy, reason }
+Event:    KeySuspended { keyId, suspendedBy, reason, previousStatus, bySecurity }
 ```
 
 #### C6: ResumeKey
@@ -131,6 +134,7 @@ Input:    { keyId, tenantId }
 Guard:
   金鑰狀態 = Suspended
   AND 操作者具備恢復權限
+  AND (非資安暫停 OR 操作者為資安層級)   否則 RESUME_REQUIRES_SECURITY_ADMIN
 
 State:    Suspended → Active（輪替中暫停者 → Rotating）
 Event:    KeyResumed { keyId, resumedBy }

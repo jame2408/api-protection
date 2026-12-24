@@ -127,6 +127,7 @@ JWT Claims：
 | UNAUTHORIZED | 401 | 認證失敗或缺少 Token |
 | SERVICE_UNAVAILABLE | 503 | OIDC 模式啟動後尚未取得 IdP 的簽章金鑰，無法驗證 Bearer token；或 validate-key 超過單一副本的同時處理上限（ADR-038 §3，請求未被處理、nonce 未消耗，可用原請求重送）；或資料庫暫時性錯誤（簽章請求重送後若回 `SIGNATURE_REPLAYED`，須重新簽章）。附 `Retry-After` |
 | FORBIDDEN | 403 | 無權限執行此操作 |
+| RESUME_REQUIRES_SECURITY_ADMIN | 403 | 金鑰由資安層級（SecurityAdmin／PlatformAdmin）暫停，TenantAdmin 不能恢復（§3.2.6） |
 | NOT_FOUND | 404 | 資源不存在 |
 | CONFLICT | 409 | 業務規則衝突（名稱重複、狀態不允許等） |
 | PAYLOAD_TOO_LARGE | 413 | request body 超過 1 MiB（所有端點一致；認證與授權先於本檢查，未認證回 401） |
@@ -606,6 +607,7 @@ JWT Claims：
       "environment": "Production",
       "scopes": ["orders:read", "orders:write"],
       "lifecycleStatus": "Active",
+      "suspendedBySecurity": false,
       "createdAt": "2024-01-15T12:00:00Z",
       "expiresAt": "2024-07-15T10:30:00Z",
       "lastUsedAt": "2024-01-20T08:30:00Z"
@@ -620,6 +622,8 @@ JWT Claims：
 ```
 
 > 列表不回傳 `policyId`、`successorKeyId` 等詳細欄位，需查詢單一金鑰取得。
+>
+> `suspendedBySecurity`：本次暫停由資安層級下達，只在 `Suspended` 時可能為 `true`（§3.2.5；§3.2.2a、§3.2.3 同）。
 >
 > `truncatedKey` 為 `...` 加金鑰末四碼（屬 checksum）；導入該欄位前建立的金鑰沒有末四碼，回 `null`（§3.2.3 同）。任何查詢回應都不含金鑰雜湊或明文。
 
@@ -667,6 +671,7 @@ JWT Claims：
   "environment": "Production",
   "scopes": ["orders:read", "orders:write"],
   "lifecycleStatus": "Rotating",
+  "suspendedBySecurity": false,
   "policyId": "d4e5f6a7-b8c9-0123-4567-890abcdef012",
   "createdAt": "2024-01-15T12:00:00Z",
   "expiresAt": "2024-07-15T10:30:00Z",
@@ -791,12 +796,14 @@ JWT Claims：
 |:----------|:-----|:-----|
 | NOT_FOUND | 404 | 金鑰不存在 |
 | FORBIDDEN | 403 | 操作者 role 非 SecurityAdmin／TenantAdmin（權限不足） |
-| INVALID_STATE_TRANSITION | 409 | 金鑰狀態非 Active 或 Rotating（INV-6） |
+| INVALID_STATE_TRANSITION | 409 | 金鑰狀態非 Active 或 Rotating（INV-6）；資安層級接手租戶的暫停除外（見下） |
 | HUMAN_ACTOR_REQUIRED | 422 | System actor 嘗試暫停（僅限人為操作） |
 
 ---
 
 輪替中的金鑰也可暫停：暫停期間驗證一律失敗，`graceDeadline` 不變，到期仍完成輪替（撤銷），同 Consumer + Environment 仍不能開始另一次輪替。恢復時回到 `Rotating`。
+
+**暫停分級：** 操作者為 SecurityAdmin 或 PlatformAdmin 時，這次暫停屬資安層級（`suspendedBySecurity: true`），TenantAdmin 不能恢復。資安層級可以對「由租戶暫停」的金鑰再下一次暫停，接手為資安暫停（否則租戶管理員搶先自行暫停即可避開）；已是資安暫停、或操作者為 TenantAdmin 時回 `INVALID_STATE_TRANSITION`。`KeySuspended` 事件帶 `bySecurity`，稽核記錄的 after 為 `suspendedBySecurity`。恢復、撤銷、到期時清除。TenantAdmin 仍可撤銷資安暫停的金鑰。
 
 #### 3.2.6 POST /tenants/{tenantId}/keys/{keyId}/resume — 恢復金鑰
 
@@ -822,6 +829,7 @@ JWT Claims：
 | NOT_FOUND | 404 | 金鑰不存在 |
 | FORBIDDEN | 403 | 操作者 role 非 SecurityAdmin／TenantAdmin（權限不足） |
 | INVALID_STATE_TRANSITION | 409 | 金鑰狀態非 Suspended |
+| RESUME_REQUIRES_SECURITY_ADMIN | 403 | 暫停由資安層級下達（§3.2.5），而操作者不是 SecurityAdmin／PlatformAdmin；狀態檢查先於本項 |
 
 ---
 
