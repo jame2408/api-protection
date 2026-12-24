@@ -33,8 +33,6 @@
 - 一般互動式 Codex session 首次載入或 hook definition 變更後，仍須由使用者在 Codex `/hooks` 檢視並 trust。
 - 尚未部署到使用者的實際環境：Ingress、憑證、真實 IdP、Gateway 整合、真實 webhook 與 GeoIP 資料未驗證。`deploy/k8s/components/web-ingress` 只驗過渲染。
 
-- `OidcAuthenticationTests.ASystemToken_ReachesValidateKey` 在 full gate 中偶發回 401（至 2026-12-24 共三次，每次都是這一條；單跑不重現），原因未查明。失敗訊息現在會帶 `WWW-Authenticate`，再發生時先看它。
-
 ## 已嘗試且失敗的方法
 
 - 以「連續通過的最高階」比較容量：偶發停頓會讓單次結果差一倍。重複三次，並同時看固定流量下的 P99。

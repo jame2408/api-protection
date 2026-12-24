@@ -44,7 +44,10 @@ public sealed class FakeIdentityProvider : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         var app = builder.Build();
-        var provider = new FakeIdentityProvider(app, RSA.Create(2048));
+        // macOS 到第一次使用才產生金鑰，而且沒有鎖：公布公鑰與簽發權杖同時觸發時會各得到一把。
+        var key = RSA.Create(2048);
+        key.ExportParameters(includePrivateParameters: false);
+        var provider = new FakeIdentityProvider(app, key);
 
         app.MapGet("/.well-known/openid-configuration", () => provider.Serve(new Dictionary<string, object>
         {
