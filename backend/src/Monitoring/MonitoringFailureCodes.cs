@@ -16,4 +16,5 @@ public static class MonitoringFailureCodes
     public const string ValidationErrorNameEmpty = "VALIDATION_ERROR:name_empty";
     public const string ValidationErrorNameTooLong = "VALIDATION_ERROR:name_too_long";
     public const string ValidationErrorSettingsInvalid = "VALIDATION_ERROR:settings_invalid";
+    public const string ValidationErrorUnknownType = "VALIDATION_ERROR:unknown_type";
 }

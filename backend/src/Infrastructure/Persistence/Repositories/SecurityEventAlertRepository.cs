@@ -1,10 +1,38 @@
 using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.SharedKernel.Application;
 using Microsoft.EntityFrameworkCore;
 
 namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
 
-public class SecurityEventAlertRepository(AppDbContext db) : ISecurityEventAlertRepository
+public class SecurityEventAlertRepository(AppDbContext db)
+    : ISecurityEventAlertRepository, ISecurityEventAlertReadRepository
 {
+    public async Task<PageSlice<SecurityEventAlert>> ListAsync(
+        SecurityEventAlertFilter filter, PageRequest<Guid> page, CancellationToken cancel = default)
+    {
+        var matching = db.SecurityEventAlerts.AsNoTracking();
+        if (filter.Status is { } status)
+            matching = matching.Where(a => a.Status == status);
+        if (filter.Type is { } type)
+            matching = matching.Where(a => a.Type == type);
+
+        var total = await matching.CountAsync(cancel);
+        if (page.After is { } after)
+        {
+            var at = after.At.ToUniversalTime();
+            var id = after.Id;
+            matching = matching.Where(a => EF.Functions.LessThan(
+                ValueTuple.Create(a.RaisedAt, a.Id), ValueTuple.Create(at, id)));
+        }
+
+        var items = await matching
+            .OrderByDescending(a => a.RaisedAt).ThenByDescending(a => a.Id)
+            .Take(page.Take)
+            .ToListAsync(cancel);
+
+        return new PageSlice<SecurityEventAlert>(items, total);
+    }
+
     public Task<SecurityEventAlert?> GetAsync(Guid alertId, CancellationToken cancel = default)
         => db.SecurityEventAlerts.FirstOrDefaultAsync(a => a.Id == alertId, cancel);
 

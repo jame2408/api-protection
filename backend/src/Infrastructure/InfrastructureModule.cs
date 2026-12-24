@@ -90,6 +90,7 @@ public static class InfrastructureModule
         services.AddScoped<ISecurityAlertReadRepository, SecurityAlertRepository>();
         services.AddScoped<ISecurityAlertSettingsRepository, SecurityAlertSettingsRepository>();
         services.AddScoped<ISecurityEventAlertRepository, SecurityEventAlertRepository>();
+        services.AddScoped<ISecurityEventAlertReadRepository, SecurityEventAlertRepository>();
         services.AddScoped<ISecurityEventStatistics, SecurityEventStatistics>();
         services.AddScoped<IUsageBaselineRepository, UsageBaselineRepository>();
         services.AddScoped<ILockRequestDeadLetterRepository, LockRequestDeadLetterRepository>();
