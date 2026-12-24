@@ -50,3 +50,16 @@ Feature: 暫停與恢復金鑰
     And   操作者為一般 Consumer（無恢復權限）
     When  操作者恢復 "key-A"
     Then  恢復失敗，錯誤原因為「權限不足」
+
+  Scenario: 資安管理員暫停的金鑰，租戶管理員不能恢復
+    Given 金鑰 "key-A" 已由資安管理員暫停
+    And   操作者為租戶管理員
+    When  操作者恢復 "key-A"
+    Then  恢復失敗，錯誤原因為「須由資安管理員恢復」
+
+  Scenario: 資安管理員可以恢復
+    Given 金鑰 "key-A" 已由資安管理員暫停
+    And   操作者具備恢復權限
+    When  操作者恢復 "key-A"
+    Then  "key-A" 狀態變為 Active
+    And   系統產生 KeyResumed 事件，包含 keyId、resumedBy

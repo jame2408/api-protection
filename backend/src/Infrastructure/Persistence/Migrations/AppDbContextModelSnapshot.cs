@@ -511,6 +511,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("SuccessorKeyId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("SuspendedBySecurity")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("TenantId")
                         .IsRequired()
                         .HasMaxLength(200)

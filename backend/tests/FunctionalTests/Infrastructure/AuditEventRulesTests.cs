@@ -53,6 +53,16 @@ public class AuditEventRulesTests
             "KEY_SUSPENDED", """{"status":"Active"}""", """{"status":"Suspended"}""", "maintenance"
         },
         {
+            new KeySuspended(Guid.NewGuid(), Now, Key, Admin, "maintenance", "Active", BySecurity: false),
+            "KEY_SUSPENDED", """{"status":"Active"}""", """{"status":"Suspended","suspendedBySecurity":false}""",
+            "maintenance"
+        },
+        {
+            new KeySuspended(Guid.NewGuid(), Now, Key, Admin, "leak", "Suspended", BySecurity: true),
+            "KEY_SUSPENDED", """{"status":"Suspended"}""", """{"status":"Suspended","suspendedBySecurity":true}""",
+            "leak"
+        },
+        {
             new KeyResumed(Guid.NewGuid(), Now, Key, Admin),
             "KEY_RESUMED", """{"status":"Suspended"}""", """{"status":"Active"}""", null
         },

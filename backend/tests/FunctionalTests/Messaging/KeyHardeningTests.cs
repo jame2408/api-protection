@@ -5,6 +5,8 @@ using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
+using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.KeyLifecycle.ExpireKey;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
@@ -435,6 +437,189 @@ public class KeyHardeningTests(MessagingFixture fixture)
 
         (await security.PutAsJsonAsync(SettingsUrl, Settings("0"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await tenantAdmin.GetAsync(SettingsUrl)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Theory]
+    [InlineData("SecurityAdmin")]
+    [InlineData("PlatformAdmin")]
+    public async Task ASecurityLevelSuspension_TakesOverATenantsOwnSuspension(string role)
+    {
+        var seed = await SeedAsync();
+        using var platform = PlatformClient();
+        using var tenantAdmin = Client(TestTokenFactory.CreateTenantAdminToken(tenantId: seed.TenantId));
+        using var security = role == "SecurityAdmin"
+            ? Client(TestTokenFactory.CreateSecurityAdminToken())
+            : PlatformClient();
+        var key = await CreateKeyAsync(platform, seed);
+        var suspendUrl = $"{seed.KeyUrl(key.Id)}/suspend";
+        var resumeUrl = $"{seed.KeyUrl(key.Id)}/resume";
+
+        // 租戶自己下的暫停，租戶自己解得開。
+        await ShouldSucceedAsync(tenantAdmin.PostAsJsonAsync(suspendUrl, new { reason = "maintenance" }));
+        await ShouldSucceedAsync(tenantAdmin.PostAsync(resumeUrl, null));
+
+        await ShouldSucceedAsync(tenantAdmin.PostAsJsonAsync(suspendUrl, new { reason = "maintenance" }));
+        await ShouldFailAsync(
+            await tenantAdmin.PostAsJsonAsync(suspendUrl, new { reason = "again" }),
+            HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
+
+        await ShouldSucceedAsync(security.PostAsJsonAsync(suspendUrl, new { reason = "leak suspected" }));
+
+        var upgrade = await LastPayloadAsync("KeySuspended", key.Id);
+        upgrade.GetProperty("bySecurity").GetBoolean().Should().BeTrue();
+        upgrade.GetProperty("previousStatus").GetString().Should().Be("Suspended");
+        await ShouldFailAsync(
+            await tenantAdmin.PostAsync(resumeUrl, null),
+            HttpStatusCode.Forbidden, "RESUME_REQUIRES_SECURITY_ADMIN");
+        foreach (var client in new[] { security, tenantAdmin })
+        {
+            await ShouldFailAsync(
+                await client.PostAsJsonAsync(suspendUrl, new { reason = "again" }),
+                HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
+        }
+
+        await ShouldSucceedAsync(security.PostAsync(resumeUrl, null));
+        (await ValidateAsync(seed, key)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task UpgradingASuspensionMidRotation_StillResumesToRotating()
+    {
+        var seed = await SeedAsync();
+        using var platform = PlatformClient();
+        using var tenantAdmin = Client(TestTokenFactory.CreateTenantAdminToken(tenantId: seed.TenantId));
+        using var security = Client(TestTokenFactory.CreateSecurityAdminToken());
+        var key = await CreateKeyAsync(platform, seed);
+        await ShouldSucceedAsync(platform.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/rotate", new { }));
+        await ShouldSucceedAsync(tenantAdmin.PostAsJsonAsync(
+            $"{seed.KeyUrl(key.Id)}/suspend", new { reason = "maintenance" }));
+        (await LastPayloadAsync("KeySuspended", key.Id)).GetProperty("bySecurity").GetBoolean().Should().BeFalse();
+
+        await ShouldSucceedAsync(security.PostAsJsonAsync(
+            $"{seed.KeyUrl(key.Id)}/suspend", new { reason = "leak suspected" }));
+
+        using var resumed = await ReadAsync(security.PostAsync($"{seed.KeyUrl(key.Id)}/resume", null));
+        resumed.RootElement.GetProperty("lifecycleStatus").GetString().Should().Be("Rotating");
+    }
+
+    [Fact]
+    public async Task KeyQueries_SayWhetherTheSuspensionIsSecurityLevel()
+    {
+        var seed = await SeedAsync();
+        using var platform = PlatformClient();
+        using var tenantAdmin = Client(TestTokenFactory.CreateTenantAdminToken(tenantId: seed.TenantId));
+        var key = await CreateKeyAsync(platform, seed);
+        (await SuspendedBySecurityAsync(platform, seed, key.Id)).Should().AllBeEquivalentTo(false);
+
+        await ShouldSucceedAsync(tenantAdmin.PostAsJsonAsync(
+            $"{seed.KeyUrl(key.Id)}/suspend", new { reason = "maintenance" }));
+        (await SuspendedBySecurityAsync(platform, seed, key.Id)).Should().AllBeEquivalentTo(false);
+
+        await ShouldSucceedAsync(platform.PostAsJsonAsync(
+            $"{seed.KeyUrl(key.Id)}/suspend", new { reason = "leak suspected" }));
+        (await SuspendedBySecurityAsync(platform, seed, key.Id)).Should().AllBeEquivalentTo(true);
+
+        await ShouldSucceedAsync(platform.PostAsync($"{seed.KeyUrl(key.Id)}/resume", null));
+        (await SuspendedBySecurityAsync(platform, seed, key.Id)).Should().AllBeEquivalentTo(false);
+    }
+
+    [Theory]
+    [InlineData("revoke")]
+    [InlineData("expiry")]
+    [InlineData("grace period")]
+    public async Task ASecurityLevelSuspension_IsForgottenOnceTheKeyIsDead(string ending)
+    {
+        var seed = await SeedAsync();
+        using var platform = PlatformClient();
+        using var tenantAdmin = Client(TestTokenFactory.CreateTenantAdminToken(tenantId: seed.TenantId));
+        var key = await CreateKeyAsync(platform, seed);
+        if (ending == "grace period")
+            await ShouldSucceedAsync(platform.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/rotate", new { }));
+        await ShouldSucceedAsync(platform.PostAsJsonAsync(
+            $"{seed.KeyUrl(key.Id)}/suspend", new { reason = "leak suspected" }));
+        var past = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var row = (AppDbContext db) => db.ApiKeys.Where(k => k.Id == key.Id);
+
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            switch (ending)
+            {
+                case "revoke":
+                    // 撤銷只會讓金鑰更不可用，租戶管理員可以做。
+                    await ShouldSucceedAsync(tenantAdmin.PostAsJsonAsync(
+                        $"{seed.KeyUrl(key.Id)}/revoke", new { reason = "retired" }));
+                    break;
+                case "expiry":
+                    await WithDbAsync(db => row(db).ExecuteUpdateAsync(set => set.SetProperty(k => k.ExpiresAt, past)));
+                    await scope.ServiceProvider.GetRequiredService<IExpireKeyScanHandler>().HandleAsync();
+                    break;
+                default:
+                    await WithDbAsync(db => row(db).ExecuteUpdateAsync(
+                        set => set.SetProperty(k => k.GraceDeadline, past)));
+                    await scope.ServiceProvider.GetRequiredService<ICompleteGracePeriodScanHandler>().HandleAsync();
+                    break;
+            }
+        }
+
+        await WithDbAsync(async db =>
+        {
+            var dead = await row(db).AsNoTracking().SingleAsync();
+            dead.Status.Should().BeOneOf(ApiKeyStatus.Revoked, ApiKeyStatus.Expired);
+            dead.SuspendedBySecurity.Should().BeFalse();
+        });
+    }
+
+    // 暫停分級只擋恢復；這裡守住其他會改金鑰狀態的路徑，沒有一條能把它變回可用。
+    [Fact]
+    public async Task ATenantAdmin_HasNoOtherWayToReviveASecurityLevelSuspension()
+    {
+        var seed = await SeedAsync();
+        using var platform = PlatformClient();
+        using var tenantAdmin = Client(TestTokenFactory.CreateTenantAdminToken(tenantId: seed.TenantId));
+        var key = await CreateKeyAsync(platform, seed);
+        await ShouldSucceedAsync(platform.PostAsJsonAsync(
+            $"{seed.KeyUrl(key.Id)}/suspend", new { reason = "leak suspected" }));
+
+        await ShouldFailAsync(
+            await tenantAdmin.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/rotate", new { }),
+            HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION");
+        (await tenantAdmin.PostAsync($"{seed.KeyUrl(key.Id)}/unlock", null))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await ShouldSucceedAsync(platform.PostAsJsonAsync(
+            $"/api/v1/admin/tenants/{seed.TenantId}/suspend", new { reason = "review" }));
+        await ShouldSucceedAsync(platform.PostAsync($"/api/v1/admin/tenants/{seed.TenantId}/reactivate", null));
+
+        await ShouldFailAsync(
+            await tenantAdmin.PostAsync($"{seed.KeyUrl(key.Id)}/resume", null),
+            HttpStatusCode.Forbidden, "RESUME_REQUIRES_SECURITY_ADMIN");
+        (await ValidateAsync(seed, key)).Should().NotBeNull();
+    }
+
+    private static async Task<IReadOnlyList<bool>> SuspendedBySecurityAsync(HttpClient client, Seed seed, Guid keyId)
+    {
+        using var detail = await ReadAsync(client.GetAsync(seed.KeyUrl(keyId)));
+        using var list = await ReadAsync(client.GetAsync(
+            $"/api/v1/tenants/{seed.TenantId}/consumers/{seed.ConsumerId}/keys"));
+        using var search = await ReadAsync(client.GetAsync($"/api/v1/tenants/{seed.TenantId}/keys"));
+
+        return
+        [
+            detail.RootElement.GetProperty("suspendedBySecurity").GetBoolean(),
+            list.RootElement.GetProperty("data")[0].GetProperty("suspendedBySecurity").GetBoolean(),
+            search.RootElement.GetProperty("data")[0].GetProperty("suspendedBySecurity").GetBoolean(),
+        ];
+    }
+
+    private async Task<JsonElement> LastPayloadAsync(string eventType, Guid keyId)
+    {
+        var payload = string.Empty;
+        await WithDbAsync(async db => payload = (await db.OutboxMessages
+            .Where(m => m.EventType == eventType && m.AggregateId == keyId.ToString())
+            .OrderByDescending(m => m.Sequence)
+            .FirstAsync()).Payload);
+        using var document = JsonDocument.Parse(payload);
+
+        return document.RootElement.Clone();
     }
 
     private static object Settings(string? version, int maxGrace = 7, bool blocks = true)

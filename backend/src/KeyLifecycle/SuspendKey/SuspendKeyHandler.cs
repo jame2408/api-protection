@@ -26,12 +26,12 @@ public class SuspendKeyHandler(
         if (command.Reason.Length > InputLimits.MaxTextLength)
             return FailureProvider.CreateFailure(SuspendKeyFailureCodes.ValidationErrorReasonTooLong);
 
-        // 4. Guard: must be Active or Rotating (INV-6)
-        if (apiKey.Status is not (ApiKeyStatus.Active or ApiKeyStatus.Rotating))
+        // 4. Guard: Active or Rotating (INV-6), or a tenant suspension taken over by security level
+        if (!apiKey.CanSuspend(command.BySecurity))
             return FailureProvider.CreateFailure(SuspendKeyFailureCodes.InvalidStateTransition);
 
         // 5. Transition, persist
-        apiKey.Suspend(command.Reason, command.SuspendedBy);
+        apiKey.Suspend(command.Reason, command.SuspendedBy, command.BySecurity);
         await keyRepository.UpdateAsync(apiKey, cancel);
 
         return new SuspendKeyResponse(

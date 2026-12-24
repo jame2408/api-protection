@@ -283,7 +283,7 @@ public class QuerySteps(FunctionalTestContext ctx)
     {
         var key = await Db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == _ctx.SeededKeys[keyAlias]);
         var item = SingleItem(
-            "keyId", "name", "keyPrefix", "truncatedKey", "environment", "scopes", "lifecycleStatus",
+            "keyId", "name", "keyPrefix", "truncatedKey", "environment", "scopes", "lifecycleStatus", "suspendedBySecurity",
             "createdAt", "expiresAt", "lastUsedAt", "grantId",
             "credentialType", "algorithm", "publicKeyThumbprint");
 
@@ -301,7 +301,7 @@ public class QuerySteps(FunctionalTestContext ctx)
         var key = await Db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == _ctx.SeededKeys[keyAlias]);
         var body = OkBody(
             "keyId", "consumerId", "tenantId", "name", "keyPrefix", "truncatedKey", "environment", "scopes",
-            "lifecycleStatus", "policyId", "createdAt", "expiresAt", "lastUsedAt", "successorKeyId",
+            "lifecycleStatus", "suspendedBySecurity", "policyId", "createdAt", "expiresAt", "lastUsedAt", "successorKeyId",
             "predecessorKeyId", "graceDeadline", "grantId", "credentialType", "algorithm", "publicKeyThumbprint");
 
         body.GetProperty("keyId").GetGuid().Should().Be(key.Id);

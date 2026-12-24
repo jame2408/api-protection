@@ -22,6 +22,12 @@ public class ApiKey : AggregateRoot<Guid>
     public string Environment { get; private set; } = string.Empty;
     public IReadOnlyList<string> Scopes { get; private set; } = [];
     public ApiKeyStatus Status { get; private set; }
+
+    /// <summary>
+    /// The current suspension was imposed by SecurityAdmin or PlatformAdmin, so the tenant cannot
+    /// lift it. False whenever the key is not suspended.
+    /// </summary>
+    public bool SuspendedBySecurity { get; private set; }
     public CredentialType CredentialType { get; private set; }
 
     /// <summary>Null on signature keys, which have no bearer secret.</summary>
@@ -182,6 +188,7 @@ public class ApiKey : AggregateRoot<Guid>
     {
         var previousStatus = Status;
         Status = ApiKeyStatus.Revoked;
+        SuspendedBySecurity = false;
         SuccessorKeyId = null;
 
         AddDomainEvent(new KeyRevoked(
@@ -201,13 +208,22 @@ public class ApiKey : AggregateRoot<Guid>
         Status == ApiKeyStatus.Rotating || (Status == ApiKeyStatus.Suspended && SuccessorKeyId is not null);
 
     /// <summary>
+    /// A usable key can always be suspended. Security level may also take over a tenant's own
+    /// suspension, otherwise a tenant admin could get ahead of it by suspending first.
+    /// </summary>
+    public bool CanSuspend(bool bySecurity) =>
+        Status is ApiKeyStatus.Active or ApiKeyStatus.Rotating
+        || (bySecurity && Status == ApiKeyStatus.Suspended && !SuspendedBySecurity);
+
+    /// <summary>
     /// Suspends the key; a rotation in progress keeps its deadline. Guards (not-found / status) are
     /// the handler's responsibility; mirrors <see cref="Revoke"/>.
     /// </summary>
-    public void Suspend(string reason, Actor suspendedBy)
+    public void Suspend(string reason, Actor suspendedBy, bool bySecurity)
     {
         var previousStatus = Status;
         Status = ApiKeyStatus.Suspended;
+        SuspendedBySecurity = bySecurity;
 
         AddDomainEvent(new KeySuspended(
             EventId: Guid.NewGuid(),
@@ -215,7 +231,8 @@ public class ApiKey : AggregateRoot<Guid>
             KeyId: Id,
             SuspendedBy: suspendedBy,
             Reason: reason,
-            PreviousStatus: previousStatus.ToString()));
+            PreviousStatus: previousStatus.ToString(),
+            BySecurity: bySecurity));
     }
 
     /// <summary>
@@ -247,6 +264,7 @@ public class ApiKey : AggregateRoot<Guid>
     public void Resume(Actor resumedBy)
     {
         Status = SuccessorKeyId is null ? ApiKeyStatus.Active : ApiKeyStatus.Rotating;
+        SuspendedBySecurity = false;
 
         AddDomainEvent(new KeyResumed(
             EventId: Guid.NewGuid(),
@@ -323,6 +341,7 @@ public class ApiKey : AggregateRoot<Guid>
         var previousStatus = Status;
 
         Status = ApiKeyStatus.Revoked;
+        SuspendedBySecurity = false;
         SuccessorKeyId = null;
 
         AddDomainEvent(new KeyGracePeriodExpired(
@@ -383,6 +402,7 @@ public class ApiKey : AggregateRoot<Guid>
 
         var previousStatus = Status;
         Status = ApiKeyStatus.Expired;
+        SuspendedBySecurity = false;
 
         AddDomainEvent(new KeyExpired(
             EventId: Guid.NewGuid(),

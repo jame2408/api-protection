@@ -147,6 +147,37 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
         key.Status.Should().Be(ApiKeyManagement.KeyLifecycle.Domain.ApiKeyStatus.Active);
     }
 
+    [Fact]
+    public async Task UpgradingAPopulatedDatabase_TreatsExistingSuspensionsAsSecurityLevel()
+    {
+        await using var db = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_postgres.GetConnectionString()).Options);
+        var migrator = db.GetService<IMigrator>();
+        var beforeSuspensionLevel = db.Database.GetMigrations()
+            .TakeWhile(id => !id.EndsWith("_AddKeySuspensionLevel", StringComparison.Ordinal))
+            .Last();
+        await migrator.MigrateAsync(beforeSuspensionLevel);
+        var suspendedId = Guid.NewGuid();
+        foreach (var (id, keyStatus) in new[] { (suspendedId, "Suspended"), (Guid.NewGuid(), "Active") })
+        {
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                 INSERT INTO "ApiKeys" ("Id", "ConsumerId", "TenantId", "Name", "Environment", "Scopes", "Status",
+                     "CredentialType", "KeyPrefix", "KeyHash", "CreatedAt", "ExpiresAt", "PolicyId")
+                 VALUES ({id}, 'consumer-old', 'tenant-old', {keyStatus}, 'Production', '["seed:read"]'::jsonb,
+                     {keyStatus}, 'Bearer', 'apk_tena_prod', {"hash-" + keyStatus}, now(),
+                     now() + interval '30 days', {Guid.NewGuid()});
+                 """);
+        }
+
+        await migrator.MigrateAsync();
+
+        var securityLevel = await db.Database
+            .SqlQuery<Guid>($"""SELECT "Id" AS "Value" FROM "ApiKeys" WHERE "SuspendedBySecurity" """)
+            .ToListAsync();
+        securityLevel.Should().Equal(suspendedId);
+    }
+
     private static Task<int> SeedOldMessageAsync(AppDbContext db, string eventType, string aggregateId, string payload)
         => db.Database.ExecuteSqlAsync(
             $"""

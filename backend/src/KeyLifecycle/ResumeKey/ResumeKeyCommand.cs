@@ -5,5 +5,6 @@ namespace ApiKeyManagement.KeyLifecycle.ResumeKey;
 public record ResumeKeyCommand(
     string TenantId,
     Guid KeyId,
-    Actor ResumedBy
+    Actor ResumedBy,
+    bool BySecurity
 );

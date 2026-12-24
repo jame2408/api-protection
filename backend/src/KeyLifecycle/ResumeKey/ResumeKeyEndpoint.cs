@@ -24,7 +24,8 @@ public static class ResumeKeyEndpoint
                 var command = new ResumeKeyCommand(
                     TenantId: tenantId,
                     KeyId: keyId,
-                    ResumedBy: Actor.FromClaims(httpContext.User));
+                    ResumedBy: Actor.FromClaims(httpContext.User),
+                    BySecurity: SecurityLevel.IsHeldBy(httpContext.User));
 
                 var result = await handler.HandleAsync(command, cancel);
 

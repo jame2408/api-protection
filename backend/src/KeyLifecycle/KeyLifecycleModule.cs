@@ -38,6 +38,8 @@ public static class KeyLifecycleModule
         [CreateApiKeyFailureCodes.KeyNameDuplicate] = new(StatusCodes.Status409Conflict, "Key Name Duplicate"),
         [CreateApiKeyFailureCodes.ScopeNotFound] = new(StatusCodes.Status422UnprocessableEntity, "Scope Not Found"),
         [CreateApiKeyFailureCodes.ExpiresAtExceedsMax] = new(StatusCodes.Status422UnprocessableEntity, "Expiry Exceeds Maximum"),
+        [ResumeKeyFailureCodes.RequiresSecurityAdmin] =
+            new(StatusCodes.Status403Forbidden, "Resume Requires Security Admin"),
         [LockKeyFailureCodes.KeyRotating] = new(StatusCodes.Status409Conflict, "Key Rotating"),
         [SuspendKeyFailureCodes.HumanActorRequired] = new(StatusCodes.Status422UnprocessableEntity, "Human Actor Required"),
         [RevokeLeakedKeysFailureCodes.LeakedPrefixAmbiguous] =

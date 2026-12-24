@@ -12,6 +12,7 @@ public record KeySummaryView(
     string Environment,
     IReadOnlyList<string> Scopes,
     ApiKeyStatus LifecycleStatus,
+    bool SuspendedBySecurity,
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset? LastUsedAt,
@@ -28,6 +29,7 @@ public record KeySummaryView(
         row.Key.Environment,
         row.Key.Scopes,
         row.Key.Status,
+        row.Key.SuspendedBySecurity,
         row.Key.CreatedAt,
         row.Key.ExpiresAt,
         row.LastUsedAt,
@@ -65,6 +67,7 @@ public record KeyDetailView(
     string Environment,
     IReadOnlyList<string> Scopes,
     ApiKeyStatus LifecycleStatus,
+    bool SuspendedBySecurity,
     Guid PolicyId,
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
@@ -83,7 +86,7 @@ public record KeyDetailView(
 
         return new KeyDetailView(
             key.Id, key.ConsumerId, key.TenantId, key.Name, key.KeyPrefix, KeySummaryView.Truncate(key),
-            key.Environment, key.Scopes, key.Status, key.PolicyId, key.CreatedAt, key.ExpiresAt, row.LastUsedAt,
+            key.Environment, key.Scopes, key.Status, key.SuspendedBySecurity, key.PolicyId, key.CreatedAt, key.ExpiresAt, row.LastUsedAt,
             key.SuccessorKeyId, key.PredecessorKeyId,
             // 寬限期結束後欄位仍留在資料上作紀錄，對外只在輪替中有值。
             key.HasRotationInProgress ? key.GraceDeadline : null,

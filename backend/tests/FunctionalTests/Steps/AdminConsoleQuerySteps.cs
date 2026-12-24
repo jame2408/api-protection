@@ -154,7 +154,7 @@ public class AdminConsoleQuerySteps(FunctionalTestContext ctx)
         {
             item.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
                 "keyId", "consumerId", "name", "keyPrefix", "truncatedKey", "environment", "scopes",
-                "lifecycleStatus", "createdAt", "expiresAt", "lastUsedAt", "grantId",
+                "lifecycleStatus", "suspendedBySecurity", "createdAt", "expiresAt", "lastUsedAt", "grantId",
                 "credentialType", "algorithm", "publicKeyThumbprint");
 
             var keyId = item.GetProperty("keyId").GetGuid();

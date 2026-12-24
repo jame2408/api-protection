@@ -21,7 +21,11 @@ public class ResumeKeyHandler(
         if (apiKey.Status != ApiKeyStatus.Suspended)
             return FailureProvider.CreateFailure(ResumeKeyFailureCodes.InvalidStateTransition);
 
-        // 3. Transition, persist
+        // 3. Guard: a tenant cannot lift a suspension imposed at security level.
+        if (apiKey.SuspendedBySecurity && !command.BySecurity)
+            return FailureProvider.CreateFailure(ResumeKeyFailureCodes.RequiresSecurityAdmin);
+
+        // 4. Transition, persist
         apiKey.Resume(command.ResumedBy);
         await keyRepository.UpdateAsync(apiKey, cancel);
 
