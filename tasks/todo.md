@@ -58,7 +58,7 @@ A 4-agent parallel review (security / architecture / tests / `.claude` consisten
 ### F. Out of this service's scope ☁️
 
 29. **HTTPS redirect / HSTS** — `prd.md` R-SEC-04 mandates HTTPS but `design-doc.md` §6.1 places TLS termination at the API Gateway. This service runs behind it.
-30. **Per-tenant rate limiting and burst control** — `design-doc.md` §6.3 and §7.2.2 explicitly assign rate limiting / quota enforcement to the API Gateway. `RateLimitConfig` is part of `AccessPolicy` but enforcement happens at the Gateway. Do **not** add `AddRateLimiter` to this service.
+30. **Per-tenant rate limiting and burst control** — `design-doc.md` §6.3 and §7.2.2 explicitly assign rate limiting / quota enforcement to the API Gateway. `RateLimitConfig` is part of `AccessPolicy` but enforcement happens at the Gateway. Do **not** enforce per-key or per-tenant limits in this service. (The management API's own limit per signed-in user is a different thing: `docs/adr/adr-042-management-api-rate-limit.md`.)
 31. **CORS** — Gateway boundary concern; not configured here intentionally.
 
 ### G. Already logged elsewhere (kept here for cross-reference) ℹ️

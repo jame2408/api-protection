@@ -186,6 +186,9 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
     SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Active' AND "SuccessorKeyId" IS NOT NULL;
     ```
   - 沿用版本庫開發用機密的環境會啟動失敗。換掉 pepper 會使已發出的金鑰全部失效。
+- 升到含 ADR-042 的版本前，先確認有沒有自動化程式會密集呼叫管理 API（每分鐘 30 次以上建立或輪替金鑰，或 300 次以上任何操作）；
+  有就先讓它依 `Retry-After` 等待，或升版後立刻調高額度。`PUT /api/v1/admin/settings` 新增三個必填欄位，呼叫它的程式要一起改；
+  滾動更新完成前不要改平台設定。
 - 升到含 ADR-041 的版本：舊的 `System` 權杖照常可用，不必同時換。依 [SOP-03](sop/sop-03-machine-roles.md) 逐一切換後再關閉。
   退回舊版前，先把呼叫者換回 `System` 的帳號：舊版不認得新角色，會全部拒絕。
 - 升到含 ADR-040 的版本前後：
@@ -321,6 +324,25 @@ bash deploy/backup/drill.sh
 | 寬限期上限 | 7 天 | 輪替後舊金鑰最長還能用多久（1–365）。只影響之後的輪替 |
 | 暫停租戶時停用其金鑰 | 是 | 關閉後，暫停的租戶不能建立金鑰，但既有金鑰照常可用 |
 | 安全事件保留天數 | 90 天 | 7–365，到期由背景工作刪除 |
+| 管理 API 限速（三項） | 300／30／60 | 見「管理 API 限速」 |
+
+## 管理 API 限速（ADR-042）
+
+限制登入者操作管理功能的頻率。**這不是 API 金鑰的限流**：那是每把金鑰各自設定，由 Gateway 執行。
+
+| 設定 | 預設（每分鐘） | 範圍 | 對象 |
+|:-----|:---------------|:-----|:-----|
+| 一般操作 | 300 | 60–10000 | 每個登入者 |
+| 較重的操作 | 30 | 5–1000 | 每個登入者；建立與輪替金鑰、申請與下載稽核匯出、註冊團隊、登錄 scope、申請存取授權 |
+| 未登入的請求 | 60 | 10–10000 | 每個來源 IP（IPv6 以 /64 為一組） |
+
+- 超過回 429 `RATE_LIMITED`，`Retry-After` 是要等的秒數。寫自動化程式時要照它等待，不要立刻重試。
+- 每個 API 副本各自計數，所以實際上限約是設定值乘上副本數。
+- 金鑰驗證、洩漏通報、鎖定與健康檢查不受限。
+- 在「平台設定」頁調整，約 10 秒內生效。超限會留下安全事件 `RATE_LIMITED`，並累加指標
+  `apikeymgmt.management.rate_limited`（標籤 `kind`：`user`、`heavy`、`anonymous`）。
+- 要正確分辨未登入的來源，須先設定「可信代理與反向代理」。沒設定時，經過管理介面的匿名請求都算同一個來源；已登入者不受影響。
+- 緊急時可用 `ManagementRateLimit__Enabled=false` 整個關閉，啟動時會記 Warning。平常用調高額度的方式處理。
 
 ## 安全事件
 
@@ -335,6 +357,7 @@ bash deploy/backup/drill.sh
 | `CROSS_TENANT_ACCESS` | 平台角色存取租戶資料 | 核對是否有對應的工作 |
 | `API_KEY_REJECTED` | API 金鑰驗證失敗 | 同一來源大量 `KEY_NOT_FOUND`、`KEY_FORMAT_INVALID`：有人在猜金鑰 |
 | `SIGNATURE_REJECTED` | 請求簽章未通過 | 新接入者多半是整合錯誤 |
+| `RATE_LIMITED` | 管理 API 超過限速 | 同一人反覆出現：程式寫錯，或帳號被盜用 |
 | `CONSOLE_LOGIN_SUCCEEDED` | 管理介面登入成功 | 不尋常的時間或來源 |
 
 - 同一分鐘內相同的事件合併成一列，看「次數」。每個副本每分鐘每種類型最多 500 種組合（已識別的金鑰另計），其餘併入 `overflow`；看到它代表
@@ -389,6 +412,7 @@ OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
 | `apikeymgmt.notifications.failed` | webhook 送不出去，資安告警沒有人收到 |
 | `apikeymgmt.signature.rejected`（`reason`） | 請求簽章未通過。第一次發生後才會出現 |
 | `apikeymgmt.auth.legacy_system_role` | 還有呼叫者使用舊的 `System` 角色 |
+| `apikeymgmt.management.rate_limited`（`kind`） | 有人超過管理 API 的限速 |
 | `http.server.request.duration` | 各端點的次數、延遲與狀態碼 |
 | `db.client.*`、`dotnet.*` | 資料庫連線池、.NET 執行階段 |
 

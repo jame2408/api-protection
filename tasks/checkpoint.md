@@ -65,7 +65,7 @@
 7. **Team Access 未做項**：申請與核准的通知（OQ3）、移除 scope、授權定期審查，皆待真實需求。
 8. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。
 9. **Agent Engineering Kit Phase 0（未排程，須使用者指示後開始）**：依 ADR-025 Decision §5 盤點現有 hooks／skills／rules／templates／gates，逐項分類 Core／Stack Profile／Project Overlay，並以反向搜尋列出 domain coupling；只產 inventory 與排除清單，不搬檔、不建 kit repo、不實作 installer。Codex adapter 部分須引用 ADR-026 capability audit，不重複判定。
-10. **資安低風險項（未做）**：控制平面沒有速率限制；scope 名稱可被大量預占；登出不會使已複製的 cookie 失效（以短效 access token 緩解）。
+10. **資安低風險項（未做）**：scope 名稱可被大量預占（已受較重操作的限速約束，沒有總數上限）；登出不會使已複製的 cookie 失效（以短效 access token 緩解）。
 11. **觸發制（勿提前實作）**：見 `tasks/todo.md`「觸發制擱置項」段；checkpoint 分流規格見 ADR-021 §2／§3。
 
 ## 工作區狀態警告

@@ -29,7 +29,8 @@ const outcome = {
 const signatureBroken = new Counter('signature_broken');
 const staleSignatures = new Counter('signature_discarded_stale');
 
-export function jwt(role, tenantId, ttlSeconds = 7200, sub = `perf-${role}`) {
+// 每個 VU 用自己的 sub：管理 API 依登入者限速（ADR-042）。
+export function jwt(role, tenantId, ttlSeconds = 7200, sub = `perf-${role}-${__VU}`) {
   const part = (value) => encoding.b64encode(JSON.stringify(value), 'rawurl');
   const claims = { sub, role, exp: Math.floor(Date.now() / 1000) + ttlSeconds };
   if (tenantId) claims.tenantId = tenantId;
