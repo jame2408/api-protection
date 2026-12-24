@@ -188,6 +188,7 @@ public class ApiKey : AggregateRoot<Guid>
     {
         var previousStatus = Status;
         Status = ApiKeyStatus.Revoked;
+        SuspendedBySecurity = false;
         SuccessorKeyId = null;
 
         AddDomainEvent(new KeyRevoked(
@@ -340,6 +341,7 @@ public class ApiKey : AggregateRoot<Guid>
         var previousStatus = Status;
 
         Status = ApiKeyStatus.Revoked;
+        SuspendedBySecurity = false;
         SuccessorKeyId = null;
 
         AddDomainEvent(new KeyGracePeriodExpired(
@@ -400,6 +402,7 @@ public class ApiKey : AggregateRoot<Guid>
 
         var previousStatus = Status;
         Status = ApiKeyStatus.Expired;
+        SuspendedBySecurity = false;
 
         AddDomainEvent(new KeyExpired(
             EventId: Guid.NewGuid(),
