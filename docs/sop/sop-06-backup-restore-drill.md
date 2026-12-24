@@ -145,7 +145,7 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    read -rs PGPASSWORD; export PGPASSWORD
    docker run --rm -e PGPASSWORD postgres:17-alpine \
      psql -X -h <舊資料庫主機> -U apikeymgmt_owner -d <步驟 2 記下的舊資料庫名稱> -Atc \
-     'SELECT current_database(), max("OccurredAt") FROM "AuditEntries"'
+     "SELECT current_database(), to_char(max(\"OccurredAt\") AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') FROM \"AuditEntries\""
    docker run --rm -e PGPASSWORD -v "<原始碼目錄>/deploy/backup:/backup:ro" postgres:17-alpine \
      psql -X -h <舊資料庫主機> -U apikeymgmt_owner -d <步驟 2 記下的舊資料庫名稱> -v since='<data ends at>' --csv -f /backup/changes-since.sql > changes.csv
    unset PGPASSWORD

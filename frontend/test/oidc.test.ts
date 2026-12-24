@@ -225,6 +225,7 @@ describe('授權碼＋PKCE', () => {
 
   it.each([
     ['System', 'System'],
+    ['人員與系統帳號的角色並存', ['PlatformAdmin', 'KeyValidator']],
     ['沒有角色', undefined],
     ['未知角色', 'Auditor'],
     ['兩個角色', ['TenantAdmin', 'PlatformAdmin']],

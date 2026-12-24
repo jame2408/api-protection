@@ -29,7 +29,7 @@
 - **Wave 27**（2026-12-24，ADR-041）：`System` 拆成 `KeyValidator`、`LeakReporter`、`KeyLocker`，舊角色過渡期可用、可由設定關閉並看得出誰還在用；13 份 SOP 與上線檢查表（`docs/sop/`），指令以本機 compose、真瀏覽器與 kind 叢集實測。叢集實測另修正：當機瞬間正在收資料的連線約 16 分鐘才釋放，改為約 30 秒（`tcp_user_timeout`）。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
-**驗收證據**：full gate 綠（功能測試 1,129 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
+**驗收證據**：full gate 綠（功能測試 1,126 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
 
 ## 待驗證
 

@@ -175,8 +175,6 @@ describe('token 宣告解析', () => {
   it('不讓 System 角色登入介面', () => {
     for (const role of ['System', 'KeyValidator', 'LeakReporter', 'KeyLocker']) {
       expect(readToken(fakeToken({ role }), now)).toEqual({ ok: false, errorCode: 'UNSUPPORTED_ROLE' })
-      // 與 API 一致：混有兩個認得的角色就不收，不能當成人員角色。
-      expect(readToken(fakeToken({ role: ['PlatformAdmin', role] }), now)).toEqual({ ok: false, errorCode: 'UNSUPPORTED_ROLE' })
     }
   })
 })
