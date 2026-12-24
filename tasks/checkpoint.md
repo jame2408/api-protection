@@ -25,9 +25,10 @@
 - **Wave 22**（2026-12-24，ADR-038）：壓力與負載測試（`perf/`、`docs/performance.md`）並修正 13 項問題，第五輪獨立審查另修 14 項。單一副本（1 CPU）Bearer 可持續 1,037 → 4,578 RPS、簽章 816 → 1,953；超載快速回 503；另修正多副本遙測死結、稽核匯出耗盡記憶體、LOH 配置、停機日誌暴增。叢集實測另修正當機副本的連線與鎖約兩小時不釋放（`cf69061`）。含 migration `StoreAuditExportsInChunks`。
 - **Wave 24**（2026-12-24，ADR-039）：對自建環境實際攻擊後修正。輪替沿用 policy、寬限期上限 7 天、暫停租戶即停用金鑰、收回 scope 即停用；平台設定頁與安全事件頁（登入異常、錯誤金鑰、跨租戶嘗試，只記錄不告警）；管理操作補稽核；拒絕公開的開發用機密；管理介面移除可耗盡記憶體的圖示端點、下載流量控制、HSTS。CI 固定 action 版本，新增每週弱點掃描。第六輪獨立審查另修 13 項。含 migration `AddPlatformSettingsAndSuspension`、`AddSecurityEvents`。
 - **Wave 25**（2026-12-24，ADR-040）：安全事件告警（四種規則、門檻與冷卻可調、合併通知、確認與結案，介面 `/security-alerts`）；以 OTLP 匯出指標與 Prometheus 規則範例（`deploy/monitoring/`）；資安層級的暫停只有資安層級能解除。第七輪獨立審查與實機攻擊另修 10 項，含「填滿告警名額後新來源不再通知」與 webhook 沒有 `Content-Length`。含 migration `AddSecurityEventAlerts`、`AddKeySuspensionLevel`。
+- **Wave 26**（2026-12-24）：備份與還原腳本、演練（`deploy/backup/`，`.github/workflows/restore-drill.yml` 每週執行）與手冊；暫停輪替中的金鑰時可一併暫停另一把（`includeRotationPair`），介面要求明確選擇。演練證實還原後「備份之後才撤銷的金鑰」會復活，手冊已寫明補做步驟。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
-**驗收證據**：full gate 綠（功能測試 1,057 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
+**驗收證據**：full gate 綠（功能測試 1,070 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
 
 ## 待驗證
 
@@ -50,12 +51,11 @@
 - **團隊註冊的 scope 須經平台核可**（ADR-035 §6）：名稱全域唯一，未核可等同可跨租戶搶註。
 - **只有要求到別的團隊擁有的 scope 才需要授權**（ADR-035 §3）：調整了 ADR-027 Rule 4「所有新建金鑰必帶 GrantId」。
 - **持有任一需簽章 scope 的 Bearer 金鑰整把拒絕**（ADR-037 §2）：事後開啟要求時影響範圍大於該 scope，介面會先顯示受影響數量。
-- **資安暫停輪替中的舊金鑰時，新金鑰不連動**：目前要逐把暫停（手冊已寫）。替代方案是一次暫停兩把。
 - **`CLAUDE.md` 凍結句**只指向 ADR-030，未列 ADR-033；該檔僅能由使用者發起修改。
 
 ## 下一步（每項獨立可中斷）
 
-1. **備份與還原演練**：手冊只寫要備份。須寫出資料庫與 pepper 分開保存、還原與驗證的步驟並實際做一次；任一遺失，所有金鑰都失效。
+1. **拆分 `System` 角色**：驗證、掃描、鎖定共用一個角色，Gateway 的權杖外洩時能鎖定別人的金鑰。需配合 IdP 設定，並先決定角色名稱。
 2. **Gateway 處理租戶暫停**：訂閱 `TenantSuspended`、`PlatformSettingsChanged` 清除快取，並處理 `TENANT_SUSPENDED`（`docs/design/context-integration-spec.md`「主動快取失效規則」）。否則暫停租戶要等快取過期才生效。
 3. **正式 Gateway 配合請求簽章**：Gateway 不在本 repo，須依 `docs/design/api-spec.md` §4.1 的義務清單修改（自行計算內容雜湊、固定主機名稱、路徑解讀與上游一致、驗證通過才轉發），參考 `samples/request-signing/csharp/Gateway/`。
 4. **接上公司 IdP**：依 `docs/operations.md`「身分提供者（OIDC）」設定 issuer、audience、claim 名稱與 client；不需改程式。
@@ -64,7 +64,7 @@
 7. **Team Access 未做項**：申請與核准的通知（OQ3）、移除 scope、授權定期審查，皆待真實需求。
 8. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。
 9. **Agent Engineering Kit Phase 0（未排程，須使用者指示後開始）**：依 ADR-025 Decision §5 盤點現有 hooks／skills／rules／templates／gates，逐項分類 Core／Stack Profile／Project Overlay，並以反向搜尋列出 domain coupling；只產 inventory 與排除清單，不搬檔、不建 kit repo、不實作 installer。Codex adapter 部分須引用 ADR-026 capability audit，不重複判定。
-10. **資安低風險項（未做）**：單一 `System` 角色涵蓋驗證、掃描、鎖定；控制平面沒有速率限制；scope 名稱可被大量預占；登出不會使已複製的 cookie 失效（以短效 access token 緩解）。
+10. **資安低風險項（未做）**：控制平面沒有速率限制；scope 名稱可被大量預占；登出不會使已複製的 cookie 失效（以短效 access token 緩解）。
 11. **觸發制（勿提前實作）**：見 `tasks/todo.md`「觸發制擱置項」段；checkpoint 分流規格見 ADR-021 §2／§3。
 
 ## 工作區狀態警告

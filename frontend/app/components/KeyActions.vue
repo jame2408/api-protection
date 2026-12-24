@@ -132,18 +132,32 @@ function requestBody(action: KeyAction) {
   }
 }
 
+const partnerMissed = ref(false)
+
+function acknowledgeMissed() {
+  partnerMissed.value = false
+  emit('changed')
+}
+
 async function run() {
   const action = active.value!
 
   let issued: IssuedKey | undefined
+  let paired: string | null | undefined
   const done = await form.submit(checkInput(action), async () => {
-    const result = await api<{ newKey?: IssuedKey }>(
+    const result = await api<{ newKey?: IssuedKey, pairedKeyId?: string | null }>(
       path(`/keys/${encodeURIComponent(props.keyId)}/${action}`), { method: 'POST', body: requestBody(action) })
     issued = result.newKey
+    paired = result.pairedKeyId
   })
   if (!done) return
 
   active.value = null
+  // 送出前另一把的狀態可能已經改變；沒停成功要講明，不能讓人以為兩把都擋住了。
+  if (action === 'suspend' && partner.data.value && scope.value === 'pair' && !paired) {
+    partnerMissed.value = true
+    return
+  }
   if (issued) emit('rotated', issued)
   else emit('changed')
 }
@@ -251,5 +265,23 @@ async function run() {
         label="我了解撤銷無法復原"
       />
     </FormModal>
+    <UModal
+      v-if="partnerMissed"
+      :open="true"
+      title="只暫停了這一把"
+      description="另一把的狀態剛才已經改變，沒有被這次操作暫停。請查看它目前的狀態，需要時再單獨處理。"
+      @update:open="acknowledgeMissed"
+    >
+      <template #body>
+        <div class="flex justify-end">
+          <UButton
+            color="neutral"
+            @click="acknowledgeMissed"
+          >
+            知道了
+          </UButton>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

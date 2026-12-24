@@ -441,6 +441,27 @@ test.describe('暫停輪替中的金鑰', () => {
     await expect(rowOf(page, successor.keyId)).toContainText('已暫停')
   })
 
+  test('選了兩把，但另一把在送出前狀態已改變：明講只停了一把', async ({ page }) => {
+    await openKeys(page)
+    const { old, successor } = await seedKey(page, 'pair-missed', true)
+    await page.getByRole('button', { name: '查詢' }).click()
+    await rowOf(page, old.keyId).getByRole('button', { name: '暫停' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('radio', { name: '兩把都暫停' }).click()
+    await dialog.getByRole('textbox', { name: '原因' }).fill('金鑰外洩')
+    const revoked = await page.request.post(`/api/bff/tenants/${tenantId}/keys/${successor.keyId}/revoke`, {
+      headers: { origin: new URL(page.url()).origin }, data: { reason: '別人先處理了' },
+    })
+    expect(revoked.ok()).toBe(true)
+    await dialog.getByRole('button', { name: '確認暫停' }).click()
+
+    await expect(dialog).toContainText('只暫停了這一把')
+    await dialog.getByRole('button', { name: '知道了' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(rowOf(page, old.keyId)).toContainText('已暫停')
+    await expect(rowOf(page, successor.keyId)).toContainText('已撤銷')
+  })
+
   test('從新的那把（明細頁）：只暫停這一把', async ({ page }) => {
     await openKeys(page)
     const { old, successor } = await seedKey(page, 'pair-from-new', true)
