@@ -6,7 +6,8 @@ namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 
 /// <summary>
 /// Shared Tenant / Consumer seeding for Given steps; callers own SaveChangesAsync. Idempotent: seeding a
-/// key brings its tenant and consumer along, and a step may name them again.
+/// key brings its tenant and consumer along, and a step may name them again. Raises no events: only what the
+/// scenario does may show up in the outbox.
 /// </summary>
 public static class TenantSeeding
 {
@@ -27,6 +28,7 @@ public static class TenantSeeding
             tenant.Suspend("seed", DateTimeOffset.UtcNow);
         }
 
+        tenant.ClearDomainEvents();
         return tenant;
     }
 
@@ -41,6 +43,7 @@ public static class TenantSeeding
             db.Consumers.Add(consumer);
         }
 
+        consumer.ClearDomainEvents();
         return consumer;
     }
 }
