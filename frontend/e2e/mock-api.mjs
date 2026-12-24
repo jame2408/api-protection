@@ -60,6 +60,11 @@ const audit = [{
   context: { sourceIp: '203.0.113.42', userAgent: 'fake-agent', requestId: 'req-fake' },
   correlationId: 'corr-fake', occurredAt: iso(-day),
 }]
+const platformAudit = [{
+  ...audit[0], eventId: '88888888-8888-4888-8888-888888888889', tenantId: 'platform',
+  action: 'PLATFORM_SETTINGS_CHANGED', resourceType: 'PlatformSettings', resourceId: 'platform', reason: null,
+  snapshotBefore: { maxGracePeriodDays: 7 }, snapshotAfter: { maxGracePeriodDays: 14 },
+}]
 const policy = {
   policyId: '55555555-5555-4555-8555-555555555555', ipAllowlist: ['192.168.1.0/24'],
   rateLimitConfig: { quotaLimit: 10000, quotaPeriod: 'PT1H', rateLimit: 100, burstLimit: 150 },
@@ -350,6 +355,7 @@ createServer(async (request, response) => {
     })
     return response.end('eventId,action\nfake,KEY_CREATED\n')
   }
+  if (path.endsWith('/tenants/platform/audit-logs')) return send(response, 200, page(platformAudit))
   if (path.endsWith('/audit-logs')) return send(response, 200, page(audit))
   if (path.endsWith('/consumers') && method === 'GET') return send(response, 200, page(consumers))
   if (path.match(/^\/tenants\/[^/]+(\/consumers\/[^/]+)?\/keys$/) && method === 'GET') {

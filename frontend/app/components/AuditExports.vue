@@ -2,6 +2,8 @@
 import { toApiError } from '~~/shared/utils/errors'
 import type { AuditExport } from '~/utils/models'
 
+const props = defineProps<{ tenant?: string }>()
+
 const { path } = useTenant()
 const api = useApi()
 const { forget } = useAuth()
@@ -13,7 +15,7 @@ const lookupId = ref('')
 
 const STATUS: Record<string, string> = { Processing: '處理中', Completed: '已完成', Failed: '失敗', Expired: '已過期' }
 
-const href = (id: string) => `/api/bff${path(`/audit-logs/exports/${encodeURIComponent(id)}`)}`
+const href = (id: string) => `/api/bff${path(`/audit-logs/exports/${encodeURIComponent(id)}`, props.tenant)}`
 
 async function request() {
   const timeFrom = toIso(range.timeFrom)
@@ -23,7 +25,7 @@ async function request() {
   else if (timeFrom > timeTo) check = '起始時間不可晚於結束時間。'
 
   await form.submit(check, async () => {
-    const job = await api<AuditExport>(path('/audit-logs/export'), {
+    const job = await api<AuditExport>(path('/audit-logs/export', props.tenant), {
       method: 'POST', body: { timeFrom, timeTo, format: range.format },
     })
     jobs.value = [job, ...jobs.value]

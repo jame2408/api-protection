@@ -174,6 +174,20 @@ test('稽核匯出：要求、查狀態、下載', async ({ page }) => {
   expect((await download).suggestedFilename()).toBe('audit-exp-fake-0001.csv')
 })
 
+test('平台角色能查平台層級的稽核，租戶角色看不到這個選項', async ({ page, context }) => {
+  await login(page, { role: 'SecurityAdmin' })
+  await page.goto('/audit')
+  await page.getByLabel('紀錄範圍').click()
+  await page.getByRole('option', { name: /^平台/ }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: '修改平台設定' })).toBeVisible()
+
+  await context.clearCookies()
+  await login(page)
+  await page.goto('/audit')
+  await expect(page.getByLabel('操作類型')).toBeVisible()
+  await expect(page.getByLabel('紀錄範圍')).toHaveCount(0)
+})
+
 test('API 不接受的 token 與 System 角色無法登入', async ({ page }) => {
   await page.goto('/login')
   const box = page.getByRole('textbox', { name: 'JWT' })

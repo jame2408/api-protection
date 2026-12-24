@@ -20,7 +20,7 @@ export function useTenant() {
     localStorage.setItem(STORAGE_KEY, id)
   }
 
-  const path = (suffix: string) => `/tenants/${encodeURIComponent(tenantId.value ?? '')}${suffix}`
+  const path = (suffix: string, id = tenantId.value ?? '') => `/tenants/${encodeURIComponent(id)}${suffix}`
 
   return { tenantId, restore, select, path }
 }

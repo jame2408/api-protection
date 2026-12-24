@@ -82,10 +82,10 @@ export function checkRateLimit(input: RateLimitInput): string | null {
   return input.burstLimit < input.rateLimit ? '突發容忍量不可小於速率上限。' : null
 }
 
-/** 寬限期以小時輸入，送出時轉成 ISO 8601 duration。 */
 /** 平台設定可設的最大值；取不到設定時只擋超過它的輸入。 */
 export const MAX_GRACE_DAYS = 365
 
+/** 寬限期以小時輸入，送出時轉成 ISO 8601 duration。 */
 export function checkGraceHours(hours: number, maxDays?: number): string | null {
   const max = (maxDays ?? MAX_GRACE_DAYS) * 24
   if (Number.isInteger(hours) && hours >= 1 && hours <= max) return null
