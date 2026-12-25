@@ -1,5 +1,4 @@
 using ApiKeyManagement.Audit.Domain;
-using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
@@ -14,16 +13,13 @@ public sealed class RetentionOptions
     public const string SectionName = "Retention";
 
     public int Days { get; set; } = 30;
-
-    /// <summary>Dead letters nothing will retry any more, counted from when they were dead-lettered.</summary>
-    public int AbandonedDays { get; set; } = 90;
 }
 
 /// <summary>
-/// Purges delivery bookkeeping and expired export files. Messages still awaiting delivery stay;
-/// abandoned ones are kept longer for someone to act on; audit entries are never purged, security
-/// events and resolved security event alerts are kept as long as the platform setting says. Also
-/// resolves security event alerts that went quiet.
+/// Purges delivery bookkeeping and expired export files. An event that never reached the broker stays,
+/// abandoned or not: every domain event belongs to the audit log. Audit entries are never purged,
+/// security events and resolved security event alerts are kept as long as the platform setting says.
+/// Also resolves security event alerts that went quiet.
 /// </summary>
 public sealed class DataRetention(
     AppDbContext db, TimeProvider clock, IOptions<RetentionOptions> options, IPlatformSettingsReader settings)
@@ -39,11 +35,6 @@ public sealed class DataRetention(
 
         await db.OutboxMessages
             .Where(m => m.ProcessedAt < cutoff)
-            .ExecuteDeleteAsync(cancel);
-        var abandonedCutoff = clock.GetUtcNow().ToUniversalTime().AddDays(-options.Value.AbandonedDays);
-        await db.OutboxMessages
-            .Where(m => m.ProcessedAt == null && m.DeadLetteredAt < abandonedCutoff
-                        && m.LastError != null && m.LastError.StartsWith(OutboxRelay.AbandonedPrefix))
             .ExecuteDeleteAsync(cancel);
         await db.ProcessedEvents
             .Where(e => e.ProcessedAt < cutoff)

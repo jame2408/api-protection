@@ -16,10 +16,14 @@ public static class SecurityEventTypes
     public const string RateLimited = "RATE_LIMITED";
     public const string ConsoleLogout = "CONSOLE_LOGOUT";
 
+    /// <summary>Someone read records about other people; the reason says which.</summary>
+    public const string AuditAccessed = "AUDIT_ACCESSED";
+
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         TokenRejected, RoleDenied, CrossTenantDenied, CrossTenantAccess, ApiKeyRejected, SignatureRejected,
         ConsoleLoginSucceeded, RateLimited, ConsoleLogout,
+        AuditAccessed,
     };
 }
 

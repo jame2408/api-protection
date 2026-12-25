@@ -408,6 +408,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.HasIndex(new[] { "Sequence" }, "IX_OutboxMessages_Pending")
                         .HasFilter("\"ProcessedAt\" IS NULL AND \"DeadLetteredAt\" IS NULL");
 
+                    b.HasIndex(new[] { "Sequence" }, "IX_OutboxMessages_Unsent")
+                        .HasFilter("\"ProcessedAt\" IS NULL");
+
                     b.ToTable("OutboxMessages", (string)null);
                 });
 
