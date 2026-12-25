@@ -1,9 +1,11 @@
 # 建置脈絡是 repo 根目錄：
 #   docker build -f backend/Dockerfile .                       # API（預設 target）
 #   docker build -f backend/Dockerfile --target migrations .   # migration
-# 版本固定；SDK 與 global.json 一起調整，runtime 跟著安全性更新調整。
-ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0.201
-ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra
+# 版本與內容都固定（tag 給人讀，實際以 digest 為準）；SDK 與 global.json 一起調整，runtime 跟著安全性更新調整。
+# 同一個 tag 重新發佈不會自動拿到。每週的 security-scan 轉紅，或發佈修正版時，改 tag 並換上多架構的 digest：
+#   docker buildx imagetools inspect <image>:<tag>     # 取最上面的 Digest（index），不是單一平台的
+ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0.201@sha256:127d7d4d601ae26b8e04c54efb37e9ce8766931bded0ee59fcd799afd21d6850
+ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra@sha256:d423e62cc92855b5bfcd0ddde7d03d11731d5e689ec82f7e93a1756302a400a8
 
 FROM ${SDK_IMAGE} AS restore
 WORKDIR /src

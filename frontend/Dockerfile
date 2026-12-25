@@ -1,5 +1,6 @@
-# 版本固定；升版時與 .nvmrc 一起調整。
-FROM node:24.24.0-alpine3.25 AS build
+# 版本與內容都固定（tag 給人讀，實際以 digest 為準）；升版時與 .nvmrc 一起調整，兩個 FROM 一起換。
+# 新 digest：docker buildx imagetools inspect node:<tag>，取最上面的 Digest（多架構 index）。
+FROM node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 # postinstall 需要完整原始碼，先略過，build 時 Nuxt 會自行 prepare。
@@ -7,7 +8,7 @@ RUN npm ci --ignore-scripts
 COPY . .
 RUN npm run build
 
-FROM node:24.24.0-alpine3.25
+FROM node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 # 套用 Alpine 已發佈的安全性更新：Node 的 base image 常晚幾天才重建。
