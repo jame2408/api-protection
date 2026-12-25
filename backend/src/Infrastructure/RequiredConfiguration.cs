@@ -21,11 +21,14 @@ public static class RequiredConfiguration
 
     public const string AllowDevelopmentSecretsKey = "Security:AllowDevelopmentSecrets";
 
+    private const string PreviousPepperKey = "ApiKeyHashing:PreviousPepper";
+
     // appsettings.Development.json 公開在版本庫裡的值（解碼後的 SHA-256）。
     private static readonly (string Key, string Digest)[] PublishedSecrets =
     [
         ("Jwt:SigningKey", "A68F0B6825382ADCF69198BA3872D065EFC0BF27BE905CA748A00BAF47462A6F"),
         ("ApiKeyHashing:Pepper", "2D466CA336E6E5249E0BBAE77BCECF1B1FB8A1697054110273844D0172AD60E8"),
+        (PreviousPepperKey, "2D466CA336E6E5249E0BBAE77BCECF1B1FB8A1697054110273844D0172AD60E8"),
     ];
 
     private const string LegacySystemRoleKey = "Jwt:AcceptLegacySystemRole";
@@ -69,6 +72,7 @@ public static class RequiredConfiguration
             .Concat(ForwardLimitProblems(configuration))
             .Concat(AllowedAuthorityProblems(configuration))
             .Concat(PositiveNumberProblems(configuration))
+            .Concat(PreviousPepperProblems(configuration))
             .Concat(PublishedSecretProblems(configuration, isDevelopment))
             .ToList();
 
@@ -82,10 +86,18 @@ public static class RequiredConfiguration
     /// <summary>What a non-development deployment should know about itself; keys only, never values.</summary>
     public static IReadOnlyList<string> Warnings(IConfiguration configuration, bool isDevelopment)
     {
-        if (isDevelopment)
-            return [];
-
         var warnings = new List<string>();
+
+        // 開發環境也提醒：換完忘了移除，舊 pepper 就一直有效。
+        if (!string.IsNullOrWhiteSpace(configuration[PreviousPepperKey]))
+        {
+            warnings.Add($"\"{PreviousPepperKey}\" is set: keys hashed with it are still accepted; remove it once "
+                         + "GET /api/v1/admin/pepper-usage reports no key left on it");
+        }
+
+        if (isDevelopment)
+            return warnings;
+
         var published = PublishedSecretsIn(configuration).ToList();
         if (published.Count > 0)
         {
@@ -148,6 +160,23 @@ public static class RequiredConfiguration
             .Where(secret => configuration[secret.Key] is { } value && IsKey(value)
                 && Convert.ToHexString(SHA256.HashData(Convert.FromBase64String(value))) == secret.Digest)
             .Select(secret => secret.Key);
+
+    // 選填。和目前的相同代表換錯了值：舊金鑰會立刻全部失效。
+    private static IEnumerable<string> PreviousPepperProblems(IConfiguration configuration)
+    {
+        if (configuration[PreviousPepperKey] is not { } previous || string.IsNullOrWhiteSpace(previous))
+            yield break;
+
+        if (!IsKey(previous))
+        {
+            yield return $"\"{PreviousPepperKey}\" (expected Base64 of at least 32 bytes)";
+        }
+        else if (configuration["ApiKeyHashing:Pepper"] is { } current && IsKey(current)
+                 && Convert.FromBase64String(current).AsSpan().SequenceEqual(Convert.FromBase64String(previous)))
+        {
+            yield return $"\"{PreviousPepperKey}\" (expected a different value from \"ApiKeyHashing:Pepper\")";
+        }
+    }
 
     // ADR-036 §1：OIDC 與對稱金鑰二擇一；並存時對稱金鑰就是繞過 IdP 的後門。
     private static IEnumerable<string> JwtProblems(IConfiguration configuration, bool isDevelopment)

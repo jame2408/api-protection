@@ -55,6 +55,13 @@ spec:
                 secretKeyRef:
                   name: apikeymgmt-api
                   key: ApiKeyHashing__Pepper
+            # 只在更換 pepper 期間放進 Secret（docs/design/api-spec.md §3.2.13）。
+            - name: ApiKeyHashing__PreviousPepper
+              valueFrom:
+                secretKeyRef:
+                  name: apikeymgmt-api
+                  key: ApiKeyHashing__PreviousPepper
+                  optional: true
             - name: Jwt__SigningKey
               valueFrom:
                 secretKeyRef:

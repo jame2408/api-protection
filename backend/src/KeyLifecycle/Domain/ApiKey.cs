@@ -36,6 +36,12 @@ public class ApiKey : AggregateRoot<Guid>
     /// <summary>Null on signature keys.</summary>
     public string? KeyHash { get; private set; }
 
+    /// <summary>
+    /// Which pepper <see cref="KeyHash"/> was computed with. Null on signature keys and on keys created
+    /// before it was stored.
+    /// </summary>
+    public string? PepperVersion { get; private set; }
+
     /// <summary>DER SubjectPublicKeyInfo of a signature key; the private key never reaches the system.</summary>
     public byte[]? PublicKeySpki { get; private set; }
 
@@ -119,6 +125,7 @@ public class ApiKey : AggregateRoot<Guid>
         key.CredentialType = CredentialType.Bearer;
         key.KeyPrefix = prefix;
         key.KeyHash = keyHash;
+        key.PepperVersion = hasher.PepperVersion;
         key.KeyLastFour = rawKey[^4..];
         key.RecordCreated();
 

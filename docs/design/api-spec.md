@@ -1083,6 +1083,28 @@ OIDC 模式另有：
 
 ---
 
+#### 3.2.13 GET /admin/pepper-usage — 還有多少金鑰停在舊的 pepper
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | `PlatformAdmin`、`SecurityAdmin` |
+
+金鑰雜湊用的 pepper 可以更換：`ApiKeyHashing:Pepper` 是目前的，`ApiKeyHashing:PreviousPepper`（選填）是上一個。新金鑰一律用目前的；驗證與洩漏通報先用目前的查，查不到且設有上一個才再查一次（該期間無效金鑰與舊金鑰各多一次查詢）。沒有原文就算不出新雜湊，舊金鑰不會自動轉換：持有者要輪替或重新建立金鑰，之後才能移除 `PreviousPepper`。移除後仍停在舊 pepper 的金鑰一律回 `KEY_NOT_FOUND`。
+
+**Response `200 OK`：**
+
+```json
+{
+  "previousPepperConfigured": true,
+  "keysNotOnCurrentPepper": 3,
+  "tenants": [{ "tenantId": "acme", "keys": 3 }]
+}
+```
+
+只計算仍可使用（未撤銷、未到期）的 Bearer 金鑰；簽章金鑰不使用 pepper。`keysNotOnCurrentPepper` 為 0 即可移除上一個 pepper。
+
+---
+
 ### 3.3 Access Policy
 
 > **BC 對照**：[Access Policy Detailed Design](../detailed-design/access-policy.md)
@@ -2144,6 +2166,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Q: SearchTenantKeys | GET | /tenants/{tenantId}/keys | ✅ |
 | Q: ListScopes | GET | /scopes | ✅ |
 | RevokeLeakedKeys | POST | /internal/security/leaked-keys | ❌ 內部端點（§3.2.9） |
+| Q: GetPepperUsage | GET | /admin/pepper-usage | ✅（§3.2.13） |
 
 ### 5.3 Access Policy
 
@@ -2213,10 +2236,10 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | 分類 | Endpoint 數 |
 |:-----|:-----------|
 | Tenant Management | 9 |
-| Key Lifecycle | 12 |
+| Key Lifecycle | 13 |
 | Access Policy | 3 |
 | Monitoring & Detection | 12 |
 | Audit & Compliance | 7 |
 | Team Access | 19 |
 | Data Plane (Internal) | 1 |
-| **總計** | **63** |
+| **總計** | **64** |

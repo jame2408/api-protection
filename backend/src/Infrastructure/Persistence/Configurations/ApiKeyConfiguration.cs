@@ -26,6 +26,7 @@ public class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
         builder.Property(k => k.CredentialType).IsRequired().HasConversion<string>().HasMaxLength(20);
         builder.Property(k => k.KeyPrefix).HasMaxLength(100);
         builder.Property(k => k.KeyHash).HasMaxLength(200);
+        builder.Property(k => k.PepperVersion).HasMaxLength(16);
         builder.Property(k => k.PublicKeyThumbprint).HasMaxLength(43);
         // 含已撤銷的金鑰：同一租戶不能再次登記同一把公鑰。
         builder.HasIndex(k => new { k.TenantId, k.PublicKeyThumbprint }).IsUnique();

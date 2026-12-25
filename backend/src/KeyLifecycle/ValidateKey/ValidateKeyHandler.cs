@@ -44,6 +44,12 @@ public class ValidateKeyHandler(
         // 查找的呼叫路徑，比對本身仍是恆定時間）。禁止任何地方用 string == 比對雜湊。
         var computedHash = hasher.ComputeHash(command.ApiKey);
         var view = await reader.FindByHashAsync(computedHash, cancel);
+        // 換 pepper 期間才有上一個：沒設時不多算雜湊、不多查。
+        if (view is null && hasher.ComputePreviousHash(command.ApiKey) is { } previousHash)
+        {
+            computedHash = previousHash;
+            view = await reader.FindByHashAsync(computedHash, cancel);
+        }
 
         if (view is null || !view.Key.MatchesHash(computedHash))
         {

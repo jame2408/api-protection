@@ -76,6 +76,13 @@ public class RevokeLeakedKeysHandler(
 
         var hash = hasher.ComputeHash(rawKey);
         var key = await keyRepository.GetByKeyHashAsync(hash, cancel);
+        // 外洩的可能是換 pepper 之前發出的金鑰。
+        if (key is null && hasher.ComputePreviousHash(rawKey) is { } previousHash)
+        {
+            hash = previousHash;
+            key = await keyRepository.GetByKeyHashAsync(hash, cancel);
+        }
+
         List<ApiKey> found =
             key is { Status: not (ApiKeyStatus.Revoked or ApiKeyStatus.Expired) } && key.MatchesHash(hash)
                 ? [key]

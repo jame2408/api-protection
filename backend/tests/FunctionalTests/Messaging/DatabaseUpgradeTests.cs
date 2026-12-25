@@ -46,6 +46,8 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
         tenant.Name.Should().Be("tenant-old");
         tenant.CreatedAt.Year.Should().BeGreaterThan(2000);
         (await db.Consumers.AsNoTracking().SingleAsync()).Name.Should().Be("consumer-old");
+        // 舊列不知道用的是哪個 pepper，查詢剩餘舊金鑰時要算進去。
+        (await db.ApiKeys.AsNoTracking().ToListAsync()).Should().OnlyContain(k => k.PepperVersion == null);
         var usage = await db.ApiKeyUsage.AsNoTracking().SingleAsync();
         usage.Should().BeEquivalentTo(new { KeyId = keyId, LastUsedAt });
 

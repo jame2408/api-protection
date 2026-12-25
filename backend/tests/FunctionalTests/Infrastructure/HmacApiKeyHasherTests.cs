@@ -12,8 +12,8 @@ public class HmacApiKeyHasherTests
     private const string ValidPepperBase64 = "ZGV2ZWxvcG1lbnQtb25seS1wZXBwZXItMzJieXRlcyE="; // 32 bytes
     private const string OtherValidPepperBase64 = "ZnVuY3Rpb25hbC10ZXN0LXBlcHBlci0zMmJ5dGVzISE="; // 32 bytes
 
-    private static HmacApiKeyHasher CreateHasher(string pepperBase64)
-        => new(Options.Create(new ApiKeyHashingOptions { Pepper = pepperBase64 }));
+    private static HmacApiKeyHasher CreateHasher(string pepperBase64, string? previous = null)
+        => new(Options.Create(new ApiKeyHashingOptions { Pepper = pepperBase64, PreviousPepper = previous }));
 
     [Fact]
     public void ComputeHash_SameInputSamePepper_IsDeterministic()
@@ -64,5 +64,44 @@ public class HmacApiKeyHasherTests
         var act = () => CreateHasher(shortPepper);
 
         act.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void WithoutAPreviousPepper_ThereIsNoSecondHash_AndNothingIsAllocated()
+    {
+        var hasher = CreateHasher(ValidPepperBase64);
+        const string rawKey = "apk_tena_prod_abcdef1234567890_abcd";
+        hasher.ComputePreviousHash(rawKey);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var previous = hasher.ComputePreviousHash(rawKey);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        previous.Should().BeNull();
+        allocated.Should().Be(0);
+        hasher.HasPreviousPepper.Should().BeFalse();
+    }
+
+    [Fact]
+    public void ThePreviousHash_IsWhatThePreviousPepperProducedAsCurrent()
+    {
+        var rotated = CreateHasher(OtherValidPepperBase64, ValidPepperBase64);
+        const string rawKey = "apk_tena_prod_abcdef1234567890_abcd";
+
+        rotated.ComputePreviousHash(rawKey).Should().Be(CreateHasher(ValidPepperBase64).ComputeHash(rawKey));
+        rotated.ComputeHash(rawKey).Should().Be(CreateHasher(OtherValidPepperBase64).ComputeHash(rawKey));
+    }
+
+    [Fact]
+    public void ThePepperVersion_TellsPeppersApartWithoutRevealingThem()
+    {
+        var version = CreateHasher(ValidPepperBase64).PepperVersion;
+
+        version.Should().MatchRegex("^[0-9a-f]{16}$")
+            .And.Be(CreateHasher(ValidPepperBase64, OtherValidPepperBase64).PepperVersion)
+            .And.NotBe(CreateHasher(OtherValidPepperBase64).PepperVersion);
+        var pepper = Convert.FromBase64String(ValidPepperBase64);
+        Convert.ToHexStringLower(pepper).Should().NotContain(version);
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pepper)).Should().NotStartWith(version);
     }
 }

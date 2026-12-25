@@ -34,6 +34,22 @@ public class ApiKeyRepository(AppDbContext db) : IApiKeyRepository, IApiKeyReadR
             items.OrderByDescending(r => r.Key.CreatedAt).ThenByDescending(r => r.Key.Id).ToList(), total);
     }
 
+    public async Task<IReadOnlyList<TenantKeyCount>> CountUsableKeysOnOtherPeppersAsync(
+        string pepperVersion, DateTimeOffset now, CancellationToken cancel = default)
+    {
+        var counts = await db.ApiKeys.AsNoTracking()
+            .Where(k => k.CredentialType == CredentialType.Bearer
+                && (k.PepperVersion == null || k.PepperVersion != pepperVersion)
+                && k.Status != ApiKeyStatus.Revoked && k.Status != ApiKeyStatus.Expired
+                && k.ExpiresAt > now)
+            .GroupBy(k => k.TenantId)
+            .Select(g => new { TenantId = g.Key, Keys = g.Count() })
+            .OrderBy(c => c.TenantId)
+            .ToListAsync(cancel);
+
+        return counts.Select(c => new TenantKeyCount(c.TenantId, c.Keys)).ToList();
+    }
+
     private IQueryable<ApiKey> Matching(KeyListFilter filter)
     {
         var query = db.ApiKeys.AsNoTracking().Where(k => k.TenantId == filter.TenantId);

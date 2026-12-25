@@ -12,6 +12,8 @@ public sealed record KeyListFilter(
     string? Name = null, DateTimeOffset? ExpiresBefore = null,
     DateTimeOffset? UnusedSince = null, CredentialType? CredentialType = null);
 
+public sealed record TenantKeyCount(string TenantId, int Keys);
+
 /// <summary>Untracked reads for the query endpoints.</summary>
 public interface IApiKeyReadRepository
 {
@@ -19,4 +21,11 @@ public interface IApiKeyReadRepository
 
     Task<PageSlice<ApiKeyWithUsage>> ListAsync(
         KeyListFilter filter, PageRequest<Guid> page, CancellationToken cancel = default);
+
+    /// <summary>
+    /// Per tenant, the bearer keys that still work (not revoked or expired) but were not hashed with
+    /// <paramref name="pepperVersion"/>.
+    /// </summary>
+    Task<IReadOnlyList<TenantKeyCount>> CountUsableKeysOnOtherPeppersAsync(
+        string pepperVersion, DateTimeOffset now, CancellationToken cancel = default);
 }

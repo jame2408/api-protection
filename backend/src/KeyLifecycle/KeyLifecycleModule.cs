@@ -3,6 +3,7 @@ using ApiKeyManagement.KeyLifecycle.CreateApiKey;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.ExpireKey;
 using ApiKeyManagement.KeyLifecycle.GetKey;
+using ApiKeyManagement.KeyLifecycle.GetPepperUsage;
 using ApiKeyManagement.KeyLifecycle.ListKeys;
 using ApiKeyManagement.KeyLifecycle.ListScopes;
 using ApiKeyManagement.KeyLifecycle.LockKey;
@@ -82,6 +83,7 @@ public static class KeyLifecycleModule
         services.AddScoped<IValidateKeyHandler, ValidateKeyHandler>();
         services.AddScoped<IListKeysHandler, ListKeysHandler>();
         services.AddScoped<IGetKeyHandler, GetKeyHandler>();
+        services.AddScoped<IGetPepperUsageHandler, GetPepperUsageHandler>();
         services.AddScoped<IListScopesHandler, ListScopesHandler>();
         services.AddScoped<ISearchKeysHandler, SearchKeysHandler>();
         services.AddScoped<IGetSettingsHandler, GetSettingsHandler>();
@@ -104,6 +106,7 @@ public static class KeyLifecycleModule
         ValidateKeyEndpoint.Map(app);
         ListKeysEndpoint.Map(app);
         GetKeyEndpoint.Map(app);
+        GetPepperUsageEndpoint.Map(app);
         ListScopesEndpoint.Map(app);
         SearchKeysEndpoint.Map(app);
         SettingsEndpoints.Map(app);

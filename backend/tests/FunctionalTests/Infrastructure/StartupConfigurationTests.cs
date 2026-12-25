@@ -344,6 +344,40 @@ public class StartupConfigurationTests
             .Should().HaveCount(warned ? 1 : 0);
     }
 
+    [Theory]
+    [InlineData("secret!!")]
+    [InlineData("c2VjcmV0")]
+    [InlineData(Key32)]
+    [InlineData(PublishedPepper)]
+    public void AnUnusablePreviousPepper_StopsTheStart(string previous)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["ApiKeyHashing:PreviousPepper"] = previous };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        var message = validate.Should().Throw<InvalidOperationException>().Which.Message;
+        message.Should().Contain("ApiKeyHashing:PreviousPepper").And.NotContain(previous);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("cHJldmlvdXMtdGVzdC1rZXktbm90LWEtcmVhbC1vbmU=", true)]
+    public void APreviousPepper_IsAcceptedAndRemindsUntilItIsRemoved(string? previous, bool warned)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["ApiKeyHashing:PreviousPepper"] = previous };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().NotThrow();
+        foreach (var development in new[] { true, false })
+        {
+            RequiredConfiguration.Warnings(Build(values), development)
+                .Count(w => w.StartsWith("\"ApiKeyHashing:PreviousPepper\"", StringComparison.Ordinal))
+                .Should().Be(warned ? 1 : 0);
+        }
+    }
+
     private static Dictionary<string, string?> Jwt(string? signingKey, string? authority, string? audience)
         => new(Valid)
         {
