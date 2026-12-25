@@ -9,12 +9,18 @@ function isRemoteHttp(value: string): boolean {
   return protocol === 'http:' && !LOCAL_HOST.test(hostname)
 }
 
-export function transportCheck(config: { apiBaseUrl: string, cookieSecure: unknown, appOrigin: unknown }) {
+export function transportCheck(config: {
+  apiBaseUrl: string
+  cookieSecure: unknown
+  appOrigin: unknown
+  internalTrafficEncrypted?: unknown
+}) {
   const problems: string[] = []
   const warnings: string[] = []
   const secure = String(config.cookieSecure) !== 'false'
 
-  if (isRemoteHttp(config.apiBaseUrl)) {
+  // 與 API 的 Security__InternalTrafficEncrypted 同一件事：由 service mesh 加密時不用警告。
+  if (isRemoteHttp(config.apiBaseUrl) && String(config.internalTrafficEncrypted) !== 'true') {
     warnings.push('NUXT_API_BASE_URL 是 http：管理者的權杖以明文傳給 API，請改用 https 或由平台加密這段連線')
   }
   if (!secure) warnings.push('NUXT_COOKIE_SECURE=false：工作階段 cookie 可能經明文送出，只能用在本機測試')

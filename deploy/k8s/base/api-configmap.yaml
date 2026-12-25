@@ -9,6 +9,8 @@ metadata:
     app.kubernetes.io/component: api
 data:
   ASPNETCORE_HTTP_PORTS: "8080"
+  # API 只聽 http 時啟動會警告。啟用 ../components/api-tls，或確認流量由 service mesh 加密後設定：
+  # Security__InternalTrafficEncrypted: "true"
   # 接 IdP 時在 overlay 設定，並且不要在 Secret 放 Jwt__SigningKey（兩者互斥，見 docs/operations.md）。
   # Jwt__Authority: "https://idp.example.com/realms/apikeymgmt"
   # Jwt__Audience: "apikeymgmt-api"

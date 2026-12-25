@@ -1,0 +1,23 @@
+# API 自己提供 https（叢集內加密）。在 overlay 啟用：
+#   components:
+#     - ../../components/api-tls
+#
+# 啟用前先建立兩個物件（docs/design/api-spec.md §1.3）：
+#   Secret    apikeymgmt-api-tls（kubernetes.io/tls：tls.crt、tls.key），給 API。
+#   ConfigMap apikeymgmt-api-ca（鍵 ca.crt：簽發上面憑證的 CA），給管理介面；不含私鑰。
+# 憑證的 SAN 要包含呼叫端用的名稱：apikeymgmt-api、apikeymgmt-api.<namespace>.svc
+# 與 apikeymgmt-api.<namespace>.svc.cluster.local。
+#
+# 埠號不變（8080），Service 與 NetworkPolicy 因此不用改；這個埠改講 TLS 1.2 以上，明文連線一律失敗。
+# 呼叫 API 的其他服務（Gateway 等）要改用 https 並信任同一個 CA，切換期間舊的呼叫端會失敗。
+#
+# 憑證只在啟動時讀取：換憑證後要重啟，
+#   kubectl -n <namespace> rollout restart deployment/apikeymgmt-api
+# 換 CA 時管理介面也要重啟（先讓 ca.crt 同時放新舊兩張 CA，再換伺服器憑證）。
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - path: api-configmap-patch.yaml
+  - path: api-deployment-patch.yaml
+  - path: web-configmap-patch.yaml
+  - path: web-deployment-patch.yaml

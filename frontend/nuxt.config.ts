@@ -24,6 +24,8 @@ export default defineNuxtConfig({
     // NUXT_ALLOW_DEVELOPMENT_SECRETS=true：本機 compose 用公開的開發值啟動。
     allowDevelopmentSecrets: '',
     cookieSecure: !import.meta.dev,
+    // NUXT_INTERNAL_TRAFFIC_ENCRYPTED=true：到 API 的 http 連線由平台加密（service mesh），不警告。
+    internalTrafficEncrypted: '',
     // NUXT_APP_ORIGIN：OIDC 模式必填，redirect_uri 由它組出。
     appOrigin: '',
     // NUXT_OIDC_*：設定 issuer 即停用貼 token 登入。claim 名稱需與 API 的 Jwt:Claims:* 一致。

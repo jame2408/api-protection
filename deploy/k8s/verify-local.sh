@@ -502,12 +502,100 @@ check_takeover() {
     fi
 }
 
+# issue_certificate <序號>：同一個 CA 簽發 API 的伺服器憑證。
+issue_certificate() {
+    local dir="$WORKDIR/tls" name=apikeymgmt-api
+    openssl req -newkey rsa:2048 -nodes -subj "/CN=$name" -keyout "$dir/tls-$1.key" -out "$dir/tls-$1.csr" 2>/dev/null
+    printf 'subjectAltName=DNS:%s,DNS:%s.%s.svc,DNS:%s.%s.svc.cluster.local\nextendedKeyUsage=serverAuth\n' \
+        "$name" "$name" "$NS" "$name" "$NS" > "$dir/san.cnf"
+    openssl x509 -req -in "$dir/tls-$1.csr" -CA "$dir/ca.crt" -CAkey "$dir/ca.key" -set_serial "$1" \
+        -days 2 -extfile "$dir/san.cnf" -out "$dir/tls-$1.crt" 2>/dev/null
+}
+
+tls_secret() {
+    kc create secret tls apikeymgmt-api-tls --cert="$WORKDIR/tls/tls-$1.crt" --key="$WORKDIR/tls/tls-$1.key" \
+        --dry-run=client -o yaml | kc apply -f -
+}
+
+# tls_curl <curl 參數...>：信任測試 CA 的呼叫端，輸出 HTTP 狀態碼（連不上為 000）。
+tls_curl() {
+    kc exec k-client -- curl -s -m 10 -o /dev/null -w '%{http_code}' --cacert /tmp/ca.crt "$@" || true
+}
+
+served_serial() {
+    kc exec k-client -- curl -s -m 10 -o /dev/null -w '%{certs}' --cacert /tmp/ca.crt https://apikeymgmt-api:8080/health/live \
+        | grep -i -m1 '^serial number'
+}
+
+expect() {
+    echo "$1: ${3}（預期 ${2}）"
+    [[ "$3" == "$2" ]] || die "$1 結果不符"
+}
+
+# 放在最後：啟用後叢集就停在 https。
+check_api_tls() {
+    say "api-tls component：API 改提供 https"
+    mkdir -p "$WORKDIR/tls"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=apikeymgmt-test-ca \
+        -addext basicConstraints=critical,CA:TRUE \
+        -keyout "$WORKDIR/tls/ca.key" -out "$WORKDIR/tls/ca.crt" 2>/dev/null
+    issue_certificate 1001
+    tls_secret 1001
+    kc create configmap apikeymgmt-api-ca --from-file=ca.crt="$WORKDIR/tls/ca.crt" --dry-run=client -o yaml \
+        | kc apply -f -
+    kc apply -k deploy/k8s/overlays/local-tls
+    wait_rollouts
+    kc get pods -o wide
+    kc exec -i k-client -- sh -c 'cat > /tmp/ca.crt' < "$WORKDIR/tls/ca.crt"
+
+    local url=https://apikeymgmt-api:8080 reply token cookie_jar=/tmp/cookies
+    expect "https 健康檢查" 200 "$(tls_curl "$url/health/ready")"
+    expect "不信任該 CA 的呼叫端" 000 \
+        "$(kc exec k-client -- curl -s -m 10 -o /dev/null -w '%{http_code}' "$url/health/live" || true)"
+    expect "明文 http" 000 "$(probe_http "$NS" k-client)"
+    expect "TLS 1.2" 200 "$(tls_curl --tlsv1.2 --tls-max 1.2 "$url/health/live")"
+    expect "TLS 1.3" 200 "$(tls_curl --tlsv1.3 "$url/health/live")"
+    # SECLEVEL=0 讓用戶端願意送出舊版握手，被拒才是伺服器的決定。
+    expect "TLS 1.1" 000 \
+        "$(tls_curl --tlsv1.1 --tls-max 1.1 --ciphers 'DEFAULT@SECLEVEL=0' "$url/health/live")"
+
+    reply=$(kc exec k-client -- sh -c 'curl -sS -m 5 --cacert /tmp/ca.crt -X POST https://apikeymgmt-api:8080/api/internal/v1/validate-key -H "Authorization: Bearer $(cat /tmp/token)" -H "Content-Type: application/json" -d @/tmp/body')
+    echo "validate-key: ${reply:0:60}..."
+    [[ "$reply" == *'"valid":true'* ]] || die "https 上 validate-key 未回 valid"
+
+    say "管理介面經 https 呼叫 API"
+    token=$(mint PlatformAdmin)
+    reply=$(kc exec k-client -- curl -sS -m 10 -i -c "$cookie_jar" http://apikeymgmt-web:3000/api/auth/login \
+        -H 'Origin: http://apikeymgmt-web:3000' -H 'Content-Type: application/json' -d "{\"token\":\"$token\"}")
+    echo "$reply" | grep -q '^HTTP/1.1 200' || die "管理介面登入失敗"
+    # cookie 標了 secure，而叢集內是 http 直連：自己帶上。
+    reply=$(kc exec k-client -- sh -c 'curl -sS -m 10 -i http://apikeymgmt-web:3000/api/bff/admin/tenants \
+        -H "Cookie: $(awk "NF >= 7 { printf \"%s=%s; \", \$6, \$7 }" "$0")"' "$cookie_jar")
+    echo "$reply" | head -1
+    echo "$reply" | grep -q '^HTTP/1.1 200' || die "管理介面連不到 https 的 API"
+    echo "$reply" | grep -q '"name":"Verify"' || die "回應不是 API 的租戶清單"
+
+    say "換憑證要重啟才生效"
+    local before after
+    before=$(served_serial)
+    issue_certificate 2002
+    tls_secret 2002
+    sleep 90
+    expect "重啟前的憑證序號" "$before" "$(served_serial)"
+    kc rollout restart deployment/apikeymgmt-api
+    kc rollout status deployment/apikeymgmt-api --timeout=240s
+    after=$(served_serial)
+    echo "重啟後的憑證序號: $after"
+    [[ -n "$after" && "$after" != "$before" ]] || die "重啟後仍是舊憑證"
+}
+
 delete_cluster() {
     # 只刪這個 WORKDIR 建立的叢集。
     [[ -f "$WORKDIR/owned" ]] || return 0
     say "刪除叢集 $CLUSTER"
     "$KIND" delete cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG_FILE"
     rm -f "$WORKDIR/owned" "$WORKDIR/secrets.env"
+    rm -rf "$WORKDIR/tls"
 }
 
 mkdir -p "$WORKDIR"
@@ -536,4 +624,5 @@ check_probes
 check_rolling_update
 check_pdb
 check_takeover
+check_api_tls
 say "全部通過"

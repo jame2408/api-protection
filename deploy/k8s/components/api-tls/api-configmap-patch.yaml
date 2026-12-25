@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apikeymgmt-api
+data:
+  # 空字串蓋掉 image 內建的 http 埠；端點只剩下面這一個。
+  ASPNETCORE_HTTP_PORTS: ""
+  Kestrel__Endpoints__Https__Url: "https://+:8080"
+  Kestrel__Endpoints__Https__Certificate__Path: "/tls/tls.crt"
+  Kestrel__Endpoints__Https__Certificate__KeyPath: "/tls/tls.key"
+  Kestrel__Endpoints__Https__SslProtocols__0: "Tls12"
+  Kestrel__Endpoints__Https__SslProtocols__1: "Tls13"

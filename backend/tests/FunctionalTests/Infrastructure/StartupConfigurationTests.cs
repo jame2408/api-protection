@@ -378,6 +378,43 @@ public class StartupConfigurationTests
         }
     }
 
+    /// <summary>Kestrel's own precedence: configured endpoints, then urls, then the port lists.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(true, "urls=http://+:8080")]
+    [InlineData(true, "http_ports=8080")]
+    [InlineData(true, "Kestrel:Endpoints:Api:Url=http://+:8080", "urls=https://+:8443")]
+    [InlineData(true, "urls=http://+:8080", "Security:InternalTrafficEncrypted=false")]
+    [InlineData(false, "urls=http://+:8080", "Security:InternalTrafficEncrypted=true")]
+    [InlineData(false, "urls=https://+:8443")]
+    [InlineData(false, "urls=http://+:8080;HTTPS://+:8443")]
+    [InlineData(false, "https_ports=8443", "http_ports=")]
+    [InlineData(false, "Kestrel:Endpoints:Https:Url=https://+:8080", "http_ports=8080")]
+    public void ListeningOnPlainHttpOnly_IsWarnedAboutOutsideDevelopment(bool warned, params string[] settings)
+    {
+        var values = new Dictionary<string, string?>(Valid);
+        foreach (var setting in settings)
+            values[setting.Split('=', 2)[0]] = setting.Split('=', 2)[1];
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().NotThrow();
+        RequiredConfiguration.Warnings(Build(values), isDevelopment: false)
+            .Count(w => w.Contains("Security:InternalTrafficEncrypted", StringComparison.Ordinal))
+            .Should().Be(warned ? 1 : 0);
+        RequiredConfiguration.Warnings(Build(values), isDevelopment: true).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AnUnusableInternalTrafficSwitch_IsRejected()
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["Security:InternalTrafficEncrypted"] = "mesh" };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().Throw<InvalidOperationException>().WithMessage("*\"Security:InternalTrafficEncrypted\"*");
+    }
+
     private static Dictionary<string, string?> Jwt(string? signingKey, string? authority, string? audience)
         => new(Valid)
         {

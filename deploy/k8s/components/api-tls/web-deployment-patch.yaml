@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apikeymgmt-web
+spec:
+  template:
+    spec:
+      containers:
+        - name: web
+          volumeMounts:
+            - name: api-ca
+              mountPath: /ca
+              readOnly: true
+      volumes:
+        - name: api-ca
+          configMap:
+            name: apikeymgmt-api-ca

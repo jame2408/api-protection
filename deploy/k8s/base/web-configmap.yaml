@@ -6,7 +6,10 @@ metadata:
     app.kubernetes.io/name: apikeymgmt
     app.kubernetes.io/component: web
 data:
+  # 叢集內要加密就啟用 ../components/api-tls；由 service mesh 加密時改設下面這個，
+  # API 的 ConfigMap 也要設 Security__InternalTrafficEncrypted: "true"。
   NUXT_API_BASE_URL: "http://apikeymgmt-api:8080"
+  # NUXT_INTERNAL_TRAFFIC_ENCRYPTED: "true"
   # 接 IdP 時在 overlay 設定（docs/operations.md「身分提供者（OIDC）」，另需放行到 IdP 的 egress）。
   # NUXT_OIDC_ISSUER: "https://idp.example.com/realms/apikeymgmt"
   # NUXT_OIDC_CLIENT_ID: "apikeymgmt-web"

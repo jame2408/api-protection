@@ -37,8 +37,11 @@ public static class RequiredConfiguration
 
     private const string AccessTokenTypeKey = "Jwt:RequireAccessTokenType";
 
+    private const string InternalTrafficEncryptedKey = "Security:InternalTrafficEncrypted";
+
     // 選填的開關。
-    private static readonly string[] Switches = [LegacySystemRoleKey, ManagementRateLimitKey, AccessTokenTypeKey];
+    private static readonly string[] Switches =
+        [LegacySystemRoleKey, ManagementRateLimitKey, AccessTokenTypeKey, InternalTrafficEncryptedKey];
 
     private const string KnownNetworksKey = "ForwardedHeaders:KnownNetworks";
 
@@ -119,6 +122,13 @@ public static class RequiredConfiguration
                          + "set \"Jwt:Authority\" to use an identity provider");
         }
 
+        if (!ListensOnHttps(configuration)
+            && !string.Equals(configuration[InternalTrafficEncryptedKey], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            warnings.Add("the API listens on plain http only: tokens and API keys cross the network unencrypted; "
+                         + $"serve https or, if a service mesh encrypts the traffic, set \"{InternalTrafficEncryptedKey}\"");
+        }
+
         if (!ManagementRateLimitEnabled(configuration))
             warnings.Add($"\"{ManagementRateLimitKey}\" is false: the management API accepts any request rate");
 
@@ -147,6 +157,23 @@ public static class RequiredConfiguration
 
         return warnings;
     }
+
+    // 依 Kestrel 的優先順序：有設定端點就只看端點，否則 urls，最後才是 HTTPS_PORTS。
+    private static bool ListensOnHttps(IConfiguration configuration)
+    {
+        var endpoints = configuration.GetSection("Kestrel:Endpoints").GetChildren()
+            .Select(endpoint => endpoint["Url"])
+            .ToList();
+        if (endpoints.Count > 0)
+            return endpoints.Any(IsHttpsAddress);
+
+        return configuration["urls"] is { Length: > 0 } urls
+            ? urls.Split(';').Any(IsHttpsAddress)
+            : !string.IsNullOrWhiteSpace(configuration["https_ports"]);
+    }
+
+    private static bool IsHttpsAddress(string? address)
+        => address?.TrimStart().StartsWith("https://", StringComparison.OrdinalIgnoreCase) == true;
 
     private static IEnumerable<string> PublishedSecretProblems(IConfiguration configuration, bool isDevelopment)
         => isDevelopment || string.Equals(

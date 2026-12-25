@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apikeymgmt-api
+spec:
+  template:
+    spec:
+      securityContext:
+        fsGroup: 1654
+      containers:
+        - name: api
+          startupProbe:
+            httpGet:
+              scheme: HTTPS
+          livenessProbe:
+            httpGet:
+              scheme: HTTPS
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: apikeymgmt-api-tls
+            # 私鑰只給 API 的群組讀。
+            defaultMode: 0440

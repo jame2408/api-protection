@@ -25,6 +25,14 @@ describe('傳輸設定檢查', () => {
     expect(check(change)).toEqual({ problems: [], warnings: [expect.stringContaining(name)] })
   })
 
+  it.each([true, 'true'])('確認叢集內已加密（%j）就不警告 API 的 http', (internalTrafficEncrypted) => {
+    expect(check({ apiBaseUrl: 'http://apikeymgmt-api:8080', internalTrafficEncrypted }).warnings).toEqual([])
+  })
+
+  it('只有 true 才算確認', () => {
+    expect(check({ apiBaseUrl: 'http://apikeymgmt-api:8080', internalTrafficEncrypted: 'yes' }).warnings).toHaveLength(1)
+  })
+
   it('cookie 為 secure 而 origin 是 http 時拒絕啟動', () => {
     expect(check({ appOrigin: 'http://admin.example.test' }).problems).toEqual([expect.stringContaining('NUXT_APP_ORIGIN')])
     expect(check({ appOrigin: 'http://admin.example.test', cookieSecure: 'false' }).problems).toEqual([])
