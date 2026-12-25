@@ -1,6 +1,72 @@
 # api-protection
 
-Multi-tenant API key management backend (.NET 10, DDD bounded contexts, BDD-driven).
+**多租戶的 API 金鑰管理系統**：發放、驗證、輪替、撤銷 API 金鑰，並留下稽核與異常告警。放在你的 API Gateway 後面，由 Gateway 逐一請求詢問「這把金鑰現在能不能做這件事」。
+
+*Multi-tenant API key management: issuance, validation, rotation, revocation, RFC 9421 request signing, audit and anomaly detection. .NET 10 modular monolith (DDD, BDD) with a Nuxt 4 admin console. Documentation is in Traditional Chinese.*
+
+> **狀態**：功能已完成並通過自動化與本機實測，尚未有正式環境的使用紀錄。採用前請完成[上線檢查表](docs/sop/README.md#上線檢查表)。
+
+## 架構
+
+```mermaid
+flowchart TB
+    client["API 使用方"]
+    staff["管理者（瀏覽器）"]
+
+    subgraph data["資料面：每個 API 請求都經過"]
+        gateway["API Gateway ★<br/>放行、限流"]
+        backend["業務 API ★"]
+        validate["金鑰驗證<br/>validate-key"]
+    end
+
+    subgraph control["控制面：管理金鑰與權限"]
+        console["管理介面<br/>Nuxt 4"]
+        manage["管理 API<br/>租戶、金鑰、團隊、稽核"]
+        jobs["背景工作<br/>到期、偵測、告警"]
+    end
+
+    pg[("PostgreSQL<br/>金鑰雜湊、稽核")]
+    mq[["RabbitMQ<br/>領域事件"]]
+
+    client -->|"金鑰或 RFC 9421 簽章"| gateway
+    gateway -->|"1. 這把金鑰可以嗎"| validate
+    gateway -->|"2. 可以才轉發"| backend
+    staff -->|"以公司 IdP 登入"| console
+    console --> manage
+    validate --> pg
+    manage --> pg
+    jobs --> pg
+    pg --> mq
+```
+
+★ 不在本 repo，由你提供。金鑰驗證、管理 API 與背景工作是同一個 .NET 10 服務，可以多副本執行。
+撤銷、鎖定等事件經 RabbitMQ 送出，Gateway 訂閱後清除自己的快取；另以 Redis 累計用量供偵測使用，告警以 webhook 通知。
+
+## 保護什麼，不保護什麼
+
+| 本系統負責 | 必須由別人負責 |
+|:--|:--|
+| 只存金鑰的 HMAC 雜湊；完整金鑰只顯示一次 | **Gateway**：真的擋下請求、執行每把金鑰的限流、驗證不到時拒絕 |
+| 驗證狀態、到期、權限範圍與 IP 白名單 | **Gateway**：收到撤銷事件時清除自己的快取 |
+| 請求簽章與防重送（RFC 9421、9530），系統只存公鑰 | **Gateway**：自行計算內容雜湊、使用固定的對外主機名稱 |
+| 撤銷、鎖定、登出在每個副本立即生效 | **IdP**：帳號、多因素驗證、離職停用 |
+| 租戶隔離、角色權限、不可竄改的稽核 | **平台**：TLS、網路隔離、資料庫擁有者的權限、機密保管 |
+| 異常偵測、自動鎖定、告警 | **業務 API**：資料層級的授權（這筆訂單是不是他的） |
+
+攻擊情境見 [PRD 的威脅模型](docs/design/prd.md)。發現漏洞請依 [SECURITY.md](SECURITY.md) 私下回報。
+
+## 從哪裡開始看
+
+| 我想… | 看這裡 |
+|:--|:--|
+| 在本機跑起來 | [本機開發](#本機開發) |
+| 部署到正式環境 | [SOP-01 首次部署](docs/sop/sop-01-first-deployment.md)、[全部 SOP](docs/sop/README.md) |
+| 讓 Gateway 串接 | [SOP-04](docs/sop/sop-04-gateway-integration.md)、[參考 Gateway](samples/request-signing/README.md) |
+| 申請並使用金鑰 | [SOP-13](docs/sop/sop-13-api-consumer-onboarding.md) |
+| 查 API 契約 | [API 規格](docs/design/api-spec.md) |
+| 了解設定與維運 | [維運手冊](docs/operations.md)、[效能與容量](docs/performance.md) |
+| 了解設計與取捨 | [設計文件](docs/design/design-doc.md)、[架構決策紀錄](docs/adr/README.md) |
+| 了解開發流程 | [文件導覽](docs/README.md)、[`tasks/`](tasks/README.md)（開發過程紀錄，不是產品文件） |
 
 ## 本機開發
 
@@ -39,7 +105,7 @@ docker compose up -d --wait
 | `Jwt:SigningKey` | Base64，解碼後至少 32 bytes | 同上（僅供開發） |
 | `ScopeRegistry:Scopes` | 字串陣列，每項去空白後 1 至 200 字元；選填 | 同上（範例值） |
 | `ScopeRegistry:RequireSignatureByDefault` | 布林；新寫入的設定檔 scope 是否需要請求簽章，預設 `true` | 同上（`false`） |
-| `SignatureValidation:AllowedAuthorities` | 字串陣列；有值時簽章請求只接受這些主機名稱；選填 | 未設定 |
+| `SignatureValidation:AllowedAuthorities` | 字串陣列；有值時簽章請求只接受這些主機名稱（不含 `https://` 與路徑）；選填，非開發環境未設定時啟動會警告 | 未設定 |
 
 `Notifications:WebhookUrl` 為選填，見 `docs/operations.md`。
 
@@ -134,11 +200,15 @@ npm run build && npm run test:e2e # e2e 用內建的假 API，不需要後端
 
 團隊登錄的 scope 為「待核可」，PlatformAdmin 在「Scope」頁核可後才能使用；同一頁可拒絕、指派無主 scope、轉移或收回擁有權（SecurityAdmin 唯讀）。轉移或收回會讓既有金鑰無法照原樣輪替時，畫面顯示受影響數量並要求再次確認；生效中授權包含該 scope 時則必須先修改或收回授權。
 
-對已啟動的前後端跑一次完整流程（會建立真的租戶、金鑰、團隊，以及會留在登錄表的已核可 scope `zz-e2e-*:read`）：
+對真的前後端跑一次完整流程。它會建立租戶、金鑰、團隊與 scope，而稽核與 scope 登錄都不能刪除，所以用一套獨立的環境跑，跑完連資料一起丟掉（埠與開發環境相同，先停掉開發用的那一套）：
 
 ```bash
+docker compose -p apikeymgmt-e2e -f ../docker-compose.yml --profile app up -d --build --wait
 E2E_BASE_URL=http://localhost:3000 E2E_ADMIN_TOKEN="$(bash ../scripts/dev-jwt.sh PlatformAdmin)" npm run test:e2e:live
+docker compose -p apikeymgmt-e2e -f ../docker-compose.yml --profile app down -v
 ```
+
+`E2E_BASE_URL` 不是本機時拒絕執行；確定要對共用的測試環境跑，加 `E2E_ALLOW_REMOTE=true`，**不要對正式環境跑**。成功跑完時，建立的 scope 會停用，不再出現在可選清單，但租戶等資料會留下。
 
 只需要 PlatformAdmin token：依 `docs/design/api-spec.md` §3.6，它能執行團隊流程的每一步（兩隊的管理者名單都填它的 `sub`），不必另外準備 TenantAdmin token。
 
@@ -165,3 +235,7 @@ PERF_SMOKE=1 dotnet test backend/tests/FunctionalTests/ -c Release \
 ## 維運
 
 見 `docs/operations.md`。
+
+## 授權
+
+[Apache License 2.0](LICENSE)。

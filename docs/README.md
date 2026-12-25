@@ -40,7 +40,7 @@
 
 ## API 規格（`design/`）
 
-- [API Specification](./design/api-spec.md) — REST API Endpoint 契約（29 個 endpoints），含 Control Plane + Data Plane
+- [API Specification](./design/api-spec.md) — REST API Endpoint 契約，含 Control Plane + Data Plane
 
 ## 架構決策紀錄（`adr/`）
 

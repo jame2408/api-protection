@@ -147,6 +147,18 @@ test('團隊：核可 scope、申請、核准、授權下建立簽章金鑰、�
     await expect(page.getByText(`原因：e2e 收回 ${suffix}`)).toBeVisible({ timeout: 2_000 })
   }).toPass({ timeout: 60_000 })
   await expect(page.getByText('收回存取授權').first()).toBeVisible()
+
+  // scope 登錄不能刪除：停用它，才不會留在大家的可選清單裡。
+  await nav.getByRole('link', { name: 'Scope' }).click()
+  await expect(page.getByRole('heading', { name: 'Scope 管理' })).toBeVisible()
+  await page.getByRole('textbox', { name: '名稱' }).fill(team.scope)
+  await page.getByRole('combobox', { name: '清單' }).click()
+  await page.getByRole('option', { name: '已指派' }).click()
+  const owned = page.getByTestId('scope-row').filter({ hasText: team.scope })
+  await owned.getByRole('button', { name: '收回' }).click()
+  await form.getByRole('button', { name: '確認收回' }).click()
+  await expect(form).toBeHidden()
+  await expect(owned).toHaveCount(0)
 })
 
 // 放最後：登出會作廢 E2E_ADMIN_TOKEN，之後不能再用它登入。

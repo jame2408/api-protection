@@ -11,6 +11,11 @@ const live = Boolean(liveUrl) || process.env.npm_lifecycle_event === 'test:e2e:l
 if (live && (!liveUrl || !process.env.E2E_ADMIN_TOKEN)) {
   throw new Error('live 模式需要 E2E_BASE_URL 與 E2E_ADMIN_TOKEN')
 }
+// 流程會留下刪不掉的資料（稽核、scope 登錄），不能不小心指到別人的環境。
+if (live && process.env.E2E_ALLOW_REMOTE !== 'true'
+  && !/^(localhost|.+\.localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(liveUrl!).hostname)) {
+  throw new Error('E2E_BASE_URL 不是本機；確定要對這個環境建立測試資料時，設 E2E_ALLOW_REMOTE=true')
+}
 export default defineConfig({
   testDir: './e2e',
   testMatch: live ? 'live.spec.ts' : ['admin.spec.ts', 'platform.spec.ts', 'security.spec.ts', 'signature.spec.ts', 'team.spec.ts'],
