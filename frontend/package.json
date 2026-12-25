@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@nuxt/ui": "^4.13.3",
-    "h3": "^1.15.11",
+    "h3": "^2.1.1",
     "nuxt": "^4.7.1",
     "openid-client": "^6.9.1",
     "tailwindcss": "^4.3.5",
