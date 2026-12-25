@@ -22,16 +22,20 @@ public interface IKeyNoticeRepository
     Task MarkExpiryNotifiedAsync(
         IReadOnlyCollection<Guid> keyIds, int noticeDays, CancellationToken cancel = default);
 
-    /// <summary>Unused keys not yet announced in their current idle period.</summary>
+    /// <summary>
+    /// Unused keys not yet announced in their current idle period, or, when the message is to warn of a
+    /// suspension, not yet warned of it.
+    /// </summary>
     Task<IReadOnlyList<NoticeKey>> ListUnusedToAnnounceAsync(
-        DateTimeOffset idleBefore, int take, CancellationToken cancel = default);
+        DateTimeOffset idleBefore, bool warningOfSuspension, int take, CancellationToken cancel = default);
 
     Task MarkUnusedNotifiedAsync(
-        IReadOnlyCollection<Guid> keyIds, DateTimeOffset at, CancellationToken cancel = default);
+        IReadOnlyCollection<Guid> keyIds, DateTimeOffset at, bool warnedOfSuspension,
+        CancellationToken cancel = default);
 
-    /// <summary>Unused keys announced, in their current idle period, no later than <paramref name="notifiedBefore"/>.</summary>
+    /// <summary>Unused keys warned, in their current idle period, no later than <paramref name="warnedBefore"/>.</summary>
     Task<IReadOnlyList<NoticeKey>> ListUnusedToSuspendAsync(
-        DateTimeOffset idleBefore, DateTimeOffset notifiedBefore, int take, CancellationToken cancel = default);
+        DateTimeOffset idleBefore, DateTimeOffset warnedBefore, int take, CancellationToken cancel = default);
 
     /// <summary>Whether any key at all has been recorded as used since then.</summary>
     Task<bool> AnyUsageSinceAsync(DateTimeOffset since, CancellationToken cancel = default);

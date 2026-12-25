@@ -617,6 +617,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("SuspensionUnannouncedSince")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("SuspensionWarnedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("UnusedNotifiedAt")
                         .HasColumnType("timestamp with time zone");
 

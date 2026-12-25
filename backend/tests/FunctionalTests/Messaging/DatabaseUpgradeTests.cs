@@ -231,9 +231,16 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
 
         await migrator.MigrateAsync();
 
-        var saved = await db.SecurityAlertSettings.AsNoTracking().SingleAsync();
-        saved.Rules.Select(r => (r.Type, r.Enabled, r.Threshold, r.WindowMinutes)).Should().Equal(
-            ("KEY_GUESSING", false, 9, 5), ("REVOKED_TOKEN_USED", true, 3, 60));
+        // 看存下來的內容：讀取端本來就會補齊缺少的類型，看不出 migration 做了什麼。
+        var stored = await db.Database
+            .SqlQuery<string>(
+                $"""
+                 SELECT concat_ws(',', rule ->> 'type', rule ->> 'enabled', rule ->> 'threshold',
+                     rule ->> 'windowMinutes') AS "Value"
+                 FROM "SecurityAlertSettings", jsonb_array_elements("Rules") AS rule
+                 """)
+            .ToListAsync();
+        stored.Should().Equal("KEY_GUESSING,false,9,5", "REVOKED_TOKEN_USED,true,3,60");
     }
 
     [Theory]

@@ -54,38 +54,52 @@ public class KeyNoticeRepository(AppDbContext db) : IKeyNoticeRepository
     }
 
     public Task<IReadOnlyList<NoticeKey>> ListUnusedToAnnounceAsync(
-        DateTimeOffset idleBefore, int take, CancellationToken cancel = default)
-        => ListAsync(
-            Unused(idleBefore).Where(k => k.Notice == null
-                || k.Notice.UnusedNotifiedAt == null
-                || k.Notice.UnusedNotifiedAt < k.LastActive
-                || k.Notice.UnusedNotifiedAt < k.Notice.IdleSince),
+        DateTimeOffset idleBefore, bool warningOfSuspension, int take, CancellationToken cancel = default)
+    {
+        var unused = Unused(idleBefore);
+
+        return ListAsync(
+            warningOfSuspension
+                ? unused.Where(k => k.Notice == null
+                    || k.Notice.SuspensionWarnedAt == null
+                    || k.Notice.SuspensionWarnedAt < k.LastActive
+                    || k.Notice.SuspensionWarnedAt < k.Notice.IdleSince)
+                : unused.Where(k => k.Notice == null
+                    || k.Notice.UnusedNotifiedAt == null
+                    || k.Notice.UnusedNotifiedAt < k.LastActive
+                    || k.Notice.UnusedNotifiedAt < k.Notice.IdleSince),
             take, cancel);
+    }
 
     public async Task MarkUnusedNotifiedAsync(
-        IReadOnlyCollection<Guid> keyIds, DateTimeOffset at, CancellationToken cancel = default)
+        IReadOnlyCollection<Guid> keyIds, DateTimeOffset at, bool warnedOfSuspension,
+        CancellationToken cancel = default)
     {
         var ids = keyIds.ToArray();
         var notifiedAt = at.ToUniversalTime();
+        // 沒有預告的通知不動原本的預告時間。
         await db.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO "KeyNotices" ("KeyId", "UnusedNotifiedAt")
-            SELECT id, {notifiedAt} FROM unnest({ids}) AS id
-            ON CONFLICT ("KeyId") DO UPDATE SET "UnusedNotifiedAt" = EXCLUDED."UnusedNotifiedAt"
+            INSERT INTO "KeyNotices" ("KeyId", "UnusedNotifiedAt", "SuspensionWarnedAt")
+            SELECT id, {notifiedAt}, CASE WHEN {warnedOfSuspension} THEN {notifiedAt} END
+            FROM unnest({ids}) AS id
+            ON CONFLICT ("KeyId") DO UPDATE SET
+                "UnusedNotifiedAt" = EXCLUDED."UnusedNotifiedAt",
+                "SuspensionWarnedAt" = COALESCE(EXCLUDED."SuspensionWarnedAt", "KeyNotices"."SuspensionWarnedAt")
             """,
             cancel);
     }
 
     public Task<IReadOnlyList<NoticeKey>> ListUnusedToSuspendAsync(
-        DateTimeOffset idleBefore, DateTimeOffset notifiedBefore, int take, CancellationToken cancel = default)
+        DateTimeOffset idleBefore, DateTimeOffset warnedBefore, int take, CancellationToken cancel = default)
     {
-        var latest = notifiedBefore.ToUniversalTime();
+        var latest = warnedBefore.ToUniversalTime();
 
         return ListAsync(
             Unused(idleBefore).Where(k => k.Notice != null
-                && k.Notice.UnusedNotifiedAt <= latest
-                && k.Notice.UnusedNotifiedAt >= k.LastActive
-                && (k.Notice.IdleSince == null || k.Notice.UnusedNotifiedAt >= k.Notice.IdleSince)),
+                && k.Notice.SuspensionWarnedAt <= latest
+                && k.Notice.SuspensionWarnedAt >= k.LastActive
+                && (k.Notice.IdleSince == null || k.Notice.SuspensionWarnedAt >= k.Notice.IdleSince)),
             take, cancel);
     }
 
