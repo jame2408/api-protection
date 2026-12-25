@@ -1,5 +1,6 @@
 #!/bin/sh
-# 備份資料庫到一個檔案（docs/operations.md「備份與還原」）。需要 PostgreSQL 17 以上的 pg_dump，或在 postgres image 內執行。
+# 備份資料庫到一個檔案（docs/operations.md「備份與還原」）。需要 PostgreSQL 17 以上的 pg_dump，或在固定 digest 的 postgres image 內執行：
+#   postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
 #
 #   PGHOST=… PGUSER=<擁有者> PGPASSWORD=… PGDATABASE=apikeymgmt sh backup.sh <輸出目錄>
 #
