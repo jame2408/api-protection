@@ -23,6 +23,10 @@ const oidcLogin = computed(() => {
 })
 const form = useSubmit()
 const token = ref('')
+const unconfirmedLogout = ref(false)
+onMounted(() => {
+  unconfirmedLogout.value = takeUnconfirmedLogout()
+})
 
 async function run() {
   const done = await form.submit(token.value.trim() ? null : '請貼上 JWT。', async () => {
@@ -45,6 +49,14 @@ async function run() {
     <h1 class="text-xl font-semibold">
       登入 API 金鑰管理
     </h1>
+    <UAlert
+      v-if="unconfirmedLogout"
+      role="alert"
+      color="warning"
+      variant="subtle"
+      title="這個瀏覽器已登出，但伺服器沒有確認。"
+      description="若懷疑登入狀態被人複製，請通知資安人員。"
+    />
     <template v-if="loginMode === 'oidc'">
       <UAlert
         v-if="oidcError"

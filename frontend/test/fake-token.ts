@@ -2,6 +2,8 @@
 export function fakeToken(claims: Record<string, unknown> = {}): string {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
   const payload = {
+    // 登出會作廢 token；同一秒內簽出的兩個不能是同一個。
+    jti: crypto.randomUUID(),
     sub: 'fake-user',
     role: 'TenantAdmin',
     tenantId: 'fake-tenant',

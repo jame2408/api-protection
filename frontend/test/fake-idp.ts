@@ -24,6 +24,12 @@ export async function startFakeIdp() {
     /** 只在 429 與 503 附上。 */
     retryAfter: null as string | null,
     records: [] as { token: string | null, failure: string | null }[],
+    /** 依序套用在接下來的 DELETE；用完後照契約作廢並回 204。'hang' 代表一直不回應。 */
+    revokeStatuses: [] as (number | 'hang')[],
+    revocations: [] as string[],
+    revoked: new Set<string>(),
+    /** 紀錄端點故障到連作廢都沒檢查就回這個狀態。 */
+    brokenRecord: null as number | null,
   }
 
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -57,10 +63,23 @@ export async function startFakeIdp() {
           code_challenge_methods_supported: ['S256'],
         })
       }
+      const bearer = request.headers.authorization?.replace('Bearer ', '') ?? null
+      if (state.brokenRecord && request.url === '/api/v1/console/sessions' && request.method === 'POST') {
+        return reply(state.brokenRecord, {})
+      }
+      if (bearer && state.revoked.has(bearer)) return reply(401, { errorCode: 'TOKEN_REVOKED', traceId: null })
+      if (request.url === '/api/v1/console/sessions' && request.method === 'DELETE') {
+        state.revocations.push(bearer!)
+        const status = state.revokeStatuses.shift() ?? 204
+        if (status === 'hang') return
+        if (status !== 204) return reply(status, {})
+        state.revoked.add(bearer!)
+        return void response.writeHead(204).end()
+      }
       if (request.url === '/api/v1/scopes') return reply(state.apiStatus, [])
       if (request.url === '/api/v1/console/sessions' && request.method === 'POST') {
         state.records.push({
-          token: request.headers.authorization?.replace('Bearer ', '') ?? null,
+          token: bearer,
           failure: request.headers['x-console-login-failure'] as string ?? null,
         })
         const status = state.sessionStatus ?? (state.apiStatus === 200 ? 204 : state.apiStatus)
@@ -98,6 +117,10 @@ export async function startFakeIdp() {
       })
       return { code, accessToken, search: `?${new URLSearchParams({ code, state: query.get('state')! })}` }
     },
-    close: () => new Promise(resolve => server.close(resolve)),
+    close: () => new Promise((resolve) => {
+      server.close(resolve)
+      // 'hang' 留下的連線。
+      server.closeAllConnections()
+    }),
   }
 }

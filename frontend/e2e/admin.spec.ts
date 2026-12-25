@@ -31,9 +31,58 @@ test('登入後 token 不在瀏覽器可讀處，登出即失效', async ({ page
   expect(cookie).toMatchObject({ name: '__Host-apikm_session', path: '/', httpOnly: true, sameSite: 'Strict', secure: true })
   expect(cookie!.value).not.toContain(token.split('.')[1])
 
+  const copied = await context.cookies()
   await page.getByRole('button', { name: '登出' }).click()
   await expect(page).toHaveURL(/\/login/)
   expect((await page.request.get('/api/bff/scopes')).status()).toBe(401)
+  await expect(page.getByText('伺服器沒有確認')).toHaveCount(0)
+
+  // 登出前被複製走的 cookie。
+  await context.addCookies(copied)
+  const stolen = await page.request.get('/api/bff/scopes')
+  expect(stolen.status()).toBe(401)
+  expect(await stolen.json()).toMatchObject({ errorCode: 'TOKEN_REVOKED' })
+
+  await page.getByRole('textbox', { name: 'JWT' }).fill(token)
+  await page.getByRole('button', { name: '登入' }).click()
+  await expect(page.getByRole('alert')).toContainText('這個權杖已經登出，請取得新的權杖')
+})
+
+test('使用中權杖被作廢：回登入頁', async ({ page, context }) => {
+  await login(page)
+  const copied = await context.cookies()
+  await page.getByRole('button', { name: '登出' }).click()
+  await expect(page).toHaveURL(/\/login/)
+  // 另一個分頁還拿著同一份工作階段。
+  await context.addCookies(copied)
+  await page.goto('/keys')
+  await expect(page).toHaveURL(/\/login\?expired=1/)
+})
+
+test('作廢失敗：仍完成登出，登入頁提示一次', async ({ page }) => {
+  await login(page, { sub: 'fake-revoke-down' })
+  await page.getByRole('button', { name: '登出' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  const notice = page.getByRole('alert').filter({ hasText: '伺服器沒有確認' })
+  await expect(notice).toContainText('這個瀏覽器已登出')
+  await expect(notice).toContainText('請通知資安人員')
+  expect((await page.request.get('/api/bff/scopes')).status()).toBe(401)
+
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'JWT' })).toBeVisible()
+  await expect(notice).toHaveCount(0)
+})
+
+test('作廢失敗的提示撐得過整頁導覽（OIDC 登出）', async ({ page }) => {
+  await login(page, { sub: 'fake-revoke-down' })
+  // 假後端沒有 IdP：讓登出回應帶 next，走整頁導覽那條路。
+  await page.route('**/api/auth/logout', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), next: '/login?from=idp' } })
+  })
+  await page.getByRole('button', { name: '登出' }).click()
+  await expect(page).toHaveURL(/from=idp/)
+  await expect(page.getByRole('alert').filter({ hasText: '伺服器沒有確認' })).toBeVisible()
 })
 
 test('建立金鑰：完整金鑰只顯示一次，關閉後頁面不再含有它', async ({ page }) => {

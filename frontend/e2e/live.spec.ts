@@ -50,60 +50,6 @@ async function registerConsumer(page: Page, name: string) {
   await expect(page.getByText(name, { exact: true })).toBeVisible()
 }
 
-test('登入到撤銷、稽核、登出', async ({ page }) => {
-  test.setTimeout(120_000)
-
-  await login(page)
-
-  const nav = page.getByRole('navigation', { name: '主選單' })
-  await createTenant(page, names.tenant)
-  await registerConsumer(page, names.consumer)
-
-  await nav.getByRole('link', { name: '金鑰' }).click()
-  await page.getByRole('button', { name: '建立金鑰' }).click()
-  const form = page.getByRole('dialog')
-  await form.getByRole('combobox', { name: 'Consumer' }).click()
-  await page.getByRole('option', { name: names.consumer }).click()
-  await form.getByRole('textbox', { name: '名稱' }).fill(names.key)
-  // 指名無主的 scope：清單裡可能有先前團隊流程留下、需要授權的 scope。
-  await form.getByRole('checkbox', { name: 'orders:read' }).click()
-  await form.getByRole('radio', { name: 'Bearer 金鑰' }).click()
-  await form.getByRole('button', { name: '建立', exact: true }).click()
-
-  const secret = page.getByTestId('secret-dialog')
-  await expect(secret).toBeVisible()
-  const rawKey = (await secret.getByTestId('raw-key').textContent())?.trim() ?? ''
-  expect(rawKey.length > 20, '沒有顯示完整金鑰').toBe(true)
-  await secret.getByRole('button', { name: '我已保存，關閉' }).click()
-  await expect(secret).toBeHidden()
-  expect((await page.content()).includes(rawKey), '關閉後頁面仍含完整金鑰').toBe(false)
-
-  await page.getByTestId('key-row').filter({ hasText: names.key }).getByRole('link', { name: '詳情' }).click()
-  await expect(page.getByRole('heading', { name: new RegExp(names.key) })).toBeVisible()
-  const keyId = new URL(page.url()).pathname.split('/').at(-1)!
-
-  await page.getByRole('button', { name: '撤銷' }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('textbox', { name: '原因' }).fill(`e2e 撤銷 ${suffix}`)
-  await dialog.getByRole('checkbox', { name: '我了解撤銷無法復原' }).click()
-  await dialog.getByRole('button', { name: '確認撤銷' }).click()
-  await expect(dialog).toBeHidden()
-  await expect(page.getByRole('heading', { name: new RegExp(names.key) })).toContainText('已撤銷')
-
-  // 稽核紀錄經 outbox 與 RabbitMQ 非同步寫入，重查到出現為止。
-  await nav.getByRole('link', { name: '稽核' }).click()
-  await page.getByRole('textbox', { name: '資源 ID' }).fill(keyId)
-  await expect(async () => {
-    await page.getByRole('button', { name: '查詢' }).first().click()
-    await expect(page.getByText(`原因：e2e 撤銷 ${suffix}`)).toBeVisible({ timeout: 2_000 })
-  }).toPass({ timeout: 60_000 })
-  await expect(page.getByText('撤銷金鑰').first()).toBeVisible()
-
-  await page.getByRole('button', { name: '登出' }).click()
-  await expect(page).toHaveURL(/\/login/)
-  expect((await page.request.get('/api/bff/scopes')).status()).toBe(401)
-})
-
 test('團隊：核可 scope、申請、核准、授權下建立簽章金鑰、收回即撤銷', async ({ page }) => {
   test.setTimeout(150_000)
   await login(page)
@@ -199,4 +145,63 @@ test('團隊：核可 scope、申請、核准、授權下建立簽章金鑰、�
     await expect(page.getByText(`原因：e2e 收回 ${suffix}`)).toBeVisible({ timeout: 2_000 })
   }).toPass({ timeout: 60_000 })
   await expect(page.getByText('收回存取授權').first()).toBeVisible()
+})
+
+// 放最後：登出會作廢 E2E_ADMIN_TOKEN，之後不能再用它登入。
+test('登入到撤銷、稽核、登出', async ({ page }) => {
+  test.setTimeout(120_000)
+
+  await login(page)
+
+  const nav = page.getByRole('navigation', { name: '主選單' })
+  await createTenant(page, names.tenant)
+  await registerConsumer(page, names.consumer)
+
+  await nav.getByRole('link', { name: '金鑰' }).click()
+  await page.getByRole('button', { name: '建立金鑰' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByRole('combobox', { name: 'Consumer' }).click()
+  await page.getByRole('option', { name: names.consumer }).click()
+  await form.getByRole('textbox', { name: '名稱' }).fill(names.key)
+  // 指名無主的 scope：清單裡可能有先前團隊流程留下、需要授權的 scope。
+  await form.getByRole('checkbox', { name: 'orders:read' }).click()
+  await form.getByRole('radio', { name: 'Bearer 金鑰' }).click()
+  await form.getByRole('button', { name: '建立', exact: true }).click()
+
+  const secret = page.getByTestId('secret-dialog')
+  await expect(secret).toBeVisible()
+  const rawKey = (await secret.getByTestId('raw-key').textContent())?.trim() ?? ''
+  expect(rawKey.length > 20, '沒有顯示完整金鑰').toBe(true)
+  await secret.getByRole('button', { name: '我已保存，關閉' }).click()
+  await expect(secret).toBeHidden()
+  expect((await page.content()).includes(rawKey), '關閉後頁面仍含完整金鑰').toBe(false)
+
+  await page.getByTestId('key-row').filter({ hasText: names.key }).getByRole('link', { name: '詳情' }).click()
+  await expect(page.getByRole('heading', { name: new RegExp(names.key) })).toBeVisible()
+  const keyId = new URL(page.url()).pathname.split('/').at(-1)!
+
+  await page.getByRole('button', { name: '撤銷' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: '原因' }).fill(`e2e 撤銷 ${suffix}`)
+  await dialog.getByRole('checkbox', { name: '我了解撤銷無法復原' }).click()
+  await dialog.getByRole('button', { name: '確認撤銷' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('heading', { name: new RegExp(names.key) })).toContainText('已撤銷')
+
+  // 稽核紀錄經 outbox 與 RabbitMQ 非同步寫入，重查到出現為止。
+  await nav.getByRole('link', { name: '稽核' }).click()
+  await page.getByRole('textbox', { name: '資源 ID' }).fill(keyId)
+  await expect(async () => {
+    await page.getByRole('button', { name: '查詢' }).first().click()
+    await expect(page.getByText(`原因：e2e 撤銷 ${suffix}`)).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 60_000 })
+  await expect(page.getByText('撤銷金鑰').first()).toBeVisible()
+
+  const copied = await page.context().cookies()
+  await page.getByRole('button', { name: '登出' }).click()
+  await expect(page).toHaveURL(/\/login/)
+  expect((await page.request.get('/api/bff/scopes')).status()).toBe(401)
+  // 登出前複製走的 cookie 也不能再用。
+  await page.context().addCookies(copied)
+  expect((await page.request.get('/api/bff/scopes')).status()).toBe(401)
 })

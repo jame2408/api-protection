@@ -31,7 +31,8 @@ export default defineEventHandler(async (event) => {
     throw problem(413, 'SESSION_TOO_LARGE')
   }
   // 讓 API 驗一次簽章並留下登入紀錄。
-  if (!await verifyAndRecordLogin(event, token)) throw problem(401, 'INVALID_TOKEN')
+  const refused = await verifyAndRecordLogin(event, token)
+  if (refused) throw problem(401, refused)
 
   startSession()
   return { user: result.user }

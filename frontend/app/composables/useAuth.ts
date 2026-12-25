@@ -1,5 +1,15 @@
 import { can, type Permission, type SessionUser } from '~~/shared/utils/roles'
 
+// OIDC 登出會整頁導到 IdP 再回來，提示要跨頁保留；只存旗標。
+const UNCONFIRMED_KEY = 'apikm.logoutUnconfirmed'
+
+/** 上一次登出伺服器沒有確認作廢時回 true，只回一次。 */
+export function takeUnconfirmedLogout(): boolean {
+  const unconfirmed = sessionStorage.getItem(UNCONFIRMED_KEY) !== null
+  sessionStorage.removeItem(UNCONFIRMED_KEY)
+  return unconfirmed
+}
+
 export function useAuth() {
   const user = useState<SessionUser | null>('auth-user', () => null)
   const loaded = useState('auth-loaded', () => false)
@@ -26,7 +36,8 @@ export function useAuth() {
   }
 
   async function logout() {
-    const { next } = await $fetch<{ next?: string }>('/api/auth/logout', { method: 'POST' })
+    const { next, revoked } = await $fetch<{ next?: string, revoked?: false }>('/api/auth/logout', { method: 'POST' })
+    if (revoked === false) sessionStorage.setItem(UNCONFIRMED_KEY, '1')
     forget()
     // IdP 的 end-session 需要整頁導覽。
     if (next) window.location.assign(next)
