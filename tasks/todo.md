@@ -6,6 +6,7 @@
 - 縮短稽核期限的通知改由 `PLATFORM_SETTINGS_CHANGED` 的消費端發送：可重試，也不需要 `CancellationToken.None`。
 - 啟動檢查資料庫帳號時，`pg_has_role` 改用 `MEMBER`：抓得到 NOINHERIT 但可 `SET ROLE` 成擁有者的帳號。
 - SOP-08 D 段（稽核被提前清除）尚未演練。
+- CodeQL 有 3 個中風險項目，審查判定為誤報，待使用者決定是否關閉（SOP-12「處理源碼掃描結果」）。
 
 ## 角色型模型路由與 Codex Subagent Adapter — 開放（ADR-026）
 
