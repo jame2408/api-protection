@@ -24,6 +24,13 @@ describe('金鑰政策', () => {
   })
 })
 
+describe('pepper 更換進度', () => {
+  it('只轉發 GET', () => {
+    expect(resolveUpstream('GET', '/admin/pepper-usage', new URLSearchParams())?.path).toBe('/api/v1/admin/pepper-usage')
+    expect(resolveUpstream('POST', '/admin/pepper-usage', new URLSearchParams())).toBeNull()
+  })
+})
+
 describe('新事件與稽核的中文', () => {
   it('都有對照', () => {
     for (const reason of ['signed_out', 'audit', 'export', 'security_events']) {

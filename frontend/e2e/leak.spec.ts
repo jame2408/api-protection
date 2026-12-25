@@ -220,3 +220,35 @@ test('系統帳號的事件列沒有強制登出；新事件類型與原因有�
   await expect(rows.nth(0).getByRole('button', { name: '強制登出' })).toBeVisible()
   await expect(rows.nth(4).getByRole('button', { name: '強制登出' })).toHaveCount(0)
 })
+
+test('平台設定：pepper 更換進度的各種狀態，讀取失敗不影響設定表單', async ({ page }) => {
+  const tenants = [{ tenantId: '11111111-1111-4111-8111-111111111111', keys: 2 }, { tenantId: 'gone-tenant', keys: 1 }]
+  let usage: { status?: number, json: unknown } | undefined
+  await page.route('**/api/bff/admin/pepper-usage', route => usage ? route.fulfill(usage) : route.fallback())
+  await login(page, { role: 'SecurityAdmin' })
+  await menu(page).getByRole('link', { name: '平台設定' }).click()
+
+  const section = page.getByRole('region', { name: 'Pepper 更換進度' })
+  await expect(section).toContainText('目前沒有在更換')
+
+  usage = { json: { previousPepperConfigured: true, keysNotOnCurrentPepper: 3, tenants } }
+  await page.reload()
+  await expect(section).toContainText('還有 3 把金鑰停在舊的 pepper')
+  await expect(section.getByRole('listitem')).toHaveText(['示範租戶 Acme：2 把', 'gone-tenant：1 把'])
+  await expect(section).toContainText('請各租戶重建或輪替金鑰；歸零後移除 PreviousPepper 並重啟')
+  await expect(section).not.toContainText('驗證不過')
+
+  usage = { json: { previousPepperConfigured: true, keysNotOnCurrentPepper: 0, tenants: [] } }
+  await page.reload()
+  await expect(section).toContainText('可以移除 PreviousPepper 並重啟')
+
+  usage = { json: { previousPepperConfigured: false, keysNotOnCurrentPepper: 3, tenants } }
+  await page.reload()
+  await expect(section).toContainText('這 3 把金鑰現在驗證不過')
+  await expect(section.getByRole('listitem')).toHaveCount(2)
+
+  usage = { status: 500, json: { errorCode: 'INTERNAL_ERROR' } }
+  await page.reload()
+  await expect(section.getByRole('alert')).toContainText('伺服器發生內部錯誤')
+  await expect(page.getByRole('spinbutton', { name: '輪替寬限期上限（天）' })).toBeVisible()
+})

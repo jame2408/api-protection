@@ -155,6 +155,13 @@ export interface KeyPolicy {
   maxValidityDays: { production: number, sandbox: number }
 }
 
+/** 仍停在舊 pepper 的金鑰（GET /admin/pepper-usage）。 */
+export interface PepperUsage {
+  previousPepperConfigured: boolean
+  keysNotOnCurrentPepper: number
+  tenants: { tenantId: string, keys: number }[]
+}
+
 export interface SignedOutUser {
   subject: string
   revokedBefore: string
