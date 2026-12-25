@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
@@ -229,6 +230,63 @@ public class TeamAccessApiTests(MessagingFixture fixture)
             .SingleAsync(m => m.EventType == "ScopeApproved" && m.TenantId == tenantId);
         using var payload = JsonDocument.Parse(message.Payload);
         payload.RootElement.GetProperty("requiresSignature").GetBoolean().Should().Be(expected);
+    }
+
+    /// <summary>
+    /// A pending name is taken for the whole platform, so what one tenant can hold unreviewed is bounded.
+    /// </summary>
+    [Fact]
+    public async Task PendingScopes_AreLimitedPerTenant_UntilTheyAreReviewed()
+    {
+        var (tenantId, teamId) = await SeedTeamAsync();
+        var siblingId = await SeedSiblingTeamAsync(tenantId);
+        var (otherTenantId, otherTeamId) = await SeedTeamAsync();
+        await SeedPendingScopesAsync(tenantId, teamId, 25, "a");
+        await SeedPendingScopesAsync(tenantId, siblingId, 24, "b");
+        await SeedScopeAsync($"approved:{tenantId}", teamId);
+        using var member = Client(TestTokenFactory.CreateConsumerToken(
+            sub: "admin-1", tenantId: tenantId, consumerId: "c-" + tenantId));
+        using var other = Client(TestTokenFactory.CreateConsumerToken(
+            sub: "admin-1", tenantId: otherTenantId, consumerId: "c-" + otherTenantId));
+        using var platform = Client(TestTokenFactory.CreatePlatformAdminToken());
+        var url = $"/api/v1/tenants/{tenantId}/teams/{teamId}/scopes";
+
+        var last = await member.PostAsJsonAsync(url, new { name = $"last:{tenantId}" });
+        var refused = await member.PostAsJsonAsync(url, new { name = $"more:{tenantId}" });
+        var elsewhere = await other.PostAsJsonAsync(
+            $"/api/v1/tenants/{otherTenantId}/teams/{otherTeamId}/scopes", new { name = $"mine:{otherTenantId}" });
+        var approval = await platform.PostAsJsonAsync($"/api/v1/admin/scopes/last:{tenantId}/approve", new { });
+        var afterReview = await member.PostAsJsonAsync(url, new { name = $"more:{tenantId}" });
+
+        last.StatusCode.Should().Be(HttpStatusCode.Created, "approved scopes do not count");
+        refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("\"SCOPE_PENDING_LIMIT_EXCEEDED\"");
+        elsewhere.StatusCode.Should().Be(HttpStatusCode.Created);
+        approval.StatusCode.Should().Be(HttpStatusCode.OK);
+        afterReview.StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+
+    private async Task<Guid> SeedSiblingTeamAsync(string tenantId)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
+        var team = ctx.AddSeedTeam("sibling", "s-" + tenantId, "admin-1");
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
+
+        return team.Id;
+    }
+
+    private async Task SeedPendingScopesAsync(string tenantId, Guid teamId, int count, string prefix)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.ScopeRegistryEntries.AddRange(Enumerable.Range(0, count).Select(
+            i => new ScopeRegistryEntry($"{prefix}{i}:{tenantId}")
+            {
+                OwnerTeamId = teamId,
+                Status = ScopeStatus.Pending,
+            }));
+        await db.SaveChangesAsync();
     }
 
     private static async Task<JsonDocument> GetAsync(HttpClient client, string url)

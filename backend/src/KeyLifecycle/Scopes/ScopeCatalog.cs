@@ -101,6 +101,9 @@ public class ScopeCatalog(IScopeRegistry registry, IApiKeyRepository keys) : ISc
         entry?.ChangeSignatureRequirement(required, auditTenantId, now);
     }
 
+    public Task<int> CountPendingAsync(IReadOnlyList<Guid> teamIds, CancellationToken cancel = default)
+        => registry.CountPendingAsync(teamIds, cancel);
+
     public void Register(string name, Guid ownerTeamId, DateTimeOffset now)
         => registry.Add(new ScopeRegistryEntry(name)
         {

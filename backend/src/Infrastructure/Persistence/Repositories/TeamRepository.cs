@@ -47,5 +47,19 @@ public class TeamRepository(AppDbContext db) : ITeamRepository
     public async Task<IReadOnlyList<Team>> ListAllAsync(string tenantId, CancellationToken cancel = default)
         => await db.Teams.AsNoTracking().Where(t => t.TenantId == tenantId).ToListAsync(cancel);
 
+    public async Task<T> InScopeRegistrationAsync<T>(
+        string tenantId, Func<Task<T>> action, CancellationToken cancel = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        var scope = $"scope-registration:{tenantId}";
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({scope}, 0))", cancel);
+
+        var result = await action();
+        await transaction.CommitAsync(cancel);
+
+        return result;
+    }
+
     public Task SaveChangesAsync(CancellationToken cancel = default) => db.SaveChangesAsync(cancel);
 }

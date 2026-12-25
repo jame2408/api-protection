@@ -1729,6 +1729,7 @@ JWT Claims：
 | TEAM_NAME_DUPLICATE | 409 | 團隊名稱重複 |
 | TEAM_CONSUMER_ALREADY_LINKED | 409 | Consumer 已屬於某團隊 |
 | SCOPE_NAME_DUPLICATE | 409 | scope 名稱已存在 |
+| SCOPE_PENDING_LIMIT_EXCEEDED | 409 | 該租戶已有 50 個待核可的 scope；核可或拒絕後才能再註冊 |
 | SCOPE_IN_USE | 409 | 變更擁有者會使既有金鑰無法照原樣輪替且未帶 `force` |
 | SCOPE_IN_ACTIVE_GRANT | 409 | 轉移或收回時仍有 Active 授權包含該 scope |
 | SCOPE_NOT_OWNED_BY_PROVIDER | 422 | 申請或核准的 scope 不是提供方已核可的 scope |

@@ -7,6 +7,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TestInfrastructure;
+using ApiKeyManagement.SharedKernel.Contracts;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,6 +38,35 @@ public class ConcurrencyTests(MessagingFixture fixture)
         responses.Where(r => r.Status != HttpStatusCode.Created).Should().HaveCount(4)
             .And.OnlyContain(r => r.Status == HttpStatusCode.Conflict && r.ErrorCode == "KEY_LIMIT_EXCEEDED");
         (await ActiveKeysAsync(tenantId)).Should().Be(10);
+    }
+
+    [Fact]
+    public async Task ConcurrentScopeRegistrations_AtOneBelowTheLimit_AdmitExactlyOne()
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        Guid teamId;
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenantId };
+            ctx.AddSeedTenant(tenantId);
+            teamId = ctx.AddSeedTeam("seeded", ConsumerOf(tenantId), "admin-1").Id;
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ScopeRegistryEntries.AddRange(Enumerable.Range(0, 49).Select(i =>
+                new ScopeRegistryEntry($"held{i}:{tenantId}") { OwnerTeamId = teamId, Status = ScopeStatus.Pending }));
+            await db.SaveChangesAsync();
+        }
+
+        var responses = await RaceAsync(
+            "LOCK TABLE \"ScopeRegistry\" IN EXCLUSIVE MODE",
+            Enumerable.Range(0, 4).Select(i => (Func<HttpClient, Task<HttpResponseMessage>>)(client =>
+                client.PostAsJsonAsync(
+                    $"/api/v1/tenants/{tenantId}/teams/{teamId}/scopes", new { name = $"new{i}:{tenantId}" }))).ToArray(),
+            TestTokenFactory.CreateConsumerToken(
+                sub: "admin-1", tenantId: tenantId, consumerId: ConsumerOf(tenantId)));
+
+        responses.Count(r => r.Status == HttpStatusCode.Created).Should().Be(1);
+        responses.Where(r => r.Status != HttpStatusCode.Created).Should().HaveCount(3)
+            .And.OnlyContain(r => r.Status == HttpStatusCode.Conflict && r.ErrorCode == "SCOPE_PENDING_LIMIT_EXCEEDED");
     }
 
     [Fact]

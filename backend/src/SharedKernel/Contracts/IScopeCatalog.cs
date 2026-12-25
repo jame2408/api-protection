@@ -74,6 +74,9 @@ public interface IScopeCatalog
     Task<ScopeKeyImpact> CountKeysOfOthersAsync(
         string name, string tenantId, string consumerId, CancellationToken cancel = default);
 
+    /// <summary>Scopes of these teams that still await review.</summary>
+    Task<int> CountPendingAsync(IReadOnlyList<Guid> teamIds, CancellationToken cancel = default);
+
     void Register(string name, Guid ownerTeamId, DateTimeOffset now);
 
     /// <summary>Non-terminal bearer keys holding the scope: requiring signatures would stop them.</summary>

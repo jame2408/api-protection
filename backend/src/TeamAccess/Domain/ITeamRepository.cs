@@ -25,5 +25,9 @@ public interface ITeamRepository
 
     Task<Team?> GetByConsumerAsync(string tenantId, string consumerId, CancellationToken cancel = default);
 
+    /// <summary>Runs the action in a transaction, one at a time for the tenant's scope registrations.</summary>
+    Task<T> InScopeRegistrationAsync<T>(
+        string tenantId, Func<Task<T>> action, CancellationToken cancel = default);
+
     Task SaveChangesAsync(CancellationToken cancel = default);
 }

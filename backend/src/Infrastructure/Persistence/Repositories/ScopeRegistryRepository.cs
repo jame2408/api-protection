@@ -44,6 +44,15 @@ public class ScopeRegistryRepository(AppDbContext db) : IScopeRegistry
             .Where(s => s.OwnerTeamId == teamId)
             .ToListAsync(cancel);
 
+    public Task<int> CountPendingAsync(IReadOnlyList<Guid> teamIds, CancellationToken cancel = default)
+    {
+        var ids = teamIds.ToList();
+
+        return db.ScopeRegistryEntries.CountAsync(
+            s => s.Status == ScopeStatus.Pending && s.OwnerTeamId != null && ids.Contains(s.OwnerTeamId.Value),
+            cancel);
+    }
+
     public async Task<IReadOnlyList<Guid>> ListOwnerIdsAsync(
         IReadOnlyList<string> scopes, CancellationToken cancel = default)
     {

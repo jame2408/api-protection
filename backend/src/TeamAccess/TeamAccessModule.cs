@@ -29,6 +29,8 @@ public static class TeamAccessModule
         [TeamFailureCodes.ScopeInActiveGrant] = new(StatusCodes.Status409Conflict, "Scope In Active Grant"),
         [TeamFailureCodes.ScopeInUse] = new(StatusCodes.Status409Conflict, "Scope In Use"),
         [TeamFailureCodes.ScopeNameDuplicate] = new(StatusCodes.Status409Conflict, "Scope Name Duplicate"),
+        [TeamFailureCodes.ScopePendingLimitExceeded] =
+            new(StatusCodes.Status409Conflict, "Scope Pending Limit Exceeded"),
         [TeamFailureCodes.NameDuplicate] = new(StatusCodes.Status409Conflict, "Team Name Duplicate"),
         [TeamFailureCodes.ConsumerAlreadyLinked] =
             new(StatusCodes.Status409Conflict, "Team Consumer Already Linked"),

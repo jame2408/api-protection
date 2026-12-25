@@ -10,6 +10,7 @@ public static class TeamFailureCodes
     public const string Forbidden = "FORBIDDEN";
     public const string ValidationErrorScopeNameInvalid = "VALIDATION_ERROR:scope_name_invalid";
     public const string ScopeNameDuplicate = "SCOPE_NAME_DUPLICATE";
+    public const string ScopePendingLimitExceeded = "SCOPE_PENDING_LIMIT_EXCEEDED";
     public const string ScopeNotFound = "NOT_FOUND";
     /// <summary>Review applies to pending scopes only; a change of owner to approved ones only.</summary>
     public const string ScopeInvalidStateTransition = "INVALID_STATE_TRANSITION";
