@@ -45,7 +45,7 @@ Accepted (2026-12-25)
 
 ### 4. CI 平行執行 `ci-checks.sh` 的分段
 
-`static`、`shard 1`、`shard 2`、`shard 3` 平行，`coverage` 最後合併判定。每一段呼叫的是 `full` 的同一組函式。第 2、3 組以排除法定義，新增的測試一定會落在其中一組。任何一組沒跑到功能測試，或報表不足三組，就失敗。
+`static` 與四組測試（`shard 1` 至 `shard 4`）平行，`coverage` 最後合併判定。每一段呼叫的是 `full` 的同一組函式。最後兩組以排除法定義，新增的測試一定會落在其中一組。任何一組沒跑到功能測試，或報表組數不足，就失敗。
 
 ### 5. 時間目標
 
@@ -55,7 +55,7 @@ Accepted (2026-12-25)
 
 ## Rationale
 
-Trivy 已經用來掃 image，同一個固定版本可以直接掃設定，不必多信任一個工具。CodeQL 能追蹤資料從輸入流到危險呼叫的路徑，一般分析器做不到。`build-mode: none` 不需要建置就能分析 C#，省下重複建置的時間。
+Trivy 已經用來掃 image，同一個固定版本可以直接掃設定，不必多信任一個工具。CodeQL 能追蹤資料從輸入流到危險呼叫的路徑，一般分析器做不到。C# 用建置模式，只建置要部署的程式與範例：實測不建置時套件還原失敗，只解析到 80% 的呼叫（低於 CodeQL 建議的 85%），會漏掉問題。
 
 測試彼此共用資料庫，不能在同一個行程內平行，但不同機器各有自己的資料庫，所以以機器為單位拆分是安全的。
 
@@ -72,7 +72,7 @@ Trivy 已經用來掃 image，同一個固定版本可以直接掃設定，不�
 
 - 直接推上 `main` 時，CodeQL 的發現不會讓執行變紅。
   - Mitigation: SOP-12 每週檢查 Security 頁的未結項目。
-- 三組各自建置一次，用掉的機器時間變多。
+- 每組各自建置一次，用掉的機器時間變多。
   - Mitigation: 公開版本庫的標準機器免費；改為私有時重新評估。
 - 掃描工具有誤報。
   - Mitigation: Decision §3，逐項寫理由，不整批關閉。
@@ -93,9 +93,9 @@ Rejected. 需要把版本庫授權給另一家服務，資安以外的規則也�
 
 Rejected. 與 Trivy 的檢查大量重疊，沒有必要多維護一個工具。
 
-### Alternative D: CodeQL 用建置模式分析 C#
+### Alternative D: CodeQL 不建置就分析 C#（`build-mode: none`）
 
-Rejected. 結果略為完整，但每次要多建置一次，會超過時間目標。
+Rejected. 設定較簡單，但實測解析不到的呼叫太多，見 Rationale。
 
 ### Alternative E: 換更大的 GitHub 機器
 
@@ -108,8 +108,8 @@ Rejected. 要付費，拆分就能達到目標。
 1. `.github/workflows/code-scanning.yml` 在推上 `main`、PR 與每週執行 CodeQL、`scripts/deploy-scan.sh` 與 zizmor。
 2. 掃描工具以 commit SHA 或 image digest 固定版本；Trivy 的版本只寫在 `.github/workflows/security-scan.yml`。
 3. 例外逐項列出並附理由；不得降低 Decision §1 的門檻。
-4. `scripts/ci-checks.sh` 的 `static`、三個 `shard` 與 `coverage` 合起來必須等於 `full`；分組的最後一組以排除法定義。
-5. 覆蓋率在 CI 由 `coverage` 工作合併三組報表後判定；本機由 `full` 判定。
+4. `scripts/ci-checks.sh` 的 `static`、全部 `shard` 與 `coverage` 合起來必須等於 `full`；最後兩組以排除法定義。
+5. 覆蓋率在 CI 由 `coverage` 工作合併各組報表後判定；本機由 `full` 判定。
 6. 一次推送的全部工作四分鐘內完成；調整時不得減少檢查。
 7. **驗收**：
 

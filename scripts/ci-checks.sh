@@ -5,10 +5,10 @@
 #   full  → 7 cheap checks (format, adr-lint, hook-smoke, zh-lint, source-lint,
 #           machinery-check, bdd-lint) + restore/build/test     (pre-push hook)
 #   fast  → the same 7 cheap checks only, no build/test         (pre-commit hook)
-#   static, shard <1|2|3>, coverage <dir>
+#   static, shard <1-4>, coverage <dir>
 #         → `full` in pieces that CI runs side by side          (docs/adr/adr-049)
 #
-# Invariant: static + the three shards + coverage run the same functions over the same tests as
+# Invariant: static + all shards + coverage run the same functions over the same tests as
 # `full`, so "passes pre-push" means "passes ci.yml". The security scans (code-scanning.yml) are not
 # part of it; scripts/deploy-scan.sh can be run locally. `fast` is a quick pre-commit early-warning —
 # a strict subset of the same commands, not a separate gate.
@@ -98,21 +98,25 @@ coverage_gate() {
     bash "$REPO_ROOT/scripts/coverage-check.sh" "$1"
 }
 
-SHARDS=3
+SHARDS=4
 
-# Three groups of about equal duration. 2 and 3 are defined by exclusion, so a new test class always
+# Groups of about equal duration. The last two are defined by exclusion, so a new test class always
 # lands in exactly one group.
 shard_filter() {
-    local messaging="FunctionalTests.Messaging." first="" rest="" initial
-    for initial in C F O S T U; do
-        first="${first:+$first|}FullyQualifiedName~${messaging}${initial}"
-        rest="${rest}&FullyQualifiedName!~${messaging}${initial}"
+    local messaging="FunctionalTests.Messaging."
+    local groups=("O S" "K M T") filters=() rest="" group initial filter
+    for group in "${groups[@]}"; do
+        filter=""
+        for initial in $group; do
+            filter="${filter:+$filter|}FullyQualifiedName~${messaging}${initial}"
+            rest="${rest}&FullyQualifiedName!~${messaging}${initial}"
+        done
+        filters+=("$filter")
     done
+    filters+=("FullyQualifiedName~${messaging}${rest}" "FullyQualifiedName!~${messaging}")
     case "$1" in
-        1) echo "$first" ;;
-        2) echo "FullyQualifiedName~${messaging}${rest}" ;;
-        3) echo "FullyQualifiedName!~${messaging}" ;;
-        *) echo "usage: ci-checks.sh shard <1|2|3>" >&2; return 2 ;;
+        [1-$SHARDS]) echo "${filters[$(($1 - 1))]}" ;;
+        *) echo "usage: ci-checks.sh shard <1-$SHARDS>" >&2; return 2 ;;
     esac
 }
 
@@ -154,7 +158,7 @@ case "$MODE" in
         coverage_gate "$dir"
         ;;
     *)
-        echo "usage: ci-checks.sh [fast|full|static|shard <1|2|3>|coverage <dir>]" >&2
+        echo "usage: ci-checks.sh [fast|full|static|shard <1-4>|coverage <dir>]" >&2
         exit 2
         ;;
 esac
