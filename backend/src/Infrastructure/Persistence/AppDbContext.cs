@@ -43,6 +43,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<UserSignOut> UserSignOuts => Set<UserSignOut>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<AuditPurgeReport> AuditPurgeReports => Set<AuditPurgeReport>();
     public DbSet<AuditExportJob> AuditExportJobs => Set<AuditExportJob>();
     public DbSet<AuditExportChunk> AuditExportChunks => Set<AuditExportChunk>();
     public DbSet<SecurityEventRecord> SecurityEvents => Set<SecurityEventRecord>();

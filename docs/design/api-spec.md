@@ -1839,6 +1839,9 @@ PUT 整份取代，body 為上表各欄與 `version`，回傳更新後的設定�
 
 到期的稽核由每日的資料保留工作分批刪除，截止時間取整到 UTC 日。每個截止時間有刪除時產生一筆 `AUDIT_PURGED`（租戶 `platform`，resourceType `AuditEntry`，actor 為 `System`，after 為 `cutoff` 與 `count`）。資料庫端只允許經由 `purge_audit_entries` 刪除至少 365 天前的紀錄。
 
+成功縮短 `auditRetentionDays` 時另發一則通知（`tenantId`＝`platform`，`data.type`＝`AUDIT_RETENTION_SHORTENED`、`severity`＝`High`，含 `previousDays`、`newDays`、`changedBy`、`estimatedDeletions`（超過 100,000 為 `100000+`））；送不出去不影響設定。
+保存清理工作另檢查稽核清除紀錄（`AUDIT_PURGED`）：截止時間超過目前保存期限允許的範圍（最近一次改動期限之後）時記 Error，並以 `AUDIT_PURGE_OUTSIDE_RETENTION`（`Critical`）通知一次。
+
 #### GET /api/v1/key-policy — 建立金鑰時的限制
 
 | 項目 | 值 |

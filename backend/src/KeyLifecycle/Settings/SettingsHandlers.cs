@@ -90,11 +90,34 @@ public interface IUpdateSettingsHandler
 }
 
 public class UpdateSettingsHandler(
-    IPlatformSettingsRepository repository, IAuditRetentionImpact auditEntries, TimeProvider clock)
+    IPlatformSettingsRepository repository, IAuditRetentionImpact auditEntries,
+    INotificationSender notificationSender, TimeProvider clock)
     : IUpdateSettingsHandler
 {
     // 只為了讓管理員知道量級，數到這裡就停，不掃整張表。
     private const int CountLimit = 100_000;
+
+    private static Notification RetentionShortened(int previous, int current, Actor by, AuditDeletionImpact impact)
+    {
+        var estimate = impact.Entries.ToString(CultureInfo.InvariantCulture)
+                       + (impact.Capped ? "+" : string.Empty);
+
+        return new Notification(
+            PlatformSettings.PlatformId,
+            "稽核保存期限已縮短",
+            $"{by.Name}（{by.Id}）把稽核保存期限由 {previous} 天改為 {current} 天，下一次清理預估刪除 {estimate} 筆，刪除後無法復原。"
+                + "不是預期的變更時，請在清理前改回。",
+            new Dictionary<string, string>
+            {
+                ["type"] = "AUDIT_RETENTION_SHORTENED",
+                ["severity"] = "High",
+                ["previousDays"] = previous.ToString(CultureInfo.InvariantCulture),
+                ["newDays"] = current.ToString(CultureInfo.InvariantCulture),
+                ["changedBy"] = by.Id,
+                ["estimatedDeletions"] = estimate,
+                ["recipientRole"] = "SecurityAdmin",
+            });
+    }
 
     public async Task<Result<UpdateSettingsResponse, Failure>> HandleAsync(
         UpdateSettingsCommand command, CancellationToken cancel = default)
@@ -124,13 +147,16 @@ public class UpdateSettingsHandler(
         if (version != SettingsView.From(settings).Version)
             return FailureProvider.CreateFailure(SettingsFailureCodes.Conflict);
 
-        if (auditRetention < settings.AuditRetentionDays && command.ConfirmAuditDeletion != true)
+        var previousRetention = settings.AuditRetentionDays;
+        AuditDeletionImpact? impact = null;
+        if (auditRetention < previousRetention)
         {
+            // 存檔前先數：存檔後才失敗的話，呼叫端會以為設定沒有生效。
             var older = await auditEntries.CountOlderThanAsync(
                 clock.GetUtcNow().AddDays(-auditRetention), CountLimit + 1, cancel);
-            var impact = new AuditDeletionImpact(Math.Min(older, CountLimit), older > CountLimit);
-
-            return new UpdateSettingsResponse(Saved: null, impact);
+            impact = new AuditDeletionImpact(Math.Min(older, CountLimit), older > CountLimit);
+            if (command.ConfirmAuditDeletion != true)
+                return new UpdateSettingsResponse(Saved: null, impact);
         }
 
         if (settings.Change(values, command.UpdatedBy, clock.GetUtcNow()))
@@ -139,6 +165,14 @@ public class UpdateSettingsHandler(
                 repository.Add(settings);
             // 讀取之後才被別人改掉時，xmin（或首次寫入的主鍵）讓這裡失敗，邊界回 409。
             await repository.SaveChangesAsync(cancel);
+        }
+
+        if (impact is not null)
+        {
+            // 不用請求的 cancel：存檔後中斷連線不能讓這則通知消失。送不出去不影響設定。
+            await notificationSender.SendAsync(
+                RetentionShortened(previousRetention, auditRetention, command.UpdatedBy, impact),
+                CancellationToken.None);
         }
 
         return new UpdateSettingsResponse(SettingsView.From(settings), Unconfirmed: null);

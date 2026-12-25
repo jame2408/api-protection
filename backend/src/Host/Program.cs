@@ -12,6 +12,7 @@ using ApiKeyManagement.Infrastructure.BackgroundJobs;
 using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Observability;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.Infrastructure.Security;
 using ApiKeyManagement.KeyLifecycle;
 using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.SharedWeb;
@@ -43,6 +44,8 @@ builder.Services.AddReadinessChecks();
 // ADR-032 §3: each BC that consumes events passes its registration method here.
 builder.Services.AddMessaging(builder.Configuration, AuditModule.AddAuditConsumers, MonitoringModule.AddMonitoringConsumers);
 builder.Services.AddBackgroundJobs(builder.Configuration);
+if (!builder.Environment.IsDevelopment())
+    builder.Services.AddHostedService<AuditAccountCheckBackgroundService>();
 builder.Services.AddMetricsExport(builder.Configuration);
 builder.Services.AddTenantManagementModule();
 builder.Services.AddTeamAccessModule();

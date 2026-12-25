@@ -336,6 +336,19 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("SignedOutUsers", (string)null);
                 });
 
+            modelBuilder.Entity("ApiKeyManagement.Infrastructure.Persistence.AuditPurgeReport", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ReportedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("EventId");
+
+                    b.ToTable("AuditPurgeReports", (string)null);
+                });
+
             modelBuilder.Entity("ApiKeyManagement.Infrastructure.Persistence.OutboxMessage", b =>
                 {
                     b.Property<long>("Sequence")

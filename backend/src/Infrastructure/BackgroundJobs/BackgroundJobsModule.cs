@@ -36,6 +36,7 @@ public static class BackgroundJobsModule
         services.AddOptions<RetentionOptions>().Bind(configuration.GetSection(RetentionOptions.SectionName));
         services.AddScoped<IJobLock, PostgresJobLock>();
         services.AddScoped<DataRetention>();
+        services.AddScoped<AuditPurgeReview>();
 
         // 不用 section.Get：值為 null 時 binder 會把 Enabled 綁成 false。
         if (!section.GetValue(nameof(BackgroundJobOptions.Enabled), true))
