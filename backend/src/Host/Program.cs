@@ -35,6 +35,7 @@ if (!builder.Environment.IsDevelopment())
     });
 }
 
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.ConfigureHttpsDefaults(TlsPolicy.Apply));
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddInfrastructure(builder.Configuration);

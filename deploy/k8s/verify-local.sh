@@ -572,6 +572,14 @@ check_api_tls() {
     expect "TLS 1.1" 000 \
         "$(tls_curl --tlsv1.1 --tls-max 1.1 --ciphers 'DEFAULT@SECLEVEL=0' "$url/health/live")"
 
+    # 1.2 只收 ECDHE＋AEAD：CBC（SHA-1 與 SHA-256）與 RSA 金鑰交換都要被拒。
+    expect "ECDHE-GCM" 200 "$(tls_curl --tlsv1.2 --tls-max 1.2 --ciphers ECDHE-RSA-AES128-GCM-SHA256 "$url/health/live")"
+    local cipher
+    for cipher in AES128-SHA ECDHE-RSA-AES128-SHA ECDHE-RSA-AES128-SHA256 AES128-GCM-SHA256; do
+        expect "$cipher" 000 \
+            "$(tls_curl --tlsv1.2 --tls-max 1.2 --ciphers "$cipher:@SECLEVEL=0" "$url/health/live")"
+    done
+
     reply=$(kc exec k-client -- sh -c 'curl -sS -m 5 --cacert /tmp/ca.crt -X POST https://apikeymgmt-api:8080/api/internal/v1/validate-key -H "Authorization: Bearer $(cat /tmp/token)" -H "Content-Type: application/json" -d @/tmp/body')
     echo "validate-key: ${reply:0:60}..."
     [[ "$reply" == *'"valid":true'* ]] || die "https 上 validate-key 未回 valid"
