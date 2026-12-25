@@ -38,7 +38,7 @@ describe('新事件與稽核的中文', () => {
 
 describe('金鑰政策設定的範圍', () => {
   const valid = {
-    maxGracePeriodDays: 7, securityEventRetentionDays: 90,
+    maxGracePeriodDays: 7, securityEventRetentionDays: 90, auditRetentionDays: 1095,
     managementRequestsPerMinute: 300, heavyOperationsPerMinute: 30, anonymousRequestsPerMinute: 60,
     maxKeyValidityDaysProduction: 365, maxKeyValidityDaysSandbox: 1, keyExpiryNoticeDays: 30, unusedKeyNoticeDays: 90,
   }

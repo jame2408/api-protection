@@ -30,8 +30,24 @@ pg_restore --exit-on-error --single-transaction --no-owner --dbname="$PGDATABASE
 echo 'SET client_min_messages = error; ANALYZE' | query >/dev/null
 
 # 稽核的防竄改與執行期帳號的權限不能在還原時悄悄消失。
-[ "$(echo "SELECT count(*) FROM pg_trigger WHERE tgrelid = '\"AuditEntries\"'::regclass AND NOT tgisinternal AND tgenabled = 'O'" | query)" = 2 ] \
+# 較舊的備份還沒有到期清除函式；之後執行 migration 才會建立函式與設定權限。
+purge="$(echo "SELECT count(*) FROM pg_proc WHERE oid = to_regprocedure('public.purge_audit_entries(timestamptz)')" | query)"
+triggers=2
+[ "$purge" = 0 ] || triggers=3
+[ "$(echo "SELECT count(*) FROM pg_trigger WHERE tgrelid = '\"AuditEntries\"'::regclass AND NOT tgisinternal AND tgenabled = 'O'" | query)" = "$triggers" ] \
     || die "the triggers that protect AuditEntries are missing"
+if [ "$purge" = 1 ]; then
+    # 目標資料庫的預設權限會在建表時給 UPDATE、DELETE，備份裡的權限設定不會收回它。
+    echo 'REVOKE UPDATE, DELETE, TRUNCATE ON "AuditEntries" FROM :"app_role"' | query >/dev/null
+    [ "$(echo "SELECT has_table_privilege(:'app_role', '\"AuditEntries\"', 'UPDATE, DELETE, TRUNCATE')" | query)" = f ] \
+        || die "$APP_ROLE can change or delete audit entries"
+    [ "$(echo "SELECT p.prosecdef AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp'] AND p.proowner = c.relowner
+                 AND has_function_privilege(:'app_role', p.oid, 'EXECUTE')
+                 AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) WHERE grantee = 0)
+               FROM pg_proc p, pg_class c
+               WHERE p.oid = to_regprocedure('public.purge_audit_entries(timestamptz)') AND c.oid = '\"AuditEntries\"'::regclass" | query)" = t ] \
+        || die "purge_audit_entries is not set up as the migration left it"
+fi
 [ "$(echo "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tableowner = :'app_role'" | query)" = 0 ] \
     || die "$APP_ROLE owns tables; it could disable the audit triggers"
 [ "$(echo "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND NOT has_table_privilege(:'app_role', format('%I.%I', schemaname, tablename), 'SELECT, INSERT')" | query)" = 0 ] \

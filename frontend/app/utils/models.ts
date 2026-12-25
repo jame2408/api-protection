@@ -133,6 +133,7 @@ export interface PlatformSettings {
   maxGracePeriodDays: number
   suspendedTenantBlocksKeys: boolean
   securityEventRetentionDays: number
+  auditRetentionDays: number
   maxKeyValidityDaysProduction: number
   maxKeyValidityDaysSandbox: number
   /** 0 代表關閉。 */

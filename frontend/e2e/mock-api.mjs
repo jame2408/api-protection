@@ -77,7 +77,7 @@ const policy = {
 }
 
 let settings = {
-  maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90,
+  maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90, auditRetentionDays: 1095,
   managementRequestsPerMinute: 300, heavyOperationsPerMinute: 30, anonymousRequestsPerMinute: 60,
   maxKeyValidityDaysProduction: 365, maxKeyValidityDaysSandbox: 365,
   keyExpiryNoticeDays: 30, unusedKeyNoticeDays: 90, suspendUnusedKeys: false,
@@ -155,7 +155,7 @@ function send(response, status, body) {
   response.writeHead(status, { 'content-type': status < 400 ? 'application/json' : 'application/problem+json' })
   response.end(JSON.stringify(body))
 }
-const fail = (response, status, errorCode) => send(response, status, { status, errorCode, traceId: 'fake-trace-id' })
+const fail = (response, status, errorCode, extra = {}) => send(response, status, { status, errorCode, traceId: 'fake-trace-id', ...extra })
 
 const filterKeys = query => keys.filter(k =>
   (!query.get('status') || k.lifecycleStatus === query.get('status'))
@@ -402,7 +402,11 @@ createServer(async (request, response) => {
   if (path === '/admin/settings') {
     if (method === 'PUT') {
       if (body.version !== settings.version) return fail(response, 409, 'CONFLICT')
-      settings = { ...settings, ...body, version: String(Number(settings.version) + 1), updatedAt: iso(0), updatedBy: claims.sub }
+      const { confirmAuditDeletion, ...values } = body
+      if (values.auditRetentionDays < settings.auditRetentionDays && confirmAuditDeletion !== true) {
+        return fail(response, 409, 'AUDIT_RETENTION_SHORTENED', { affectedAuditEntries: 1234, affectedAuditEntriesCapped: false })
+      }
+      settings = { ...settings, ...values, version: String(Number(settings.version) + 1), updatedAt: iso(0), updatedBy: claims.sub }
     }
     return send(response, 200, settings)
   }

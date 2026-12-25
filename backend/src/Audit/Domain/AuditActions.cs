@@ -43,6 +43,9 @@ public static class AuditActions
     public const string AlertResolved = "ALERT_RESOLVED";
     public const string AuditExportRequested = "AUDIT_EXPORT_REQUESTED";
     public const string PlatformSettingsChanged = "PLATFORM_SETTINGS_CHANGED";
+
+    /// <summary>Written by the database function that deletes expired entries, not from an event.</summary>
+    public const string AuditPurged = "AUDIT_PURGED";
     public const string SecurityAlertSettingsChanged = "SECURITY_ALERT_SETTINGS_CHANGED";
     public const string SecurityAlertAcknowledged = "SECURITY_ALERT_ACKNOWLEDGED";
     public const string SecurityAlertResolved = "SECURITY_ALERT_RESOLVED";
@@ -60,7 +63,7 @@ public static class AuditActions
         AccessGrantAmendmentRejected, AccessGrantRevoked,
         ScopeDisabled, TenantCreated, TenantSuspended, TenantReactivated, ConsumerRegistered, ConsumerUpdated,
         DetectionRuleCreated, DetectionRuleUpdated, DetectionRuleToggled, AlertAcknowledged, AlertResolved,
-        AuditExportRequested, PlatformSettingsChanged,
+        AuditExportRequested, PlatformSettingsChanged, AuditPurged,
         SecurityAlertSettingsChanged, SecurityAlertAcknowledged, SecurityAlertResolved,
         UserSignedOut,
     };

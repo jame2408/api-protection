@@ -278,6 +278,7 @@ check_least_privilege() {
     done
     [[ "$(psql_super 'SELECT count(*) FROM "AuditEntries"')" != 0 ]] || die "稽核表沒有資料"
     for sql in 'TRUNCATE "AuditEntries"' 'UPDATE "AuditEntries" SET "ActorId" = $$x$$' 'DELETE FROM "AuditEntries"' \
+        'SELECT purge_audit_entries(now())' \
         'ALTER TABLE "AuditEntries" DISABLE TRIGGER ALL' 'CREATE TABLE forbidden (id int)'; do
         if output=$(kc exec postgres-0 -- sh -c 'PGPASSWORD="$APP_PASSWORD" psql -h 127.0.0.1 -U apikeymgmt_app -d apikeymgmt -v ON_ERROR_STOP=1 -c "$0"' "$sql" 2>&1); then
             die "執行期帳號不應能執行：$sql"

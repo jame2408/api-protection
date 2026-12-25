@@ -51,3 +51,4 @@
 | [043](adr-043-logout-revokes-the-token.md) | 2026-12-25 | 登出使權杖立即失效：API 端的作廢名單 |
 | [044](adr-044-compromise-signals-and-response.md) | 2026-12-25 | 外洩跡象與處置：強制登出、告警、金鑰效期與閒置金鑰 |
 | [045](adr-045-token-and-sign-in-hardening.md) | 2026-12-25 | 權杖與登入收緊：依 RFC 與 ASVS 補上的檢查 |
+| [046](adr-046-audit-retention.md) | 2026-12-25 | 稽核有保存期限：期限內不可刪，到期只能經由資料庫函式刪除 |

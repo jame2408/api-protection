@@ -111,7 +111,7 @@ call POST "$tenant/keys/$key_id/revoke" '{"reason":"before backup"}' >/dev/null
 new_key suspended; suspended=$raw_key; suspended_id=$key_id
 call POST "$tenant/keys/$key_id/suspend" '{"reason":"before backup"}' >/dev/null
 new_key late; late=$raw_key; late_id=$key_id
-settings='{"maxGracePeriodDays":3,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90,"managementRequestsPerMinute":300,"heavyOperationsPerMinute":30,"anonymousRequestsPerMinute":60,"maxKeyValidityDaysProduction":365,"maxKeyValidityDaysSandbox":365,"keyExpiryNoticeDays":30,"unusedKeyNoticeDays":90,"suspendUnusedKeys":false,"version":"0"}'
+settings='{"maxGracePeriodDays":3,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90,"auditRetentionDays":1095,"managementRequestsPerMinute":300,"heavyOperationsPerMinute":30,"anonymousRequestsPerMinute":60,"maxKeyValidityDaysProduction":365,"maxKeyValidityDaysSandbox":365,"keyExpiryNoticeDays":30,"unusedKeyNoticeDays":90,"suspendUnusedKeys":false,"version":"0"}'
 call PUT /api/v1/admin/settings "$settings" >/dev/null
 wait_audited KEY_SUSPENDED "$suspended_id"
 check "備份前可用" true "$(validate "$canary")"
@@ -163,6 +163,10 @@ denied=0; sql apikeymgmt_app 'UPDATE "AuditEntries" SET "Reason" = NULL' >/dev/n
 sql apikeymgmt_app 'DELETE FROM "AuditEntries"' >/dev/null 2>&1 || denied=$((denied + 1))
 sql apikeymgmt_app 'TRUNCATE "AuditEntries"' >/dev/null 2>&1 || denied=$((denied + 1))
 check "執行期帳號不能改、刪、清空稽核" 3 "$denied"
+sql apikeymgmt_app 'INSERT INTO "AuditEntries" ("EventId", "TenantId", "ActorType", "ActorId", "ActorName", "Action", "ResourceType", "ResourceId", "OccurredAt", "CorrelationId") VALUES (gen_random_uuid(), '"'drill', 'System', 'drill', 'drill', 'DRILL', 'Drill', 'drill', now() - interval '400 days', gen_random_uuid())" >/dev/null
+recent=refused; ! sql apikeymgmt_app 'SELECT purge_audit_entries(now())' >/dev/null 2>&1 || recent=accepted
+check "清除函式拒絕一年內的截止時間" refused "$recent"
+check "執行期帳號可用清除函式刪到期的稽核" 1 "$(sql apikeymgmt_app "SELECT purge_audit_entries(now() - interval '366 days')")"
 new_key after-restore
 check "可以建立並使用新金鑰" true "$(validate "$raw_key")"
 wait_audited KEY_CREATED "$key_id"

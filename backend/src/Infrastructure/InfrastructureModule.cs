@@ -82,6 +82,7 @@ public static class InfrastructureModule
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<IAccessGrantRepository, AccessGrantRepository>();
         services.AddScoped<IAuditEntryRepository, AuditEntryRepository>();
+        services.AddScoped<IAuditRetentionImpact, AuditEntryRepository>();
         services.AddScoped<IAuditExportJobRepository, AuditExportJobRepository>();
         services.AddScoped<ISecurityEventRepository, SecurityEventRepository>();
         services.AddMetrics();

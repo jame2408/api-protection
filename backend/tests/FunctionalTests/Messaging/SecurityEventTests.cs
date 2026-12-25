@@ -404,7 +404,7 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
         (await db.SecurityEvents.CountAsync()).Should().Be(1);
 
         await db.SecurityEvents.ExecuteUpdateAsync(
-            set => set.SetProperty(e => e.FirstSeenAt, now.AddDays(-91)));
+            set => set.SetProperty(e => e.FirstSeenAt, now.AddDays(-186)));
         await retention.PurgeAsync();
         (await db.SecurityEvents.CountAsync()).Should().Be(0);
     }

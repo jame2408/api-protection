@@ -283,7 +283,13 @@ public class AuditApiTests(MessagingFixture fixture)
 
     private static AuditExportJob Completed(string tenantId, DateTimeOffset at)
     {
-        var job = new AuditExportJob { Id = Guid.NewGuid(), TenantId = tenantId, RequestedBy = "admin" };
+        var job = new AuditExportJob
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            RequestedBy = "admin",
+            CreatedAt = at
+        };
         job.Complete(Guid.NewGuid(), chunkCount: 1, at);
 
         return job;

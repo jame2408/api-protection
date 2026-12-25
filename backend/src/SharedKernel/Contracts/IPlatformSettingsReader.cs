@@ -13,7 +13,8 @@ public record PlatformSettingsSnapshot(
     int MaxKeyValidityDaysSandbox,
     int KeyExpiryNoticeDays,
     int UnusedKeyNoticeDays,
-    bool SuspendUnusedKeys);
+    bool SuspendUnusedKeys,
+    int AuditRetentionDays);
 
 public interface IPlatformSettingsReader
 {

@@ -10,7 +10,7 @@ const form = useSubmit()
 
 const settings = useResource(() => api<PlatformSettings>('/admin/settings'))
 const draft = reactive({
-  maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90,
+  maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 185, auditRetentionDays: 1095,
   maxKeyValidityDaysProduction: 365, maxKeyValidityDaysSandbox: 365,
   keyExpiryNoticeDays: 30, unusedKeyNoticeDays: 90, suspendUnusedKeys: false,
   managementRequestsPerMinute: 300, heavyOperationsPerMinute: 30, anonymousRequestsPerMinute: 60,
@@ -24,6 +24,8 @@ const rateLimitFields = Object.keys(RATE_LIMIT_RANGES) as (keyof typeof RATE_LIM
 const invalid = ref<string | null>(null)
 const confirming = ref(false)
 const saved = ref(false)
+// API 回報縮短稽核保留天數會刪掉多少；有值代表下一次送出就是確認刪除。
+const deletion = ref<{ entries: number, capped: boolean } | null>(null)
 
 watch(() => settings.data.value, (value) => {
   if (!value) return
@@ -35,6 +37,7 @@ const LABELS = {
   maxGracePeriodDays: '輪替寬限期上限（天）',
   suspendedTenantBlocksKeys: '暫停租戶即停用金鑰',
   securityEventRetentionDays: '安全事件保留天數',
+  auditRetentionDays: '稽核紀錄保留天數',
   maxKeyValidityDaysProduction: 'Production 金鑰最長效期（天）',
   maxKeyValidityDaysSandbox: 'Sandbox 金鑰最長效期（天）',
   keyExpiryNoticeDays: '到期前幾天通知',
@@ -64,6 +67,9 @@ const warnings = computed(() => {
   if (draft.securityEventRetentionDays < current.securityEventRetentionDays) {
     list.push('超過新保留天數的安全事件會被刪除，無法復原。')
   }
+  if (draft.auditRetentionDays < current.auditRetentionDays) {
+    list.push('超過新保留天數的稽核紀錄會永久刪除，無法復原。請先確認法規與合約要求的保存年限。')
+  }
   // 開啟，或在開啟時縮短天數，都會讓更多金鑰被暫停。
   if (draft.suspendUnusedKeys && draft.unusedKeyNoticeDays > 0
     && (!current.suspendUnusedKeys || current.unusedKeyNoticeDays === 0
@@ -79,14 +85,28 @@ const warnings = computed(() => {
 function review() {
   saved.value = false
   form.reset()
+  deletion.value = null
   invalid.value = checkSettings(draft) ?? (changes.value.length === 0 ? '沒有任何變更。' : null)
   confirming.value = invalid.value === null
 }
 
 async function save() {
   if (!await form.submit(null, async () => {
-    await api('/admin/settings', { method: 'PUT', body: { ...draft, version: settings.data.value!.version } })
-  })) return
+    await api('/admin/settings', {
+      method: 'PUT',
+      body: {
+        ...draft,
+        version: settings.data.value!.version,
+        ...(deletion.value && { confirmAuditDeletion: true }),
+      },
+    })
+  })) {
+    if (form.error.value?.auditDeletion) {
+      deletion.value = form.error.value.auditDeletion
+      form.reset()
+    }
+    return
+  }
 
   confirming.value = false
   saved.value = true
@@ -143,13 +163,26 @@ async function refresh() {
         />
         <UFormField
           :label="LABELS.securityEventRetentionDays"
-          help="超過天數的安全事件會被刪除，之後查不到；稽核紀錄不受影響。"
+          help="超過天數的安全事件、已結案的告警與稽核匯出紀錄會被刪除，之後查不到；稽核紀錄另外設定。"
         >
           <UInput
             v-model.number="draft.securityEventRetentionDays"
             type="number"
             :min="7"
             :max="365"
+            :disabled="!allows('manageSettings')"
+            class="w-40"
+          />
+        </UFormField>
+        <UFormField
+          :label="LABELS.auditRetentionDays"
+          help="超過天數的稽核紀錄每天自動永久刪除，並留下一筆清除紀錄；可設 365 到 3650。"
+        >
+          <UInput
+            v-model.number="draft.auditRetentionDays"
+            type="number"
+            :min="365"
+            :max="3650"
             :disabled="!allows('manageSettings')"
             class="w-40"
           />
@@ -256,7 +289,7 @@ async function refresh() {
       :open="true"
       title="儲存平台設定"
       description="設定套用到整個平台。"
-      confirm-label="確認儲存"
+      :confirm-label="deletion ? '永久刪除並儲存' : '確認儲存'"
       :danger="warnings.length > 0"
       :pending="form.pending.value"
       :invalid="null"
@@ -280,6 +313,14 @@ async function refresh() {
         variant="subtle"
         icon="i-lucide-triangle-alert"
         :title="warning"
+      />
+      <UAlert
+        v-if="deletion"
+        role="alert"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-triangle-alert"
+        :title="`${deletion.capped ? '超過' : '約'} ${deletion.entries.toLocaleString('en-US')} 筆稽核紀錄早於新的保留期限，儲存後會永久刪除。`"
       />
     </FormModal>
 

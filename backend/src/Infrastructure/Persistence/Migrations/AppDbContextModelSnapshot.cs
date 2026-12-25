@@ -146,6 +146,8 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 
                     b.HasKey("EventId");
 
+                    b.HasIndex("OccurredAt");
+
                     b.HasIndex("TenantId", "OccurredAt", "EventId")
                         .IsDescending(false, true, false);
 
@@ -646,6 +648,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.Property<int>("AnonymousRequestsPerMinute")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AuditRetentionDays")
                         .HasColumnType("integer");
 
                     b.Property<int>("HeavyOperationsPerMinute")

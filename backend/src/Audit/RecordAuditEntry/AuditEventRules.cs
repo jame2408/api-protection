@@ -42,7 +42,7 @@ internal static class AuditEventRules
         "maxGracePeriodDays", "suspendedTenantBlocksKeys", "securityEventRetentionDays",
         "managementRequestsPerMinute", "heavyOperationsPerMinute", "anonymousRequestsPerMinute",
         "maxKeyValidityDaysProduction", "maxKeyValidityDaysSandbox", "keyExpiryNoticeDays", "unusedKeyNoticeDays",
-        "suspendUnusedKeys"
+        "suspendUnusedKeys", "auditRetentionDays"
     ];
 
     private static readonly string[] AlertSettingAttributes = ["cooldownMinutes", "rules"];

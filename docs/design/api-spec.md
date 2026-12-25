@@ -1807,7 +1807,7 @@ OIDC 模式另有：
 | PUT /api/v1/admin/settings | PlatformAdmin |
 
 ```json
-{ "maxGracePeriodDays": 7, "suspendedTenantBlocksKeys": true, "securityEventRetentionDays": 90,
+{ "maxGracePeriodDays": 7, "suspendedTenantBlocksKeys": true, "securityEventRetentionDays": 185, "auditRetentionDays": 1095,
   "managementRequestsPerMinute": 300, "heavyOperationsPerMinute": 30, "anonymousRequestsPerMinute": 60,
   "maxKeyValidityDaysProduction": 365, "maxKeyValidityDaysSandbox": 365, "keyExpiryNoticeDays": 30,
   "unusedKeyNoticeDays": 90, "suspendUnusedKeys": false,
@@ -1818,7 +1818,8 @@ OIDC 模式另有：
 |:--|:--|:--|:--|
 | maxGracePeriodDays | 7 | 1–365 | 輪替寬限期上限（§3.2.4）；不影響已在輪替中的金鑰 |
 | suspendedTenantBlocksKeys | true | — | 暫停中租戶的金鑰驗證失敗（§4.1 `TENANT_SUSPENDED`） |
-| securityEventRetentionDays | 90 | 7–365 | 安全事件保留天數 |
+| securityEventRetentionDays | 185 | 7–365 | 安全事件保留天數；已結案的告警與已過期或失敗的稽核匯出工作沿用 |
+| auditRetentionDays | 1095 | 365–3650 | 稽核紀錄保留天數，到期永久刪除（見下） |
 | managementRequestsPerMinute | 300 | 60–10000 | 每個登入者每分鐘的管理 API 請求數（§2.8） |
 | heavyOperationsPerMinute | 30 | 5–1000 | 每個登入者每分鐘的較重操作數（§2.8） |
 | anonymousRequestsPerMinute | 60 | 10–10000 | 每個來源每分鐘沒有有效權杖的請求數（§2.8） |
@@ -1830,6 +1831,10 @@ OIDC 模式另有：
 
 PUT 整份取代，body 為上表各欄與 `version`，回傳更新後的設定。缺欄或超出範圍回 400 `VALIDATION_ERROR:settings_invalid`；`version` 不是目前值回 409 `CONFLICT`。尚未儲存過時 `version` 為 `"0"`。值沒有改變時不寫入、不產生稽核。
 變更產生稽核動作 `PLATFORM_SETTINGS_CHANGED`（租戶 `platform`，before／after 為上表各設定值）。
+
+`auditRetentionDays` 改小時，body 要多帶 `"confirmAuditDeletion": true`（其他情況忽略此欄）。沒帶就回 409 `AUDIT_RETENTION_SHORTENED`、什麼都不改，並附 `affectedAuditEntries`（早於新期限的稽核筆數，最多數到 100000）與 `affectedAuditEntriesCapped`（`true` 代表超過該數）。
+
+到期的稽核由每日的資料保留工作分批刪除，截止時間取整到 UTC 日。每個截止時間有刪除時產生一筆 `AUDIT_PURGED`（租戶 `platform`，resourceType `AuditEntry`，actor 為 `System`，after 為 `cutoff` 與 `count`）。資料庫端只允許經由 `purge_audit_entries` 刪除至少 365 天前的紀錄。
 
 #### GET /api/v1/key-policy — 建立金鑰時的限制
 
@@ -1884,7 +1889,7 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 | `AUDIT_ACCESSED` | `audit`、`export`、`security_events` | 成功讀取審計日誌（§3.5.1）、取得匯出檔（§3.5.3，只查進度不記）、讀取安全事件。帶 `subject`；讀的是別的租戶時帶 `targetTenantId`。不計入任何告警 |
 | `RATE_LIMITED` | `user`、`heavy`、`anonymous` | 429（§2.8）。帶 `sourceIp`（`anonymous` 的 IPv6 為所屬 /64 的起始位址）、已驗證的 `subject`、`route`（對不到端點時為空） |
 
-同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。每個副本每分鐘每種 `type` 最多 500 個不同組合（已識別金鑰或已驗證使用者的事件另計 500），其餘併入 `reason`＝`overflow`、來源欄位為空的一列。`route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。保留天數由平台設定 `securityEventRetentionDays` 決定（預設 90）。
+同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。每個副本每分鐘每種 `type` 最多 500 個不同組合（已識別金鑰或已驗證使用者的事件另計 500），其餘併入 `reason`＝`overflow`、來源欄位為空的一列。`route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。保留天數由平台設定 `securityEventRetentionDays` 決定（預設 185）。
 
 #### 3.8.2 POST /console/sessions — 記錄管理介面登入
 
