@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261225063242_AddPepperVersion")]
+    [Migration("20261225065134_AddPepperVersion")]
     partial class AddPepperVersion
     {
         /// <inheritdoc />
@@ -148,6 +148,8 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("EventId");
+
+                    b.HasIndex("OccurredAt");
 
                     b.HasIndex("TenantId", "OccurredAt", "EventId")
                         .IsDescending(false, true, false);
@@ -649,6 +651,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.Property<int>("AnonymousRequestsPerMinute")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AuditRetentionDays")
                         .HasColumnType("integer");
 
                     b.Property<int>("HeavyOperationsPerMinute")
