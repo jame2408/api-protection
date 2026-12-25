@@ -7,6 +7,7 @@ namespace ApiKeyManagement.KeyLifecycle.Settings;
 
 public static class SettingsFailureCodes
 {
+    public const string AuditRetentionShortened = "AUDIT_RETENTION_SHORTENED";
     public const string Conflict = "CONFLICT";
     public const string ValidationErrorSettingsInvalid = "VALIDATION_ERROR:settings_invalid";
 }
@@ -24,6 +25,7 @@ public record SettingsView(
     int KeyExpiryNoticeDays,
     int UnusedKeyNoticeDays,
     bool SuspendUnusedKeys,
+    int AuditRetentionDays,
     string Version,
     DateTimeOffset? UpdatedAt,
     string? UpdatedBy)
@@ -40,6 +42,7 @@ public record SettingsView(
         settings.KeyExpiryNoticeDays,
         settings.UnusedKeyNoticeDays,
         settings.SuspendUnusedKeys,
+        settings.AuditRetentionDays,
         settings.Version.ToString(CultureInfo.InvariantCulture),
         settings.UpdatedAt,
         settings.UpdatedBy);
@@ -70,18 +73,30 @@ public record UpdateSettingsCommand(
     int? UnusedKeyNoticeDays,
     bool? SuspendUnusedKeys,
     string? Version,
-    Actor UpdatedBy);
+    Actor UpdatedBy,
+    int? AuditRetentionDays,
+    bool? ConfirmAuditDeletion);
+
+/// <param name="Capped">There are more than <paramref name="Entries"/>.</param>
+public record AuditDeletionImpact(int Entries, bool Capped);
+
+/// <summary>Either the saved settings, or what saving would delete and nothing was changed.</summary>
+public record UpdateSettingsResponse(SettingsView? Saved, AuditDeletionImpact? Unconfirmed);
 
 public interface IUpdateSettingsHandler
 {
-    Task<Result<SettingsView, Failure>> HandleAsync(
+    Task<Result<UpdateSettingsResponse, Failure>> HandleAsync(
         UpdateSettingsCommand command, CancellationToken cancel = default);
 }
 
-public class UpdateSettingsHandler(IPlatformSettingsRepository repository, TimeProvider clock)
+public class UpdateSettingsHandler(
+    IPlatformSettingsRepository repository, IAuditRetentionImpact auditEntries, TimeProvider clock)
     : IUpdateSettingsHandler
 {
-    public async Task<Result<SettingsView, Failure>> HandleAsync(
+    // 只為了讓管理員知道量級，數到這裡就停，不掃整張表。
+    private const int CountLimit = 100_000;
+
+    public async Task<Result<UpdateSettingsResponse, Failure>> HandleAsync(
         UpdateSettingsCommand command, CancellationToken cancel = default)
     {
         if (command is not
@@ -91,7 +106,8 @@ public class UpdateSettingsHandler(IPlatformSettingsRepository repository, TimeP
                 HeavyOperationsPerMinute: { } heavy, AnonymousRequestsPerMinute: { } anonymous,
                 MaxKeyValidityDaysProduction: { } production, MaxKeyValidityDaysSandbox: { } sandbox,
                 KeyExpiryNoticeDays: { } expiryNotice, UnusedKeyNoticeDays: { } unusedNotice,
-                SuspendUnusedKeys: { } suspendUnused, Version: { } version
+                SuspendUnusedKeys: { } suspendUnused, Version: { } version,
+                AuditRetentionDays: { } auditRetention
             })
         {
             return FailureProvider.CreateFailure(SettingsFailureCodes.ValidationErrorSettingsInvalid);
@@ -99,7 +115,7 @@ public class UpdateSettingsHandler(IPlatformSettingsRepository repository, TimeP
 
         var values = new PlatformSettingsSnapshot(
             maxGrace, blocks, retention, management, heavy, anonymous,
-            production, sandbox, expiryNotice, unusedNotice, suspendUnused);
+            production, sandbox, expiryNotice, unusedNotice, suspendUnused, auditRetention);
         if (!PlatformSettings.IsValid(values))
             return FailureProvider.CreateFailure(SettingsFailureCodes.ValidationErrorSettingsInvalid);
 
@@ -107,6 +123,15 @@ public class UpdateSettingsHandler(IPlatformSettingsRepository repository, TimeP
         var settings = stored ?? PlatformSettings.CreateDefault();
         if (version != SettingsView.From(settings).Version)
             return FailureProvider.CreateFailure(SettingsFailureCodes.Conflict);
+
+        if (auditRetention < settings.AuditRetentionDays && command.ConfirmAuditDeletion != true)
+        {
+            var older = await auditEntries.CountOlderThanAsync(
+                clock.GetUtcNow().AddDays(-auditRetention), CountLimit + 1, cancel);
+            var impact = new AuditDeletionImpact(Math.Min(older, CountLimit), older > CountLimit);
+
+            return new UpdateSettingsResponse(Saved: null, impact);
+        }
 
         if (settings.Change(values, command.UpdatedBy, clock.GetUtcNow()))
         {
@@ -116,7 +141,7 @@ public class UpdateSettingsHandler(IPlatformSettingsRepository repository, TimeP
             await repository.SaveChangesAsync(cancel);
         }
 
-        return SettingsView.From(settings);
+        return new UpdateSettingsResponse(SettingsView.From(settings), Unconfirmed: null);
     }
 }
 

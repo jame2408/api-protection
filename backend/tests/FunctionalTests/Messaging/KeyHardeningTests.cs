@@ -370,7 +370,7 @@ public class KeyHardeningTests(MessagingFixture fixture)
             var root = initial.RootElement;
             root.GetProperty("maxGracePeriodDays").GetInt32().Should().Be(7);
             root.GetProperty("suspendedTenantBlocksKeys").GetBoolean().Should().BeTrue();
-            root.GetProperty("securityEventRetentionDays").GetInt32().Should().Be(90);
+            root.GetProperty("securityEventRetentionDays").GetInt32().Should().Be(185);
             root.GetProperty("managementRequestsPerMinute").GetInt32().Should().Be(300);
             root.GetProperty("heavyOperationsPerMinute").GetInt32().Should().Be(30);
             root.GetProperty("anonymousRequestsPerMinute").GetInt32().Should().Be(60);
@@ -460,6 +460,7 @@ public class KeyHardeningTests(MessagingFixture fixture)
                 maxGracePeriodDays = 7,
                 suspendedTenantBlocksKeys = true,
                 securityEventRetentionDays = 90,
+                auditRetentionDays = 1095,
                 managementRequestsPerMinute = management,
                 heavyOperationsPerMinute = heavy,
                 anonymousRequestsPerMinute = anonymous,
@@ -681,6 +682,7 @@ public class KeyHardeningTests(MessagingFixture fixture)
             maxGracePeriodDays = maxGrace,
             suspendedTenantBlocksKeys = blocks,
             securityEventRetentionDays = 90,
+            auditRetentionDays = 1095,
             managementRequestsPerMinute = 300,
             heavyOperationsPerMinute = 30,
             anonymousRequestsPerMinute = 60,

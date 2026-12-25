@@ -13,6 +13,9 @@ public class PlatformSettings : AggregateRoot<string>
     private const int MaxGraceDays = 365;
     private const int MinRetentionDays = 7;
     private const int MaxRetentionDays = 365;
+    // 下限與資料庫清除函式寫死的 365 天一致：更短的值函式不會執行。
+    private const int MinAuditRetentionDays = 365;
+    private const int MaxAuditRetentionDays = 3650;
     private const int MinManagementRate = 60;
     private const int MaxManagementRate = 10_000;
     private const int MinHeavyRate = 5;
@@ -26,7 +29,7 @@ public class PlatformSettings : AggregateRoot<string>
     private const int MaxUnusedNoticeDays = 365;
 
     public static PlatformSettingsSnapshot Defaults { get; } = new(
-        7, true, 90, 300, 30, 60, ApiKey.GetMaxValidityDays(), ApiKey.GetMaxValidityDays(), 30, 90, false);
+        7, true, 185, 300, 30, 60, ApiKey.GetMaxValidityDays(), ApiKey.GetMaxValidityDays(), 30, 90, false, 1095);
 
     public int MaxGracePeriodDays { get; private set; }
 
@@ -52,6 +55,8 @@ public class PlatformSettings : AggregateRoot<string>
 
     public bool SuspendUnusedKeys { get; private set; }
 
+    public int AuditRetentionDays { get; private set; }
+
     public DateTimeOffset? UpdatedAt { get; private set; }
 
     public string? UpdatedBy { get; private set; }
@@ -72,6 +77,7 @@ public class PlatformSettings : AggregateRoot<string>
     public static bool IsValid(PlatformSettingsSnapshot values)
         => values.MaxGracePeriodDays is >= 1 and <= MaxGraceDays
             && values.SecurityEventRetentionDays is >= MinRetentionDays and <= MaxRetentionDays
+            && values.AuditRetentionDays is >= MinAuditRetentionDays and <= MaxAuditRetentionDays
             && values.ManagementRequestsPerMinute is >= MinManagementRate and <= MaxManagementRate
             && values.HeavyOperationsPerMinute is >= MinHeavyRate and <= MaxHeavyRate
             && values.AnonymousRequestsPerMinute is >= MinAnonymousRate and <= MaxAnonymousRate
@@ -86,7 +92,7 @@ public class PlatformSettings : AggregateRoot<string>
         MaxGracePeriodDays, SuspendedTenantBlocksKeys, SecurityEventRetentionDays,
         ManagementRequestsPerMinute, HeavyOperationsPerMinute, AnonymousRequestsPerMinute,
         MaxKeyValidityDaysProduction, MaxKeyValidityDaysSandbox, KeyExpiryNoticeDays, UnusedKeyNoticeDays,
-        SuspendUnusedKeys);
+        SuspendUnusedKeys, AuditRetentionDays);
 
     /// <returns>False when nothing changes, in which case no event is raised.</returns>
     public bool Change(PlatformSettingsSnapshot values, Actor by, DateTimeOffset now)
@@ -116,5 +122,6 @@ public class PlatformSettings : AggregateRoot<string>
         KeyExpiryNoticeDays = values.KeyExpiryNoticeDays;
         UnusedKeyNoticeDays = values.UnusedKeyNoticeDays;
         SuspendUnusedKeys = values.SuspendUnusedKeys;
+        AuditRetentionDays = values.AuditRetentionDays;
     }
 }

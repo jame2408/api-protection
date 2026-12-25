@@ -32,6 +32,8 @@ public static class KeyLifecycleModule
     // 只列本 BC 獨有的碼；共用碼由 SharedWeb 內建（ADR-031 §2）。
     private static readonly FailureStatusMap FailureStatuses = new(new Dictionary<string, FailureStatus>
     {
+        [SettingsFailureCodes.AuditRetentionShortened] =
+            new(StatusCodes.Status409Conflict, "Audit Retention Shortened"),
         [ConsumerValidationFailureCodes.TenantNotFound] = new(StatusCodes.Status404NotFound, "Tenant Not Found"),
         [ConsumerValidationFailureCodes.ConsumerNotFound] = new(StatusCodes.Status404NotFound, "Consumer Not Found"),
         [ConsumerValidationFailureCodes.TenantSuspended] = new(StatusCodes.Status403Forbidden, "Tenant Suspended"),

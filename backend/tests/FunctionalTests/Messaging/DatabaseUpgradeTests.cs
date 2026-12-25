@@ -234,6 +234,61 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
             ("KEY_GUESSING", false, 9, 5), ("REVOKED_TOKEN_USED", true, 3, 60));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("""{"securityEventRetentionDays":90,"maxGracePeriodDays":3}""")]
+    public async Task UpgradingAPopulatedDatabase_LengthensASecurityEventRetentionNobodyEverChanged(
+        string? settingsBefore)
+        => (await UpgradedRetentionAsync(90, settingsBefore)).Should().Be("185,1095");
+
+    [Theory]
+    [InlineData(30, null)]
+    [InlineData(90, """{"securityEventRetentionDays":30,"maxGracePeriodDays":7}""")]
+    public async Task UpgradingAPopulatedDatabase_KeepsASecurityEventRetentionSomeoneChose(
+        int days, string? settingsBefore)
+        => (await UpgradedRetentionAsync(days, settingsBefore)).Should().Be($"{days},1095");
+
+    /// <param name="settingsBefore">What one audited settings change replaced, if there was one.</param>
+    private async Task<string> UpgradedRetentionAsync(int securityEventRetentionDays, string? settingsBefore)
+    {
+        await using var db = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_postgres.GetConnectionString()).Options);
+        var migrator = db.GetService<IMigrator>();
+        var before = db.Database.GetMigrations()
+            .TakeWhile(id => !id.EndsWith("_AddAuditRetention", StringComparison.Ordinal))
+            .Last();
+        await migrator.MigrateAsync(before);
+        await db.Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO "PlatformSettings" ("Id", "MaxGracePeriodDays", "SuspendedTenantBlocksKeys",
+                 "SecurityEventRetentionDays", "ManagementRequestsPerMinute", "HeavyOperationsPerMinute",
+                 "AnonymousRequestsPerMinute")
+             VALUES ('platform', 7, true, {securityEventRetentionDays}, 300, 30, 60);
+             """);
+        if (settingsBefore is not null)
+        {
+            var settingsAfter = $$"""{"securityEventRetentionDays":{{securityEventRetentionDays}},"maxGracePeriodDays":7}""";
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                 INSERT INTO "AuditEntries" ("EventId", "TenantId", "ActorType", "ActorId", "ActorName", "Action",
+                     "ResourceType", "ResourceId", "SnapshotBefore", "SnapshotAfter", "OccurredAt", "CorrelationId")
+                 VALUES ({Guid.NewGuid()}, 'platform', 'User', 'u', 'u', 'PLATFORM_SETTINGS_CHANGED',
+                     'PlatformSettings', 'platform', {settingsBefore}::jsonb, {settingsAfter}::jsonb, now(),
+                     {Guid.NewGuid()});
+                 """);
+        }
+
+        await migrator.MigrateAsync();
+
+        return await db.Database
+            .SqlQuery<string>(
+                $"""
+                 SELECT concat_ws(',', "SecurityEventRetentionDays", "AuditRetentionDays") AS "Value"
+                 FROM "PlatformSettings"
+                 """)
+            .SingleAsync();
+    }
+
     private static Task<int> SeedOldMessageAsync(AppDbContext db, string eventType, string aggregateId, string payload)
         => db.Database.ExecuteSqlAsync(
             $"""

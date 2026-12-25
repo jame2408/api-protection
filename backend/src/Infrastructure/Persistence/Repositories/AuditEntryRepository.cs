@@ -1,11 +1,19 @@
 using ApiKeyManagement.Audit.Domain;
+using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
 
-public class AuditEntryRepository(AppDbContext db) : IAuditEntryRepository
+public class AuditEntryRepository(AppDbContext db) : IAuditEntryRepository, IAuditRetentionImpact
 {
+    public Task<int> CountOlderThanAsync(DateTimeOffset cutoff, int limit, CancellationToken cancel = default)
+    {
+        var before = cutoff.ToUniversalTime();
+
+        return db.AuditEntries.Where(e => e.OccurredAt < before).Take(limit).CountAsync(cancel);
+    }
+
     public Task<bool> ExistsAsync(Guid eventId, CancellationToken cancel = default)
         => db.AuditEntries.AnyAsync(e => e.EventId == eventId, cancel);
 

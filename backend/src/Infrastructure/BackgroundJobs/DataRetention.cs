@@ -21,8 +21,8 @@ public sealed class RetentionOptions
 
 /// <summary>
 /// Purges delivery bookkeeping and expired export files. Messages still awaiting delivery stay;
-/// abandoned ones are kept longer for someone to act on; audit entries are never purged, security
-/// events and resolved security event alerts are kept as long as the platform setting says. Also
+/// abandoned ones are kept longer for someone to act on. Audit entries, and security events with the
+/// resolved alerts and finished export jobs, are kept as long as their platform settings say. Also
 /// resolves security event alerts that went quiet.
 /// </summary>
 public sealed class DataRetention(
@@ -64,7 +64,8 @@ public sealed class DataRetention(
                     || (j.Status != AuditExportStatus.Processing && j.FileId != c.FileId))))
             .ExecuteDeleteAsync(cancel);
 
-        var retentionDays = (await settings.ReadAsync(cancel)).SecurityEventRetentionDays;
+        var current = await settings.ReadAsync(cancel);
+        var retentionDays = current.SecurityEventRetentionDays;
         var eventCutoff = clock.GetUtcNow().ToUniversalTime().AddDays(-retentionDays);
         // 分批刪除：被灌爆後的一次清理不能鎖住整張表或撐爆單一交易。
         while (await db.SecurityEvents
@@ -94,6 +95,42 @@ public sealed class DataRetention(
             .OrderBy(a => a.ResolvedAt)
             .Take(DeleteBatchSize)
             .ExecuteDeleteAsync(cancel) == DeleteBatchSize)
+        {
+        }
+
+        while (await db.SecurityAlerts
+            .Where(a => a.Status == AlertStatus.Resolved && a.ResolvedAt < eventCutoff)
+            .OrderBy(a => a.ResolvedAt)
+            .Take(DeleteBatchSize)
+            .ExecuteDeleteAsync(cancel) == DeleteBatchSize)
+        {
+        }
+
+        // 完成的工作要先在上面轉為過期（內容刪掉）才輪得到這裡。
+        await db.AuditExportJobs
+            .Where(j => (j.Status == AuditExportStatus.Expired || j.Status == AuditExportStatus.Failed)
+                        && j.CreatedAt < eventCutoff
+                        && !db.AuditExportChunks.Any(c => c.JobId == j.Id))
+            .ExecuteDeleteAsync(cancel);
+
+        await PurgeAuditEntriesAsync(current.AuditRetentionDays, cancel);
+    }
+
+    // 稽核表只能經由資料庫函式刪除（migration AddAuditRetention）；它分批刪、自己留下 AUDIT_PURGED。
+    private async Task PurgeAuditEntriesAsync(int retentionDays, CancellationToken cancel)
+    {
+        // 切到整日：同一天內重跑是同一個截止時間，只留一筆紀錄。
+        var cutoff = new DateTimeOffset(
+            clock.GetUtcNow().UtcDateTime.Date.AddDays(-retentionDays), TimeSpan.Zero);
+        var hours = retentionDays * 24;
+        // 與資料庫時間取較早者：應用程式主機的時鐘跑快時，不會提早刪除。
+        while (await db.Database
+            .SqlQuery<long>(
+                $"""
+                 SELECT purge_audit_entries(LEAST(
+                     {cutoff}, date_trunc('day', now() - make_interval(hours => {hours}), 'UTC'))) AS "Value"
+                 """)
+            .SingleAsync(cancel) > 0)
         {
         }
     }

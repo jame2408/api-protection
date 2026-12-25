@@ -35,7 +35,7 @@ AuditEntry 不是傳統意義上的 Aggregate — 它沒有行為變更，只有
 
 | # | 不變條件 | 說明 |
 |:--|:---------|:-----|
-| INV-1 | 寫入後不可變 | AuditEntry 一經建立即不可修改或刪除。儲存層必須支援 WORM 語意 |
+| INV-1 | 寫入後不可變 | AuditEntry 一經建立即不可修改；保存期限內不可刪除。到期刪除只有一條途徑（§5.1） |
 | INV-2 | eventId 唯一 | 以 eventId 去重，同一事件不產生重複記錄 |
 | INV-3 | tenantId 必填 | 所有 AuditEntry 都必須歸屬租戶，確保查詢隔離 |
 
@@ -97,7 +97,8 @@ AuditAction ∈ {
   SECURITY_ALERT_SETTINGS_CHANGED,
   SECURITY_ALERT_ACKNOWLEDGED,
   SECURITY_ALERT_RESOLVED,
-  USER_SIGNED_OUT
+  USER_SIGNED_OUT,
+  AUDIT_PURGED                       — 不來自領域事件，見 §5.1
 }
 ```
 
@@ -234,6 +235,21 @@ AuditEntryRepository {
 
 **禁止的操作：** 不提供 update、delete 方法。儲存層設計必須在技術層面防止修改和刪除。
 
+### 5.1 到期刪除
+
+保存期限是平台設定 `auditRetentionDays`（預設 1095 天）。migration `AddAuditRetention` 建立的
+`purge_audit_entries(cutoff)` 是唯一的刪除途徑：
+
+- 以資料表擁有者的身分執行，`search_path` 固定；`cutoff` 晚於「現在減 365 天」或為空值時拒絕。一次最多刪 5000 筆。
+- 觸發器只放行「以擁有者身分、帶清除標記、且該列已滿 365 天」的 DELETE；UPDATE 與 TRUNCATE 一律拒絕。
+- 執行期帳號沒有 UPDATE、DELETE、TRUNCATE 權限，只有這個函式的 EXECUTE。
+- 函式在第一批的同一交易寫入 `AUDIT_PURGED`（截止時間、筆數）；這個動作只能由函式寫入。
+- `DataRetention` 每日以 UTC 整日為截止時間呼叫，直到回傳 0；取應用程式與資料庫時間的較早者。
+
+**擋不住的情況：** 取得執行期帳號的人仍能直接呼叫函式刪除滿 365 天的紀錄（即使設定的保存期限更長，
+會留下 `AUDIT_PURGED`），也能改 `PlatformSettings` 縮短期限讓下一輪照刪；資料表擁有者與 superuser
+可以移除觸發器。需要更強的保證時，把稽核匯出到另一套系統保存。
+
 ---
 
 ## 6. Application Service 協調流程
@@ -260,7 +276,7 @@ on DomainEvent(envelope):
 - 記錄點經 `ISecurityEventRecorder`（SharedKernel/Contracts）：同步、不丟例外、不阻塞；驗證成功路徑不做任何事。
 - 行程內有界佇列，背景每秒批次寫入 `SecurityEvents`；主鍵由分鐘與各維度雜湊而得，多副本以 upsert 累加，依主鍵排序寫入。
 - 查詢以 `(FirstSeenAt, EventId)` 游標；索引支援時間、`subject`、`sourceIp`。
-- `DataRetention` 依 `IPlatformSettingsReader` 的保留天數分批刪除。
+- `DataRetention` 依 `IPlatformSettingsReader` 的保留天數分批刪除。已結案的告警與已過期或失敗的匯出工作列沿用同一天數。
 
 ---
 

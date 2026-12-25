@@ -321,6 +321,7 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
             maxGracePeriodDays = 7,
             suspendedTenantBlocksKeys = true,
             securityEventRetentionDays = 90,
+            auditRetentionDays = 1095,
             managementRequestsPerMinute = 300,
             heavyOperationsPerMinute = 30,
             anonymousRequestsPerMinute = 10,

@@ -22,5 +22,7 @@ public class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEntry>
         builder.Property(e => e.SnapshotAfter).HasColumnType("jsonb");
         builder.HasIndex(e => new { e.TenantId, e.OccurredAt, e.EventId })
             .IsDescending(false, true, false);
+        // 到期清除不分租戶。
+        builder.HasIndex(e => e.OccurredAt);
     }
 }

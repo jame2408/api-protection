@@ -22,7 +22,9 @@ public static class SettingsEndpoints
         int? KeyExpiryNoticeDays,
         int? UnusedKeyNoticeDays,
         bool? SuspendUnusedKeys,
-        string? Version);
+        string? Version,
+        int? AuditRetentionDays,
+        bool? ConfirmAuditDeletion);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -73,14 +75,28 @@ public static class SettingsEndpoints
                     request.UnusedKeyNoticeDays,
                     request.SuspendUnusedKeys,
                     request.Version,
-                    Actor.FromClaims(httpContext.User));
+                    Actor.FromClaims(httpContext.User),
+                    request.AuditRetentionDays,
+                    request.ConfirmAuditDeletion);
 
                 var result = await handler.HandleAsync(command, cancel);
 
-                return result.IsFailure
-                    ? ApiProblem.FromFailure(result.Error, httpContext)
-                    : Results.Ok(result.Value);
+                if (result.IsFailure)
+                    return ApiProblem.FromFailure(result.Error, httpContext);
+
+                return result.Value.Unconfirmed is { } impact
+                    ? Unconfirmed(impact, httpContext)
+                    : Results.Ok(result.Value.Saved);
             })
             .RequireAuthorization(policy => policy.RequireRole("PlatformAdmin"));
     }
+
+    private static IResult Unconfirmed(AuditDeletionImpact impact, HttpContext httpContext)
+        => ApiProblem.FromFailure(
+            FailureProvider.CreateFailure(SettingsFailureCodes.AuditRetentionShortened), httpContext,
+            new Dictionary<string, object?>
+            {
+                ["affectedAuditEntries"] = impact.Entries,
+                ["affectedAuditEntriesCapped"] = impact.Capped,
+            });
 }
