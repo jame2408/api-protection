@@ -2,7 +2,7 @@ using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Audit.ProcessAuditExports;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 
@@ -62,7 +62,7 @@ public class AuditExportFailureTests
 
         result.Value.Completed.Should().Be(1);
         job.Status.Should().Be(AuditExportStatus.Completed);
-        _chunks.Should().HaveCount(job.ChunkCount).And.OnlyContain(c => c.FileId == job.FileId);
+        _chunks.Should().NotBeEmpty().And.HaveCount(job.ChunkCount).And.OnlyContain(c => c.FileId == job.FileId);
         _notifications.Sent.Should().ContainSingle();
     }
 

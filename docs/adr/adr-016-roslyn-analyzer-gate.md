@@ -8,6 +8,8 @@
 
 Accepted (2026-07-05)
 
+> 2026-12-25 註記：斷言套件已由 `docs/adr/adr-048-assertion-library-awesomeassertions.md` 改為 AwesomeAssertions；下文的 FluentAssertions 是當時的名稱。
+
 同步項目（本 ADR 接受時必須同 commit 落地；測試側修正依 refactor 紀律得為前置獨立 commit）：
 - `backend/Directory.Build.props`（`AnalysisLevel` + `CodeAnalysisTreatWarningsAsErrors`）
 - `backend/.editorconfig`（規則降級項，每項附理由註解）

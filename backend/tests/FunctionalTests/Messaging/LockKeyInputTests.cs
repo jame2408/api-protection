@@ -4,7 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.KeyLifecycle.LockKey;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
 

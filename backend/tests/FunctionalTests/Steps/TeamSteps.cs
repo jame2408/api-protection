@@ -10,7 +10,7 @@ using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TeamAccess.RegisterScope;
 using ApiKeyManagement.TeamAccess.RegisterTeam;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;

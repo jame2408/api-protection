@@ -6,7 +6,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TenantManagement.Domain;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;

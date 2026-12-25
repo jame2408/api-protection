@@ -9,7 +9,7 @@ using ApiKeyManagement.FunctionalTests.Messaging;
 using ApiKeyManagement.Infrastructure.BackgroundJobs;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -148,7 +148,7 @@ public class AuditApiTests(MessagingFixture fixture)
         using var scope = fixture.Factory.Services.CreateScope();
         var pieces = await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditExportChunks
             .Select(c => c.Content).ToListAsync();
-        pieces.Should().OnlyContain(piece =>
+        pieces.Should().NotBeEmpty().And.OnlyContain(piece =>
             piece.Length * sizeof(char) < 85_000 && Encoding.UTF8.GetByteCount(piece) < 85_000);
     }
 

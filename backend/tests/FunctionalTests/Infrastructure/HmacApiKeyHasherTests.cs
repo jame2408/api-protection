@@ -1,5 +1,5 @@
 using ApiKeyManagement.Infrastructure.Security;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.Options;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;

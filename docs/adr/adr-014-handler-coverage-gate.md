@@ -8,6 +8,8 @@
 
 Accepted (2026-07-05)
 
+> 2026-12-25 註記：CI 的覆蓋率改由獨立工作合併各組報表後判定，門檻與本機 full gate 不變，見 `docs/adr/adr-049-security-scanning-and-parallel-ci.md`。
+
 同步項目（本 ADR 接受時必須同 commit 落地）：
 - `scripts/coverage-check.sh`（新增：cobertura 解析與門檻判定）
 - `scripts/ci-checks.sh`（full 模式接線：測試段以 collector 收集、其後呼叫 coverage check）

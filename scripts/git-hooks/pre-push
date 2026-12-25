@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# pre-push — runs the full gate (scripts/ci-checks.sh full), identical to CI.
+# pre-push — runs the full gate (scripts/ci-checks.sh full).
 #
-# This is the layer that makes "passes locally" mean "passes CI": both this hook
-# and .github/workflows/ci.yml run `ci-checks.sh full`. Pushing a branch that
-# would fail CI is caught here first.
+# This is the layer that makes "passes locally" mean "passes CI": .github/workflows/ci.yml
+# runs the same `ci-checks.sh`, split into parallel pieces (ADR-049). Pushing a branch
+# that would fail it is caught here first. The security scans only run on GitHub.
 #
 # Needs Docker running (Testcontainers-based BDD tests). Bypass intentionally with
 # `git push --no-verify`; CI still enforces on the server.

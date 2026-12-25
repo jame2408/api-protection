@@ -23,12 +23,13 @@ updates:
     # Shorter than elsewhere: .NET ships on Tuesdays, and the images below come from a registry without
     # release dates, where no cooldown applies. With 7 days the two would split over two weeks.
     cooldown:
-      default-days: 3
+      default-days: 3 # zizmor: ignore[dependabot-cooldown]
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
-  - package-ecosystem: docker
+  # No cooldown: the registry publishes no release dates, so it would have no effect.
+  - package-ecosystem: docker # zizmor: ignore[dependabot-cooldown]
     directories: [/backend, /perf/tool, /perf/diag]
     multi-ecosystem-group: dotnet-platform
     patterns: ["*"]
@@ -70,8 +71,6 @@ updates:
       # Not open source from these versions on (Directory.Packages.props, ADR-032).
       - dependency-name: MassTransit*
         versions: [">= 9"]
-      - dependency-name: FluentAssertions
-        versions: [">= 8"]
       # These majors move together with the .NET major.
       - dependency-name: Microsoft.AspNetCore.*
         update-types: ["version-update:semver-major"]
@@ -103,6 +102,9 @@ updates:
       npm-minor-patch:
         update-types: [minor, patch]
     ignore:
+      # Follows the h3 major Nuxt is built on; 2.x breaks the server routes (tried in pull request 4).
+      - dependency-name: h3
+        update-types: ["version-update:semver-major"]
       # Follows the Node major in .nvmrc.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

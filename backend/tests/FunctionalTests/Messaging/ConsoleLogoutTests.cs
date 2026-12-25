@@ -9,7 +9,7 @@ using ApiKeyManagement.Infrastructure.Security;
 using ApiKeyManagement.Monitoring.EvaluateSecurityAlerts;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;

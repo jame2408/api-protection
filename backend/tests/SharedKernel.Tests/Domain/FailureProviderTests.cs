@@ -1,5 +1,5 @@
 using ApiKeyManagement.SharedKernel.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.SharedKernel.Tests.Domain;
 

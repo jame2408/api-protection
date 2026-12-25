@@ -1,5 +1,5 @@
 using ApiKeyManagement.Infrastructure.BackgroundJobs;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 

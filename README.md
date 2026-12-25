@@ -220,7 +220,7 @@ unset DEV_WEB_PORT DEV_API_PORT DEV_POSTGRES_PORT DEV_RABBITMQ_PORT DEV_RABBITMQ
 
 ```bash
 dotnet test backend/ApiKeyManagement.slnx     # 單元、架構、BDD 功能測試
-bash scripts/ci-checks.sh full                # 完整 gate（與 CI 相同）
+bash scripts/ci-checks.sh full                # 完整 gate（CI 分段平行跑同一組檢查）
 ```
 
 功能測試用 Testcontainers 自起相依服務，不需要上面的 compose，只需要 Docker。

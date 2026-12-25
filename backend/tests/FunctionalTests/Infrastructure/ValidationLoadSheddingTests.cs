@@ -2,7 +2,7 @@ using System.Diagnostics.Metrics;
 using ApiKeyManagement.Api.Middleware;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.SharedWeb;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;

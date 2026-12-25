@@ -1,6 +1,6 @@
 using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.Monitoring.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 

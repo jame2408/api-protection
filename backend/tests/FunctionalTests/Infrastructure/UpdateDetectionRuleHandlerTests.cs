@@ -2,7 +2,7 @@ using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.Monitoring.ToggleDetectionRule;
 using ApiKeyManagement.Monitoring.UpdateDetectionRule;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 

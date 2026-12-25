@@ -10,7 +10,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Infrastructure.Security;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;

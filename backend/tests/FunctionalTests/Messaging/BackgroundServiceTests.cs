@@ -9,7 +9,7 @@ using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
 using ApiKeyManagement.Monitoring.EvaluateSecurityAlerts;
 using ApiKeyManagement.Monitoring.RetryLockDeadLetters;
 using ApiKeyManagement.SharedKernel.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;

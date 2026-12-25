@@ -1,0 +1,9 @@
+name: codeql
+queries:
+  - uses: security-extended
+# Tests hold fake credentials and deliberately bad input; perf/ is a local measuring tool. Neither is deployed.
+paths-ignore:
+  - backend/tests
+  - frontend/test
+  - frontend/e2e
+  - perf

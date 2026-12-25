@@ -1,6 +1,6 @@
 using System.Text.Json;
 using ApiKeyManagement.Infrastructure.Persistence;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -11,34 +11,15 @@ namespace ApiKeyManagement.FunctionalTests.Messaging;
 /// The one way audit entries may be removed, seen by the runtime account of a deployment that keeps
 /// it apart from the table owner (docs/operations.md「資料庫帳號」).
 /// </summary>
-public sealed class AuditPurgeTests : IAsyncLifetime
+public sealed class AuditPurgeTests(AuditPurgeTests.Server server) : IClassFixture<AuditPurgeTests.Server>, IAsyncLifetime
 {
     private const string Purge = "SELECT purge_audit_entries(now() - interval '400 days')";
 
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    private readonly string _database = $"audit_{Guid.NewGuid():N}";
 
-    public async Task InitializeAsync()
-    {
-        await _postgres.StartAsync();
-        await ExecuteAsync(
-            _postgres.GetConnectionString(),
-            "CREATE ROLE db_owner LOGIN PASSWORD 'p'; CREATE ROLE db_app LOGIN PASSWORD 'p';"
-            + "CREATE ROLE db_reader LOGIN PASSWORD 'p';");
-        await ExecuteAsync(_postgres.GetConnectionString(), "CREATE DATABASE audit OWNER db_owner");
-        await ExecuteAsync(
-            Superuser,
-            """
-            GRANT USAGE ON SCHEMA public TO db_app, db_reader;
-            ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public
-              GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO db_app;
-            ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public GRANT SELECT ON TABLES TO db_reader;
-            """);
-        await using var db = new AppDbContext(
-            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Owner).Options);
-        await db.Database.MigrateAsync();
-    }
+    public Task InitializeAsync() => server.CreateDatabaseAsync(_database);
 
-    public async Task DisposeAsync() => await _postgres.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task RemovesOnlyEntriesOlderThanTheCutoff_AndRecordsThatItDid()
@@ -206,20 +187,11 @@ public sealed class AuditPurgeTests : IAsyncLifetime
         (await ScalarAsync<long>(App, CountOf("AUDIT_PURGED"))).Should().Be(1);
     }
 
-    private string Superuser => new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString())
-    {
-        Database = "audit"
-    }.ConnectionString;
-
     private string Owner => As("db_owner");
 
     private string App => As("db_app");
 
-    private string As(string role) => new NpgsqlConnectionStringBuilder(Superuser)
-    {
-        Username = role,
-        Password = "p"
-    }.ConnectionString;
+    private string As(string role) => server.ConnectionString(_database, role);
 
     private static string CountOf(string action)
         => $"""SELECT count(*) FROM public."AuditEntries" WHERE "Action" = '{action}'""";
@@ -253,5 +225,56 @@ public sealed class AuditPurgeTests : IAsyncLifetime
             command.Parameters.AddWithValue(name, value);
 
         return (T)(await command.ExecuteScalarAsync())!;
+    }
+    /// <summary>
+    /// One server for the class. Every test gets its own copy of a migrated database: starting a server
+    /// and migrating it for each test took most of the time.
+    /// </summary>
+    public sealed class Server : IAsyncLifetime
+    {
+        private const string Template = "audit_template";
+
+        private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
+
+        public async Task InitializeAsync()
+        {
+            await _postgres.StartAsync();
+            await ExecuteAsync(
+                _postgres.GetConnectionString(),
+                "CREATE ROLE db_owner LOGIN PASSWORD 'p'; CREATE ROLE db_app LOGIN PASSWORD 'p';"
+                + "CREATE ROLE db_reader LOGIN PASSWORD 'p';");
+            await ExecuteAsync(_postgres.GetConnectionString(), $"CREATE DATABASE {Template} OWNER db_owner");
+            // 範本不能有連線留在連線池，否則無法複製。
+            var superuser = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString())
+            {
+                Database = Template,
+                Pooling = false
+            }.ConnectionString;
+            await ExecuteAsync(
+                superuser,
+                """
+                GRANT USAGE ON SCHEMA public TO db_app, db_reader;
+                ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public
+                  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO db_app;
+                ALTER DEFAULT PRIVILEGES FOR ROLE db_owner IN SCHEMA public GRANT SELECT ON TABLES TO db_reader;
+                """);
+            var owner = new NpgsqlConnectionStringBuilder(ConnectionString(Template, "db_owner")) { Pooling = false };
+            await using var db = new AppDbContext(
+                new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(owner.ConnectionString).Options);
+            await db.Database.MigrateAsync();
+        }
+
+        public async Task DisposeAsync() => await _postgres.DisposeAsync();
+
+        public Task CreateDatabaseAsync(string name) => ExecuteAsync(
+            _postgres.GetConnectionString(), $"CREATE DATABASE {name} TEMPLATE {Template} OWNER db_owner");
+
+        public string ConnectionString(string database, string role)
+            => new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString())
+            {
+                Database = database,
+                Username = role,
+                Password = "p"
+            }.ConnectionString;
     }
 }

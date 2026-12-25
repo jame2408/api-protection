@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using ApiKeyManagement.Infrastructure.Security;
 using ApiKeyManagement.KeyLifecycle.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.Options;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
