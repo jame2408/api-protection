@@ -1,5 +1,6 @@
 using System.Text;
 using ApiKeyManagement.Audit.Domain;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -17,6 +18,7 @@ public static class GetAuditExportEndpoint
                 string tenantId,
                 string exportId,
                 IGetAuditExportHandler handler,
+                ISecurityEventRecorder events,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
@@ -55,6 +57,9 @@ public static class GetAuditExportEndpoint
                 // 送出標頭前先取得第一段，資料庫有問題時才回得了 503。
                 var pieces = content.GetAsyncEnumerator(cancel);
                 await pieces.MoveNextAsync();
+
+                // 只記真的取走檔案的請求，查進度不算。
+                events.RecordAuditAccess(httpContext, "export", tenantId);
 
                 return Results.Stream(
                     async body =>
