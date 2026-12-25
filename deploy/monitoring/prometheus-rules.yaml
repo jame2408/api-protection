@@ -52,3 +52,26 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: 有登入者反覆超過管理 API 的限速，可能是程式寫錯或帳號被盜用（安全事件「請求遭限速」查是誰）
+
+      # 每個副本回報同一個全資料庫數字，取 max。
+      - alert: ApiKeyMgmtOutboxStuck
+        expr: max(apikeymgmt_outbox_oldest_unsent_age_seconds) > 300
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: 有事件超過 5 分鐘送不出去，稽核紀錄落後（查 RabbitMQ 與 OutboxMessages）
+
+      - alert: ApiKeyMgmtOutboxAbandoned
+        expr: max(apikeymgmt_outbox_abandoned) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: 有事件已放棄重送，稽核紀錄缺漏；排除原因後要人工重新送出
+
+      # 前提：RabbitMQ 啟用官方外掛 rabbitmq_prometheus，並抓取它的 /metrics/per-object（15692 埠）；
+      # 預設的 /metrics 是彙總值，沒有 queue 標籤。
+      - alert: ApiKeyMgmtDeadLetterQueueNotEmpty
+        expr: sum by (queue) (rabbitmq_queue_messages{queue=~".+_error"}) > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "佇列 {{ $labels.queue }} 有處理失敗的訊息，不會自動重送"

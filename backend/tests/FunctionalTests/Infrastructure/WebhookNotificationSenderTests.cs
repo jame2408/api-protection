@@ -1,8 +1,12 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using System.Net;
 using ApiKeyManagement.Infrastructure.Notifications;
 using ApiKeyManagement.SharedKernel.Contracts;
 using FluentAssertions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -34,6 +38,45 @@ public class WebhookNotificationSenderTests
         var delivered = await Sender(handler).SendAsync(Sample);
 
         delivered.Should().BeFalse();
+    }
+
+    // 跟著轉址會把 POST 改成 GET，2xx 就誤以為送到了。
+    [Theory]
+    [InlineData(StatusCodes.Status302Found)]
+    [InlineData(StatusCodes.Status307TemporaryRedirect)]
+    public async Task Send_DoesNotFollowARedirect_AndReportsTheFailure(int status)
+    {
+        var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
+        builder.WebHost.UseKestrelCore().UseUrls("http://127.0.0.1:0");
+        await using var receiver = builder.Build();
+        var paths = new ConcurrentQueue<string>();
+        receiver.Run(context =>
+        {
+            paths.Enqueue(context.Request.Path);
+            if (context.Request.Path == "/hook")
+            {
+                context.Response.StatusCode = status;
+                context.Response.Headers.Location = "/elsewhere";
+            }
+
+            return Task.CompletedTask;
+        });
+        await receiver.StartAsync();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Notifications:WebhookUrl"] = receiver.Urls.Single() + "/hook",
+            })
+            .Build();
+        await using var services = new ServiceCollection()
+            .AddLogging()
+            .AddNotifications(configuration)
+            .BuildServiceProvider();
+
+        var delivered = await services.GetRequiredService<INotificationSender>().SendAsync(Sample);
+
+        delivered.Should().BeFalse();
+        paths.Should().Equal("/hook");
     }
 
     [Theory]

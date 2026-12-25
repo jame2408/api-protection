@@ -26,5 +26,8 @@ public class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage
         // Relay 只掃未送出且未進死信的列。
         builder.HasIndex(o => o.Sequence, "IX_OutboxMessages_Pending")
             .HasFilter("\"ProcessedAt\" IS NULL AND \"DeadLetteredAt\" IS NULL");
+        // 指標要看所有未送出的列（含死信），不能掃到保留中的已送出列。
+        builder.HasIndex(o => o.Sequence, "IX_OutboxMessages_Unsent")
+            .HasFilter("\"ProcessedAt\" IS NULL");
     }
 }

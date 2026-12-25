@@ -49,3 +49,5 @@
 | [041](adr-041-machine-roles.md) | 2026-12-24 | 系統帳號角色拆分：驗證、洩漏通報、鎖定各用各的 |
 | [042](adr-042-management-api-rate-limit.md) | 2026-12-24 | 管理 API 限速：依登入者與來源，在每個副本上執行 |
 | [043](adr-043-logout-revokes-the-token.md) | 2026-12-25 | 登出使權杖立即失效：API 端的作廢名單 |
+| [044](adr-044-compromise-signals-and-response.md) | 2026-12-25 | 外洩跡象與處置：強制登出、告警、金鑰效期與閒置金鑰 |
+| [045](adr-045-token-and-sign-in-hardening.md) | 2026-12-25 | 權杖與登入收緊：依 RFC 與 ASVS 補上的檢查 |

@@ -29,7 +29,7 @@ jobs:
 
       # The restore fails on known-vulnerable packages (NuGet audit, ADR-015).
       - name: NuGet packages
-        run: dotnet restore backend/ApiKeyManagement.slnx --force
+        run: dotnet restore backend/ApiKeyManagement.slnx --force --locked-mode
 
       - name: npm packages
         if: always()
@@ -60,9 +60,32 @@ jobs:
         run: docker build -t scan-target ${{ matrix.build }}
 
       # The scanner reads an exported file: it gets neither the Docker socket nor the repository.
+      - name: Export the image
+        run: |
+          mkdir "$RUNNER_TEMP/scan" "$RUNNER_TEMP/report" "$RUNNER_TEMP/trivy-cache"
+          docker save scan-target -o "$RUNNER_TEMP/scan/image.tar"
+
+      # What is in the image, and every known finding including the ones that do not block
+      # (low, medium, no fix yet). Written before the gate so that a red run still has them.
+      - name: SBOM and full vulnerability list
+        run: |
+          trivy() {
+            docker run --rm -v "$RUNNER_TEMP/scan:/scan:ro" -v "$RUNNER_TEMP/report:/report" \
+              -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" "$TRIVY" image --input /scan/image.tar "$@"
+          }
+          trivy --format cyclonedx --output /report/sbom-${{ matrix.name }}.cdx.json
+          trivy --scanners vuln --format table --output /report/vulnerabilities-${{ matrix.name }}.txt
+
+      - name: Upload the SBOM and the list
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image-report-${{ matrix.name }}
+          path: ${{ runner.temp }}/report/
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Scan
         run: |
-          mkdir "$RUNNER_TEMP/scan"
-          docker save scan-target -o "$RUNNER_TEMP/scan/image.tar"
-          docker run --rm -v "$RUNNER_TEMP/scan:/scan:ro" "$TRIVY" image --input /scan/image.tar \
+          docker run --rm -v "$RUNNER_TEMP/scan:/scan:ro" -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            "$TRIVY" image --input /scan/image.tar \
             --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1

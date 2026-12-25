@@ -415,6 +415,23 @@ public class StartupConfigurationTests
         validate.Should().Throw<InvalidOperationException>().WithMessage("*\"Security:InternalTrafficEncrypted\"*");
     }
 
+    [Theory]
+    [InlineData("http://hooks.internal/services/secret", false, true)]
+    [InlineData("HTTP://hooks.example.test/secret", false, true)]
+    [InlineData("https://hooks.example.test/secret", false, false)]
+    [InlineData("http://localhost/secret", true, false)]
+    [InlineData(null, false, false)]
+    public void APlainHttpWebhook_IsWarnedAboutOutsideDevelopment(string? url, bool development, bool warned)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["Notifications:WebhookUrl"] = url };
+
+        var warnings = RequiredConfiguration.Warnings(Build(values), development)
+            .Where(w => w.Contains("Notifications:WebhookUrl", StringComparison.Ordinal)).ToList();
+
+        warnings.Should().HaveCount(warned ? 1 : 0);
+        warnings.Should().NotContain(w => w.Contains("secret", StringComparison.Ordinal));
+    }
+
     private static Dictionary<string, string?> Jwt(string? signingKey, string? authority, string? audience)
         => new(Valid)
         {

@@ -1,4 +1,5 @@
 using System.Diagnostics.Metrics;
+using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Security;
 using ApiKeyManagement.SharedKernel.Contracts;
 using Microsoft.Extensions.Configuration;
@@ -42,6 +43,7 @@ public static class MetricsModule
                 .AddInstrumentation(sp => sp.GetRequiredService<ISecurityEventRecorder>())
                 .AddInstrumentation(sp => sp.GetRequiredService<INotificationSender>())
                 .AddInstrumentation(sp => sp.GetRequiredService<LegacySystemRole>())
+                .AddInstrumentation(sp => sp.GetRequiredService<OutboxStatistics>())
                 .AddOtlpExporter());
 
         return services;

@@ -1,4 +1,5 @@
 using ApiKeyManagement.Audit.Domain;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -23,6 +24,7 @@ public static class SearchAuditLogsEndpoint
                 int? pageSize,
                 string? cursor,
                 ISearchAuditLogsHandler handler,
+                ISecurityEventRecorder events,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
             {
@@ -33,6 +35,7 @@ public static class SearchAuditLogsEndpoint
                 if (result.IsFailure)
                     return ApiProblem.FromFailure(result.Error, httpContext);
 
+                events.RecordAuditAccess(httpContext, "audit", tenantId);
                 var page = result.Value;
 
                 return Results.Ok(new PagedResponse<AuditEntryView>(
