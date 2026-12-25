@@ -10,6 +10,21 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // 清除函式以建立者的身分執行，觸發器只認資料表擁有者：兩者不同，稽核就永遠清不掉。
+            migrationBuilder.Sql(
+                """
+                DO $$
+                DECLARE table_owner name;
+                BEGIN
+                    SELECT pg_get_userbyid(relowner) INTO table_owner FROM pg_class
+                    WHERE oid = 'public."AuditEntries"'::regclass;
+                    IF current_user <> table_owner THEN
+                        RAISE EXCEPTION 'AddAuditRetention 必須由資料表 AuditEntries 的擁有者 % 執行，目前是 %。請改用擁有者帳號執行 migration。', table_owner, current_user;
+                    END IF;
+                END;
+                $$;
+                """);
+
             migrationBuilder.AddColumn<int>(
                 name: "AuditRetentionDays",
                 table: "PlatformSettings",
@@ -113,7 +128,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                 """
                 REVOKE ALL ON FUNCTION public.purge_audit_entries(timestamptz) FROM PUBLIC;
                 DO $$
-                DECLARE writer name;
+                DECLARE
+                    writer name;
+                    writers int := 0;
                 BEGIN
                     FOR writer IN
                         SELECT DISTINCT r.rolname FROM pg_class c
@@ -122,9 +139,13 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                         WHERE c.oid = 'public."AuditEntries"'::regclass AND a.privilege_type = 'INSERT'
                             AND a.grantee <> c.relowner
                     LOOP
+                        writers := writers + 1;
                         EXECUTE format('GRANT EXECUTE ON FUNCTION public.purge_audit_entries(timestamptz) TO %I', writer);
                         EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON public."AuditEntries" FROM %I', writer);
                     END LOOP;
+                    IF writers = 0 THEN
+                        RAISE NOTICE '沒有找到可寫入 AuditEntries 的非擁有者帳號。授權順序：之後建立執行期帳號時，授權完要再執行 GRANT EXECUTE ON FUNCTION public.purge_audit_entries(timestamptz) TO <帳號>，以及 REVOKE UPDATE, DELETE, TRUNCATE ON public."AuditEntries" FROM <帳號>。';
+                    END IF;
                 END;
                 $$;
                 """);

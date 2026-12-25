@@ -145,14 +145,16 @@ public class KeyNoticeScanHandler(
     private async Task<int> NotifyUnusedAsync(
         PlatformSettingsSnapshot current, DateTimeOffset idleBefore, DateTimeOffset now, CancellationToken cancel)
     {
-        var due = await notices.ListUnusedToAnnounceAsync(idleBefore, KeysPerRound, cancel);
+        // 開關打開後，只收過一般通知的金鑰要再通知一次，講清楚會暫停。
+        var warning = current.SuspendUnusedKeys;
+        var due = await notices.ListUnusedToAnnounceAsync(idleBefore, warning, KeysPerRound, cancel);
 
         return await TellAsync(
             due,
             (tenantId, keys) => KeyNotifications.Unused(
                 tenantId, keys, current.UnusedKeyNoticeDays,
-                current.SuspendUnusedKeys ? SuspensionGrace.Days : null),
-            keys => notices.MarkUnusedNotifiedAsync(keys.Select(k => k.KeyId).ToList(), now, cancel),
+                warning ? SuspensionGrace.Days : null),
+            keys => notices.MarkUnusedNotifiedAsync(keys.Select(k => k.KeyId).ToList(), now, warning, cancel),
             cancel);
     }
 

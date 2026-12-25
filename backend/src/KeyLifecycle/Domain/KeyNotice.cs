@@ -14,6 +14,12 @@ public class KeyNotice
     /// <summary>When the key was last announced as unused; older than its last use, it no longer counts.</summary>
     public DateTimeOffset? UnusedNotifiedAt { get; private set; }
 
+    /// <summary>
+    /// When the key was last announced as unused in a message that said it would be suspended. Only such a
+    /// message starts the time to the suspension.
+    /// </summary>
+    public DateTimeOffset? SuspensionWarnedAt { get; private set; }
+
     /// <summary>When the key was last restored: it has not been idle any longer than since then.</summary>
     public DateTimeOffset? IdleSince { get; private set; }
 

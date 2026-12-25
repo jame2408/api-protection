@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Security.Claims;
+using ApiKeyManagement.Api.Auth;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
@@ -12,7 +11,7 @@ namespace ApiKeyManagement.Api.Middleware;
 /// <see cref="ManagementRateLimiting"/>, so that a limited request never reaches the database, whose
 /// connections validate-key needs too. Nothing is cached, and a lookup that fails lets nothing through.
 /// </summary>
-public sealed class RevokedTokenRejection(ISecurityEventRecorder events) : IMiddleware
+public sealed class RevokedTokenRejection(ISecurityEventRecorder events, RefusedTokens refused) : IMiddleware
 {
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
@@ -23,9 +22,9 @@ public sealed class RevokedTokenRejection(ISecurityEventRecorder events) : IMidd
             return;
         }
 
-        events.Record(HttpSecurityEvents.From(
-            context, SecurityEventTypes.TokenRejected,
-            refusal == TokenRefusal.UserSignedOut ? "signed_out" : "revoked"));
+        var reason = refusal == TokenRefusal.UserSignedOut ? "signed_out" : "revoked";
+        await RememberAsync(context, reason);
+        events.Record(HttpSecurityEvents.From(context, SecurityEventTypes.TokenRejected, reason));
         context.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_token\"";
         await ApiProblem.FromFailure(
                 FailureProvider.CreateFailure(HostMiddlewareFailureCodes.TokenRevoked), context)
@@ -53,18 +52,22 @@ public sealed class RevokedTokenRejection(ISecurityEventRecorder events) : IMidd
                && (machine || endpoint.Metadata.GetMetadata<RateLimitMetadata>()?.Class != RateLimitClass.Exempt);
     }
 
+    // 之後同一權杖的請求不再扣本人的限速額度（ManagementRateLimiting）。
+    private async Task RememberAsync(HttpContext context, string reason)
+    {
+        var session = (await context.AuthenticateAsync()).Properties!;
+        // 多留時鐘容許值：過期後的一段時間內仍可能通過驗證。
+        refused.Remember(
+            session.GetTokenValue("access_token")!, reason,
+            (session.ExpiresUtc ?? DateTimeOffset.MaxValue.AddDays(-1)).AddMinutes(5));
+    }
+
     private static async Task<TokenRefusal> CheckAsync(HttpContext context)
     {
         var token = await context.GetTokenAsync("access_token");
 
         return await context.RequestServices.GetRequiredService<IRevokedTokens>().CheckAsync(
-            token!, context.User.FindFirst("sub")!.Value, IssuedAt(context.User), context.RequestAborted);
+            token!, context.User.FindFirst("sub")!.Value, ControlPlaneAuthentication.IssuedAt(context.User)!.Value,
+            context.RequestAborted);
     }
-
-    // 讀不懂的 iat 視同沒有：有登出紀錄時一律拒絕。
-    private static DateTimeOffset? IssuedAt(ClaimsPrincipal user)
-        => double.TryParse(user.FindFirst("iat")?.Value, CultureInfo.InvariantCulture, out var seconds)
-           && seconds is >= 0 and <= 253_402_300_799
-            ? DateTimeOffset.UnixEpoch.AddSeconds(seconds)
-            : null;
 }

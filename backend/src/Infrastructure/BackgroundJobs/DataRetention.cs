@@ -38,8 +38,8 @@ public sealed class DataRetention(
     /// </summary>
     private static readonly TimeSpan MinimumRest = TimeSpan.FromSeconds(1);
 
-    // 早已超過任何權杖的效期。
-    private static readonly TimeSpan SignOutRetention = TimeSpan.FromDays(365);
+    // 比人員權杖可接受的最長年齡多留一點：登出時刻後 60 秒內簽發的也算，清理端與驗證端的時鐘也可能不同。
+    private static readonly TimeSpan SignOutRetention = SignOutPolicy.MaxTokenAge + TimeSpan.FromMinutes(2);
 
     public async Task PurgeAsync(CancellationToken cancel = default)
     {

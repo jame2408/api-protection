@@ -18,7 +18,14 @@ public class SecurityAlertSettings : AggregateRoot<string>
 
     public int CooldownMinutes { get; private set; }
 
-    public IReadOnlyList<SecurityAlertRule> Rules { get; private set; } = [];
+    private IReadOnlyList<SecurityAlertRule> _rules = [];
+
+    /// <summary>Every type: one missing from what was stored, as an older replica writes it, has its defaults.</summary>
+    public IReadOnlyList<SecurityAlertRule> Rules
+    {
+        get => _rules.Count == SecurityAlertDefinition.All.Count ? _rules : Complete(_rules);
+        private set => _rules = value;
+    }
 
     public DateTimeOffset? UpdatedAt { get; private set; }
 
@@ -33,10 +40,14 @@ public class SecurityAlertSettings : AggregateRoot<string>
     {
         Id = PlatformId,
         CooldownMinutes = DefaultCooldownMinutes,
-        Rules = SecurityAlertDefinition.All
-            .Select(d => new SecurityAlertRule(d.Type, true, d.DefaultThreshold, d.DefaultWindowMinutes))
-            .ToList(),
+        Rules = Complete([]),
     };
+
+    private static List<SecurityAlertRule> Complete(IReadOnlyList<SecurityAlertRule> stored)
+        => SecurityAlertDefinition.All
+            .Select(d => stored.FirstOrDefault(r => r.Type == d.Type)
+                         ?? new SecurityAlertRule(d.Type, true, d.DefaultThreshold, d.DefaultWindowMinutes))
+            .ToList();
 
     /// <summary>Every type exactly once, within range.</summary>
     public static bool IsValid(int cooldownMinutes, IReadOnlyList<SecurityAlertRule> rules)

@@ -11,8 +11,16 @@ public sealed class RetentionBackgroundService(
     ILogger<RetentionBackgroundService> logger)
     : PollingBackgroundService(scopeFactory, options.Value.RetentionInterval, logger)
 {
-    protected override Task RunOnceAsync(CancellationToken cancel) => RunJobAsync(
-        "data retention",
-        services => services.GetRequiredService<DataRetention>().PurgeAsync(cancel),
-        cancel);
+    protected override async Task RunOnceAsync(CancellationToken cancel)
+    {
+        await RunJobAsync(
+            "data retention",
+            services => services.GetRequiredService<DataRetention>().PurgeAsync(cancel),
+            cancel);
+        // 分開跑：清理失敗時仍要檢查。
+        await RunJobAsync(
+            "audit purge review",
+            services => services.GetRequiredService<AuditPurgeReview>().RunAsync(cancel),
+            cancel);
+    }
 }

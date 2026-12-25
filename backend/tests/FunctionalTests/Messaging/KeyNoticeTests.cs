@@ -340,13 +340,40 @@ public sealed partial class KeyNoticeTests(MessagingFixture fixture) : IAsyncLif
         trusted.Warnings.Should().BeEmpty();
     }
 
+    // 開關關著時送出的通知沒有說會暫停，不能拿它起算。
+    [Fact]
+    public async Task TurningTheSwitchOn_WarnsFirst_AndSuspendsFourteenDaysAfterThatWarning()
+    {
+        AtHostTime();
+        await SeedUnusedAsync("forgotten", age: TimeSpan.FromDays(100));
+        await ScanAsync();
+        Sent.Should().ContainSingle().Which.Message.Should().NotContain("自動暫停");
+        _clock.Advance(TimeSpan.FromDays(30));
+        await HeartbeatAsync();
+        _settings = _settings with { SuspendUnusedKeys = true };
+
+        var warned = await ScanAsync();
+        await ScanAsync();
+
+        (warned.KeysSuspended, warned.UnusedKeysNotified).Should().Be((0, 1));
+        Sent.Should().HaveCount(2);
+        Sent[1].Message.Should().Contain("14 天").And.Contain("自動暫停");
+        _clock.Advance(TimeSpan.FromDays(14) - TimeSpan.FromSeconds(1));
+        await HeartbeatAsync();
+        (await ScanAsync()).KeysSuspended.Should().Be(0);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        (await ScanAsync()).KeysSuspended.Should().Be(1);
+    }
+
     // 中斷時沒有任何待暫停的金鑰、開關也沒打開，一樣要記下來。
     [Fact]
     public async Task AnOutage_IsRememberedWhenNothingIsDueAndTheSwitchIsOff()
     {
         AtHostTime();
         await SeedUnusedAsync("forgotten", age: TimeSpan.FromDays(100));
+        _settings = _settings with { SuspendUnusedKeys = true };
         await ScanAsync();
+        _settings = _settings with { SuspendUnusedKeys = false };
         _clock.Advance(TimeSpan.FromDays(10));
         await HeartbeatAsync(ago: TimeSpan.FromDays(2));
         await ScanAsync();

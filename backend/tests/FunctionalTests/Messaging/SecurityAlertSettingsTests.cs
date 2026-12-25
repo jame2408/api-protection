@@ -43,6 +43,32 @@ public sealed class SecurityAlertSettingsTests(MessagingFixture fixture) : IAsyn
                 ("REVOKED_TOKEN_USED", true, 3, 60));
     }
 
+    // 滾動升級期間，舊版副本儲存的設定沒有新類型。
+    [Fact]
+    public async Task RulesSavedWithoutAType_AreCompletedWithItsDefaults()
+    {
+        await using (var scope = fixture.Factory.Services.CreateAsyncScope())
+        {
+            var rules = """[{"type":"KEY_GUESSING","enabled":false,"threshold":9,"windowMinutes":5}]""";
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.ExecuteSqlAsync(
+                $"""
+                 INSERT INTO "SecurityAlertSettings" ("Id", "CooldownMinutes", "Rules")
+                 VALUES ('platform', 30, {rules}::jsonb)
+                 """);
+        }
+
+        var platform = TestTokenFactory.CreatePlatformAdminToken();
+        var read = await GetAsync(platform);
+
+        read["rules"]!.AsArray()
+            .Select(r => (r!["type"]!.GetValue<string>(), r["enabled"]!.GetValue<bool>(), r["threshold"]!.GetValue<int>()))
+            .Should().Equal(
+                ("KEY_GUESSING", false, 9), ("TOKEN_FORGERY", true, 20), ("CROSS_TENANT_ATTEMPT", true, 1),
+                ("REVOKED_KEY_USED", true, 10), ("REVOKED_TOKEN_USED", true, 3));
+        using var saved = await PutAsync(read, platform);
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task ASavedChange_IsReadBack_AndAStaleVersionIsRejected()
     {

@@ -326,7 +326,7 @@ public sealed partial class ConsoleLogoutTests(MessagingFixture fixture)
     }
 
     private static async Task<bool> IsRevokedAsync(RevokedTokenStore list, string token)
-        => await list.CheckAsync(token, "logout-user", null) == TokenRefusal.Revoked;
+        => await list.CheckAsync(token, "logout-user", DateTimeOffset.UtcNow) == TokenRefusal.Revoked;
 
     private async Task ClearSecurityAsync()
     {
@@ -415,7 +415,7 @@ public sealed partial class ConsoleLogoutTests(MessagingFixture fixture)
                 => list.RevokeAsync(token, expiresAt, cancel);
 
             public Task<TokenRefusal> CheckAsync(
-                string token, string subject, DateTimeOffset? issuedAt, CancellationToken cancel = default)
+                string token, string subject, DateTimeOffset issuedAt, CancellationToken cancel = default)
             {
                 Interlocked.Increment(ref lookups._count);
 

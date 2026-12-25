@@ -62,6 +62,7 @@ JWT Claims：
 - `role` — 角色
 - `consumerId` — 所屬 Consumer（僅 Consumer 角色）
 - `name` — 顯示名稱（選填；缺省以 `sub` 代，見 ADR-024）
+- `iat` — 簽發時間。**人員權杖必填**，且不得早於 365 天前，否則 401（在驗證階段判定，不查資料庫；兩種認證模式相同）。只帶機器角色的權杖不受此限
 
 **Token 驗證模式（二擇一，ADR-036）：**
 
@@ -237,7 +238,7 @@ OIDC 模式另有：
 
 - 登出（`DELETE /console/sessions`，§3.8.3）不計入 `user` 的額度，每個權杖另有同樣大小的一份，超過時 `reason` 仍記 `user`：持有權杖副本的人不能靠打空額度讓本人無法登出，包括本人之後重新登入的那一次。
 - token bucket：容量為每分鐘次數，依同一速率連續補充。超過回 429 `RATE_LIMITED` 與 `Retry-After`。被 `heavy` 擋下的請求不計入 `user`。
-- 較重操作：建立金鑰、輪替金鑰、申請稽核匯出、下載稽核匯出、註冊 Consumer、註冊團隊、登錄 scope、申請存取授權。
+- 較重操作：建立金鑰、輪替金鑰、申請稽核匯出、下載稽核匯出、註冊 Consumer、註冊團隊、登錄 scope、申請存取授權、強制登出使用者。\n- 已登出或已強制登出的權杖不扣本人的額度：副本拒絕過一次之後記住它（只記 `header.payload` 的雜湊，到權杖到期為止，最多 10,000 筆），之後它的請求改扣來源位址的匿名額度（登出端點同樣）。只記「拒絕」，沒記住的照常查資料庫，不影響立即生效。
 - 不限速：`/api/internal/*`、`/internal/*`、`/health/*`。其他請求都計入，含對不到任何端點的路徑。
 - 來源位址：IPv6 以 /64 為一組；沒有來源位址的請求算同一組。管理介面或 Ingress 後方需設定 `ForwardedHeaders:KnownNetworks`，否則所有匿名請求共用代理的額度。
 - 設定值每個副本快取 10 秒，改變後不必重啟；讀不到時沿用上次的值，從未讀到則用預設值。
@@ -1082,7 +1083,7 @@ OIDC 模式另有：
 
 - 對象：`Active` 且所屬租戶不是暫停中的金鑰。最後使用時間（從未用過算建立時間）與最近一次恢復（resume、unlock）都在 D 天以前。
 - 每次閒置只通知一次；之後有使用或被恢復，重新起算。`data.type`＝`KEY_UNUSED`，合併方式與清單上限同上。
-- `suspendUnusedKeys` 為 true 時，通知送達 14 天後仍未使用就由系統暫停：一般層級（`suspendedBySecurity`＝false，TenantAdmin 可恢復），稽核 `KEY_SUSPENDED` 的執行者為系統並附原因。打開開關時，已通知超過 14 天仍未使用的金鑰在下一輪即暫停。
+- `suspendUnusedKeys` 為 true 時，通知送達 14 天後仍未使用就由系統暫停：一般層級（`suspendedBySecurity`＝false，TenantAdmin 可恢復），稽核 `KEY_SUSPENDED` 的執行者為系統並附原因。只有內文已預告會自動暫停的通知才起算 14 天：開關打開後，先前只收到一般通知的金鑰會再收到一次有預告的通知，從那次起算。
 - 過去 24 小時全平台沒有任何使用紀錄更新時（多半是遙測中斷），該輪不暫停並記 Warning。
 - 中斷結束後 14 天內也不暫停。每一輪都偵測並保存最近一次中斷（不論開關與有沒有待暫停的金鑰，跨副本與重啟有效）：使用紀錄靜默超過 24 小時，或本工作距上一輪超過 24 小時（整個服務停機）。從來沒有任何使用紀錄的環境不記中斷。
 - 暫停後通知該租戶，`data.type`＝`KEY_SUSPENDED_UNUSED`、`severity`＝`High`，合併方式同上，內文說明原因與如何恢復。通知失敗不影響暫停，下一輪再送；送出前已恢復的不通知。
@@ -1838,6 +1839,9 @@ PUT 整份取代，body 為上表各欄與 `version`，回傳更新後的設定�
 
 到期的稽核由每日的資料保留工作分批刪除，截止時間取整到 UTC 日。每個截止時間有刪除時產生一筆 `AUDIT_PURGED`（租戶 `platform`，resourceType `AuditEntry`，actor 為 `System`，after 為 `cutoff` 與 `count`）。資料庫端只允許經由 `purge_audit_entries` 刪除至少 365 天前的紀錄。
 
+成功縮短 `auditRetentionDays` 時另發一則通知（`tenantId`＝`platform`，`data.type`＝`AUDIT_RETENTION_SHORTENED`、`severity`＝`High`，含 `previousDays`、`newDays`、`changedBy`、`estimatedDeletions`（超過 100,000 為 `100000+`））；送不出去不影響設定。
+保存清理工作另檢查稽核清除紀錄（`AUDIT_PURGED`）：截止時間超過目前保存期限允許的範圍（最近一次改動期限之後）時記 Error，並以 `AUDIT_PURGE_OUTSIDE_RETENTION`（`Critical`）通知一次。
+
 #### GET /api/v1/key-policy — 建立金鑰時的限制
 
 | 項目 | 值 |
@@ -1924,12 +1928,12 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 
 `subject` 是權杖的 `sub`（1–200 字元，區分大小寫，逐字比對），`reason` 必填（1–1000）。回 `200 { "subject", "revokedBefore" }`。缺欄或超長回 400 `VALIDATION_ERROR:subject_required`、`subject_too_long`、`reason_required`、`reason_too_long`。
 
-- 該 `subject` 的人員權杖只要 `iat` 不晚於 `revokedBefore` 加 60 秒（容許 IdP 時鐘較快），在所有副本立即失效：回 `401 TOKEN_REVOKED`，記 `TOKEN_REJECTED`／`signed_out`。沒有 `iat` 的權杖在該 `subject` 有紀錄時一律拒絕。
+- 該 `subject` 的人員權杖只要 `iat` 不晚於 `revokedBefore` 加 60 秒（容許 IdP 時鐘較快），在所有副本立即失效：回 `401 TOKEN_REVOKED`，記 `TOKEN_REJECTED`／`signed_out`。人員權杖一定要有 `iat`（§2.1），所以沒有無從判定的情形。
 - 因此強制登出後 **60 秒內重新登入仍會被拒**，請稍後再登入。
 - **對系統帳號無效**：機器角色的權杖不查這份紀錄（驗證熱路徑不增加查詢）。系統帳號外洩請在 IdP 停用或更換其憑證。
 - 只讓既有權杖失效，不停用帳號；帳號仍能向 IdP 取得新權杖，需要時在 IdP 停用。
 - 可重複呼叫；`revokedBefore` 只會往後。每次呼叫產生一筆稽核 `USER_SIGNED_OUT`（租戶 `platform`，resourceType `User`，resourceId 為 `subject`，after 為 `revokedBefore`，含原因）。
-- 紀錄在 `revokedBefore` 之後保留 365 天。與 §3.8.3 的名單在同一次資料庫往返查詢，不快取。
+- 紀錄在 `revokedBefore` 之後保留 365 天（另加 2 分鐘容許值）；簽發超過 365 天的人員權杖本來就不被接受（§2.1），紀錄刪除後不會復活。與 §3.8.3 的名單在同一次資料庫往返查詢，不快取。
 
 ---
 

@@ -7,6 +7,7 @@ export function fakeToken(claims: Record<string, unknown> = {}): string {
     sub: 'fake-user',
     role: 'TenantAdmin',
     tenantId: 'fake-tenant',
+    iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + 3600,
     ...claims,
   }

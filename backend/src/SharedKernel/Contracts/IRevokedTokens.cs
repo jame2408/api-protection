@@ -11,6 +11,15 @@ public enum TokenRefusal
     UserSignedOut,
 }
 
+public static class SignOutPolicy
+{
+    /// <summary>
+    /// A person's token issued longer ago than this is refused, and a forced sign-out is kept at least as
+    /// long: a token old enough to have outlived its record is never accepted.
+    /// </summary>
+    public static readonly TimeSpan MaxTokenAge = TimeSpan.FromDays(365);
+}
+
 /// <summary>
 /// Tokens signed out before their expiry, shared by every replica. A token is recognised by what was
 /// signed, not by how its signature is spelled.
@@ -21,7 +30,7 @@ public interface IRevokedTokens
     Task RevokeAsync(string token, DateTimeOffset expiresAt, CancellationToken cancel = default);
 
     /// <summary>Whether the token is refused, for either reason, in one round trip.</summary>
-    /// <param name="issuedAt">The token's <c>iat</c>; without one, any sign-out of the user refuses it.</param>
+    /// <param name="issuedAt">The token's <c>iat</c>, which authentication has required.</param>
     Task<TokenRefusal> CheckAsync(
-        string token, string subject, DateTimeOffset? issuedAt, CancellationToken cancel = default);
+        string token, string subject, DateTimeOffset issuedAt, CancellationToken cancel = default);
 }

@@ -121,18 +121,62 @@ public sealed class UserSignOutTests(MessagingFixture fixture)
             .Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task ATokenWithoutIat_IsRefusedOnlyForASignedOutUser()
+    // 沒有簽發時間，或比登出紀錄保存得還久：無從得知是否被強制登出過。
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData(-1, HttpStatusCode.Unauthorized)]
+    [InlineData(1, HttpStatusCode.OK)]
+    public async Task APersonsToken_MustSayWhenItWasIssued_WithinTheTimeSignOutsAreKept(
+        int? secondsAfterTheLimit, HttpStatusCode expected)
     {
         using var client = fixture.Factory.CreateClient();
-        var token = TestTokenFactory.CreateTokenIssuedAt(null, _user);
-        (await StatusAsync(client, token)).Should().Be(HttpStatusCode.OK);
+        var limit = DateTimeOffset.FromUnixTimeSeconds(HostNow.AddDays(-365).ToUnixTimeSeconds());
+        var issuedAt = secondsAfterTheLimit is { } seconds ? limit.AddSeconds(seconds) : (DateTimeOffset?)null;
 
-        await SignOutAsync(client);
+        using var response = await GetAsync(client, TestTokenFactory.CreateTokenIssuedAt(issuedAt, _user));
 
-        await ShouldBeRefusedAsync(client, token);
-        (await StatusAsync(client, TestTokenFactory.CreateTokenIssuedAt(null, $"{_user}-other")))
-            .Should().Be(HttpStatusCode.OK);
+        response.StatusCode.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(-400)]
+    public async Task AMachinesToken_NeedsNoIssueTime(int? daysAgo)
+    {
+        using var client = fixture.Factory.CreateClient();
+        var token = TestTokenFactory.CreateTokenIssuedAt(
+            daysAgo is { } days ? HostNow.AddDays(days) : null, "gateway", "KeyValidator");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/internal/v1/validate-key")
+        {
+            Content = JsonContent.Create(new { apiKey = "nope", requiredScopes = Array.Empty<string>() }),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await client.SendAsync(request);
+
+        response.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [InlineData(0, HttpStatusCode.OK)]
+    [InlineData(-366, HttpStatusCode.Unauthorized)]
+    public async Task WithAnIdentityProvider_TheSameHolds(int daysAgo, HttpStatusCode expected)
+    {
+        await using var idp = await FakeIdentityProvider.StartAsync();
+        await using var host = fixture.Factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Jwt:SigningKey", "");
+            builder.UseSetting("Jwt:Authority", idp.Issuer);
+            builder.UseSetting("Jwt:Audience", FakeIdentityProvider.Audience);
+            builder.UseEnvironment("Development");
+        });
+        using var client = host.CreateClient();
+        var claims = idp.Claims();
+        claims["iat"] = HostNow.AddDays(daysAgo).ToUnixTimeSeconds();
+
+        using var response = await GetAsync(client, idp.Sign(claims));
+
+        response.StatusCode.Should().Be(expected);
     }
 
     [Fact]
@@ -255,15 +299,16 @@ public sealed class UserSignOutTests(MessagingFixture fixture)
         var old = $"{_user}-old";
         var kept = HostNow.AddDays(-365).AddHours(1);
         var gone = HostNow.AddDays(-365).AddHours(-1);
+        var stillNeeded = HostNow.AddDays(-365).AddSeconds(-61);
         await db.Database.ExecuteSqlAsync(
-            $"""INSERT INTO "SignedOutUsers" ("Subject", "RevokedBefore") VALUES ({old}, {gone}), ({old + "x"}, {kept})""");
+            $"""INSERT INTO "SignedOutUsers" ("Subject", "RevokedBefore") VALUES ({old}, {gone}), ({old + "x"}, {kept}), ({old + "y"}, {stillNeeded})""");
 
         await scope.ServiceProvider.GetRequiredService<DataRetention>().PurgeAsync();
 
         var left = await db.Database
             .SqlQuery<string>($"""SELECT "Subject" AS "Value" FROM "SignedOutUsers" """)
             .ToListAsync();
-        left.Should().Contain([_user, old + "x"]).And.NotContain(old);
+        left.Should().Contain([_user, old + "x", old + "y"]).And.NotContain(old);
     }
 
     private string AdminToken(string role = "PlatformAdmin")
