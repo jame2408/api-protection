@@ -25,8 +25,10 @@ MODE="${1:-full}"
 # that restore fails. --force matters locally: an up-to-date restore is a no-op that skips the
 # NuGet vulnerability audit (ADR-015), so newly published advisories would only fail in CI.
 restore_audited() {
-    echo "[ci-checks] restore (forced, so the NuGet audit re-runs)"
-    dotnet restore "$SOLUTION" --force
+    # Locked: a packages.lock.json that no longer matches its project fails here instead of being
+    # rewritten. After changing a package: dotnet restore $SOLUTION --force-evaluate
+    echo "[ci-checks] restore (locked; forced, so the NuGet audit re-runs)"
+    dotnet restore "$SOLUTION" --force --locked-mode
 }
 
 format_check() {
