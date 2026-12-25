@@ -160,7 +160,7 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    1. 請 Gateway 團隊移除 Gateway Pod template 的 label `apikeymgmt/api-client` 並重新部署。
    2. 更新 `apikeymgmt-api` 與 `apikeymgmt-migration` 兩個 Secret 的 `ConnectionStrings__Default` 指向新資料庫（改單一鍵的做法見 [SOP-05](sop-05-secrets-and-pepper.md)）。主機沒換時不必改，資料庫名稱仍是 `apikeymgmt`。
    3. 目前程式版本的 migration（資料庫結構更新）比步驟 4 印出的 `last migration` 新時，先照[部署順序](../operations.md#部署順序)跑 migration Job。
-   4. **看時間。** 備份之後才登出的權杖，到期前會重新可用。距步驟 1 停止 API 已滿「權杖效期＋5 分鐘」就繼續；效期看 IdP 的實際設定，用對稱金鑰簽發的取簽發過的最長效期。未滿時由資安負責人二選一並寫進紀錄：等到滿，或先啟動並接受這段風險（金鑰驗證早點恢復）。
+   4. **看時間。** 備份之後才登出的權杖，到期前會重新可用。距步驟 1 停止 API 已滿「權杖效期＋5 分鐘」就繼續；效期看 IdP 的實際設定，用對稱金鑰簽發的取簽發過的最長效期。未滿時由資安負責人三選一並寫進紀錄：（建議）請網路團隊讓 Ingress 在時間滿之前只允許補做人員的來源 IP，API 先啟動讓金鑰驗證早點恢復；或等到滿再啟動；或直接啟動並接受這段風險。
    5. 啟動 API：
 
       ```bash

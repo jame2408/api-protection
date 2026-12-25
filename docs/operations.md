@@ -260,8 +260,11 @@ docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt -e PG
    - 舊資料庫還讀得到：對它執行 `psql -X -v since='<data ends at>' --csv -f deploy/backup/changes-since.sql`。
    - 讀不到：查定期匯出到外部的稽核檔、安全告警的通知紀錄與工單。都沒有時，向各租戶確認，或把無法確認的租戶先暫停。
 5. 啟動 API 之前先看時間：備份之後才登出的權杖，在到期前會重新可用。從第 1 步停止 API 起，已滿「權杖效期＋5 分鐘」就沒有
-   這個問題。效期看 IdP 的實際設定；用對稱金鑰簽發的，取簽發過的最長效期。未滿時由資安負責人決定並記錄：等到滿，或先啟動
-   並接受這段風險（金鑰驗證因此早點恢復）。
+   這個問題。效期看 IdP 的實際設定；用對稱金鑰簽發的，取簽發過的最長效期。未滿時由資安負責人決定並記錄：
+   - 先啟動 API 讓金鑰驗證早點恢復，但 Ingress 在時間滿之前只允許補做人員的來源 IP（建議）。不要改用 port-forward 開管理
+     介面：網址與 `NUXT_APP_ORIGIN` 不同，IdP 登入會失敗；
+   - 等到滿再啟動；
+   - 直接啟動並接受這段風險。
 6. 更新連線字串並啟動 API，但**先不要讓 Gateway 連進來**（例如暫時移除它的 `apikeymgmt/api-client` label）：
    - 用 canary 金鑰呼叫 validate-key。回 `KEY_NOT_FOUND` 代表 pepper 不對，先解決再繼續。
    - 補做清單中標示「1 開放流量前必須補做」的操作。當時由系統鎖定的金鑰無法手動鎖定，改為暫停。
