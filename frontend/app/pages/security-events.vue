@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import type { CursorPage, SecurityEvent, Tenant } from '~/utils/models'
+import { MACHINE_ROLES } from '~~/shared/utils/roles'
 
 definePageMeta({ permission: 'viewSecurityEvents' })
 
 const api = useApi()
 const route = useRoute()
+const { allows } = useAuth()
+const signOut = useTemplateRef('signOut')
+// 系統帳號不受強制登出影響，不給入口。
+const canSignOut = (event: SecurityEvent) => allows('signOutUsers') && Boolean(event.subject)
+  && !(MACHINE_ROLES as readonly string[]).includes(event.role ?? '')
 
 // 安全告警頁的連結用網址帶篩選條件。
 const queryText = (name: string) => (typeof route.query[name] === 'string' ? (route.query[name] as string) : '')
@@ -53,9 +59,20 @@ function actor(event: SecurityEvent): string {
 
 <template>
   <div class="space-y-4">
-    <h1 class="text-xl font-semibold">
-      安全事件
-    </h1>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="text-xl font-semibold">
+        安全事件
+      </h1>
+      <UButton
+        v-if="allows('signOutUsers')"
+        color="neutral"
+        variant="outline"
+        @click="signOut?.open(null)"
+      >
+        強制登出使用者
+      </UButton>
+    </div>
+    <SignOutHost ref="signOut" />
     <p class="text-sm text-neutral-600">
       同一分鐘內相同來源與原因的事件合併成一筆並累計次數，寫入約有數秒延遲。
     </p>
@@ -166,6 +183,15 @@ function actor(event: SecurityEvent): string {
           >
             {{ event.userAgent }}
           </p>
+          <UButton
+            v-if="canSignOut(event)"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            @click="signOut?.open(event.subject)"
+          >
+            強制登出
+          </UButton>
         </li>
       </ul>
     </ListState>

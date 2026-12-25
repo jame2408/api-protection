@@ -47,6 +47,7 @@ const PERMISSIONS = {
   viewSecurityEvents: ['PlatformAdmin', 'SecurityAdmin'],
   // 看得到就能確認與結案。
   viewSecurityAlerts: ['PlatformAdmin', 'SecurityAdmin'],
+  signOutUsers: ['PlatformAdmin', 'SecurityAdmin'],
 } satisfies Record<string, Role[]>
 
 export type Permission = keyof typeof PERMISSIONS

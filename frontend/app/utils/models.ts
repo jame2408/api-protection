@@ -133,6 +133,12 @@ export interface PlatformSettings {
   maxGracePeriodDays: number
   suspendedTenantBlocksKeys: boolean
   securityEventRetentionDays: number
+  maxKeyValidityDaysProduction: number
+  maxKeyValidityDaysSandbox: number
+  /** 0 代表關閉。 */
+  keyExpiryNoticeDays: number
+  unusedKeyNoticeDays: number
+  suspendUnusedKeys: boolean
   /** 管理 API 限速：每分鐘次數，各 API 副本分開計數。 */
   managementRequestsPerMinute: number
   heavyOperationsPerMinute: number
@@ -141,6 +147,11 @@ export interface PlatformSettings {
   version: string
   updatedAt: string | null
   updatedBy: string | null
+}
+
+export interface SignedOutUser {
+  subject: string
+  revokedBefore: string
 }
 
 export type SecurityAlertAction = 'acknowledge' | 'resolve'

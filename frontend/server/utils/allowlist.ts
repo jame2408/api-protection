@@ -44,6 +44,7 @@ export const ALLOWED_ROUTES: readonly Route[] = [
   put(`${KEY}/policy/rate-limit`),
   get('/admin/settings'),
   put('/admin/settings'),
+  post('/admin/users/sign-out'),
   get('/admin/security-alert-settings'),
   put('/admin/security-alert-settings'),
   get('/admin/security-events', ['type', 'subject', 'sourceIp', 'tenantId', 'from', 'to', ...PAGING]),

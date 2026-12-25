@@ -19,10 +19,19 @@ export function checkScopes(scopes: readonly string[]): string | null {
   return scopes.length > 100 ? 'scope 最多 100 個。' : null
 }
 
-export function checkExpiresAt(value: string, now: Date = new Date()): string | null {
+/** 平台設定可設的最長效期；讀不到設定時只擋超過它的輸入。 */
+export const MAX_VALIDITY_DAYS = 365
+
+export function checkExpiresAt(value: string, now: Date = new Date(), maxDays = MAX_VALIDITY_DAYS): string | null {
   const time = Date.parse(value)
   if (Number.isNaN(time)) return '請指定到期時間。'
-  return time <= now.getTime() ? '到期時間必須晚於現在。' : null
+  if (time <= now.getTime()) return '到期時間必須晚於現在。'
+  return time > now.getTime() + maxDays * 86_400_000 ? `到期時間最長為 ${maxDays} 天後。` : null
+}
+
+export function checkSubject(value: string): string | null {
+  if (!value.trim()) return '請填寫使用者識別碼。'
+  return value.length > 200 ? '使用者識別碼最多 200 字元。' : null
 }
 
 export function checkJustification(value: string): string | null {
@@ -116,10 +125,21 @@ export const RATE_LIMIT_RANGES = {
 }
 
 export function checkSettings(
-  input: { maxGracePeriodDays: number, securityEventRetentionDays: number } & Record<keyof typeof RATE_LIMIT_RANGES, number>,
+  input: {
+    maxGracePeriodDays: number
+    securityEventRetentionDays: number
+    maxKeyValidityDaysProduction: number
+    maxKeyValidityDaysSandbox: number
+    keyExpiryNoticeDays: number
+    unusedKeyNoticeDays: number
+  } & Record<keyof typeof RATE_LIMIT_RANGES, number>,
 ): string | null {
   if (!within(input.maxGracePeriodDays, 1, 365)) return '寬限期上限須為 1 到 365 之間的整數天。'
   if (!within(input.securityEventRetentionDays, 7, 365)) return '安全事件保留天數須為 7 到 365 之間的整數。'
+  if (!within(input.maxKeyValidityDaysProduction, 1, MAX_VALIDITY_DAYS)) return 'Production 金鑰最長效期須為 1 到 365 之間的整數天。'
+  if (!within(input.maxKeyValidityDaysSandbox, 1, MAX_VALIDITY_DAYS)) return 'Sandbox 金鑰最長效期須為 1 到 365 之間的整數天。'
+  if (!within(input.keyExpiryNoticeDays, 0, 90)) return '到期通知天數須為 0 到 90 之間的整數。'
+  if (input.unusedKeyNoticeDays !== 0 && !within(input.unusedKeyNoticeDays, 7, 365)) return '閒置通知天數須為 0，或 7 到 365 之間的整數。'
   for (const [field, { min, max, name }] of Object.entries(RATE_LIMIT_RANGES)) {
     if (!within(input[field as keyof typeof RATE_LIMIT_RANGES], min, max)) return `${name}須為 ${min} 到 ${max} 之間的整數。`
   }

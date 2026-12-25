@@ -4,6 +4,7 @@ import type { SecurityAlert, SecurityAlertAction } from '~/utils/models'
 definePageMeta({ permission: 'viewSecurityAlerts' })
 
 const api = useApi()
+const signOut = useTemplateRef('signOut')
 const form = useSubmit()
 
 const UNRESOLVED = 'unresolved'
@@ -95,6 +96,8 @@ async function run() {
       </UButton>
     </form>
 
+    <SignOutHost ref="signOut" />
+
     <SecurityAlertList
       v-for="list in lists"
       :key="`${searches}-${list.title}`"
@@ -103,6 +106,7 @@ async function run() {
       :type="chosen(applied.type)"
       :revision="revision"
       @act="open"
+      @sign-out="signOut?.open($event)"
     />
 
     <FormModal

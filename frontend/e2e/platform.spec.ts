@@ -397,7 +397,7 @@ test('安全事件告警設定：確認變更與停用後果，版本過期時�
   const guessing = section.getByRole('group', { name: '猜測金鑰' })
   const threshold = guessing.getByRole('spinbutton', { name: '門檻（次）' })
   const save = section.getByRole('button', { name: '儲存告警設定' })
-  await expect(section.getByRole('group')).toHaveCount(4)
+  await expect(section.getByRole('group')).toHaveCount(5)
   await expect(cooldown).toHaveValue('60')
   await expect(threshold).toHaveValue('50')
   await expect(guessing.getByRole('spinbutton', { name: '時間範圍（分鐘）' })).toHaveValue('5')
@@ -457,7 +457,7 @@ test('安全事件告警設定：SecurityAdmin 唯讀；兩塊設定各自載入
   await page.unroute('**/api/bff/admin/security-alert-settings')
   await page.route('**/api/bff/admin/settings', route => route.fulfill(broken))
   await page.reload()
-  await expect(section.getByRole('group')).toHaveCount(4)
+  await expect(section.getByRole('group')).toHaveCount(5)
   await expect(grace).toHaveCount(0)
 })
 

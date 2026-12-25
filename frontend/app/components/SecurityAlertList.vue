@@ -3,9 +3,10 @@ import type { Paged, SecurityAlert, SecurityAlertAction } from '~/utils/models'
 
 /** status、type 省略代表不篩選；revision 變動時留在原頁重新讀取。 */
 const props = defineProps<{ title: string, status?: string, type?: string, revision: number }>()
-defineEmits<{ act: [alert: SecurityAlert, action: SecurityAlertAction] }>()
+defineEmits<{ act: [alert: SecurityAlert, action: SecurityAlertAction], signOut: [subject: string] }>()
 
 const api = useApi()
+const { allows } = useAuth()
 const { select } = useTenant()
 
 const alerts = usePaged(cursor => api<Paged<SecurityAlert>>('/admin/security-alerts', {
@@ -104,10 +105,16 @@ function handled(alert: SecurityAlert) {
               查看金鑰
             </UButton>
           </div>
-          <div
-            v-if="alert.status !== 'Resolved'"
-            class="flex shrink-0 gap-2"
-          >
+          <div class="flex shrink-0 gap-2">
+            <UButton
+              v-if="alert.targetKind === 'Subject' && alert.target && allows('signOutUsers')"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              @click="$emit('signOut', alert.target)"
+            >
+              強制登出
+            </UButton>
             <UButton
               v-if="alert.status === 'Open'"
               color="neutral"
@@ -118,6 +125,7 @@ function handled(alert: SecurityAlert) {
               確認
             </UButton>
             <UButton
+              v-if="alert.status !== 'Resolved'"
               color="neutral"
               size="sm"
               @click="$emit('act', alert, 'resolve')"
