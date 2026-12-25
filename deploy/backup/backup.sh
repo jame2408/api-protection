@@ -3,7 +3,7 @@
 #
 #   PGHOST=… PGUSER=<擁有者> PGPASSWORD=… PGDATABASE=apikeymgmt sh backup.sh <輸出目錄>
 #
-# 檔案含金鑰雜湊與聯絡人 email：存放處要加密並限制存取，且不要和 pepper 放在一起。
+# 檔案含金鑰雜湊與個資（使用者識別碼、名稱、IP 位址）：存放處要加密並限制存取，且不要和 pepper 放在一起。
 set -eu
 
 [ $# -eq 1 ] && [ -d "$1" ] || { echo "usage: backup.sh <existing output directory>" >&2; exit 2; }
