@@ -70,7 +70,9 @@
 
    成功（看兩個情境的 `summary.md`）：超載階段回 503 而不是逾時，回落後的階段恢復正常；Redis 或 RabbitMQ 停止時驗證仍成功；PostgreSQL 停止時回 503，恢復後自動正常；沒有重啟或 OOM。
 
-7. **算資料庫連線數。** 30 ×（副本數 + 1）必須小於 PostgreSQL 的 `max_connections`，並留給 migration、備份與維運。`max_connections` 為 100 時最多 2 個副本。副本更多時擇一：
+7. **確認資料庫設定。** 請資料庫管理者執行 `SHOW shared_buffers;`，成功：約為資料庫主機記憶體的四分之一。仍是預設的 `128MB` 時先調整並重啟資料庫：實測在這個值下，背景清理曾讓驗證超過門檻。
+
+   再算連線數。30 ×（副本數 + 1）必須小於 PostgreSQL 的 `max_connections`，並留給 migration、備份與維運。`max_connections` 為 100 時最多 2 個副本。副本更多時擇一：
 
    - 調低每副本上限：overlay 加 `Database__MaxPoolSize: "<值>"`（至少 20）。
    - 請資料庫管理者調高 `max_connections`。
@@ -105,6 +107,7 @@
 | `summary.md` 中 API CPU 接近 100% | 單副本就是這個上限：加副本並照實際上限重算步驟 3；或提高 CPU limit，`ValidationLoad__MaxConcurrentRequests`（預設 512）按比例調高 |
 | 新版比前一版退步 | 停止上線，把兩組 `perf/results` 交給開發團隊 |
 | 資料庫等待事件多、CPU 高 | 請資料庫管理者看資料庫資源；加 API 副本不會改善 |
+| 平常正常，偶爾停頓半秒以上 | 查 `shared_buffers` 是不是預設值（步驟 7） |
 | 正式環境 P99 高但測試機正常 | 量 API 到 PostgreSQL、Redis 的網路往返時間與資料庫磁碟延遲 |
 | `apikeymgmt_validation_shed_total` 增加 | 加副本 |
 
@@ -115,7 +118,7 @@
 - [ ] 步驟 1 checks 零失敗。
 - [ ] 步驟 4 三次中位數至少 2,000 RPS。
 - [ ] 步驟 6 各項符合。
-- [ ] 副本數與連線數符合步驟 3、7。
+- [ ] 副本數、`shared_buffers` 與連線數符合步驟 3、7。
 - [ ] 正式環境流量最高時 P99 小於 50 毫秒且沒有 503 丟棄。
 
 ## 出問題時

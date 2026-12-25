@@ -35,7 +35,7 @@
 
 | 級別 | 還差什麼 |
 |:--|:--|
-| 普 | **取決於部署**：依 SOP-01 啟用 API 內建 HTTPS，或以 service mesh 加密，本系統這邊就滿足。兩者都沒做時，金鑰與權杖以明文經過叢集網路，不到「普」級 |
+| 普 | **取決於部署**：依 SOP-01 啟用 API 內建 HTTPS，或以 service mesh 加密，**而且 PostgreSQL、Redis、RabbitMQ 的連線都用 TLS**，本系統這邊就滿足。任何一段是明文，密碼、金鑰或權杖就會以明文傳輸，不到「普」級。這些設定都只警告、不禁止 |
 | 中 | 另差定期審查稽核、安全事件防竄改、軟體完整性驗證 |
 | 高 | 另差資安導向的源碼掃描、有報告的滲透測試；靜態加密與流量監控由平台負責 |
 
@@ -75,7 +75,7 @@
 | OIDC Core §3.1.3.7 | 檢查 ID token 的 `iss`、`aud`、`exp`、`nonce` | 符合 | — | `completeLogin` | |
 | 63C-4（Signed Assertion）；ASVS 6.8.2 | ID token 一定要驗簽 | 符合 | — | `enableNonRepudiationChecks` | 見[衝突 9](#9-id-token-要不要驗簽) |
 | RFC 6749 §2.3.1 | client secret 放在 Basic 標頭，不放本文 | 符合 | — | `clientAuthentication` | IdP 只支援放本文時才放本文 |
-| RFC 9700 §2.6 | 登入回應不能走明文 | 符合 | — | `transportCheck` | 對外網址是 http 時拒絕啟動，本機測試除外 |
+| RFC 9700 §2.6 | 登入回應不能走明文 | 符合 | — | `transportCheck` | 對外網址是 http 時拒絕啟動。例外是 `NUXT_COOKIE_SECURE=false`，見下一張表「登入後不能退回不安全的傳輸」 |
 | ASVS 7.6.2 | 沒有使用者動作不能建立登入 | 符合 | — | `login.get.ts` | 跨站發起的停在登入頁。不送 `Sec-Fetch-Site` 的舊瀏覽器擋不到 |
 | ASVS 10.1.1 | 權杖只留在後端 | 符合 | — | `session.ts`；ADR-034 | 瀏覽器只有加密 cookie |
 | RFC 9068 §6 | client 不解析 access token | 不符合 | 不照做 | `readToken` | 只用於顯示與登入時限 |
@@ -159,7 +159,7 @@
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
 | ASVS 12.3.1、12.3.3；API8；SC-8；RFC 6750 §5.3；附表十（普）身分驗證管理；NCSC HTTP API §3 | 內部連線也要加密；“身分驗證相關資訊不以明文傳輸” | 部分 | — | `deploy/k8s/components/api-tls`；`ListensOnHttps`、`transportCheck` | API 可直接提供 HTTPS，SOP-01 預設啟用；也可以改用 service mesh。**兩者都不做時是明文，只警告、不禁止**（ADR-047）。附表十「高」的傳輸加密另有例外：“但傳輸過程中有替代之實體保護措施者，不在此限”，是否適用由機關認定 |
-| RFC 9325 §3.1.1、§4.1；RFC 10015；RFC 9421 §7.1.2 | TLS 1.2 以上，不用過時套件 | 外部責任 | — | 維運手冊「傳輸加密」 | |
+| RFC 9325 §3.1.1、§4.1；RFC 10015；RFC 9421 §7.1.2 | TLS 1.2 以上，不用過時套件 | 符合（內建 HTTPS）／外部責任（對外入口） | — | `deploy/k8s/components/api-tls` 的 `Kestrel__Endpoints__Https__SslProtocols__0`；維運手冊「傳輸加密」 | API 內建 HTTPS 是本系統自己的端點，只開 TLS 1.2 與 1.3。對外入口由平台與 Gateway 團隊設定，手冊列出套件與檢查方式 |
 | ASVS 4.1.2 | 只有給人用的網站才把 http 轉到 https | 外部責任 | — | 維運手冊「傳輸加密」 | API 網域直接拒絕 http |
 | ASVS 12.3.2 | 確認連到的是對的伺服器 | 部分 | — | `RequiredConfiguration` 的 `Warnings` | PostgreSQL 連線不驗憑證時警告，不禁止；手冊的資料庫指令都會驗證伺服器 |
 
@@ -185,7 +185,7 @@
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
 | AU-2、AU-3、AU-12；ASVS 16.3.2；附表十（普）記錄事件 | 記下誰、何時、從哪裡、做了什麼 | 符合 | — | `AuditEntry`、`SecurityEventRecord`；`EveryDomainEventType_IsMappedOrExplicitlyNotAudited` | |
-| PCI 10.2.1.3；個資法施行細則 §12 | 看過稽核也要留紀錄 | 符合 | — | `AuditAccessEvents`；`AuditAccessEventTests` | 記為安全事件 `AUDIT_ACCESSED` |
+| PCI 10.2.1.3；個資法施行細則 §12 | 看過稽核也要留紀錄 | 符合 | — | `AuditAccessEvents`；`AuditAccessEventTests` | 記為安全事件 `AUDIT_ACCESSED`。這是**盡力而為**的紀錄：緩衝區滿或資料庫寫不進去時會丟棄（指標 `apikeymgmt.security_events.dropped` 會增加），不具稽核等級的保證 |
 | AU-5；附表十（高）日誌處理失效；PCI 10.7.2 | 稽核寫不進去時通知人 | 符合 | — | `OutboxStatistics`；`ApiKeyMgmtOutboxStuck`、`ApiKeyMgmtOutboxAbandoned`、`ApiKeyMgmtDeadLetterQueueNotEmpty` | 要依 SOP-07 匯入規則並抓取 RabbitMQ 指標才會通知 |
 | 附表十（普）記錄事件；PCI 10.5.1 | “保留日誌至少六個月” | 符合 | — | `PlatformSettings` | 稽核預設 1095 天、最短 365；安全事件預設 185 天，可調低到 7 天，調低就不符合 |
 | AU-9；附表十（中）日誌保護；ASVS 16.4.2 | 日誌不能被竄改 | 部分 | 未排程 | `purge_audit_entries`；`AuditStorageTests`、`AuditPurgeTests` | 稽核在期限內改不了也刪不掉，但資料庫擁有者可以停用保護而且不會告警；安全事件沒有保護（ADR-046） |
@@ -216,7 +216,7 @@
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
 | ASVS 15.1.2；CM-8；SSDF PS.3.2；附表十（普）獲得程序 | 元件清單（SBOM） | 符合 | — | `security-scan.yml` | 每週產出三個 image 的 CycloneDX 清單。它描述的是當時的 `main`，不是你部署的版本 |
-| ASVS 15.2.4；SSDF PW.4 | 鎖定相依套件與工具 image | 符合 | — | `packages.lock.json`、`package-lock.json`、`backup.sh` | CI 與 image 建置只接受一致的鎖定檔；備份用的 image 固定 digest |
+| ASVS 15.2.4；SSDF PW.4 | 鎖定相依套件與工具 image | 符合 | — | `packages.lock.json`、`package-lock.json`、`backup.sh` | CI 與 image 建置只接受一致的鎖定檔。備份、還原與弱點掃描用的 image 固定 digest；建置用的 base image 固定版本號，部署時以 digest 指定建好的 image |
 | RA-5、SI-2；附表十漏洞修復；PCI 6.3.3 | 掃描並追蹤弱點 | 部分 | — | `security-scan.yml`；SOP-12 | 每週掃描，有修補的 HIGH 以上會失敗；其餘列在清單，每月看一次。只掃 `main`，不掃實際部署的版本 |
 | SR-4；SSDF PS.2.1；附表十（中）軟體完整性 | image 簽章與來源證明 | 不符合 | 未排程 | — | 部署時以 digest 指定，可防止內容被換掉 |
 | 附表十（高）開發階段 | 源碼掃描 | 部分 | 未排程 | `Directory.Build.props` | 只有一般品質分析 |

@@ -15,6 +15,7 @@
 
 - [ ] 叢集是 Kubernetes 1.30 以上，CNI（叢集的網路元件）會執行 NetworkPolicy。
 - [ ] 有 PostgreSQL 17、Redis、RabbitMQ 三個服務，叢集內連得到，且都能用加密連線。
+- [ ] PostgreSQL 的 `shared_buffers` 設為資料庫主機記憶體的四分之一左右，不要用預設的 128 MB：太小時，背景清理會讓金鑰驗證偶爾停頓。改這個值要重啟資料庫，所以上線前先設好。
 - [ ] 已決定叢集內怎麼加密。本文件用 **API 內建 HTTPS**，不需要額外元件；已有 service mesh 時可以改用它，差異在步驟 5、6 標明。沒有加密時，完整的金鑰會以明文經過叢集網路，見[叢集內加密](../operations.md#叢集內加密)。
 - [ ] 所有節點以 NTP 校時。
 - [ ] 工作機有 `docker`、`kubectl`、`openssl`、`psql`、`python3`、`curl`，並已取得要部署版本的原始碼。

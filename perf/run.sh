@@ -228,7 +228,9 @@ run_once() {
             compose exec -T postgres psql -U postgres -d apikeymgmt -v ON_ERROR_STOP=1 <"$root/lib/maintenance.sql"
         # 剛塞進去的資料先落盤，量到的才是清理本身，不是準備資料留下的寫入。
         compose exec -T postgres psql -U postgres -d apikeymgmt -q -c 'CHECKPOINT'
-        compose exec -T postgres psql -U postgres -d apikeymgmt -XAt <"$root/lib/waits.sql" >"$out/waits.txt" 2>/dev/null &
+        # 直接呼叫 docker 而不是 compose()：背景跑函式時 kill 只結束 subshell，取樣會一路寫到下一輪。
+        docker compose -f "$root/docker-compose.perf.yml" exec -T postgres \
+            psql -U postgres -d apikeymgmt -XAt <"$root/lib/waits.sql" >"$out/waits.txt" 2>/dev/null &
         helper=$!
     fi
     python3 -I "$root/lib/perf.py" env "$out" "$profile" "$n" "$diagnose"
@@ -278,7 +280,8 @@ run_once() {
     sleep 3
     stop_helpers
     if [[ "$scenario" == maintenance ]]; then
-        # 證明清理真的在量測期間進行：開始時間要落在 k6 執行期間，remaining 要明顯少於 purged。
+        # 證明清理真的在量測期間進行：remaining 要明顯少於放進去的 100 萬筆。同一天只留一筆清除紀錄，
+        # --repeat 的第二輪起 purge_started、purged 仍是第一輪的；keys_notified 也是累計。
         compose exec -T postgres psql -U postgres -d apikeymgmt -c \
             "SELECT \"OccurredAt\" AS purge_started, \"SnapshotAfter\" ->> 'count' AS purged,
                 (SELECT count(*) FROM \"AuditEntries\" WHERE \"OccurredAt\" < now() - interval '1096 days') AS remaining,

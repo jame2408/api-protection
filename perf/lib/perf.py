@@ -81,6 +81,9 @@ def capture_env(out, profile, replicas, diagnose):
         "profile": profile,
         "replicas": int(replicas),
         "diagnose": diagnose == "1",
+        "postgres": {name: os.environ.get(variable, default) for name, variable, default in (
+            ("max_connections", "PERF_PG_MAX_CONNECTIONS", "100"),
+            ("shared_buffers", "PERF_PG_SHARED_BUFFERS", "128MB"))},
         "containers": inspected,
     })
 
