@@ -36,7 +36,7 @@ public sealed partial class KeyNoticeTests(MessagingFixture fixture) : IAsyncLif
     {
         _alreadySent = Sender.Sent.Count;
         await WithDbAsync(db => db.Database.ExecuteSqlRawAsync(
-            """DELETE FROM "ApiKeys"; DELETE FROM "ApiKeyUsage"; DELETE FROM "KeyNotices";"""));
+            """DELETE FROM "ApiKeys"; DELETE FROM "ApiKeyUsage"; DELETE FROM "KeyNotices"; DELETE FROM "KeyNoticeScanState";"""));
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -307,7 +307,7 @@ public sealed partial class KeyNoticeTests(MessagingFixture fixture) : IAsyncLif
     }
 
     [Fact]
-    public async Task WithoutAnyUsageInTheLastDay_NothingIsSuspended_AndAWarningSaysSo()
+    public async Task AfterATelemetryOutage_NothingIsSuspendedForFourteenDays()
     {
         AtHostTime();
         _settings = _settings with { SuspendUnusedKeys = true };
@@ -321,12 +321,157 @@ public sealed partial class KeyNoticeTests(MessagingFixture fixture) : IAsyncLif
         blind.KeysSuspended.Should().Be(0);
         blind.Warnings.Should().ContainSingle();
 
-        await HeartbeatAsync(ago: TimeSpan.FromDays(1));
-        var seeing = await ScanAsync();
+        var waits = new[] { TimeSpan.Zero, TimeSpan.FromDays(13), TimeSpan.FromDays(1) - TimeSpan.FromSeconds(1) };
+        foreach (var wait in waits)
+        {
+            _clock.Advance(wait);
+            await HeartbeatAsync();
+            var held = await ScanAsync();
+            held.KeysSuspended.Should().Be(0);
+            held.Warnings.Should().ContainSingle();
+        }
 
-        seeing.KeysSuspended.Should().Be(1);
-        seeing.Warnings.Should().BeEmpty();
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await HeartbeatAsync();
+        var trusted = await ScanAsync();
+
+        trusted.KeysSuspended.Should().Be(1);
+        trusted.Warnings.Should().BeEmpty();
     }
+
+    // 中斷時沒有任何待暫停的金鑰、開關也沒打開，一樣要記下來。
+    [Fact]
+    public async Task AnOutage_IsRememberedWhenNothingIsDueAndTheSwitchIsOff()
+    {
+        AtHostTime();
+        await SeedUnusedAsync("forgotten", age: TimeSpan.FromDays(100));
+        await ScanAsync();
+        _clock.Advance(TimeSpan.FromDays(10));
+        await HeartbeatAsync(ago: TimeSpan.FromDays(2));
+        await ScanAsync();
+        _settings = _settings with { SuspendUnusedKeys = true };
+
+        // 通知已滿 14 天，但距中斷還不到。
+        _clock.Advance(TimeSpan.FromDays(4));
+        await HeartbeatAsync();
+        (await ScanAsync()).KeysSuspended.Should().Be(0);
+        _clock.Advance(TimeSpan.FromDays(10) - TimeSpan.FromSeconds(1));
+        await HeartbeatAsync();
+        (await ScanAsync()).KeysSuspended.Should().Be(0);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await HeartbeatAsync();
+        (await ScanAsync()).KeysSuspended.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    public async Task AJobThatStoodStillForOverADay_CountsAsAnOutage(int secondsOverADay, int suspended)
+    {
+        AtHostTime();
+        _settings = _settings with { SuspendUnusedKeys = true };
+        await SeedUnusedAsync("forgotten", age: TimeSpan.FromDays(100));
+        await ScanAsync();
+        _clock.Advance(TimeSpan.FromDays(14));
+        await HeartbeatAsync(lastRun: TimeSpan.FromDays(1) + TimeSpan.FromSeconds(secondsOverADay));
+
+        (await ScanAsync()).KeysSuspended.Should().Be(suspended);
+
+        _clock.Advance(TimeSpan.FromDays(14));
+        await HeartbeatAsync();
+        (await ScanAsync()).KeysSuspended.Should().Be(1 - suspended);
+    }
+
+    [Fact]
+    public async Task WhereNoKeyWasEverUsed_NoOutageIsRecorded_AndNothingIsSuspended()
+    {
+        AtHostTime();
+        _settings = _settings with { SuspendUnusedKeys = true };
+        await SeedAsync("new", expiresIn: TimeSpan.FromDays(3000), age: TimeSpan.FromDays(100));
+        await ScanAsync();
+        _clock.Advance(TimeSpan.FromHours(23));
+
+        (await ScanAsync()).KeysSuspended.Should().Be(0);
+
+        (await LastOutageAsync()).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ASuspension_IsAnnouncedToTheTenant_InOneMessagePerRound()
+    {
+        AtHostTime();
+        _settings = _settings with { SuspendUnusedKeys = true };
+        var first = await SeedUnusedAsync("first", age: TimeSpan.FromDays(100));
+        var second = await SeedUnusedAsync("second", age: TimeSpan.FromDays(99));
+        await ScanAsync();
+        _clock.Advance(TimeSpan.FromDays(14));
+        await HeartbeatAsync();
+
+        await ScanAsync();
+        await ScanAsync();
+
+        var notice = Suspensions().Should().ContainSingle().Subject;
+        notice.Data.Should().Contain("keyCount", "2").And.Contain("recipientRole", "TenantAdmin")
+            .And.Contain("severity", "High");
+        notice.Message.Should().Contain("first").And.Contain(first.ToString()).And.Contain("second")
+            .And.Contain(second.ToString()).And.Contain("consumer-a").And.Contain("14 天").And.Contain("未使用")
+            .And.Contain($"/api/v1/tenants/{_tenant}/keys/{{keyId}}/resume");
+    }
+
+    [Fact]
+    public async Task ASuspensionNoticeThatDoesNotGetThrough_DoesNotStopTheSuspension_AndIsSentLater()
+    {
+        AtHostTime();
+        _settings = _settings with { SuspendUnusedKeys = true };
+        var key = await SeedUnusedAsync("unheard", age: TimeSpan.FromDays(100));
+        await ScanAsync();
+        _clock.Advance(TimeSpan.FromDays(14));
+        await HeartbeatAsync();
+
+        using (Sender.FailWhen(n => n.TenantId == _tenant))
+            (await ScanAsync()).KeysSuspended.Should().Be(1);
+
+        await WithDbAsync(async db => (await db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == key))
+            .Status.Should().Be(ApiKeyStatus.Suspended));
+        Suspensions().Should().BeEmpty();
+
+        // 功能在通知送出前被關掉，欠的通知仍要送。
+        _settings = _settings with { UnusedKeyNoticeDays = 0, SuspendUnusedKeys = false };
+        await ScanAsync();
+        await ScanAsync();
+
+        Suspensions().Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task AKeyResumedBeforeItsNoticeGotThrough_IsNeverAnnouncedAsSuspended()
+    {
+        AtHostTime();
+        _settings = _settings with { SuspendUnusedKeys = true };
+        var key = await SeedUnusedAsync("back", age: TimeSpan.FromDays(100));
+        await ScanAsync();
+        _clock.Advance(TimeSpan.FromDays(14));
+        await HeartbeatAsync();
+        using (Sender.FailWhen(n => n.TenantId == _tenant))
+            (await ScanAsync()).KeysSuspended.Should().Be(1);
+        using var client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", TestTokenFactory.CreateTenantAdminToken(tenantId: _tenant));
+        var url = $"/api/v1/tenants/{_tenant}/keys/{key}";
+        using var resumed = await client.PostAsync($"{url}/resume", null);
+        resumed.StatusCode.Should().Be(HttpStatusCode.OK);
+        // 之後由人暫停：不是「久未使用」，不能拿舊的待送通知來講。
+        using var suspended = await client.PostAsync(
+            $"{url}/suspend", System.Net.Http.Json.JsonContent.Create(new { reason = "maintenance" }));
+        suspended.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await ScanAsync();
+
+        Suspensions().Should().BeEmpty();
+    }
+
+    private Notification[] Suspensions()
+        => Sent.Where(n => n.Data["type"] == "KEY_SUSPENDED_UNUSED").ToArray();
 
     [Theory]
     [InlineData(ApiKeyStatus.Suspended, "resume")]
@@ -404,8 +549,11 @@ public sealed partial class KeyNoticeTests(MessagingFixture fixture) : IAsyncLif
             fixture.Factory.Services.GetRequiredService<TimeProvider>().GetUtcNow() - _clock.GetUtcNow());
 
     // 到期日放遠，只看閒置。
-    private Task<Guid> SeedUnusedAsync(string name, TimeSpan age)
-        => SeedAsync(name, expiresIn: TimeSpan.FromDays(3000), age: age);
+    private async Task<Guid> SeedUnusedAsync(string name, TimeSpan age)
+    {
+        await HeartbeatAsync();
+        return await SeedAsync(name, expiresIn: TimeSpan.FromDays(3000), age: age);
+    }
 
     private Task UsedAsync(Guid keyId, DateTimeOffset at)
         => WithDbAsync(db => db.Database.ExecuteSqlAsync(
@@ -414,9 +562,23 @@ public sealed partial class KeyNoticeTests(MessagingFixture fixture) : IAsyncLif
             ON CONFLICT ("KeyId") DO UPDATE SET "LastUsedAt" = EXCLUDED."LastUsedAt"
             """));
 
-    // 別的金鑰有使用紀錄，表示遙測正常。
-    private Task HeartbeatAsync(TimeSpan? ago = null)
-        => UsedAsync(Guid.Empty, _clock.GetUtcNow() - (ago ?? TimeSpan.Zero));
+    // 別的金鑰有使用紀錄、背景工作一小時前也跑過：遙測與排程都正常，測試才能一次跳過好幾天。
+    private async Task HeartbeatAsync(TimeSpan? ago = null, TimeSpan? lastRun = null)
+    {
+        await UsedAsync(Guid.Empty, _clock.GetUtcNow() - (ago ?? TimeSpan.Zero));
+        var ranAt = _clock.GetUtcNow() - (lastRun ?? TimeSpan.FromHours(1));
+        await WithDbAsync(db => db.Database.ExecuteSqlAsync(
+            $"""UPDATE "KeyNoticeScanState" SET "LastRunAt" = {ranAt.ToUniversalTime()}"""));
+    }
+
+    private async Task<DateTimeOffset?> LastOutageAsync()
+    {
+        DateTimeOffset? last = null;
+        await WithDbAsync(async db => last = (await db.KeyNoticeScanStates.AsNoTracking().SingleOrDefaultAsync())
+            ?.LastOutageAt);
+
+        return last;
+    }
 
     private async Task<KeyNoticeScanResponse> ScanAsync()
     {

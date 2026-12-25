@@ -17,6 +17,11 @@ public class KeyNotice
     /// <summary>When the key was last restored: it has not been idle any longer than since then.</summary>
     public DateTimeOffset? IdleSince { get; private set; }
 
+    /// <summary>When the system suspended the key as unused; null once its tenant has been told.</summary>
+    public DateTimeOffset? SuspensionUnannouncedSince { get; private set; }
+
     // EF Core
     private KeyNotice() { }
+
+    public void SuspendedAsUnused(DateTimeOffset now) => SuspensionUnannouncedSince = now.ToUniversalTime();
 }

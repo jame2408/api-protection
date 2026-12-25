@@ -36,6 +36,20 @@ public interface IKeyNoticeRepository
     /// <summary>Whether any key at all has been recorded as used since then.</summary>
     Task<bool> AnyUsageSinceAsync(DateTimeOffset since, CancellationToken cancel = default);
 
+    /// <returns>Tracked, so that a change to it is saved together with the key's.</returns>
+    Task<KeyNotice?> FindAsync(Guid keyId, CancellationToken cancel = default);
+
+    /// <summary>Keys still suspended as unused whose tenant has not been told.</summary>
+    Task<IReadOnlyList<NoticeKey>> ListUnannouncedSuspensionsAsync(int take, CancellationToken cancel = default);
+
+    Task MarkSuspensionsAnnouncedAsync(IReadOnlyCollection<Guid> keyIds, CancellationToken cancel = default);
+
+    Task<KeyNoticeScanState?> FindScanStateAsync(CancellationToken cancel = default);
+
+    void Add(KeyNoticeScanState state);
+
+    Task SaveChangesAsync(CancellationToken cancel = default);
+
     /// <summary>Takes effect at once, whether or not anything else is saved afterwards.</summary>
     Task RestartIdlePeriodAsync(Guid keyId, DateTimeOffset now, CancellationToken cancel = default);
 }

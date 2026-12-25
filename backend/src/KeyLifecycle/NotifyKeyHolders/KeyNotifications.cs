@@ -24,15 +24,25 @@ internal static class KeyNotifications
             summary += $"{days} 天後仍未使用會自動暫停，租戶管理員可以恢復。";
 
         return Build(
-            tenantId, "KEY_UNUSED", $"API 金鑰久未使用：{keys.Count} 把", summary, keys,
-            key => key.LastUsedAt is { } used
-                ? string.Create(CultureInfo.InvariantCulture, $"最後使用 {used.UtcDateTime:yyyy-MM-dd} UTC")
-                : "從未使用");
+            tenantId, "KEY_UNUSED", $"API 金鑰久未使用：{keys.Count} 把", summary, keys, LastUse);
     }
+
+    public static Notification Suspended(string tenantId, IReadOnlyList<NoticeKey> keys, int graceDays)
+        => Build(
+            tenantId, "KEY_SUSPENDED_UNUSED", $"API 金鑰已因久未使用暫停：{keys.Count} 把",
+            $"有 {keys.Count} 把金鑰久未使用，通知後 {graceDays} 天仍未使用，系統已暫停，目前呼叫會被拒絕。"
+                + $"仍需要的請由租戶管理員恢復（POST /api/v1/tenants/{tenantId}/keys/{{keyId}}/resume），"
+                + "恢復後重新起算；不需要的請撤銷。",
+            keys, LastUse, severity: "High");
+
+    private static string LastUse(NoticeKey key)
+        => key.LastUsedAt is { } used
+            ? string.Create(CultureInfo.InvariantCulture, $"最後使用 {used.UtcDateTime:yyyy-MM-dd} UTC")
+            : "從未使用";
 
     private static Notification Build(
         string tenantId, string type, string subject, string summary, IReadOnlyList<NoticeKey> keys,
-        Func<NoticeKey, string> detail)
+        Func<NoticeKey, string> detail, string severity = "Medium")
     {
         var message = new StringBuilder(summary);
         foreach (var key in keys.Take(ListedKeys))
@@ -49,7 +59,7 @@ internal static class KeyNotifications
             tenantId, subject, message.ToString(), new Dictionary<string, string>
             {
                 ["type"] = type,
-                ["severity"] = "Medium",
+                ["severity"] = severity,
                 ["keyCount"] = keys.Count.ToString(CultureInfo.InvariantCulture),
                 ["recipientRole"] = "TenantAdmin",
             });

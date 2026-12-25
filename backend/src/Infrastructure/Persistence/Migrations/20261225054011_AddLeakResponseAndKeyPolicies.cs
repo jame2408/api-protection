@@ -61,11 +61,25 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     KeyId = table.Column<Guid>(type: "uuid", nullable: false),
                     ExpiryNoticeDays = table.Column<int>(type: "integer", nullable: true),
                     UnusedNotifiedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    IdleSince = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    IdleSince = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    SuspensionUnannouncedSince = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_KeyNotices", x => x.KeyId);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "KeyNoticeScanState",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "integer", nullable: false),
+                    LastRunAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    LastOutageAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_KeyNoticeScanState", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -99,6 +113,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "KeyNotices");
+
+            migrationBuilder.DropTable(
+                name: "KeyNoticeScanState");
 
             migrationBuilder.DropTable(
                 name: "SignedOutUsers");

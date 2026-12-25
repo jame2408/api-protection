@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261225053042_AddLeakResponseAndKeyPolicies")]
+    [Migration("20261225054011_AddLeakResponseAndKeyPolicies")]
     partial class AddLeakResponseAndKeyPolicies
     {
         /// <inheritdoc />
@@ -608,12 +608,31 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("IdleSince")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("SuspensionUnannouncedSince")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("UnusedNotifiedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("KeyId");
 
                     b.ToTable("KeyNotices", (string)null);
+                });
+
+            modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.KeyNoticeScanState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("LastOutageAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("LastRunAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("KeyNoticeScanState", (string)null);
                 });
 
             modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.PlatformSettings", b =>

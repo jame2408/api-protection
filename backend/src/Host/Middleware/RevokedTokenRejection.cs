@@ -8,9 +8,9 @@ using Microsoft.AspNetCore.Authentication;
 namespace ApiKeyManagement.Api.Middleware;
 
 /// <summary>
-/// Refuses a signed-out token, or one of a signed-out user (api-spec.md §3.8.3, §3.8.4). Runs after <see cref="ManagementRateLimiting"/>, so
-/// that a limited request never reaches the database, whose connections validate-key needs too.
-/// Nothing is cached, and a lookup that fails lets nothing through.
+/// Refuses a signed-out token, or one of a signed-out user (api-spec.md §3.8.3, §3.8.4). Runs after
+/// <see cref="ManagementRateLimiting"/>, so that a limited request never reaches the database, whose
+/// connections validate-key needs too. Nothing is cached, and a lookup that fails lets nothing through.
 /// </summary>
 public sealed class RevokedTokenRejection(ISecurityEventRecorder events) : IMiddleware
 {

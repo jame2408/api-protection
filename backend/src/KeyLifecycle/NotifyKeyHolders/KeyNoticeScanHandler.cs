@@ -1,3 +1,4 @@
+using System.Globalization;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Domain.Exceptions;
 using ApiKeyManagement.SharedKernel.Contracts;
@@ -47,24 +48,73 @@ public class KeyNoticeScanHandler(
     {
         var current = await settings.ReadAsync(cancel);
         var now = clock.GetUtcNow();
+        // 每輪都記，與開關、有沒有待暫停的金鑰無關：之後才打開或才到期限的，也要知道中斷過。
+        var distrust = await RecordRoundAsync(now, cancel);
         var expiring = await NotifyExpiringAsync(current.KeyExpiryNoticeDays, now, cancel);
 
-        if (current.UnusedKeyNoticeDays == 0)
-            return new KeyNoticeScanResponse(expiring, 0, 0);
-
-        var idleBefore = now.AddDays(-current.UnusedKeyNoticeDays);
+        var unused = 0;
+        var suspended = 0;
         var warnings = new List<string>();
         var conflicted = new List<Guid>();
-        var suspended = current.SuspendUnusedKeys
-            ? await SuspendUnusedAsync(current.UnusedKeyNoticeDays, idleBefore, now, warnings, conflicted, cancel)
-            : 0;
-        var unused = await NotifyUnusedAsync(current, idleBefore, now, cancel);
+        if (current.UnusedKeyNoticeDays > 0)
+        {
+            var idleBefore = now.AddDays(-current.UnusedKeyNoticeDays);
+            if (current.SuspendUnusedKeys)
+            {
+                suspended = await SuspendUnusedAsync(
+                    current.UnusedKeyNoticeDays, idleBefore, now, distrust, warnings, conflicted, cancel);
+            }
+
+            unused = await NotifyUnusedAsync(current, idleBefore, now, cancel);
+        }
+
+        // 與設定無關：已經暫停的金鑰一定要讓租戶知道。
+        await AnnounceSuspensionsAsync(cancel);
 
         return new KeyNoticeScanResponse(expiring, unused, suspended)
         {
             Warnings = warnings,
             ConflictedKeyIds = conflicted,
         };
+    }
+
+    /// <returns>Why the usage records cannot be relied on for suspending now; null when they can.</returns>
+    private async Task<string?> RecordRoundAsync(
+        DateTimeOffset now, CancellationToken cancel)
+    {
+        var recent = await notices.AnyUsageSinceAsync(now - TelemetryProofWindow, cancel);
+        // 從來沒有任何使用紀錄（全新環境）不算中斷。
+        var silent = !recent && await notices.AnyUsageSinceAsync(DateTimeOffset.MinValue, cancel);
+
+        var state = await notices.FindScanStateAsync(cancel);
+        if (state is null)
+        {
+            state = KeyNoticeScanState.Start(now);
+            notices.Add(state);
+        }
+
+        state.Record(now, silent);
+        await notices.SaveChangesAsync(cancel);
+
+        if (!recent)
+            return "no key has been recorded as used in the last 24 hours";
+
+        // 中斷期間送出的通知，低頻的金鑰可能還沒機會在恢復後留下紀錄。
+        return state.LastOutageAt is { } outage && now - outage < SuspensionGrace
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"usage recording was interrupted as of {outage.UtcDateTime:yyyy-MM-dd HH:mm} UTC, less than {SuspensionGrace.Days} days ago")
+            : null;
+    }
+
+    private async Task AnnounceSuspensionsAsync(CancellationToken cancel)
+    {
+        var due = await notices.ListUnannouncedSuspensionsAsync(KeysPerRound, cancel);
+        await TellAsync(
+            due,
+            (tenantId, keys) => KeyNotifications.Suspended(tenantId, keys, SuspensionGrace.Days),
+            keys => notices.MarkSuspensionsAnnouncedAsync(keys.Select(k => k.KeyId).ToList(), cancel),
+            cancel);
     }
 
     private async Task<int> NotifyExpiringAsync(int noticeDays, DateTimeOffset now, CancellationToken cancel)
@@ -122,17 +172,16 @@ public class KeyNoticeScanHandler(
 
     // 由系統暫停：不走 SuspendKeyHandler（只收人為操作，ADR-024 §2），且是租戶管理員可以自行恢復的層級。
     private async Task<int> SuspendUnusedAsync(
-        int unusedDays, DateTimeOffset idleBefore, DateTimeOffset now, List<string> warnings,
+        int unusedDays, DateTimeOffset idleBefore, DateTimeOffset now, string? distrust, List<string> warnings,
         List<Guid> conflicted, CancellationToken cancel)
     {
         var due = await notices.ListUnusedToSuspendAsync(idleBefore, now - SuspensionGrace, KeysPerRound, cancel);
         if (due.Count == 0)
             return 0;
 
-        if (!await notices.AnyUsageSinceAsync(now - TelemetryProofWindow, cancel))
+        if (distrust is not null)
         {
-            warnings.Add(
-                $"No key has been recorded as used in the last 24 hours; {due.Count} unused keys were not suspended");
+            warnings.Add($"{due.Count} unused keys were not suspended: {distrust}");
             return 0;
         }
 
@@ -144,6 +193,8 @@ public class KeyNoticeScanHandler(
             if (key?.Status != ApiKeyStatus.Active)
                 continue;
 
+            // 待通知的記號與暫停同一次存檔：暫停成立就一定會通知，寫入衝突則兩者都不留。
+            (await notices.FindAsync(candidate.KeyId, cancel))!.SuspendedAsUnused(now);
             key.Suspend(reason, UnusedKeyActor, bySecurity: false);
             try
             {

@@ -96,13 +96,51 @@ public class KeyNoticeRepository(AppDbContext db) : IKeyNoticeRepository
         return db.ApiKeyUsage.AnyAsync(u => u.LastUsedAt >= from, cancel);
     }
 
+    public Task<KeyNotice?> FindAsync(Guid keyId, CancellationToken cancel = default)
+        => db.KeyNotices.FirstOrDefaultAsync(n => n.KeyId == keyId, cancel);
+
+    public async Task<IReadOnlyList<NoticeKey>> ListUnannouncedSuspensionsAsync(
+        int take, CancellationToken cancel = default)
+        => await (
+                from notice in db.KeyNotices.AsNoTracking()
+                where notice.SuspensionUnannouncedSince != null
+                join key in db.ApiKeys on notice.KeyId equals key.Id
+                where key.Status == ApiKeyStatus.Suspended
+                join usage in db.ApiKeyUsage on key.Id equals usage.KeyId into usages
+                from usage in usages.DefaultIfEmpty()
+                orderby notice.SuspensionUnannouncedSince, key.Id
+                select new NoticeKey(
+                    key.Id, key.TenantId, key.ConsumerId, key.Name, key.ExpiresAt,
+                    (DateTimeOffset?)usage.LastUsedAt))
+            .Take(take)
+            .ToListAsync(cancel);
+
+    public Task MarkSuspensionsAnnouncedAsync(
+        IReadOnlyCollection<Guid> keyIds, CancellationToken cancel = default)
+    {
+        var ids = keyIds.ToArray();
+
+        return db.KeyNotices
+            .Where(n => ids.Contains(n.KeyId))
+            .ExecuteUpdateAsync(
+                set => set.SetProperty(n => n.SuspensionUnannouncedSince, (DateTimeOffset?)null), cancel);
+    }
+
+    public Task<KeyNoticeScanState?> FindScanStateAsync(CancellationToken cancel = default)
+        => db.KeyNoticeScanStates.FirstOrDefaultAsync(cancel);
+
+    public void Add(KeyNoticeScanState state) => db.KeyNoticeScanStates.Add(state);
+
+    public Task SaveChangesAsync(CancellationToken cancel = default) => db.SaveChangesAsync(cancel);
+
     public async Task RestartIdlePeriodAsync(Guid keyId, DateTimeOffset now, CancellationToken cancel = default)
     {
         var since = now.ToUniversalTime();
         await db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "KeyNotices" ("KeyId", "IdleSince") VALUES ({keyId}, {since})
-            ON CONFLICT ("KeyId") DO UPDATE SET "IdleSince" = EXCLUDED."IdleSince"
+            ON CONFLICT ("KeyId")
+            DO UPDATE SET "IdleSince" = EXCLUDED."IdleSince", "SuspensionUnannouncedSince" = NULL
             """,
             cancel);
     }
