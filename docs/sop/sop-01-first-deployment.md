@@ -224,7 +224,7 @@
     kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
     ```
 
-    成功：兩個 `successfully rolled out`。失敗：`kubectl -n apikeymgmt logs deployment/apikeymgmt-api`。訊息 `Missing or invalid configuration: ...` 會列出錯的鍵名。API 一直未就緒，多半是連不到資料庫或 IdP。
+    成功：兩個 `successfully rolled out`。失敗：`kubectl -n apikeymgmt logs deployment/apikeymgmt-api`。訊息 `Missing or invalid configuration: ...` 會列出錯的鍵名。API 一直未就緒，多半是連不到資料庫或 IdP；日誌有 `The identity provider metadata names another issuer than "Jwt:Authority"` 時，把 `Jwt__Authority` 改成 IdP metadata 內的 `issuer` 值（Microsoft Entra ID 見[IdP 端](../operations.md#idp-端)第 7 點）。
 
 15. **檢查 API 健康狀態與警告。** 另開一個終端機執行 `kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080`（本步到步驟 20 都要開著），然後：
 
@@ -233,7 +233,7 @@
     kubectl -n apikeymgmt logs deployment/apikeymgmt-api | grep 'Configuration:'
     ```
 
-    成功：`Healthy 200`，第二個指令沒有輸出。有輸出時：「does not require TLS」或「does not use TLS」代表步驟 5 的連線字串沒有加密；「AcceptLegacySystemRole」或「AllowedAuthorities」代表步驟 7 漏了這個設定。改掉再部署。
+    成功：`Healthy 200`，第二個指令沒有輸出。有輸出時：「does not require TLS to a verified server」代表資料庫連線沒有驗證伺服器，步驟 5 要用 `VerifyFull`，`Require` 也會警告；「does not use TLS」代表 Redis 或 RabbitMQ 沒有加密；「`Jwt:SigningKey` is in use」代表還沒接 IdP；「AcceptLegacySystemRole」或「AllowedAuthorities」代表步驟 7 漏了這個設定。改掉再部署。
 
 16. **登入管理介面。** 用瀏覽器開 `https://<管理介面網域>`，按「以公司帳號登入」，用平台管理員帳號登入。成功：右上角顯示「平台管理員」。失敗訊息「這個帳號沒有可使用管理介面的角色」代表 IdP 沒有指派角色（[SOP-02](sop-02-identity-provider.md)）。
 

@@ -99,7 +99,13 @@
    printf '%s' "$TOKEN" | python3 -c 'import sys,json,base64;p=sys.stdin.read().split(".")[1];c=json.loads(base64.urlsafe_b64decode(p+"=="));print(json.dumps({k:c.get(k) for k in ("iss","aud","sub","role","exp","iat")},indent=1))'
    ```
 
-   成功：`iss` 與第一行印出的 issuer 完全相同；`aud` 含 `apikeymgmt-api`；`sub` 有值；`role` 裡本系統的角色只有 `KeyValidator`；`exp` 減 `iat` 不超過 1800。任一不符，把輸出（不含權杖本身）回給 IdP 管理員。
+   成功：`iss` 與第一行印出的 issuer 完全相同；`aud` 含 `apikeymgmt-api`；`sub` 有值；`role` 裡本系統的角色只有 `KeyValidator`；`exp` 減 `iat` 不超過 1800。再看標頭：
+
+   ```bash
+   printf '%s' "$TOKEN" | python3 -c 'import sys,json,base64;h=sys.stdin.read().split(".")[0];print(json.loads(base64.urlsafe_b64decode(h+"==")))'
+   ```
+
+   成功：`typ` 是 `JWT`、`at+jwt`、`application/at+jwt`，或沒有這一欄；`alg` 是 RS、PS 或 ES 開頭。任一不符，把輸出（不含權杖本身）回給 IdP 管理員。
 
 3. **其他 client 照步驟 2 各查一次。** 完成後 `unset CLIENT_SECRET TOKEN`。
 
@@ -159,7 +165,7 @@
    kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
    ```
 
-   成功：兩個 `successfully rolled out`。API 連不到 IdP 時新 Pod 不會就緒，舊 Pod 繼續服務；日誌有 Warning。先查 `Jwt__Authority` 與網路。滾動更新期間新舊 Pod 並存，兩種權杖都可能偶爾回 401。
+   成功：兩個 `successfully rolled out`。API 連不到 IdP 時新 Pod 不會就緒，舊 Pod 繼續服務；日誌有 Warning。先查 `Jwt__Authority` 與網路。日誌有 Error `The identity provider metadata names another issuer than "Jwt:Authority"` 時不是網路問題：`Jwt__Authority` 要改成步驟 2 第一行印出的 issuer。Microsoft Entra ID 不能用 `common` 或 `organizations` 的網址，見[IdP 端](../operations.md#idp-端)第 7 點。滾動更新期間新舊 Pod 並存，兩種權杖都可能偶爾回 401。
 
 8. **請所有系統呼叫者改用 IdP 權杖。** Gateway 依 [SOP-04](sop-04-gateway-integration.md)。成功：各呼叫者回報呼叫結果不再是 401。
 

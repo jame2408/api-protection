@@ -192,6 +192,14 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
     SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Active' AND "SuccessorKeyId" IS NOT NULL;
     ```
   - 沿用版本庫開發用機密的環境會啟動失敗。換掉 pepper 會使已發出的金鑰全部失效。
+- 升到會檢查 `issuer` 與 `typ` 的版本前（設定表有 `Jwt__RequireAccessTokenType` 的版本），先確認下列幾點。不符時，新 Pod 不會就緒，或所有登入與
+  Gateway 呼叫都回 401：
+  - 接 IdP：`<Jwt__Authority>/.well-known/openid-configuration` 回應的 `issuer` 與 `Jwt__Authority` 相同，只容許結尾斜線不同。Microsoft Entra ID 見
+    「IdP 端」第 7 點。
+  - 權杖標頭的 `typ` 是 `JWT`、`at+jwt`、`application/at+jwt`，或沒有這一欄。檢查方式見 [SOP-02](sop/sop-02-identity-provider.md) 步驟 2。
+  - 對稱金鑰模式：權杖以 HS256 簽發。以前金鑰夠長時也收 HS384、HS512，現在一律拒絕。設了 `Jwt__Audience` 就會檢查 `aud`；以前設了會拒絕啟動。
+  - `SSL Mode=Require` 的 PostgreSQL 連線現在會有啟動警告，改成 `VerifyFull` 並提供 CA 檔。服務不受影響。
+  - 401 回應的 `WWW-Authenticate` 不再有 `error_description`；有程式解析它時要改。
 - 升到含 ADR-042 的版本前，先確認有沒有自動化程式會密集呼叫管理 API（每分鐘 30 次以上建立或輪替金鑰，或 300 次以上任何操作）；
   有就先讓它依 `Retry-After` 等待，或升版後立刻調高額度。`PUT /api/v1/admin/settings` 新增三個必填欄位，呼叫它的程式要一起改；
   滾動更新完成前不要改平台設定。
@@ -240,10 +248,13 @@ Bearer 金鑰會被拒），完整金鑰存在機密管理工具。還原後拿�
 以資料表擁有者帳號執行。沒有安裝 PostgreSQL 17 用戶端時，在 image 內執行：
 
 ```bash
-docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt -e PGSSLMODE=require \
+docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt \
+  -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt -v "<資料庫 CA 檔的完整路徑>:/ca.crt:ro" \
   -v "$PWD/deploy/backup:/backup:ro" -v "<輸出目錄>:/out" \
   postgres:17-alpine sh /backup/backup.sh /out
 ```
+
+`verify-full` 會確認連到的真的是你的資料庫；`require` 只加密，連到假冒的主機也不會發現。CA 檔向資料庫服務商或管理者取得，`PGHOST` 要和憑證上的主機名稱相同。憑證由公開 CA 簽發時，改用 `-e PGSSLROOTCERT=system`，不必掛 CA 檔。
 
 產生 `.dump` 與 `.sha256`，兩個檔案一起保存。指令失敗就是沒有備份成功，排程要能發出告警。
 
@@ -349,7 +360,7 @@ bash deploy/backup/drill.sh
 | 瀏覽器 → 管理介面 | 只收 HTTPS；http 轉到 https | 平台 |
 | 使用方 → API 網域（Gateway，以及對外開放的 `/api/v1/`） | 只收 HTTPS；**http 直接拒絕，不要轉址** | 平台、Gateway 團隊 |
 | 管理介面、Gateway → 本系統 API | 見「叢集內加密」 | 平台 |
-| API → PostgreSQL | `SSL Mode=VerifyFull;Root Certificate=<CA 路徑>`。`Require` 只加密，不確認對方是不是真的資料庫 | 維運 |
+| API → PostgreSQL | `SSL Mode=VerifyFull;Root Certificate=<CA 路徑>`。`Require` 只加密，不確認對方是不是真的資料庫，啟動時會警告 | 維運 |
 | API → Redis | `ssl=true` | 維運 |
 | API → RabbitMQ | `amqps://` | 維運 |
 | API、管理介面 → IdP | https，非開發環境強制 | — |
@@ -549,8 +560,8 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 | `Redis:ConnectionString` | Redis 連線設定字串 |
 | `RabbitMq:Host` | amqp URI |
 | `ApiKeyHashing:Pepper` | Base64，解碼後至少 32 bytes |
-| `Jwt:SigningKey` | Base64，解碼後至少 32 bytes；與 `Jwt:Authority` 互斥。沒有 MFA、也無法停用個別人員，非 Development 使用時啟動記一筆 Warning。可另設 `Jwt:Audience`，有設就會檢查 |
-| `Jwt:Authority`＋`Jwt:Audience` | issuer URL（非 Development 必須 https）與本 API 的 audience，見「身分提供者（OIDC）」 |
+| `Jwt:SigningKey` | Base64，解碼後至少 32 bytes；與 `Jwt:Authority` 互斥。沒有 MFA、也無法停用個別人員，非 Development 使用時啟動記一筆 Warning。只收 HS256 簽的權杖。可另設 `Jwt:Audience`，有設就會檢查 `aud` |
+| `Jwt:Authority`＋`Jwt:Audience` | issuer URL（非 Development 必須 https）與本 API 的 audience，接 IdP 時兩個都必填，見「身分提供者（OIDC）」 |
 
 `Notifications:WebhookUrl` 與 `OTEL_EXPORTER_OTLP_ENDPOINT` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。沒設 webhook 時啟動記一筆 Warning，通知只寫日誌，Critical 以 Error、High 以 Warning 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
 
@@ -595,7 +606,11 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 4. Gateway 等系統呼叫者各建一個 client credentials 的 client，依用途指派一個角色（見「系統帳號」），audience 同上。
 5. access token 效期就是管理介面的登入時間（不使用 refresh token），建議 15 到 30 分鐘，最長 1 小時。
 6. 全部人員使用 MFA，並依 [SOP-02](sop/sop-02-identity-provider.md) 申請單 F 段設定密碼、連續失敗與登入紀錄。本系統不會檢查 IdP 有沒有做到。
-7. metadata 內的 `issuer` 要和 `Jwt__Authority` 相同，只容許結尾斜線不同。不同時 API 不會就緒。
+7. metadata 內的 `issuer` 要和 `Jwt__Authority` 相同，只容許結尾斜線不同。不同時 API 不採用它的金鑰，`/health/ready`
+   回 503。
+   - **Microsoft Entra ID**：用租戶專屬的 v2.0 網址 `https://login.microsoftonline.com/<tenant id>/v2.0`。`common` 與 `organizations` 的 metadata 寫的是範本
+     `{tenantid}`，一定不符。API 的應用程式註冊還要在 manifest 把 `requestedAccessTokenVersion` 設為 `2`，預設會發 v1.0 權杖，issuer 不同而被拒
+     （[Microsoft 文件](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens)）。
 
 ### 設定
 
@@ -603,7 +618,7 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 |:-----|:---|:-----|
 | API | `Jwt__Authority`、`Jwt__Audience` | issuer URL、audience；移除 `Jwt__SigningKey` |
 | | `Jwt__Claims__Role`、`__TenantId`、`__ConsumerId` | 選填，預設 `role`、`tenantId`、`consumerId` |
-| | `Jwt__RequireAccessTokenType` | 選填，預設 `false`：接受沒有 `typ`，或 `typ` 為 `JWT`、`at+jwt` 的權杖。IdP 確定都發 `at+jwt` 時設 `true`，只收這一種 |
+| | `Jwt__RequireAccessTokenType` | 選填，預設 `false`：接受沒有 `typ`，或 `typ` 為 `JWT`、`at+jwt`、`application/at+jwt` 的權杖，其他一律拒絕。設 `true` 就只收後兩種，**先確認 IdP 對人員與系統帳號都會這樣發**。對稱金鑰模式也適用 |
 | 管理介面 | `NUXT_OIDC_ISSUER` | 與 `Jwt__Authority` 相同 |
 | | `NUXT_OIDC_CLIENT_ID`、`NUXT_OIDC_CLIENT_SECRET` | secret 放 Secret |
 | | `NUXT_OIDC_SCOPE` | 選填，預設 `openid profile`；有些 IdP 要加 API 的 scope 才會發帶 audience 的 token |
@@ -626,7 +641,9 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 
 API 啟動時預抓簽章金鑰，失敗以退避重試（1 秒起倍增，最長 15 秒），每次記一筆 Warning。取得之前 `/health/ready` 回
 503（滾動更新會停在舊版），帶 Bearer token 的請求回 503 `SERVICE_UNAVAILABLE`。取得過一次之後 IdP 中斷不影響
-readiness，已快取的金鑰照常驗章。readiness 長時間不通時先查 `Jwt__Authority` 是否正確、API 能否以 https 連到它。
+readiness，已快取的金鑰照常驗章。readiness 長時間不通時先查 `Jwt__Authority` 是否正確、API 能否以 https 連到它。日誌有 Error
+`The identity provider metadata names another issuer than "Jwt:Authority"; its signing keys are not used` 時，連線是通的，是 issuer 不符：把
+`Jwt__Authority` 改成 metadata 內的 `issuer` 值。這則 Error 只記一次，之後不再重複。執行中才變成不符時，API 沿用原本的金鑰。
 
 ### 本機試跑
 

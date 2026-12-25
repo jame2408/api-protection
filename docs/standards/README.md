@@ -157,7 +157,7 @@
 | ASVS 12.3.1、12.3.3；API8；SC-8；RFC 6750 §5.3；附表十（普）身分驗證管理；NCSC HTTP API §3 | 內部連線也要加密；“身分驗證相關資訊不以明文傳輸” | 不符合 | W32、下一批 | `web-configmap.yaml`；SOP-04 | 管理介面與 Gateway 到 API 是明文 HTTP，權杖與完整金鑰會經過。W32 加上管理介面的啟動警告，下一批讓 API 內建 HTTPS；在那之前用 service mesh 或加密 CNI |
 | RFC 9325 §3.1.1、§4.1；RFC 10015；RFC 9421 §7.1.2 | TLS 1.2 以上，不用過時套件 | 外部責任 | — | 維運手冊「傳輸加密」 | |
 | ASVS 4.1.2 | 只有給人用的網站才把 http 轉到 https | 外部責任 | — | 維運手冊「傳輸加密」 | API 網域直接拒絕 http |
-| ASVS 12.3.2 | 確認連到的是對的伺服器 | 部分 | W32 | `RequiredConfiguration` 的 `Warnings` | 將在 PostgreSQL 連線不驗憑證時警告。備份與升版指令仍用 `PGSSLMODE=require`，只加密、不驗身分，未排程 |
+| ASVS 12.3.2 | 確認連到的是對的伺服器 | 部分 | W32 | `RequiredConfiguration` 的 `Warnings` | 將在 PostgreSQL 連線不驗憑證時警告；備份、還原與升版的指令已改為驗證伺服器 |
 
 ### 密碼學與金鑰
 
