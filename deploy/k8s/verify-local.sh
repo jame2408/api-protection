@@ -60,7 +60,8 @@ create_cluster() {
 
 install_cni() {
     say "安裝 Calico"
-    curl -fsSL -o "$WORKDIR/calico.yaml" "$CALICO_URL"
+    # 同一個 WORKDIR 已有檔案就不重抓（下載站暫時故障時可自行放入）；內容一律驗雜湊。
+    [[ -s "$WORKDIR/calico.yaml" ]] || curl -fsSL --retry 5 -o "$WORKDIR/calico.yaml" "$CALICO_URL"
     echo "$CALICO_SHA256  $WORKDIR/calico.yaml" | shasum -a 256 -c -
     kube apply -f "$WORKDIR/calico.yaml" >/dev/null
     kube -n kube-system rollout status daemonset/calico-node --timeout=420s
@@ -533,6 +534,16 @@ expect() {
     [[ "$3" == "$2" ]] || die "$1 結果不符"
 }
 
+# 收尾中的舊 Pod 還在收請求：切換協定時要等它們消失才檢查得準。
+wait_old_pods() {
+    local attempt
+    for attempt in $(seq 1 60); do
+        [[ "$(kc get pods -l 'app.kubernetes.io/component in (api,web)' --no-headers | grep -c .)" != 4 ]] || return 0
+        sleep 2
+    done
+    die "舊的 Pod 沒有結束"
+}
+
 # 放在最後：啟用後叢集就停在 https。
 check_api_tls() {
     say "api-tls component：API 改提供 https"
@@ -546,10 +557,11 @@ check_api_tls() {
         | kc apply -f -
     kc apply -k deploy/k8s/overlays/local-tls
     wait_rollouts
+    wait_old_pods
     kc get pods -o wide
     kc exec -i k-client -- sh -c 'cat > /tmp/ca.crt' < "$WORKDIR/tls/ca.crt"
 
-    local url=https://apikeymgmt-api:8080 reply token cookie_jar=/tmp/cookies
+    local url=https://apikeymgmt-api:8080 reply token cookie
     expect "https 健康檢查" 200 "$(tls_curl "$url/health/ready")"
     expect "不信任該 CA 的呼叫端" 000 \
         "$(kc exec k-client -- curl -s -m 10 -o /dev/null -w '%{http_code}' "$url/health/live" || true)"
@@ -566,28 +578,32 @@ check_api_tls() {
 
     say "管理介面經 https 呼叫 API"
     token=$(mint PlatformAdmin)
-    reply=$(kc exec k-client -- curl -sS -m 10 -i -c "$cookie_jar" http://apikeymgmt-web:3000/api/auth/login \
+    reply=$(kc exec k-client -- curl -sS -m 10 -i http://apikeymgmt-web:3000/api/auth/login \
         -H 'Origin: http://apikeymgmt-web:3000' -H 'Content-Type: application/json' -d "{\"token\":\"$token\"}")
     echo "$reply" | grep -q '^HTTP/1.1 200' || die "管理介面登入失敗"
-    # cookie 標了 secure，而叢集內是 http 直連：自己帶上。
-    reply=$(kc exec k-client -- sh -c 'curl -sS -m 10 -i http://apikeymgmt-web:3000/api/bff/admin/tenants \
-        -H "Cookie: $(awk "NF >= 7 { printf \"%s=%s; \", \$6, \$7 }" "$0")"' "$cookie_jar")
+    # __Host- cookie 在 http 直連時 curl 不會收進 cookie jar：直接取回應標頭帶回去。
+    cookie=$(echo "$reply" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *\([^;]*\).*/\1/p' | paste -sd ';' -)
+    reply=$(kc exec k-client -- curl -sS -m 10 -i http://apikeymgmt-web:3000/api/bff/admin/tenants -H "Cookie: $cookie")
     echo "$reply" | head -1
     echo "$reply" | grep -q '^HTTP/1.1 200' || die "管理介面連不到 https 的 API"
     echo "$reply" | grep -q '"name":"Verify"' || die "回應不是 API 的租戶清單"
 
-    say "換憑證要重啟才生效"
-    local before after
+    say "換憑證不用重啟"
+    local before after pods attempt
     before=$(served_serial)
+    pods=$(kc get pods -l "$API_PODS" -o jsonpath='{.items[*].metadata.uid}/{.items[*].status.containerStatuses[0].restartCount}')
     issue_certificate 2002
     tls_secret 2002
-    sleep 90
-    expect "重啟前的憑證序號" "$before" "$(served_serial)"
-    kc rollout restart deployment/apikeymgmt-api
-    kc rollout status deployment/apikeymgmt-api --timeout=240s
-    after=$(served_serial)
-    echo "重啟後的憑證序號: $after"
-    [[ -n "$after" && "$after" != "$before" ]] || die "重啟後仍是舊憑證"
+    # kubelet 要一兩分鐘才把新內容寫進 Pod，之後 Kestrel 自己重新載入。
+    for attempt in $(seq 1 60); do
+        after=$(served_serial)
+        [[ "$after" == "$before" ]] || break
+        sleep 5
+    done
+    echo "憑證序號：換之前 ${before}，換之後 ${after}"
+    [[ -n "$after" && "$after" != "$before" ]] || die "五分鐘內沒有換成新憑證"
+    [[ "$(kc get pods -l "$API_PODS" -o jsonpath='{.items[*].metadata.uid}/{.items[*].status.containerStatuses[0].restartCount}')" == "$pods" ]] \
+        || die "API Pod 重啟過，不能證明是重新載入"
 }
 
 delete_cluster() {

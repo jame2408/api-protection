@@ -31,7 +31,7 @@ URL Path Versioning：`/api/v1/...`
 | Production | `https://api.example.com/api/v1` |
 | Data Plane (Internal) | `https://internal-api.example.com/api/internal/v1` |
 
-**叢集內的傳輸加密：** API 用 Kestrel 的標準設定提供 HTTPS（`Kestrel__Endpoints__Https__Url`、`…__Certificate__Path`、`…__Certificate__KeyPath`），`deploy/k8s/components/api-tls` 是做好的 Kubernetes 版本：掛憑證 Secret、同一個埠改講 TLS 1.2 以上、探針改 HTTPS、管理介面改連 `https` 並以 `NODE_EXTRA_CA_CERTS` 信任簽發的 CA。啟用前建立 Secret `apikeymgmt-api-tls` 與 ConfigMap `apikeymgmt-api-ca`（鍵 `ca.crt`）。憑證只在啟動時讀取，更新後要重啟。
+**叢集內的傳輸加密：** API 用 Kestrel 的標準設定提供 HTTPS（`Kestrel__Endpoints__Https__Url`、`…__Certificate__Path`、`…__Certificate__KeyPath`），`deploy/k8s/components/api-tls` 是做好的 Kubernetes 版本：掛憑證 Secret、同一個埠改講 TLS 1.2 以上、探針改 HTTPS、管理介面改連 `https` 並以 `NODE_EXTRA_CA_CERTS` 信任簽發的 CA。啟用前建立 Secret `apikeymgmt-api-tls` 與 ConfigMap `apikeymgmt-api-ca`（鍵 `ca.crt`）。更新伺服器憑證不用重啟（Kestrel 重新載入檔案）；換 CA 時要重啟管理介面，`NODE_EXTRA_CA_CERTS` 只在啟動時讀取。
 
 非 Development 環境只聽 http 時啟動記 Warning。流量由 service mesh 或加密的網路層保護時，設 `Security:InternalTrafficEncrypted=true` 關閉 API 的警告，管理介面同樣設 `NUXT_INTERNAL_TRAFFIC_ENCRYPTED=true`。
 

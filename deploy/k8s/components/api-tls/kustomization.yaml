@@ -11,9 +11,8 @@
 # 埠號不變（8080），Service 與 NetworkPolicy 因此不用改；這個埠改講 TLS 1.2 以上，明文連線一律失敗。
 # 呼叫 API 的其他服務（Gateway 等）要改用 https 並信任同一個 CA，切換期間舊的呼叫端會失敗。
 #
-# 憑證只在啟動時讀取：換憑證後要重啟，
-#   kubectl -n <namespace> rollout restart deployment/apikeymgmt-api
-# 換 CA 時管理介面也要重啟（先讓 ca.crt 同時放新舊兩張 CA，再換伺服器憑證）。
+# 換伺服器憑證不用重啟：Secret 更新後，Kestrel 會重新載入檔案（含 kubelet 同步約一兩分鐘）。
+# 換 CA 時管理介面要重啟才會讀新的 ca.crt：先讓 ca.crt 同時放新舊兩張 CA 並重啟管理介面，再換伺服器憑證。
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 patches:
