@@ -9,7 +9,7 @@ using ApiKeyManagement.Infrastructure.Persistence.Repositories;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;

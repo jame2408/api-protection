@@ -4,7 +4,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Monitoring.NotifyKeyLeak;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

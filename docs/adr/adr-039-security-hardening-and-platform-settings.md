@@ -8,6 +8,8 @@
 
 Accepted (2026-12-24)
 
+> 2026-12-25 註記：另加源碼與部署設定的掃描，見 `docs/adr/adr-049-security-scanning-and-parallel-ci.md`。
+
 - 取代：ADR-035 中租戶暫停「維持不級聯」的效果（金鑰狀態仍不改寫，但驗證失敗，見 §3），以及 §6 中 PlatformAdmin 把 scope「收回為無主」的效果（見 §4）。
 - 例外：ADR-034 Implementation Rule 1 的登出流程，見 §7。
 - 同步項目（同 commit）：`docs/operations.md`、`docs/adr/README.md`、ADR-035 的 Status。規格文件（`docs/design/api-spec.md`、`docs/design/context-integration-spec.md`、`docs/detailed-design/`）隨各項實作的 commit 修改。

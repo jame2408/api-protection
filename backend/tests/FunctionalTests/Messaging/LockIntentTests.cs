@@ -7,7 +7,7 @@ using ApiKeyManagement.Monitoring.RetryLockDeadLetters;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

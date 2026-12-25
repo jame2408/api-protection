@@ -1,6 +1,6 @@
 using System.Net.Security;
 using ApiKeyManagement.Api;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;

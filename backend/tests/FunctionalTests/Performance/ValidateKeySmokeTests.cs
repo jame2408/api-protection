@@ -12,7 +12,7 @@ using ApiKeyManagement.FunctionalTests.Signatures;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

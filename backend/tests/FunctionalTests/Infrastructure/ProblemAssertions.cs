@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 

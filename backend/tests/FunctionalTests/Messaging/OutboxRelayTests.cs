@@ -3,7 +3,7 @@ using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.SharedKernel.Contracts.Events;
 using ApiKeyManagement.SharedKernel.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -31,7 +31,7 @@ public class OutboxRelayTests(MessagingFixture fixture)
 
         published.Should().Be(2);
         probe.Published.Should().Equal("KeyRevoked", "KeyLeakNotificationRequested");
-        (await RowsAsync(keyId)).Should().OnlyContain(m => m.ProcessedAt != null && m.Attempts == 0);
+        (await RowsAsync(keyId)).Should().HaveCount(2).And.OnlyContain(m => m.ProcessedAt != null && m.Attempts == 0);
         (await RelayAsync()).Should().Be(0, "processed rows are not published twice");
     }
 
@@ -115,7 +115,7 @@ public class OutboxRelayTests(MessagingFixture fixture)
         (await RetryDeadLettersAsync(clock)).Should().Be(0);
 
         probe.Published.Should().BeEmpty();
-        (await RowsAsync(keyId)).Should().OnlyContain(m =>
+        (await RowsAsync(keyId)).Should().HaveCount(2).And.OnlyContain(m =>
             m.ProcessedAt == null && m.LastError == OutboxRelay.AbandonedPrefix + "broker refused");
     }
 

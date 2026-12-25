@@ -1,6 +1,6 @@
 using System.Reflection;
 using ApiKeyManagement.Infrastructure.Persistence;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration.UserSecrets;
 

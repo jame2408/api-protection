@@ -10,7 +10,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Audit.RecordAuditEntry;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;

@@ -43,7 +43,7 @@ Bug 回報不在此列——模型全自主（分析、修復、驗證），你�
 
 ## 5. 你要看什麼（驗證與信任）
 
-機械防線自動跑，你**不需要**逐條盯：寫入當下（PreToolUse hook）→ commit（pre-commit fast gate）→ push（pre-push full gate，含全測試＋coverage）→ CI（同一支 `scripts/ci-checks.sh`）。登記表：`docs/verification-matrix.md`。
+機械防線自動跑，你**不需要**逐條盯：寫入當下（PreToolUse hook）→ commit（pre-commit fast gate）→ push（pre-push full gate，含全測試＋coverage）→ CI（同一支 `scripts/ci-checks.sh` 分段平行，另加資安掃描）。登記表：`docs/verification-matrix.md`。
 
 你值得抽查的三個點：
 1. **checkpoint 已完成欄**：每項有 commit hash＋測試證據原文；「宣稱完成但無輸出」違反 executor contract。

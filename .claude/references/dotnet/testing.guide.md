@@ -10,7 +10,7 @@
 |------|---------|------|
 | **xUnit** | 測試框架 | `[Fact]`, `[Theory]` |
 | **NSubstitute** | Mocking | `Substitute.For<T>()` |
-| **FluentAssertions** | Assertions | `.Should().BeTrue()` (版本 < 8.0.0) |
+| **AwesomeAssertions** | Assertions | `.Should().BeTrue()` |
 | **Reqnroll** | BDD 整合測試 | Gherkin 語法 |
 
 ---
@@ -188,7 +188,7 @@ await _orderRepository.Received(1).GetByIdAsync(Arg.Any<int>(), Arg.Any<Cancella
 
 ---
 
-## F. FluentAssertions 用法
+## F. AwesomeAssertions 用法
 
 ```csharp
 // 基本 Assertions
@@ -218,7 +218,9 @@ name.Should().StartWith("Order");
 name.Should().Contain("123");
 ```
 
-> ⚠️ **注意**：FluentAssertions 版本請使用 < 8.0.0
+> ⚠️ **注意**：`OnlyContain`、`AllSatisfy` 對空集合會通過。集合可能為空時，先寫 `HaveCount(n).And` 或 `NotBeEmpty().And`。
+>
+> ⚠️ **注意**：不要引用 FluentAssertions（8.0.0 起為商業授權），見 `docs/adr/adr-048-assertion-library-awesomeassertions.md`
 
 ---
 

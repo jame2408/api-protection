@@ -9,7 +9,7 @@ using ApiKeyManagement.Monitoring.TrackKeyLifecycle;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Contracts.Events;
 using ApiKeyManagement.SharedKernel.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;

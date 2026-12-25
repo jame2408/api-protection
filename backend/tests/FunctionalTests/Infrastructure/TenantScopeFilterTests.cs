@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedWeb;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;

@@ -5,7 +5,7 @@
 # 同一個 tag 重新發佈不會自動拿到。每週的 security-scan 轉紅，或發佈修正版時，改 tag 並換上多架構的 digest：
 #   docker buildx imagetools inspect <image>:<tag>     # 取最上面的 Digest（index），不是單一平台的
 # 直接寫在 FROM，不要改成 ARG：Dependabot 不保證讀得到 ARG 裡的 image，讀不到就不會提醒升版。
-FROM mcr.microsoft.com/dotnet/sdk:10.0.201@sha256:127d7d4d601ae26b8e04c54efb37e9ce8766931bded0ee59fcd799afd21d6850 AS sdk
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS sdk
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra@sha256:d423e62cc92855b5bfcd0ddde7d03d11731d5e689ec82f7e93a1756302a400a8 AS runtime
 
 FROM sdk AS restore

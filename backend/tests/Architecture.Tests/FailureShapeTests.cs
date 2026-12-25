@@ -1,6 +1,6 @@
 using System.Reflection;
 using ApiKeyManagement.SharedKernel.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.Architecture.Tests;
 

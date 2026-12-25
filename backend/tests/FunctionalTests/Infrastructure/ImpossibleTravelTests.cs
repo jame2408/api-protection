@@ -1,6 +1,6 @@
 using ApiKeyManagement.Infrastructure.GeoIp;
 using ApiKeyManagement.Monitoring.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.Options;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;

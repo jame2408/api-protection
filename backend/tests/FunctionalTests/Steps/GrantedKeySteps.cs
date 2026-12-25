@@ -9,7 +9,7 @@ using ApiKeyManagement.KeyLifecycle.RotateKey;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;

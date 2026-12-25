@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using ApiKeyManagement.KeyLifecycle.Signatures;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Signatures;
 

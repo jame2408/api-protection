@@ -2,7 +2,7 @@ using ApiKeyManagement.Monitoring;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.Monitoring.ResolveAlert;
 using ApiKeyManagement.SharedKernel.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 

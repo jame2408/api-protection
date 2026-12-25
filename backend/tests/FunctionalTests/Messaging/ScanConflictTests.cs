@@ -7,7 +7,7 @@ using ApiKeyManagement.KeyLifecycle.RevokeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeLeakedKeys;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -30,7 +30,7 @@ public class ScanConflictTests(MessagingFixture fixture)
 
         var statuses = await StatusesAsync(seeded);
         statuses[repository.Victim!.Value].Should().Be(ApiKeyStatus.Active, "the next round picks it up");
-        statuses.Where(s => s.Key != repository.Victim).Should().OnlyContain(s => s.Value == ApiKeyStatus.Expired);
+        statuses.Where(s => s.Key != repository.Victim).Should().HaveCount(2).And.OnlyContain(s => s.Value == ApiKeyStatus.Expired);
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public class ScanConflictTests(MessagingFixture fixture)
 
         var statuses = await StatusesAsync(seeded);
         statuses[repository.Victim!.Value].Should().Be(ApiKeyStatus.Rotating, "the next round picks it up");
-        statuses.Where(s => s.Key != repository.Victim).Should().OnlyContain(s => s.Value == ApiKeyStatus.Revoked);
+        statuses.Where(s => s.Key != repository.Victim).Should().HaveCount(2).And.OnlyContain(s => s.Value == ApiKeyStatus.Revoked);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public class ScanConflictTests(MessagingFixture fixture)
         await revoke.Should().ThrowAsync<Exception>("the scanner has to report the key again");
         var statuses = await StatusesAsync(seeded);
         statuses[repository.Victim!.Value].Should().Be(ApiKeyStatus.Active);
-        statuses.Where(s => s.Key != repository.Victim).Should().OnlyContain(s => s.Value == ApiKeyStatus.Revoked);
+        statuses.Where(s => s.Key != repository.Victim).Should().HaveCount(2).And.OnlyContain(s => s.Value == ApiKeyStatus.Revoked);
     }
 
     private static RevokeLeakedKeysHandler LeakedKeysHandler(IServiceScope scope, IApiKeyRepository repository)
@@ -114,7 +114,7 @@ public class ScanConflictTests(MessagingFixture fixture)
         var keys = Enumerable.Range(0, 3).Select(_ => seed(ctx)).ToList();
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
 
-        return new Seeded([.. keys.Select(k => k.Id)], keys[0].KeyPrefix);
+        return new Seeded([.. keys.Select(k => k.Id)], keys[0].KeyPrefix!);
     }
 
     private ContendedRepository Contending(IServiceScope scope, Seeded seeded, int conflicts)

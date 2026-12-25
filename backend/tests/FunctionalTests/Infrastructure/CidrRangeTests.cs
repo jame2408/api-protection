@@ -1,5 +1,5 @@
 using ApiKeyManagement.AccessPolicy.Domain;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 

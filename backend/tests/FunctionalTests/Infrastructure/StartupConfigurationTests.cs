@@ -1,7 +1,7 @@
 using ApiKeyManagement.Infrastructure;
 using ApiKeyManagement.Infrastructure.Notifications;
 using ApiKeyManagement.SharedKernel.Contracts;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;

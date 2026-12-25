@@ -13,7 +13,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;

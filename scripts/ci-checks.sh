@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # ci-checks.sh — the single source of truth for this repo's checks.
 #
-# Two modes, one script (so the fast subset can never drift from the full gate):
+# One script, so the subsets can never drift from the full gate:
 #   full  → 7 cheap checks (format, adr-lint, hook-smoke, zh-lint, source-lint,
-#           machinery-check, bdd-lint) + restore/build/test (pre-push hook AND CI)
-#   fast  → the same 7 cheap checks only, no build/test    (pre-commit hook)
+#           machinery-check, bdd-lint) + restore/build/test     (pre-push hook)
+#   fast  → the same 7 cheap checks only, no build/test         (pre-commit hook)
+#   static, shard <1-4>, coverage <dir>
+#         → `full` in pieces that CI runs side by side          (docs/adr/adr-049)
 #
-# Invariant: pre-push and CI both run `full`, so "passes pre-push" provably means
-# "passes CI". `fast` is a quick pre-commit early-warning — a strict subset of the
-# same commands, not a separate gate.
+# Invariant: static + all shards + coverage run the same functions over the same tests as
+# `full`, so "passes pre-push" means "passes ci.yml". The security scans (code-scanning.yml) are not
+# part of it; scripts/deploy-scan.sh can be run locally. `fast` is a quick pre-commit early-warning —
+# a strict subset of the same commands, not a separate gate.
 #
 # Notes:
 #   - Checks the working tree (what is on disk), not the staged index.
@@ -66,45 +69,98 @@ bdd_lint() {
     bash "$REPO_ROOT/scripts/bdd-lint.sh"
 }
 
+static_checks() {
+    format_check
+    adr_lint
+    hook_smoke
+    zh_lint
+    source_lint
+    machinery_check
+    bdd_lint
+}
+
+COVERAGE_DIR="${CI_COVERAGE_DIR:-${TMPDIR:-/tmp}/ci-checks-coverage}"
+
+# build_and_test [test filter]
 build_and_test() {
     echo "[ci-checks] build (Release)"
     dotnet build "$SOLUTION" --no-restore -c Release
-    echo "[ci-checks] test (unit + architecture + BDD functional)"
-    local coverage_dir="${TMPDIR:-/tmp}/ci-checks-coverage"
-    rm -rf "$coverage_dir"
-    mkdir -p "$coverage_dir"
-    dotnet test "$SOLUTION" --no-build -c Release \
-        --collect:"XPlat Code Coverage" --results-directory "$coverage_dir"
+    echo "[ci-checks] test (unit + architecture + BDD functional)${1:+, filter: $1}"
+    # Only the default directory is ours to empty; one given by the caller must be new.
+    [[ -n "${CI_COVERAGE_DIR:-}" ]] || rm -rf "$COVERAGE_DIR"
+    mkdir "$COVERAGE_DIR"
+    dotnet test "$SOLUTION" --no-build -c Release ${1:+--filter "$1"} \
+        --collect:"XPlat Code Coverage" --results-directory "$COVERAGE_DIR"
+}
+
+coverage_gate() {
     echo "[ci-checks] Handler coverage gate (docs/adr/adr-014-handler-coverage-gate.md)"
-    bash "$REPO_ROOT/scripts/coverage-check.sh" "$coverage_dir"
+    bash "$REPO_ROOT/scripts/coverage-check.sh" "$1"
+}
+
+SHARDS=4
+
+# Groups of about equal duration, by the first letters of the class name. The last two are defined by
+# exclusion, so a new test class always lands in exactly one group.
+shard_filter() {
+    local messaging="FunctionalTests.Messaging."
+    local groups=("O S" "K M T AuditP") filters=() rest="" group prefix filter
+    for group in "${groups[@]}"; do
+        filter=""
+        for prefix in $group; do
+            filter="${filter:+$filter|}FullyQualifiedName~${messaging}${prefix}"
+            rest="${rest}&FullyQualifiedName!~${messaging}${prefix}"
+        done
+        filters+=("$filter")
+    done
+    filters+=("FullyQualifiedName~${messaging}${rest}" "FullyQualifiedName!~${messaging}")
+    case "$1" in
+        [1-$SHARDS]) echo "${filters[$(($1 - 1))]}" ;;
+        *) echo "usage: ci-checks.sh shard <1-$SHARDS>" >&2; return 2 ;;
+    esac
 }
 
 case "$MODE" in
     fast)
         # Cheap, Docker-free early warning for every commit.
-        format_check
-        adr_lint
-        hook_smoke
-        zh_lint
-        source_lint
-        machinery_check
-        bdd_lint
+        static_checks
         ;;
     full)
-        # Complete gate — identical to CI. Cheap checks first so a format/adr/source
+        # Complete gate. Cheap checks first so a format/adr/source
         # error fails in seconds instead of after a full build+test.
         restore_audited
-        format_check
-        adr_lint
-        hook_smoke
-        zh_lint
-        source_lint
-        machinery_check
-        bdd_lint
+        static_checks
         build_and_test
+        coverage_gate "$COVERAGE_DIR"
+        ;;
+    static)
+        restore_audited
+        static_checks
+        ;;
+    shard)
+        filter=$(shard_filter "${2:-}")
+        restore_audited
+        log=$(mktemp)
+        trap 'rm -f "$log"' EXIT
+        export DOTNET_CLI_UI_LANGUAGE=en # the check below reads the summary line
+        build_and_test "$filter" | tee "$log"
+        # `dotnet test` succeeds when a filter matches nothing.
+        if ! grep -qE 'Passed: +[1-9][0-9]*,.*FunctionalTests\.dll' "$log"; then
+            echo "[ci-checks] shard $2 ran no functional tests — fix shard_filter" >&2
+            exit 1
+        fi
+        ;;
+    coverage)
+        dir="${2:?usage: ci-checks.sh coverage <dir>}"
+        groups=$(find "$dir" -mindepth 1 -maxdepth 1 -type d -name 'coverage-*' | wc -l | tr -d ' ')
+        if [[ "$groups" -ne "$SHARDS" ]]; then
+            echo "[ci-checks] expected the reports of $SHARDS shards, found $groups" >&2
+            exit 1
+        fi
+        coverage_gate "$dir"
         ;;
     *)
-        echo "usage: ci-checks.sh [fast|full]" >&2
+        echo "usage: ci-checks.sh [fast|full|static|shard <1-4>|coverage <dir>]" >&2
         exit 2
         ;;
 esac

@@ -11,7 +11,7 @@ using ApiKeyManagement.SharedKernel.Contracts.Events;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TeamAccess.Domain.Events;
 using ApiKeyManagement.TenantManagement.Domain.Events;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 

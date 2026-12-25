@@ -1,0 +1,85 @@
+name: Code scanning
+
+# Security analysis of what we write ourselves: source code, deployment manifests, workflows
+# (docs/adr/adr-049-security-scanning-and-parallel-ci.md). Packages and images: security-scan.yml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # New queries find problems in code that did not change.
+    - cron: "31 1 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: codeql (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # publish the results under Security > Code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Built, because without a build a fifth of the calls could not be resolved.
+          - language: csharp
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+          - language: actions
+            build-mode: none
+    env:
+      # A pull request reports every finding, not only those in the changed lines. An internal switch of the
+      # action: if it stops working, pull requests report less; main is always scanned in full.
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: matrix.language == 'csharp'
+        with:
+          global-json-file: global.json
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          config-file: .github/codeql.yml
+
+      # What is deployed, and the samples people copy. Test projects are left out.
+      - name: Build
+        if: matrix.language == 'csharp'
+        run: |
+          dotnet build backend/src/Host/ApiKeyManagement.Api.csproj
+          dotnet build samples/request-signing/csharp/Gateway/Gateway.csproj
+          dotnet build samples/request-signing/csharp/Client/Client.csproj
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # v1.33.1
+      ZIZMOR: ghcr.io/zizmorcore/zizmor@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Kubernetes manifests and Dockerfiles
+        run: bash scripts/deploy-scan.sh
+
+      - name: GitHub Actions workflows
+        if: always()
+        run: docker run --rm -v "$PWD/.github:/repo/.github:ro" -w /repo "$ZIZMOR" --offline --no-progress .github

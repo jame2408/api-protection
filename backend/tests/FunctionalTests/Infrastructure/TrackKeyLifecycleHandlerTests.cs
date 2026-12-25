@@ -2,7 +2,7 @@ using System.Text.Json;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.Monitoring.TrackKeyLifecycle;
 using ApiKeyManagement.SharedKernel.Contracts.Events;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 

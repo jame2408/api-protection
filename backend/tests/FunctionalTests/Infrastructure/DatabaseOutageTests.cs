@@ -1,6 +1,6 @@
 using ApiKeyManagement.Api.Middleware;
 using ApiKeyManagement.SharedWeb;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

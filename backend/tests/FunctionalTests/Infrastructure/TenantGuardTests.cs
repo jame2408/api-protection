@@ -3,7 +3,7 @@ using ApiKeyManagement.TenantManagement;
 using ApiKeyManagement.TenantManagement.Domain;
 using ApiKeyManagement.TenantManagement.ReactivateTenant;
 using ApiKeyManagement.TenantManagement.RegisterConsumer;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 
