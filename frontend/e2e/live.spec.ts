@@ -81,6 +81,8 @@ test('團隊：核可 scope、申請、核准、授權下建立簽章金鑰、�
   // 團隊註冊的 scope 待核可，核可後才能申請授權與建立金鑰；順帶確認含冒號的名稱經 BFF 編碼後 API 認得。
   await expect(page.getByTestId('team-scopes')).toContainText('待核可')
   await nav.getByRole('link', { name: 'Scope' }).click()
+  // 等換頁完成：前一頁對話框的「scope 名稱」也符合下面的定位，太早填會填錯地方，查詢就不帶條件。
+  await expect(page.getByRole('heading', { name: 'Scope 管理' })).toBeVisible()
   await page.getByRole('textbox', { name: '名稱' }).fill(team.scope)
   await page.getByRole('button', { name: '查詢' }).click()
   const pending = page.getByTestId('scope-row').filter({ hasText: team.scope })
