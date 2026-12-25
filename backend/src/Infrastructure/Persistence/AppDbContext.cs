@@ -30,6 +30,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<ApiKeyUsage> ApiKeyUsage => Set<ApiKeyUsage>();
+    public DbSet<KeyNotice> KeyNotices => Set<KeyNotice>();
+    public DbSet<KeyNoticeScanState> KeyNoticeScanStates => Set<KeyNoticeScanState>();
     public DbSet<AccessPolicy.Domain.AccessPolicy> AccessPolicies => Set<AccessPolicy.Domain.AccessPolicy>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Consumer> Consumers => Set<Consumer>();
@@ -38,6 +40,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<SignatureNonce> SignatureNonces => Set<SignatureNonce>();
     public DbSet<RevokedToken> RevokedTokens => Set<RevokedToken>();
     public DbSet<PlatformSettings> PlatformSettings => Set<PlatformSettings>();
+    public DbSet<UserSignOut> UserSignOuts => Set<UserSignOut>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<AuditExportJob> AuditExportJobs => Set<AuditExportJob>();

@@ -21,7 +21,12 @@ public class PlatformSettings : AggregateRoot<string>
     private const int MinAnonymousRate = 10;
     private const int MaxAnonymousRate = 10_000;
 
-    public static PlatformSettingsSnapshot Defaults { get; } = new(7, true, 90, 300, 30, 60);
+    private const int MaxExpiryNoticeDays = 90;
+    private const int MinUnusedNoticeDays = 7;
+    private const int MaxUnusedNoticeDays = 365;
+
+    public static PlatformSettingsSnapshot Defaults { get; } = new(
+        7, true, 90, 300, 30, 60, ApiKey.GetMaxValidityDays(), ApiKey.GetMaxValidityDays(), 30, 90, false);
 
     public int MaxGracePeriodDays { get; private set; }
 
@@ -34,6 +39,18 @@ public class PlatformSettings : AggregateRoot<string>
     public int HeavyOperationsPerMinute { get; private set; }
 
     public int AnonymousRequestsPerMinute { get; private set; }
+
+    public int MaxKeyValidityDaysProduction { get; private set; }
+
+    public int MaxKeyValidityDaysSandbox { get; private set; }
+
+    /// <summary>0 turns the notice off.</summary>
+    public int KeyExpiryNoticeDays { get; private set; }
+
+    /// <summary>0 turns the notice off, and with it the suspension.</summary>
+    public int UnusedKeyNoticeDays { get; private set; }
+
+    public bool SuspendUnusedKeys { get; private set; }
 
     public DateTimeOffset? UpdatedAt { get; private set; }
 
@@ -57,11 +74,19 @@ public class PlatformSettings : AggregateRoot<string>
             && values.SecurityEventRetentionDays is >= MinRetentionDays and <= MaxRetentionDays
             && values.ManagementRequestsPerMinute is >= MinManagementRate and <= MaxManagementRate
             && values.HeavyOperationsPerMinute is >= MinHeavyRate and <= MaxHeavyRate
-            && values.AnonymousRequestsPerMinute is >= MinAnonymousRate and <= MaxAnonymousRate;
+            && values.AnonymousRequestsPerMinute is >= MinAnonymousRate and <= MaxAnonymousRate
+            && values.MaxKeyValidityDaysProduction >= 1
+            && values.MaxKeyValidityDaysProduction <= ApiKey.GetMaxValidityDays()
+            && values.MaxKeyValidityDaysSandbox >= 1
+            && values.MaxKeyValidityDaysSandbox <= ApiKey.GetMaxValidityDays()
+            && values.KeyExpiryNoticeDays is >= 0 and <= MaxExpiryNoticeDays
+            && values.UnusedKeyNoticeDays is 0 or (>= MinUnusedNoticeDays and <= MaxUnusedNoticeDays);
 
     public PlatformSettingsSnapshot ToSnapshot() => new(
         MaxGracePeriodDays, SuspendedTenantBlocksKeys, SecurityEventRetentionDays,
-        ManagementRequestsPerMinute, HeavyOperationsPerMinute, AnonymousRequestsPerMinute);
+        ManagementRequestsPerMinute, HeavyOperationsPerMinute, AnonymousRequestsPerMinute,
+        MaxKeyValidityDaysProduction, MaxKeyValidityDaysSandbox, KeyExpiryNoticeDays, UnusedKeyNoticeDays,
+        SuspendUnusedKeys);
 
     /// <returns>False when nothing changes, in which case no event is raised.</returns>
     public bool Change(PlatformSettingsSnapshot values, Actor by, DateTimeOffset now)
@@ -86,5 +111,10 @@ public class PlatformSettings : AggregateRoot<string>
         ManagementRequestsPerMinute = values.ManagementRequestsPerMinute;
         HeavyOperationsPerMinute = values.HeavyOperationsPerMinute;
         AnonymousRequestsPerMinute = values.AnonymousRequestsPerMinute;
+        MaxKeyValidityDaysProduction = values.MaxKeyValidityDaysProduction;
+        MaxKeyValidityDaysSandbox = values.MaxKeyValidityDaysSandbox;
+        KeyExpiryNoticeDays = values.KeyExpiryNoticeDays;
+        UnusedKeyNoticeDays = values.UnusedKeyNoticeDays;
+        SuspendUnusedKeys = values.SuspendUnusedKeys;
     }
 }

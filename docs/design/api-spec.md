@@ -140,7 +140,7 @@ OIDC 模式另有：
 |:----------|:------------|:-----|
 | VALIDATION_ERROR | 400 | 輸入驗證失敗（`errors` 陣列含各欄位錯誤）；查詢字串、游標或 request body 含 U+0000 亦同（所有端點一致） |
 | UNAUTHORIZED | 401 | 認證失敗或缺少 Token。沒帶 Bearer token 時附 `WWW-Authenticate: Bearer realm="apikeymgmt"`；token 無效時附 `Bearer realm="apikeymgmt", error="invalid_token"`，不附原因 |
-| TOKEN_REVOKED | 401 | 權杖已登出（§3.8.3）。附 `WWW-Authenticate: Bearer error="invalid_token"`，須取得新的權杖 |
+| TOKEN_REVOKED | 401 | 權杖已登出（§3.8.3），或使用者已被強制登出（§3.8.4）。附 `WWW-Authenticate: Bearer error="invalid_token"`，須取得新的權杖 |
 | SERVICE_UNAVAILABLE | 503 | OIDC 模式啟動後尚未取得 IdP 的簽章金鑰，無法驗證 Bearer token；或 validate-key 超過單一副本的同時處理上限（ADR-038 §3，請求未被處理、nonce 未消耗，可用原請求重送）；或資料庫暫時性錯誤（簽章請求重送後若回 `SIGNATURE_REPLAYED`，須重新簽章）。附 `Retry-After` |
 | FORBIDDEN | 403 | 無權限執行此操作。附 `WWW-Authenticate: Bearer error="insufficient_scope"` |
 | RESUME_REQUIRES_SECURITY_ADMIN | 403 | 金鑰由資安層級（SecurityAdmin／PlatformAdmin）暫停，TenantAdmin 不能恢復（§3.2.6） |
@@ -607,7 +607,7 @@ OIDC 模式另有：
 | KEY_LIMIT_EXCEEDED | 409 | 同 Consumer + Environment 下 Active 金鑰數達上限 |
 | KEY_NAME_DUPLICATE | 409 | 同 Consumer + Environment 下名稱重複 |
 | SCOPE_NOT_FOUND | 422 | Scope 不存在於 Registry |
-| EXPIRES_AT_EXCEEDS_MAX | 422 | 超過最大允許有效期 |
+| EXPIRES_AT_EXCEEDS_MAX | 422 | 超過該環境的最長效期（§3.7 `maxKeyValidityDays*`） |
 | VALIDATION_ERROR:public_key_invalid | 400 | `Signature` 未附公鑰，或不是 P-256 SPKI PEM（回應與日誌不含輸入內容） |
 | VALIDATION_ERROR:public_key_unexpected | 400 | `Bearer` 金鑰帶了 `publicKey` |
 | SIGNATURE_REQUIRED_BY_SCOPE | 422 | 要求 `Bearer` 但 scope 需要簽章 |
@@ -1058,6 +1058,26 @@ OIDC 模式另有：
 { "data": [ { "name": "orders:read", "requiresSignature": false },
             { "name": "pii:read", "requiresSignature": true } ] }
 ```
+
+#### 3.2.12 金鑰通知（背景工作）
+
+每小時一輪（`BackgroundJobs:KeyNoticeInterval`），同一時間只有一個副本執行。走既有通知管道；送出失敗的下一輪再試（可能重送，不會漏送），送達後記在資料庫，重啟或換副本不重送。通知只含金鑰名稱、`keyId`、Consumer 與日期，不含金鑰內容。
+
+**即將到期**（平台設定 `keyExpiryNoticeDays`＝N，0 關閉）
+
+- 對象：未終結（不是 `Revoked`、`Expired`）且沒有後繼金鑰、尚未過期的金鑰。
+- 到期前 N 天通知一次；N 大於 7 時，到期前 7 天再通知一次。第一次發現時已不足 7 天的只通知一次。
+- 每個租戶每輪合併成一則：`tenantId` 為該租戶，`data` 含 `type`＝`KEY_EXPIRING`、`severity`、`keyCount`、`recipientRole`＝`TenantAdmin`；內文列出最多 20 把（依到期日近者優先）。每輪全平台最多處理 1,000 把，其餘下一輪。
+- 快到期要建立新金鑰再換過去：**輪替沿用原到期日，不會延長效期**。
+
+**久未使用**（`unusedKeyNoticeDays`＝D，0 關閉，同時也不自動暫停）
+
+- 對象：`Active` 且所屬租戶不是暫停中的金鑰。最後使用時間（從未用過算建立時間）與最近一次恢復（resume、unlock）都在 D 天以前。
+- 每次閒置只通知一次；之後有使用或被恢復，重新起算。`data.type`＝`KEY_UNUSED`，合併方式與清單上限同上。
+- `suspendUnusedKeys` 為 true 時，通知送達 14 天後仍未使用就由系統暫停：一般層級（`suspendedBySecurity`＝false，TenantAdmin 可恢復），稽核 `KEY_SUSPENDED` 的執行者為系統並附原因。打開開關時，已通知超過 14 天仍未使用的金鑰在下一輪即暫停。
+- 過去 24 小時全平台沒有任何使用紀錄更新時（多半是遙測中斷），該輪不暫停並記 Warning。
+- 中斷結束後 14 天內也不暫停。每一輪都偵測並保存最近一次中斷（不論開關與有沒有待暫停的金鑰，跨副本與重啟有效）：使用紀錄靜默超過 24 小時，或本工作距上一輪超過 24 小時（整個服務停機）。從來沒有任何使用紀錄的環境不記中斷。
+- 暫停後通知該租戶，`data.type`＝`KEY_SUSPENDED_UNUSED`、`severity`＝`High`，合併方式同上，內文說明原因與如何恢復。通知失敗不影響暫停，下一輪再送；送出前已恢復的不通知。
 
 ---
 
@@ -1761,6 +1781,8 @@ OIDC 模式另有：
 ```json
 { "maxGracePeriodDays": 7, "suspendedTenantBlocksKeys": true, "securityEventRetentionDays": 90,
   "managementRequestsPerMinute": 300, "heavyOperationsPerMinute": 30, "anonymousRequestsPerMinute": 60,
+  "maxKeyValidityDaysProduction": 365, "maxKeyValidityDaysSandbox": 365, "keyExpiryNoticeDays": 30,
+  "unusedKeyNoticeDays": 90, "suspendUnusedKeys": false,
   "version": "123", "updatedAt": null, "updatedBy": null }
 ```
 
@@ -1772,9 +1794,26 @@ OIDC 模式另有：
 | managementRequestsPerMinute | 300 | 60–10000 | 每個登入者每分鐘的管理 API 請求數（§2.8） |
 | heavyOperationsPerMinute | 30 | 5–1000 | 每個登入者每分鐘的較重操作數（§2.8） |
 | anonymousRequestsPerMinute | 60 | 10–10000 | 每個來源每分鐘沒有有效權杖的請求數（§2.8） |
+| maxKeyValidityDaysProduction | 365 | 1–365 | 新建 Production 金鑰的最長效期；不影響既有金鑰與輪替（新金鑰沿用原到期日） |
+| maxKeyValidityDaysSandbox | 365 | 1–365 | 同上，Sandbox |
+| keyExpiryNoticeDays | 30 | 0–90 | 金鑰到期前幾天通知租戶；0 關閉 |
+| unusedKeyNoticeDays | 90 | 0 或 7–365 | 金鑰多久沒用就通知租戶；0 關閉（此時也不自動暫停） |
+| suspendUnusedKeys | false | 布林 | 通知後 14 天仍沒用就自動暫停 |
 
 PUT 整份取代，body 為上表各欄與 `version`，回傳更新後的設定。缺欄或超出範圍回 400 `VALIDATION_ERROR:settings_invalid`；`version` 不是目前值回 409 `CONFLICT`。尚未儲存過時 `version` 為 `"0"`。值沒有改變時不寫入、不產生稽核。
 變更產生稽核動作 `PLATFORM_SETTINGS_CHANGED`（租戶 `platform`，before／after 為上表各設定值）。
+
+#### GET /api/v1/key-policy — 建立金鑰時的限制
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer（機器角色 403） |
+
+```json
+{ "maxValidityDays": { "production": 365, "sandbox": 365 } }
+```
+
+供沒有權限讀平台設定的角色在建立金鑰前顯示上限；不含其他設定。
 
 ---
 
@@ -1806,7 +1845,7 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 
 | type | reason | 記錄時機 |
 |:-----|:-------|:---------|
-| `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2）、`revoked`（§3.8.3） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject`；`revoked` 的權杖驗證過，帶 `subject` |
+| `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2）、`revoked`（§3.8.3）、`signed_out`（§3.8.4） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject`；`revoked`、`signed_out` 的權杖驗證過，帶 `subject` |
 | `ROLE_DENIED` | — | 角色不足的 403。使用者帶 `tenantId` 而路由指向別的租戶時改記 `CROSS_TENANT_DENIED`（`tenant`），同一請求只記一筆 |
 | `CROSS_TENANT_DENIED` | `tenant`、`consumer` | 跨租戶或跨 consumer 的 403 |
 | `CROSS_TENANT_ACCESS` | — | PlatformAdmin、SecurityAdmin 存取 `/tenants/{tenantId}/…` |
@@ -1837,6 +1876,25 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 - 只保存權杖 `header.payload` 的 SHA-256，不存權杖；簽章段改寫法不能繞過。保留到權杖的 `exp` 加時鐘容許值之後由背景工作刪除。
 - 人為角色打到管理端點的每個請求查一次資料庫，不快取；查不到資料庫時請求失敗（`503`），不放行。查詢在限速之後，被限速的請求不查。機器角色不查；對稱金鑰模式下兼有人為與機器角色的權杖，打內部端點時也會查，登出後同樣回 `401 TOKEN_REVOKED`。
 
+#### 3.8.4 POST /admin/users/sign-out — 強制登出
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | PlatformAdmin, SecurityAdmin |
+
+```json
+{ "subject": "auth0|abc123", "reason": "筆電遺失" }
+```
+
+`subject` 是權杖的 `sub`（1–200 字元，區分大小寫，逐字比對），`reason` 必填（1–1000）。回 `200 { "subject", "revokedBefore" }`。缺欄或超長回 400 `VALIDATION_ERROR:subject_required`、`subject_too_long`、`reason_required`、`reason_too_long`。
+
+- 該 `subject` 的人員權杖只要 `iat` 不晚於 `revokedBefore` 加 60 秒（容許 IdP 時鐘較快），在所有副本立即失效：回 `401 TOKEN_REVOKED`，記 `TOKEN_REJECTED`／`signed_out`。沒有 `iat` 的權杖在該 `subject` 有紀錄時一律拒絕。
+- 因此強制登出後 **60 秒內重新登入仍會被拒**，請稍後再登入。
+- **對系統帳號無效**：機器角色的權杖不查這份紀錄（驗證熱路徑不增加查詢）。系統帳號外洩請在 IdP 停用或更換其憑證。
+- 只讓既有權杖失效，不停用帳號；帳號仍能向 IdP 取得新權杖，需要時在 IdP 停用。
+- 可重複呼叫；`revokedBefore` 只會往後。每次呼叫產生一筆稽核 `USER_SIGNED_OUT`（租戶 `platform`，resourceType `User`，resourceId 為 `subject`，after 為 `revokedBefore`，含原因）。
+- 紀錄在 `revokedBefore` 之後保留 365 天。與 §3.8.3 的名單在同一次資料庫往返查詢，不快取。
+
 ---
 
 ### 3.9 安全事件告警
@@ -1851,6 +1909,7 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 | `TOKEN_FORGERY` | 偽造登入權杖 | `TOKEN_REJECTED`，reason 為 `invalid_signature`、`invalid_claims`、`invalid`、`overflow` | `SourceIp` | High | 20／5 |
 | `CROSS_TENANT_ATTEMPT` | 嘗試跨租戶存取 | `CROSS_TENANT_DENIED`，reason 為 `tenant`、`overflow` | `Subject` | High | 1／5 |
 | `REVOKED_KEY_USED` | 使用已撤銷的金鑰 | `API_KEY_REJECTED`，reason 為 `KEY_REVOKED` | `Key` | Medium | 10／60 |
+| `REVOKED_TOKEN_USED` | 使用已登出的權杖 | `TOKEN_REJECTED`，reason 為 `revoked`、`signed_out` | `Subject` | High | 3／60 |
 
 #### 3.9.2 成立、累計與結案
 
@@ -1907,11 +1966,11 @@ Query：`status`（`Open`、`Acknowledged`、`Resolved`）、`type`、`pageSize`
 
 ```json
 { "cooldownMinutes": 60,
-  "rules": [ { "type": "KEY_GUESSING", "enabled": true, "threshold": 50, "windowMinutes": 5 }, "…其餘三條" ],
+  "rules": [ { "type": "KEY_GUESSING", "enabled": true, "threshold": 50, "windowMinutes": 5 }, "…其餘四條" ],
   "version": "0", "updatedAt": null, "updatedBy": null }
 ```
 
-PUT 整份取代，body 為 `cooldownMinutes`（5–1440）、`rules`（四種各恰好一條；`threshold` 1–100000、`windowMinutes` 1–1440）與 `version`。缺欄、超出範圍、類型重複或缺少回 `400 VALIDATION_ERROR:settings_invalid`；`version` 不符回 `409 CONFLICT`。值沒有改變時不寫入、不稽核。變更產生稽核動作 `SECURITY_ALERT_SETTINGS_CHANGED`（租戶 `platform`，before／after 為冷卻時間與規則）。
+PUT 整份取代，body 為 `cooldownMinutes`（5–1440）、`rules`（五種各恰好一條；`threshold` 1–100000、`windowMinutes` 1–1440）與 `version`。缺欄、超出範圍、類型重複或缺少回 `400 VALIDATION_ERROR:settings_invalid`；`version` 不符回 `409 CONFLICT`。值沒有改變時不寫入、不稽核。變更產生稽核動作 `SECURITY_ALERT_SETTINGS_CHANGED`（租戶 `platform`，before／after 為冷卻時間與規則）。
 
 ---
 
@@ -2121,6 +2180,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Q: SearchSecurityEvents | GET | /admin/security-events | ✅ |
 | CreateConsoleSession | POST | /console/sessions | ✅（僅管理介面伺服器端呼叫） |
 | EndConsoleSession | DELETE | /console/sessions | ✅ |
+| SignOutUser | POST | /admin/users/sign-out | ✅ |
 
 ### 5.7 Team Access
 
@@ -2154,7 +2214,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Key Lifecycle | 12 |
 | Access Policy | 3 |
 | Monitoring & Detection | 12 |
-| Audit & Compliance | 6 |
+| Audit & Compliance | 7 |
 | Team Access | 19 |
 | Data Plane (Internal) | 1 |
-| **總計** | **62** |
+| **總計** | **63** |

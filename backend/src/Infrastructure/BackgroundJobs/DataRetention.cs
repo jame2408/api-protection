@@ -30,6 +30,9 @@ public sealed class DataRetention(
 {
     private const int DeleteBatchSize = 5000;
 
+    // 早已超過任何權杖的效期。
+    private static readonly TimeSpan SignOutRetention = TimeSpan.FromDays(365);
+
     public async Task PurgeAsync(CancellationToken cancel = default)
     {
         var cutoff = clock.GetUtcNow().ToUniversalTime().AddDays(-options.Value.Days);
@@ -44,6 +47,10 @@ public sealed class DataRetention(
             .ExecuteDeleteAsync(cancel);
         await db.ProcessedEvents
             .Where(e => e.ProcessedAt < cutoff)
+            .ExecuteDeleteAsync(cancel);
+        var signOutCutoff = clock.GetUtcNow().ToUniversalTime() - SignOutRetention;
+        await db.UserSignOuts
+            .Where(u => u.RevokedBefore < signOutCutoff)
             .ExecuteDeleteAsync(cancel);
 
         var exportCutoff = clock.GetUtcNow().ToUniversalTime() - AuditExportJob.ContentRetention;

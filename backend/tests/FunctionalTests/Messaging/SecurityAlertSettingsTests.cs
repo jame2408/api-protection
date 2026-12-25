@@ -39,7 +39,8 @@ public sealed class SecurityAlertSettingsTests(MessagingFixture fixture) : IAsyn
                 r["windowMinutes"]!.GetValue<int>()))
             .Should().Equal(
                 ("KEY_GUESSING", true, 50, 5), ("TOKEN_FORGERY", true, 20, 5),
-                ("CROSS_TENANT_ATTEMPT", true, 1, 5), ("REVOKED_KEY_USED", true, 10, 60));
+                ("CROSS_TENANT_ATTEMPT", true, 1, 5), ("REVOKED_KEY_USED", true, 10, 60),
+                ("REVOKED_TOKEN_USED", true, 3, 60));
     }
 
     [Fact]

@@ -210,7 +210,8 @@ public sealed partial class ConsoleLogoutTests(MessagingFixture fixture)
             ]);
         (await scope.ServiceProvider.GetRequiredService<IEvaluateSecurityAlertsHandler>().HandleAsync())
             .IsSuccess.Should().BeTrue();
-        (await db.SecurityEventAlerts.CountAsync()).Should().Be(0);
+        (await db.SecurityEventAlerts.Select(a => new { a.Type, a.Target }).ToListAsync())
+            .Should().Equal(new { Type = "REVOKED_TOKEN_USED", Target = "signed-out-user" });
 
         using var listed = await SendAsync(
             client, HttpMethod.Get, "/api/v1/admin/security-events?type=CONSOLE_LOGOUT",
@@ -291,12 +292,12 @@ public sealed partial class ConsoleLogoutTests(MessagingFixture fixture)
         await store.DeleteExpiredAsync(lastAcceptable);
         // 另一個實例的時鐘稍快時也還不能刪。
         await store.DeleteExpiredAsync(lastAcceptable.AddSeconds(59));
-        (await store.IsRevokedAsync(token)).Should().BeTrue();
+        (await IsRevokedAsync(store, token)).Should().BeTrue();
         using (var response = await SendAsync(client, HttpMethod.Get, Read, token))
             await ShouldBeRevokedAsync(response);
 
         await store.DeleteExpiredAsync(lastAcceptable.AddSeconds(61));
-        (await store.IsRevokedAsync(token)).Should().BeFalse();
+        (await IsRevokedAsync(store, token)).Should().BeFalse();
     }
 
     [Fact]
@@ -316,13 +317,16 @@ public sealed partial class ConsoleLogoutTests(MessagingFixture fixture)
             TimeProvider.System, NullLogger<SignatureNonceCleanupBackgroundService>.Instance);
 
         await job.StartAsync(CancellationToken.None);
-        for (var i = 0; i < 100 && await store.IsRevokedAsync(expired); i++)
+        for (var i = 0; i < 100 && await IsRevokedAsync(store, expired); i++)
             await Task.Delay(50);
         await job.StopAsync(CancellationToken.None);
 
-        (await store.IsRevokedAsync(expired)).Should().BeFalse();
-        (await store.IsRevokedAsync(live)).Should().BeTrue();
+        (await IsRevokedAsync(store, expired)).Should().BeFalse();
+        (await IsRevokedAsync(store, live)).Should().BeTrue();
     }
+
+    private static async Task<bool> IsRevokedAsync(RevokedTokenStore list, string token)
+        => await list.CheckAsync(token, "logout-user", null) == TokenRefusal.Revoked;
 
     private async Task ClearSecurityAsync()
     {
@@ -410,13 +414,14 @@ public sealed partial class ConsoleLogoutTests(MessagingFixture fixture)
             public Task RevokeAsync(string token, DateTimeOffset expiresAt, CancellationToken cancel = default)
                 => list.RevokeAsync(token, expiresAt, cancel);
 
-            public Task<bool> IsRevokedAsync(string token, CancellationToken cancel = default)
+            public Task<TokenRefusal> CheckAsync(
+                string token, string subject, DateTimeOffset? issuedAt, CancellationToken cancel = default)
             {
                 Interlocked.Increment(ref lookups._count);
 
                 return lookups.Fails
-                    ? Task.FromException<bool>(new NpgsqlException("down", new TimeoutException()))
-                    : list.IsRevokedAsync(token, cancel);
+                    ? Task.FromException<TokenRefusal>(new NpgsqlException("down", new TimeoutException()))
+                    : list.CheckAsync(token, subject, issuedAt, cancel);
             }
         }
     }

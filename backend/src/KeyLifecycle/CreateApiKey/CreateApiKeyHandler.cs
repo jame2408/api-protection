@@ -14,6 +14,7 @@ public class CreateApiKeyHandler(
     CredentialRequirement credentialRequirement,
     IAccessPolicyService accessPolicyService,
     IApiKeyHasher keyHasher,
+    IPlatformSettingsReader settings,
     TimeProvider clock
 ) : ICreateApiKeyHandler
 {
@@ -70,7 +71,12 @@ public class CreateApiKeyHandler(
             return grant.Error;
 
         // 5. Guard: expiry
-        var expiry = ApiKey.RequireValidExpiry(command.ExpiresAt, clock.GetUtcNow());
+        var limits = await settings.ReadAsync(cancel);
+        var expiry = ApiKey.RequireValidExpiry(
+            command.ExpiresAt, clock.GetUtcNow(),
+            command.Environment == "Production"
+                ? limits.MaxKeyValidityDaysProduction
+                : limits.MaxKeyValidityDaysSandbox);
         if (expiry.IsFailure)
             return expiry.Error;
 

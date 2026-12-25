@@ -463,6 +463,11 @@ public class KeyHardeningTests(MessagingFixture fixture)
                 managementRequestsPerMinute = management,
                 heavyOperationsPerMinute = heavy,
                 anonymousRequestsPerMinute = anonymous,
+                maxKeyValidityDaysProduction = 365,
+                maxKeyValidityDaysSandbox = 365,
+                keyExpiryNoticeDays = 30,
+                unusedKeyNoticeDays = 90,
+                suspendUnusedKeys = false,
                 version = "0",
             }));
 
@@ -679,6 +684,11 @@ public class KeyHardeningTests(MessagingFixture fixture)
             managementRequestsPerMinute = 300,
             heavyOperationsPerMinute = 30,
             anonymousRequestsPerMinute = 60,
+            maxKeyValidityDaysProduction = 365,
+            maxKeyValidityDaysSandbox = 365,
+            keyExpiryNoticeDays = 30,
+            unusedKeyNoticeDays = 90,
+            suspendUnusedKeys = false,
             version,
         };
 

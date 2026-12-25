@@ -40,7 +40,9 @@ internal static class AuditEventRules
     private static readonly string[] SettingAttributes =
     [
         "maxGracePeriodDays", "suspendedTenantBlocksKeys", "securityEventRetentionDays",
-        "managementRequestsPerMinute", "heavyOperationsPerMinute", "anonymousRequestsPerMinute"
+        "managementRequestsPerMinute", "heavyOperationsPerMinute", "anonymousRequestsPerMinute",
+        "maxKeyValidityDaysProduction", "maxKeyValidityDaysSandbox", "keyExpiryNoticeDays", "unusedKeyNoticeDays",
+        "suspendUnusedKeys"
     ];
 
     private static readonly string[] AlertSettingAttributes = ["cooldownMinutes", "rules"];
@@ -227,6 +229,12 @@ internal static class AuditEventRules
             {
                 Before = payload => Pick(payload.GetProperty("before"), AlertSettingAttributes),
                 After = payload => Pick(payload.GetProperty("after"), AlertSettingAttributes),
+            },
+            ["UserSignedOut"] = new(AuditActions.UserSignedOut)
+            {
+                After = payload => Pick(payload, ["revokedBefore"]),
+                HasReason = true,
+                PayloadResource = ("User", "subject"),
             },
             ["SecurityEventAlertAcknowledged"] = new(AuditActions.SecurityAlertAcknowledged)
             {

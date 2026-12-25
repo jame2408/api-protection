@@ -4,7 +4,9 @@ using ApiKeyManagement.SharedKernel.Domain;
 namespace ApiKeyManagement.KeyLifecycle.ResumeKey;
 
 public class ResumeKeyHandler(
-    IApiKeyRepository keyRepository
+    IApiKeyRepository keyRepository,
+    IKeyNoticeRepository notices,
+    TimeProvider clock
 ) : IResumeKeyHandler
 {
     public async Task<Result<ResumeKeyResponse, Failure>> HandleAsync(
@@ -26,6 +28,8 @@ public class ResumeKeyHandler(
             return FailureProvider.CreateFailure(ResumeKeyFailureCodes.RequiresSecurityAdmin);
 
         // 4. Transition, persist
+        // 恢復後重新起算閒置。先寫這一筆：之後存檔失敗只會讓通知晚一些，反過來則可能立刻又被暫停。
+        await notices.RestartIdlePeriodAsync(apiKey.Id, clock.GetUtcNow(), cancel);
         apiKey.Resume(command.ResumedBy);
         await keyRepository.UpdateAsync(apiKey, cancel);
 

@@ -136,4 +136,21 @@ public static class TestTokenFactory
 
         return Handler.CreateToken(descriptor);
     }
+
+    /// <summary>A token whose <c>iat</c> is exactly <paramref name="issuedAt"/>, or absent; it is valid for an hour from now.</summary>
+    public static string CreateTokenIssuedAt(DateTimeOffset? issuedAt, string sub)
+    {
+        var claims = new Dictionary<string, object>
+        {
+            ["sub"] = sub,
+            ["role"] = "PlatformAdmin",
+            ["name"] = Guid.NewGuid().ToString(),
+            ["exp"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(),
+        };
+        if (issuedAt is { } at)
+            claims["iat"] = at.ToUnixTimeSeconds();
+
+        return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(
+            new SecurityTokenDescriptor { Claims = claims, SigningCredentials = Credentials });
+    }
 }

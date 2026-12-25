@@ -11,6 +11,7 @@ public sealed class BackgroundJobOptions
     public bool Enabled { get; set; } = true;
     public TimeSpan OutboxRelayInterval { get; set; } = TimeSpan.FromSeconds(1);
     public TimeSpan KeyLifecycleInterval { get; set; } = TimeSpan.FromMinutes(1);
+    public TimeSpan KeyNoticeInterval { get; set; } = TimeSpan.FromHours(1);
     public TimeSpan AuditExportInterval { get; set; } = TimeSpan.FromSeconds(10);
     public TimeSpan TelemetryFlushInterval { get; set; } = TimeSpan.FromSeconds(1);
     public TimeSpan SecurityEventFlushInterval { get; set; } = TimeSpan.FromSeconds(1);
@@ -43,6 +44,7 @@ public static class BackgroundJobsModule
         services.AddHostedService<OutboxRelayBackgroundService>();
         services.AddHostedService<DeadLetterRetryBackgroundService>();
         services.AddHostedService<KeyLifecycleJobsBackgroundService>();
+        services.AddHostedService<KeyNoticeBackgroundService>();
         services.AddHostedService<AuditExportBackgroundService>();
         services.AddHostedService<ValidationTelemetryBackgroundService>();
         services.AddHostedService<SecurityEventBackgroundService>();

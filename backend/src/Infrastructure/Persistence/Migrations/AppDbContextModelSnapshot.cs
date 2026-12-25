@@ -317,6 +317,23 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("SecurityEvents", (string)null);
                 });
 
+            modelBuilder.Entity("ApiKeyManagement.Audit.Domain.UserSignOut", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("Subject");
+
+                    b.Property<DateTimeOffset>("RevokedBefore")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RevokedBefore");
+
+                    b.ToTable("SignedOutUsers", (string)null);
+                });
+
             modelBuilder.Entity("ApiKeyManagement.Infrastructure.Persistence.OutboxMessage", b =>
                 {
                     b.Property<long>("Sequence")
@@ -577,6 +594,44 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("ApiKeyUsage", (string)null);
                 });
 
+            modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.KeyNotice", b =>
+                {
+                    b.Property<Guid>("KeyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ExpiryNoticeDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("IdleSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("SuspensionUnannouncedSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("UnusedNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("KeyId");
+
+                    b.ToTable("KeyNotices", (string)null);
+                });
+
+            modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.KeyNoticeScanState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("LastOutageAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("LastRunAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("KeyNoticeScanState", (string)null);
+                });
+
             modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.PlatformSettings", b =>
                 {
                     b.Property<string>("Id")
@@ -589,17 +644,32 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<int>("HeavyOperationsPerMinute")
                         .HasColumnType("integer");
 
+                    b.Property<int>("KeyExpiryNoticeDays")
+                        .HasColumnType("integer");
+
                     b.Property<int>("ManagementRequestsPerMinute")
                         .HasColumnType("integer");
 
                     b.Property<int>("MaxGracePeriodDays")
                         .HasColumnType("integer");
 
+                    b.Property<int>("MaxKeyValidityDaysProduction")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MaxKeyValidityDaysSandbox")
+                        .HasColumnType("integer");
+
                     b.Property<int>("SecurityEventRetentionDays")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("SuspendUnusedKeys")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("SuspendedTenantBlocksKeys")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("UnusedKeyNoticeDays")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

@@ -43,6 +43,8 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
     [InlineData("TOKEN_FORGERY", "TOKEN_REJECTED", "invalid", 20, "High", "SourceIp", "偽造登入權杖")]
     [InlineData("CROSS_TENANT_ATTEMPT", "CROSS_TENANT_DENIED", "tenant", 1, "High", "Subject", "嘗試跨租戶存取")]
     [InlineData("REVOKED_KEY_USED", "API_KEY_REJECTED", "KEY_REVOKED", 10, "Medium", "Key", "使用已撤銷的金鑰")]
+    [InlineData("REVOKED_TOKEN_USED", "TOKEN_REJECTED", "revoked", 3, "High", "Subject", "使用已登出的權杖")]
+    [InlineData("REVOKED_TOKEN_USED", "TOKEN_REJECTED", "signed_out", 3, "High", "Subject", "使用已登出的權杖")]
     public async Task ARule_FiresAtItsThresholdAndNotOneBefore(
         string type, string eventType, string reason, int threshold, string severity, string targetKind,
         string title)

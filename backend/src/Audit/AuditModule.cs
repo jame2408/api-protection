@@ -6,6 +6,7 @@ using ApiKeyManagement.Audit.RecordAuditEntry;
 using ApiKeyManagement.Audit.RequestAuditExport;
 using ApiKeyManagement.Audit.SearchAuditLogs;
 using ApiKeyManagement.Audit.SearchSecurityEvents;
+using ApiKeyManagement.Audit.SignOutUser;
 using ApiKeyManagement.SharedWeb;
 using MassTransit;
 using Microsoft.AspNetCore.Http;
@@ -32,6 +33,7 @@ public static class AuditModule
         services.AddScoped<IProcessAuditExportsHandler, ProcessAuditExportsHandler>();
         services.AddScoped<IGetAuditExportHandler, GetAuditExportHandler>();
         services.AddScoped<ISearchSecurityEventsHandler, SearchSecurityEventsHandler>();
+        services.AddScoped<ISignOutUserHandler, SignOutUserHandler>();
         return services;
     }
 
@@ -43,6 +45,7 @@ public static class AuditModule
         SearchSecurityEventsEndpoint.Map(app);
         CreateConsoleSessionEndpoint.Map(app);
         EndConsoleSessionEndpoint.Map(app);
+        SignOutUserEndpoint.Map(app);
         return app;
     }
 

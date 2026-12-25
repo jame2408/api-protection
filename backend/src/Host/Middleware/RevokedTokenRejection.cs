@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Security.Claims;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
@@ -6,21 +8,24 @@ using Microsoft.AspNetCore.Authentication;
 namespace ApiKeyManagement.Api.Middleware;
 
 /// <summary>
-/// Refuses a signed-out token (api-spec.md §3.8.3). Runs after <see cref="ManagementRateLimiting"/>, so
-/// that a limited request never reaches the database, whose connections validate-key needs too.
-/// Nothing is cached, and a lookup that fails lets nothing through.
+/// Refuses a signed-out token, or one of a signed-out user (api-spec.md §3.8.3, §3.8.4). Runs after
+/// <see cref="ManagementRateLimiting"/>, so that a limited request never reaches the database, whose
+/// connections validate-key needs too. Nothing is cached, and a lookup that fails lets nothing through.
 /// </summary>
 public sealed class RevokedTokenRejection(ISecurityEventRecorder events) : IMiddleware
 {
     public async Task InvokeAsync(HttpContext context, RequestDelegate next)
     {
-        if (!MayBeSignedOut(context) || !await IsRevokedAsync(context))
+        var refusal = MayBeSignedOut(context) ? await CheckAsync(context) : TokenRefusal.None;
+        if (refusal == TokenRefusal.None)
         {
             await next(context);
             return;
         }
 
-        events.Record(HttpSecurityEvents.From(context, SecurityEventTypes.TokenRejected, "revoked"));
+        events.Record(HttpSecurityEvents.From(
+            context, SecurityEventTypes.TokenRejected,
+            refusal == TokenRefusal.UserSignedOut ? "signed_out" : "revoked"));
         context.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_token\"";
         await ApiProblem.FromFailure(
                 FailureProvider.CreateFailure(HostMiddlewareFailureCodes.TokenRevoked), context)
@@ -48,11 +53,18 @@ public sealed class RevokedTokenRejection(ISecurityEventRecorder events) : IMidd
                && (machine || endpoint.Metadata.GetMetadata<RateLimitMetadata>()?.Class != RateLimitClass.Exempt);
     }
 
-    private static async Task<bool> IsRevokedAsync(HttpContext context)
+    private static async Task<TokenRefusal> CheckAsync(HttpContext context)
     {
         var token = await context.GetTokenAsync("access_token");
 
-        return await context.RequestServices.GetRequiredService<IRevokedTokens>()
-            .IsRevokedAsync(token!, context.RequestAborted);
+        return await context.RequestServices.GetRequiredService<IRevokedTokens>().CheckAsync(
+            token!, context.User.FindFirst("sub")!.Value, IssuedAt(context.User), context.RequestAborted);
     }
+
+    // 讀不懂的 iat 視同沒有：有登出紀錄時一律拒絕。
+    private static DateTimeOffset? IssuedAt(ClaimsPrincipal user)
+        => double.TryParse(user.FindFirst("iat")?.Value, CultureInfo.InvariantCulture, out var seconds)
+           && seconds is >= 0 and <= 253_402_300_799
+            ? DateTimeOffset.UnixEpoch.AddSeconds(seconds)
+            : null;
 }

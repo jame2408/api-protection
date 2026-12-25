@@ -6,6 +6,7 @@ using ApiKeyManagement.KeyLifecycle.GetKey;
 using ApiKeyManagement.KeyLifecycle.ListKeys;
 using ApiKeyManagement.KeyLifecycle.ListScopes;
 using ApiKeyManagement.KeyLifecycle.LockKey;
+using ApiKeyManagement.KeyLifecycle.NotifyKeyHolders;
 using ApiKeyManagement.KeyLifecycle.Queries;
 using ApiKeyManagement.KeyLifecycle.ResumeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeKey;
@@ -84,6 +85,8 @@ public static class KeyLifecycleModule
         services.AddScoped<IListScopesHandler, ListScopesHandler>();
         services.AddScoped<ISearchKeysHandler, SearchKeysHandler>();
         services.AddScoped<IGetSettingsHandler, GetSettingsHandler>();
+        services.AddScoped<IGetKeyPolicyHandler, GetKeyPolicyHandler>();
+        services.AddScoped<IKeyNoticeScanHandler, KeyNoticeScanHandler>();
         services.AddScoped<IUpdateSettingsHandler, UpdateSettingsHandler>();
         return services;
     }
