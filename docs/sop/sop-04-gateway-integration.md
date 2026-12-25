@@ -86,7 +86,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
    | 503 | 503 | 可依 `Retry-After` 秒數重送一次 |
    | 其他狀態、逾時、連不上 | 503 | 發告警 |
 
-   回 401 給使用方時帶上 `WWW-Authenticate` 標頭，例如 `Bearer realm="<API 名稱>"`，不要寫出拒絕的細節。
+   回 401 給使用方時帶上 `WWW-Authenticate` 標頭，Bearer 金鑰用 `Bearer realm="<對外主機名稱>"`，簽章請求用 `Signature realm="<對外主機名稱>"`，不要寫出拒絕的細節。
 
    呼叫逾時上限由 Gateway 團隊設定並寫進紀錄（參考實作是 10 秒）。任何情況都不可以「驗不了就放行」。
 
