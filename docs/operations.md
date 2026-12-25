@@ -787,7 +787,10 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 | `ValidationLoad:MaxConcurrentRequests` | 512 | 每個副本同時處理的 validate-key；超出立即回 503。調高 CPU limit 時按比例調高 |
 | `Telemetry:Retention` | 24 小時 | 驗證明細保留時間的上限；實際保留到啟用中規則的最長窗口，至少 15 分鐘 |
 
-- **連線數**：`Database:MaxPoolSize` ×（副本數＋滾動更新多出的 1 個）要小於 PostgreSQL 的 `max_connections`，並留給
+- **資料庫快取**：`shared_buffers` 設為資料庫主機記憶體的四分之一左右，不要用 128 MB 的預設值。太小時，背景清理會讓驗證
+  偶爾停頓半秒以上（`docs/performance.md`）。
+- **連線數**：超過資料庫上限時不是變慢，而是大量請求失敗（實測 4 副本配上限 100，錯誤率 23–45%）。
+  `Database:MaxPoolSize` ×（副本數＋滾動更新多出的 1 個）要小於 PostgreSQL 的 `max_connections`，並留給
   migration 與維運連線。預設值配 `max_connections=100` 最多 2 個副本；要加副本就調低本值，或調高資料庫上限、改用連線池代理。
 - **當機副本的連線**：API 連線時以 `Options` 要求伺服器做 TCP keepalive 並限制等待確認的時間（`tcp_user_timeout`），約 30 秒內
   清掉。要調整就在連線字串加自己的 `Options`，後寫的優先。

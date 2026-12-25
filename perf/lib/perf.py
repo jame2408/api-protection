@@ -1,6 +1,7 @@
 """run.sh 的輔助子命令：env、observe、diag、pg-report、cost、summarize。只用標準函式庫。"""
 
 import base64
+import collections
 import hashlib
 import hmac
 import http.client
@@ -526,13 +527,18 @@ def summarize(out, k6_exit):
 
 def api_log(out, since):
     total_lines = total_bytes = errors = 0
+    samples = collections.Counter()
     for container in containers("api"):
         logs = subprocess.run(["docker", "logs", "--since", since, container], capture_output=True)
         text = logs.stdout + logs.stderr
         total_lines += text.count(b"\n")
         total_bytes += len(text)
-        errors += len(re.findall(rb"^(?:fail|crit):", text, re.MULTILINE))
-    write(os.path.join(out, "api_log.json"), {"lines": total_lines, "bytes": total_bytes, "errors": errors})
+        # 舊版是純文字，之後是一行一筆 JSON。
+        errors += len(re.findall(rb'^(?:fail|crit):|"LogLevel":"(?:Error|Critical)"', text, re.MULTILINE))
+        for message in re.findall(rb'"LogLevel":"(?:Error|Critical)".{0,400}', text):
+            samples[message[:160].decode(errors="replace")] += 1
+    write(os.path.join(out, "api_log.json"), {
+        "lines": total_lines, "bytes": total_bytes, "errors": errors, "samples": samples.most_common(5)})
 
 
 if __name__ == "__main__":

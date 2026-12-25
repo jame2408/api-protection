@@ -6,7 +6,7 @@
 # scenario: smoke load breakpoint lb spike overload soak dependency control-plane console cost scale allocations maintenance
 # 環境變數: CAPACITY（breakpoint 量到的上限）、MIX（mixed|bearer|signature）、START、FACTOR、STEPS、
 #   STEADY、ADMIN_RATE、EXPORT_RATE、CONSOLE_RATE、SOAK_SECONDS、KEEP=1（保留環境）、SKIP_BUILD=1、
-#   PERF_KEYS、PERF_TENANTS、PERF_AUDIT、PERF_LB_PORT、PERF_SIGNER_PORT
+#   PERF_KEYS、PERF_TENANTS、PERF_AUDIT、PERF_LB_PORT、PERF_SIGNER_PORT、PERF_PG_SHARED_BUFFERS、MAINTENANCE_CONTROL
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -223,7 +223,13 @@ run_once() {
     fi
     start_api "$n"
     if [[ "$scenario" == maintenance ]]; then
-        compose exec -T postgres psql -U postgres -d apikeymgmt -v ON_ERROR_STOP=1 <"$root/lib/maintenance.sql"
+        # MAINTENANCE_CONTROL=1：同樣的流量但沒有東西可清，用來分辨變慢是不是清理造成的。
+        [[ "${MAINTENANCE_CONTROL:-0}" == 1 ]] ||
+            compose exec -T postgres psql -U postgres -d apikeymgmt -v ON_ERROR_STOP=1 <"$root/lib/maintenance.sql"
+        # 剛塞進去的資料先落盤，量到的才是清理本身，不是準備資料留下的寫入。
+        compose exec -T postgres psql -U postgres -d apikeymgmt -q -c 'CHECKPOINT'
+        compose exec -T postgres psql -U postgres -d apikeymgmt -XAt <"$root/lib/waits.sql" >"$out/waits.txt" 2>/dev/null &
+        helper=$!
     fi
     python3 -I "$root/lib/perf.py" env "$out" "$profile" "$n" "$diagnose"
 
@@ -264,7 +270,7 @@ run_once() {
 
     compose run --rm -T --no-deps k6 run "${args[@]}" /scripts/main.js 2>&1 | tee "$out/k6.log" || exit_code=$?
 
-    if [[ -n "$helper" ]]; then
+    if [[ -n "$helper" && "$scenario" != maintenance ]]; then
         wait "$helper" || echo "run.sh: 輔助程序失敗，見 $out/helper.log" >&2
         helper=""
     fi
@@ -272,12 +278,13 @@ run_once() {
     sleep 3
     stop_helpers
     if [[ "$scenario" == maintenance ]]; then
-        # 證明清理真的在量測期間做完：remaining 要是 0，時間要落在 k6 執行期間。
+        # 證明清理真的在量測期間進行：開始時間要落在 k6 執行期間，remaining 要明顯少於 purged。
         compose exec -T postgres psql -U postgres -d apikeymgmt -c \
             "SELECT \"OccurredAt\" AS purge_started, \"SnapshotAfter\" ->> 'count' AS purged,
                 (SELECT count(*) FROM \"AuditEntries\" WHERE \"OccurredAt\" < now() - interval '1096 days') AS remaining,
                 (SELECT count(*) FROM \"KeyNotices\") AS keys_notified
              FROM \"AuditEntries\" WHERE \"Action\" = 'AUDIT_PURGED'" | tee "$out/maintenance.txt"
+        compose logs --no-log-prefix --since "$since" postgres 2>&1 | grep -i checkpoint >>"$out/maintenance.txt" || true
         unset PERF_API_ENV_FILE
     fi
     python3 -I "$root/lib/perf.py" api-log "$out" "$since"

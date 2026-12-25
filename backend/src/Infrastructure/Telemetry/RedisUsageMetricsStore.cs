@@ -20,6 +20,9 @@ public sealed class RedisUsageMetricsStore(
     private const int MaxSourceIpLength = 64;
     private const int PageSize = 500;
 
+    /// <summary>Two commands of about 120 bytes each per key: the send buffer stays well below the LOH limit.</summary>
+    private const int KeysPerCount = 200;
+
     /// <param name="keepFor">Shortens the configured retention.</param>
     public async Task AppendAsync(
         IReadOnlyList<ValidationAttempt> attempts, TimeSpan? keepFor = null, CancellationToken cancel = default)
@@ -56,25 +59,29 @@ public sealed class RedisUsageMetricsStore(
         IReadOnlyCollection<Guid> keyIds, DateTimeOffset since, DateTimeOffset until,
         CancellationToken cancel = default)
     {
-        var batch = redis.GetDatabase().CreateBatch();
-        var reads = keyIds
-            .Select(keyId => (
-                KeyId: keyId,
-                Total: batch.SortedSetLengthAsync(AttemptsKey(keyId), Score(since), Score(until)),
-                Failures: batch.SortedSetLengthAsync(FailuresKey(keyId), Score(since), Score(until))))
-            .ToList();
-        batch.Execute();
-        await Task.WhenAll(reads.SelectMany(read => new[] { read.Total, read.Failures })).WaitAsync(cancel);
-
-        var counts = new List<AttemptCounts>(reads.Count);
-        foreach (var (keyId, total, failures) in reads)
+        var counts = new List<AttemptCounts>(keyIds.Count);
+        // 分段送：一次送出所有金鑰的指令，傳送緩衝會長到進入 LOH。
+        foreach (var keys in keyIds.Chunk(KeysPerCount))
         {
-            var attempts = await total;
-            var failed = attempts >= options.Value.MaxAttemptsPerKey
-                ? await CountFailuresSinceOldestAttemptAsync(keyId, since, until, cancel)
-                : await failures;
-            // 兩個集合先後讀取，其間寫入的失敗可能只算進後者。
-            counts.Add(new AttemptCounts(keyId, attempts, Math.Min(failed, attempts)));
+            var batch = redis.GetDatabase().CreateBatch();
+            var reads = keys
+                .Select(keyId => (
+                    KeyId: keyId,
+                    Total: batch.SortedSetLengthAsync(AttemptsKey(keyId), Score(since), Score(until)),
+                    Failures: batch.SortedSetLengthAsync(FailuresKey(keyId), Score(since), Score(until))))
+                .ToList();
+            batch.Execute();
+            await Task.WhenAll(reads.SelectMany(read => new[] { read.Total, read.Failures })).WaitAsync(cancel);
+
+            foreach (var (keyId, total, failures) in reads)
+            {
+                var attempts = await total;
+                var failed = attempts >= options.Value.MaxAttemptsPerKey
+                    ? await CountFailuresSinceOldestAttemptAsync(keyId, since, until, cancel)
+                    : await failures;
+                // 兩個集合先後讀取，其間寫入的失敗可能只算進後者。
+                counts.Add(new AttemptCounts(keyId, attempts, Math.Min(failed, attempts)));
+            }
         }
 
         return counts;

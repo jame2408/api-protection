@@ -20,6 +20,8 @@ services:
       - -c
       - max_connections=${PERF_PG_MAX_CONNECTIONS:-100}
       - -c
+      - shared_buffers=${PERF_PG_SHARED_BUFFERS:-128MB}
+      - -c
       - log_min_duration_statement=250ms
       - -c
       - log_lock_waits=on

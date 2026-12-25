@@ -26,10 +26,17 @@ public sealed class RetentionOptions
 public sealed class DataRetention(
     AppDbContext db, TimeProvider clock, IOptions<RetentionOptions> options, IPlatformSettingsReader settings)
 {
+    // 與 purge_audit_entries 一次刪除的筆數相同。
     private const int DeleteBatchSize = 5000;
 
     /// <summary>The pause after a batch, as a multiple of the time the batch took.</summary>
     private const int RestPerBatch = 3;
+
+    /// <summary>
+    /// The pause is at least this long, which caps the rate: faster, the deletes write more than the disk
+    /// absorbs, and every connection of the pool ends up waiting for it, validation included.
+    /// </summary>
+    private static readonly TimeSpan MinimumRest = TimeSpan.FromSeconds(1);
 
     // 早已超過任何權杖的效期。
     private static readonly TimeSpan SignOutRetention = TimeSpan.FromDays(365);
@@ -119,19 +126,20 @@ public sealed class DataRetention(
     }
 
     /// <summary>
-    /// Deletes until a batch comes back empty. One statement for everything would lock the table and swell
-    /// one transaction; batches without a pause keep the database busy enough to slow validation down.
+    /// Deletes until a batch comes back short. One statement for everything would lock the table and swell
+    /// one transaction; batches without a pause slow validation down.
     /// </summary>
     private static async Task DeleteInBatchesAsync(Func<Task<int>> deleteBatch, CancellationToken cancel)
     {
         while (true)
         {
             var started = Stopwatch.GetTimestamp();
-            if (await deleteBatch() == 0)
+            if (await deleteBatch() < DeleteBatchSize)
                 return;
 
             // 休息時間跟著每批的耗時走：資料庫越忙，讓得越多。
-            await Task.Delay(Stopwatch.GetElapsedTime(started) * RestPerBatch, cancel);
+            var rest = Stopwatch.GetElapsedTime(started) * RestPerBatch;
+            await Task.Delay(rest > MinimumRest ? rest : MinimumRest, cancel);
         }
     }
 
