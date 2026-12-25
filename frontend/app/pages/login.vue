@@ -13,6 +13,9 @@ const OIDC_ERRORS: Record<string, string> = {
   role: '這個帳號沒有可使用管理介面的角色。',
   size: '登入資訊太大，無法建立工作階段。請管理員減少 token 內的宣告（例如群組清單）後再登入。',
   unavailable: '身分提供者或 API 暫時無法使用，請稍後再試。',
+  auth_time: '身分提供者沒有回報你的登入時間（auth_time），無法登入。請管理員調整身分提供者的設定。',
+  revoked: '這個帳號剛被強制登出。請等一分鐘再登入；仍無法登入時請聯絡管理員。',
+  stale: '身分提供者沒有要求你重新驗證身分。請先登出身分提供者，再登入一次。',
 }
 const oidcError = computed(() => route.query.error === 'busy'
   ? errorMessage('RATE_LIMITED', 429, parseRetryAfter(route.query.retryAfter))
@@ -79,7 +82,7 @@ async function run() {
         以公司帳號登入
       </UButton>
       <UButton
-        v-if="route.query.error === 'role' || route.query.error === 'size'"
+        v-if="['role', 'size', 'auth_time', 'stale'].includes(String(route.query.error))"
         to="/api/auth/oidc/logout"
         external
         color="neutral"

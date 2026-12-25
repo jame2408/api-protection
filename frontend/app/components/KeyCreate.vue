@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { Consumer, CredentialType, IssuedKey, ScopeOption } from '~/utils/models'
+import type { Consumer, CredentialType, IssuedKey, KeyPolicy, ScopeOption } from '~/utils/models'
 import { usableGrants } from '~~/shared/utils/grant'
 import { checkPublicKey, parsePublicKey } from '~~/shared/utils/signing-key'
-import { checkExpiresAt, checkName, checkScopes } from '~~/shared/utils/validation'
+import { MAX_VALIDITY_DAYS, checkExpiresAt, checkName, checkScopes } from '~~/shared/utils/validation'
 
 defineProps<{ consumers: Consumer[] }>()
 const emit = defineEmits<{ close: [], refresh: [], created: [key: IssuedKey] }>()
@@ -18,6 +18,10 @@ const needsConsumer = allows('manageConsumers')
 function localValue(date: Date): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
+const daysAhead = (days: number) => localValue(new Date(Date.now() + days * 86_400_000))
+
+const DEFAULT_VALIDITY_DAYS = 90
+let suggested = daysAhead(DEFAULT_VALIDITY_DAYS)
 
 const draft = reactive({
   consumerId: needsConsumer ? '' : (user.value?.consumerId ?? ''),
@@ -27,7 +31,21 @@ const draft = reactive({
   grantId: 'none',
   credentialType: 'Signature' as CredentialType,
   publicKey: '',
-  expiresAt: localValue(new Date(Date.now() + 90 * 86_400_000)),
+  expiresAt: suggested,
+})
+
+// 讀不到不擋建立：超過上限時 API 仍會回錯誤碼。
+const policy = useResource(() => api<KeyPolicy>('/key-policy'))
+onMounted(policy.reload)
+const limit = computed(() => policy.data.value?.maxValidityDays[draft.environment === 'Production' ? 'production' : 'sandbox'])
+const expiresHelp = computed(() => limit.value
+  ? `最長 ${limit.value} 天（平台設定）。`
+  : `最長 ${MAX_VALIDITY_DAYS} 天；平台可能設定更短的上限。`)
+// 沒改過的預設值跟著上限走；使用者填的值不動。
+watch(limit, (days) => {
+  if (draft.expiresAt !== suggested) return
+  suggested = daysAhead(Math.min(DEFAULT_VALIDITY_DAYS, days ?? DEFAULT_VALIDITY_DAYS))
+  draft.expiresAt = suggested
 })
 
 const scopes = useResource(() => api<{ data: ScopeOption[] }>('/scopes'))
@@ -66,7 +84,7 @@ async function create() {
   const check = (draft.consumerId ? null : '請選擇 Consumer。')
     ?? checkName(draft.name)
     ?? checkScopes(draft.scopes)
-    ?? checkExpiresAt(draft.expiresAt)
+    ?? checkExpiresAt(draft.expiresAt, new Date(), limit.value)
     ?? (credentialType.value === 'Signature' ? checkPublicKey(draft.publicKey) : null)
 
   let issued: IssuedKey | undefined
@@ -192,10 +210,12 @@ async function create() {
     <UFormField
       label="到期時間"
       required
+      :help="expiresHelp"
     >
       <UInput
         v-model="draft.expiresAt"
         type="datetime-local"
+        :max="daysAhead(limit ?? MAX_VALIDITY_DAYS)"
         class="w-full"
       />
     </UFormField>

@@ -80,6 +80,7 @@ export const SECURITY_EVENT_TYPES: Record<string, string> = {
   CONSOLE_LOGIN_SUCCEEDED: '管理介面登入成功',
   CONSOLE_LOGOUT: '管理介面登出',
   RATE_LIMITED: '請求遭限速',
+  AUDIT_ACCESSED: '讀取稽核與安全紀錄',
 }
 
 /** 沒列到的原因（多為錯誤碼）原樣顯示。 */
@@ -90,6 +91,10 @@ export const SECURITY_EVENT_REASONS: Record<string, string> = {
   invalid_claims: '宣告不合規定',
   invalid: '格式不合',
   revoked: '權杖已登出',
+  signed_out: '使用者已被強制登出',
+  audit: '查詢稽核紀錄',
+  export: '下載稽核匯出檔',
+  security_events: '查詢安全事件',
   login_state: '登入狀態不符',
   login_expired: '登入流程逾時或重複使用',
   login_idp: '身分提供者未完成登入',
@@ -120,6 +125,10 @@ export const SECURITY_ALERT_TYPES: Record<string, { name: string, eventType: str
   REVOKED_KEY_USED: {
     name: '使用已撤銷的金鑰', eventType: 'API_KEY_REJECTED',
     description: '同一把已撤銷的金鑰仍有人拿來呼叫。',
+  },
+  REVOKED_TOKEN_USED: {
+    name: '使用已登出的權杖', eventType: 'TOKEN_REJECTED',
+    description: '同一使用者已登出的登入權杖仍有人拿來呼叫。',
   },
 }
 
@@ -186,6 +195,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   SECURITY_ALERT_SETTINGS_CHANGED: '修改安全告警設定',
   SECURITY_ALERT_ACKNOWLEDGED: '確認安全告警',
   SECURITY_ALERT_RESOLVED: '結案安全告警',
+  USER_SIGNED_OUT: '強制登出使用者',
 }
 
 export const RESOURCE_TYPES: Record<string, string> = {
@@ -202,6 +212,7 @@ export const RESOURCE_TYPES: Record<string, string> = {
   PlatformSettings: '平台設定',
   SecurityEventAlert: '安全告警',
   SecurityAlertSettings: '安全告警設定',
+  User: '使用者',
 }
 
 export function options<T extends string>(map: Record<T, string | Label>): { label: string, value: T }[] {

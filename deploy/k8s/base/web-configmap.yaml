@@ -11,3 +11,5 @@ data:
   # NUXT_OIDC_ISSUER: "https://idp.example.com/realms/apikeymgmt"
   # NUXT_OIDC_CLIENT_ID: "apikeymgmt-web"
   # NUXT_APP_ORIGIN: "https://admin.example.com"
+  # 多久要在 IdP 重新輸入一次憑證，900 到 86400 秒，預設 43200（12 小時）。
+  # NUXT_OIDC_MAX_AGE_SECONDS: "43200"

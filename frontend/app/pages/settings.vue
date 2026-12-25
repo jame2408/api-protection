@@ -11,6 +11,8 @@ const form = useSubmit()
 const settings = useResource(() => api<PlatformSettings>('/admin/settings'))
 const draft = reactive({
   maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90,
+  maxKeyValidityDaysProduction: 365, maxKeyValidityDaysSandbox: 365,
+  keyExpiryNoticeDays: 30, unusedKeyNoticeDays: 90, suspendUnusedKeys: false,
   managementRequestsPerMinute: 300, heavyOperationsPerMinute: 30, anonymousRequestsPerMinute: 60,
 })
 const RATE_LIMIT_HELP = {
@@ -25,10 +27,7 @@ const saved = ref(false)
 
 watch(() => settings.data.value, (value) => {
   if (!value) return
-  draft.maxGracePeriodDays = value.maxGracePeriodDays
-  draft.suspendedTenantBlocksKeys = value.suspendedTenantBlocksKeys
-  draft.securityEventRetentionDays = value.securityEventRetentionDays
-  for (const field of rateLimitFields) draft[field] = value[field]
+  for (const field of Object.keys(draft) as (keyof typeof draft)[]) Object.assign(draft, { [field]: value[field] })
 })
 onMounted(settings.reload)
 
@@ -36,6 +35,11 @@ const LABELS = {
   maxGracePeriodDays: '輪替寬限期上限（天）',
   suspendedTenantBlocksKeys: '暫停租戶即停用金鑰',
   securityEventRetentionDays: '安全事件保留天數',
+  maxKeyValidityDaysProduction: 'Production 金鑰最長效期（天）',
+  maxKeyValidityDaysSandbox: 'Sandbox 金鑰最長效期（天）',
+  keyExpiryNoticeDays: '到期前幾天通知',
+  unusedKeyNoticeDays: '閒置幾天通知',
+  suspendUnusedKeys: '通知後仍未使用就自動暫停',
   managementRequestsPerMinute: `${RATE_LIMIT_RANGES.managementRequestsPerMinute.name}（每分鐘）`,
   heavyOperationsPerMinute: `${RATE_LIMIT_RANGES.heavyOperationsPerMinute.name}（每分鐘）`,
   anonymousRequestsPerMinute: `${RATE_LIMIT_RANGES.anonymousRequestsPerMinute.name}（每分鐘）`,
@@ -59,6 +63,12 @@ const warnings = computed(() => {
   }
   if (draft.securityEventRetentionDays < current.securityEventRetentionDays) {
     list.push('超過新保留天數的安全事件會被刪除，無法復原。')
+  }
+  // 開啟，或在開啟時縮短天數，都會讓更多金鑰被暫停。
+  if (draft.suspendUnusedKeys && draft.unusedKeyNoticeDays > 0
+    && (!current.suspendUnusedKeys || current.unusedKeyNoticeDays === 0
+      || draft.unusedKeyNoticeDays < current.unusedKeyNoticeDays)) {
+    list.push('通知後 14 天仍未使用的金鑰會自動暫停，使用它的服務會中斷，需由管理員恢復。')
   }
   if (rateLimitFields.some(field => draft[field] < current[field])) {
     list.push('調低限速後，正在執行的自動化程式可能被擋下，約 10 秒後生效。')
@@ -144,6 +154,63 @@ async function refresh() {
             class="w-40"
           />
         </UFormField>
+        <fieldset class="space-y-4 border-t border-neutral-200 pt-3">
+          <legend class="font-medium">
+            金鑰效期
+          </legend>
+          <UFormField
+            v-for="field in (['maxKeyValidityDaysProduction', 'maxKeyValidityDaysSandbox'] as const)"
+            :key="field"
+            :label="LABELS[field]"
+            help="只限制新建立的金鑰；現有金鑰與輪替出的新金鑰沿用原到期日。"
+          >
+            <UInput
+              v-model.number="draft[field]"
+              type="number"
+              :min="1"
+              :max="365"
+              :disabled="!allows('manageSettings')"
+              class="w-40"
+            />
+          </UFormField>
+          <UFormField
+            :label="LABELS.keyExpiryNoticeDays"
+            help="尚未建立接替金鑰時通知租戶，到期前 7 天再通知一次；0 代表關閉。"
+          >
+            <UInput
+              v-model.number="draft.keyExpiryNoticeDays"
+              type="number"
+              :min="0"
+              :max="90"
+              :disabled="!allows('manageSettings')"
+              class="w-40"
+            />
+          </UFormField>
+        </fieldset>
+        <fieldset class="space-y-4 border-t border-neutral-200 pt-3">
+          <legend class="font-medium">
+            閒置金鑰
+          </legend>
+          <UFormField
+            :label="LABELS.unusedKeyNoticeDays"
+            help="這麼久沒有使用就通知租戶；可設 7 到 365，0 代表關閉。"
+          >
+            <UInput
+              v-model.number="draft.unusedKeyNoticeDays"
+              type="number"
+              :min="0"
+              :max="365"
+              :disabled="!allows('manageSettings')"
+              class="w-40"
+            />
+          </UFormField>
+          <UCheckbox
+            v-model="draft.suspendUnusedKeys"
+            :label="LABELS.suspendUnusedKeys"
+            description="通知後 14 天仍未使用就暫停。注意：每月或每季才執行一次的工作可能因此中斷；閒置通知關閉時不會暫停。"
+            :disabled="!allows('manageSettings')"
+          />
+        </fieldset>
         <fieldset class="space-y-4 border-t border-neutral-200 pt-3">
           <legend class="font-medium">
             管理 API 限速

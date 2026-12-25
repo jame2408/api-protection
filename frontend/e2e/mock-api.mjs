@@ -79,12 +79,14 @@ const policy = {
 let settings = {
   maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90,
   managementRequestsPerMinute: 300, heavyOperationsPerMinute: 30, anonymousRequestsPerMinute: 60,
+  maxKeyValidityDaysProduction: 365, maxKeyValidityDaysSandbox: 365,
+  keyExpiryNoticeDays: 30, unusedKeyNoticeDays: 90, suspendUnusedKeys: false,
   version: '1', updatedAt: null, updatedBy: null,
 }
 
 let alertSettings = {
   cooldownMinutes: 60,
-  rules: [['KEY_GUESSING', 50, 5], ['TOKEN_FORGERY', 20, 5], ['CROSS_TENANT_ATTEMPT', 1, 5], ['REVOKED_KEY_USED', 10, 60]]
+  rules: [['KEY_GUESSING', 50, 5], ['TOKEN_FORGERY', 20, 5], ['CROSS_TENANT_ATTEMPT', 1, 5], ['REVOKED_KEY_USED', 10, 60], ['REVOKED_TOKEN_USED', 3, 60]]
     .map(([type, threshold, windowMinutes]) => ({ type, enabled: true, threshold, windowMinutes })),
   version: '0', updatedAt: null, updatedBy: null,
 }
@@ -384,6 +386,11 @@ createServer(async (request, response) => {
     response.writeHead(204)
     return response.end()
   }
+  if (path === '/key-policy' && method === 'GET') {
+    return send(response, 200, {
+      maxValidityDays: { production: settings.maxKeyValidityDaysProduction, sandbox: settings.maxKeyValidityDaysSandbox },
+    })
+  }
   if (path === '/scopes') {
     // 回帶收到的轉送鏈，讓 e2e 能檢查 BFF 送了什麼。
     response.setHeader('content-type', 'application/json')
@@ -405,6 +412,11 @@ createServer(async (request, response) => {
       alertSettings = { ...alertSettings, ...body, version: String(Number(alertSettings.version) + 1), updatedAt: iso(0), updatedBy: claims.sub }
     }
     return send(response, 200, alertSettings)
+  }
+  // api-spec：POST /admin/users/sign-out。只回應，不真的作廢，免得影響其他案例。
+  if (path === '/admin/users/sign-out' && method === 'POST') {
+    if (!body.subject || !body.reason) return fail(response, 400, 'VALIDATION_ERROR')
+    return send(response, 200, { subject: body.subject, revokedBefore: iso(0) })
   }
   if (path === '/admin/security-events') return send(response, 200, securityPage(url.searchParams))
   if (path === '/admin/security-alerts') return send(response, 200, securityAlertPage(url.searchParams))
@@ -451,6 +463,8 @@ createServer(async (request, response) => {
     const refused = checkGrant(body.grantId, path.split('/')[4], body.scopes)
     if (refused) return fail(response, 422, refused)
     if (keys.some(k => k.name === body.name)) return fail(response, 409, 'KEY_NAME_DUPLICATE')
+    const maxDays = settings[`maxKeyValidityDays${body.environment}`]
+    if (Date.parse(body.expiresAt) > Date.now() + maxDays * day) return fail(response, 422, 'EXPIRES_AT_EXCEEDS_MAX')
     const signed = body.credentialType === 'Signature'
     if (!signed && needsSignature(body.scopes)) return fail(response, 422, 'SIGNATURE_REQUIRED_BY_SCOPE')
     const signature = signed ? signatureFields(body.publicKey) : { fields: {} }

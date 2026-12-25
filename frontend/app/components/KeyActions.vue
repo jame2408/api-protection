@@ -19,7 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{ changed: [], rotated: [key: IssuedKey] }>()
 
 const META: Record<KeyAction, { label: string, description: string, needsReason?: boolean, danger?: boolean }> = {
-  rotate: { label: '輪替', description: '產生新金鑰，沿用原金鑰的 IP 白名單與限流；寬限期內新舊金鑰同時有效，期滿舊金鑰自動撤銷。' },
+  rotate: { label: '輪替', description: '產生新金鑰，沿用原金鑰的 IP 白名單與限流；寬限期內新舊金鑰同時有效，期滿舊金鑰自動撤銷。新金鑰沿用原到期日，快到期時請改為建立新金鑰。' },
   suspend: { label: '暫停', description: '暫停是可逆的，適合調查期間使用。', needsReason: true },
   resume: { label: '恢復', description: '恢復到暫停前的狀態後立即可通過驗證。' },
   unlock: { label: '解鎖', description: '請先確認異常已排除，再解除系統鎖定。' },
