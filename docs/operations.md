@@ -300,7 +300,7 @@ docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt \
 4. 找出這個時間之後的管理操作：
    - 舊資料庫還讀得到：對它執行 `psql -X -v since='<data ends at>' --csv -f deploy/backup/changes-since.sql`。
    - 讀不到：查定期匯出到外部的稽核檔、安全告警的通知紀錄與工單。都沒有時，向各租戶確認，或把無法確認的租戶先暫停。
-5. 啟動 API 之前先看時間：備份之後才登出的權杖，在到期前會重新可用。從第 1 步停止 API 起，已滿「權杖效期＋5 分鐘」就沒有
+5. 啟動 API 之前先看時間：備份之後才登出或被強制登出的權杖，在到期前會重新可用。從第 1 步停止 API 起，已滿「權杖效期＋5 分鐘」就沒有
    這個問題。效期看 IdP 的實際設定；用對稱金鑰簽發的，取簽發過的最長效期。未滿時由資安負責人決定並記錄：
    - 先啟動 API 讓金鑰驗證早點恢復，但 Ingress 在時間滿之前只允許補做人員的來源 IP（建議）。不要改用 port-forward 開管理
      介面：網址與 `NUXT_APP_ORIGIN` 不同，IdP 登入會失敗；
@@ -308,7 +308,7 @@ docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt \
    - 直接啟動並接受這段風險。
 6. 更新連線字串並啟動 API，但**先不要讓 Gateway 連進來**（例如暫時移除它的 `apikeymgmt/api-client` label）：
    - 用 canary 金鑰呼叫 validate-key。回 `KEY_NOT_FOUND` 代表 pepper 不是備份當時的那一個，先解決再繼續（[SOP-06](sop/sop-06-backup-restore-drill.md) B 段步驟 7）。
-   - 補做清單中標示「1 開放流量前必須補做」的操作。當時由系統鎖定的金鑰無法手動鎖定，改為暫停。
+   - 補做清單中標示「1 開放流量前必須補做」的操作，包括強制登出（`USER_SIGNED_OUT`）。當時由系統鎖定的金鑰無法手動鎖定，改為暫停。
    - 清除 Gateway 的驗證結果快取。
 7. 讓 Gateway 連回來，再處理標示 2 與 3 的項目：重做設定變更，並通知使用方重新申請遺失的金鑰。
 8. 立刻做一次新的備份。
@@ -929,6 +929,7 @@ docker compose --profile oidc down -v
 - **先在 IdP 停用帳號，再強制登出。** 只做強制登出的話，對方可以重新登入。
 - 所有副本立即生效，操作會進稽核（「平台」範圍的「強制登出使用者」，`USER_SIGNED_OUT`）。可以重複執行。紀錄保留 365 天。
 - 按下後 60 秒內重新登入的權杖仍會被拒，這是為了容許 IdP 時鐘稍快。登入頁會提示，請本人等一分鐘再登入。
+- 拿到管理者權杖的人，也能反過來用它踢掉其他管理者。處理方式見 [SOP-09](sop/sop-09-credential-leak.md) C 段步驟 2。
 - **對系統帳號無效。** 系統帳號走 [SOP-09](sop/sop-09-credential-leak.md) B 段。
 
 ## 資安處置：暫停金鑰
