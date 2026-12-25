@@ -325,5 +325,7 @@ async function refresh() {
     </FormModal>
 
     <SecurityAlertSettings />
+
+    <PepperUsage />
   </div>
 </template>

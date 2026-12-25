@@ -386,6 +386,9 @@ createServer(async (request, response) => {
     response.writeHead(204)
     return response.end()
   }
+  if (path === '/admin/pepper-usage' && method === 'GET') {
+    return send(response, 200, { previousPepperConfigured: false, keysNotOnCurrentPepper: 0, tenants: [] })
+  }
   if (path === '/key-policy' && method === 'GET') {
     return send(response, 200, {
       maxValidityDays: { production: settings.maxKeyValidityDaysProduction, sandbox: settings.maxKeyValidityDaysSandbox },
