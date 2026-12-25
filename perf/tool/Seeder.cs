@@ -186,7 +186,7 @@ internal static class Seeder
             invalid.Add($"KEY_NOT_FOUND\t{unknown}");
         }
 
-        invalid.AddRange(Enumerable.Range(0, 300).Select(i => $"KEY_FORMAT_INVALID\tapk_perf_prod_{i:D32}_zzzz"));
+        invalid.AddRange(Enumerable.Range(0, 300).Select(i => $"KEY_FORMAT_INVALID\tapk_perf_prod_{i:D40}_zzzz"));
         invalid.AddRange(revoked.Take(1000).Select(k => $"KEY_REVOKED\t{k}"));
         invalid.AddRange(expired.Take(700).Select(k => $"KEY_EXPIRED\t{k}"));
         await File.WriteAllLinesAsync(Path.Combine(dataDir, "invalid.txt"), invalid);

@@ -960,7 +960,7 @@ OIDC 模式另有：
 ```json
 {
   "prefix": "apk_acme_prod",
-  "apiKey": "apk_acme_prod_0123456789abcdef0123456789abcdef_1a2b"
+  "apiKey": "apk_acme_prod_0123456789abcdef0123456789abcdef01234567_1a2b"
 }
 ```
 
@@ -970,6 +970,8 @@ OIDC 模式另有：
 | `apiKey` | String? | 二擇一 | 完整金鑰。有值時忽略 `prefix`，以雜湊精確撤銷那一把；不寫入日誌、事件與回應 |
 
 金鑰 prefix 為 `apk_{租戶段}_{環境}`。租戶段取 tenantId 去除非英數字、轉小寫後的前 12 碼（不足則全取）；舊金鑰的 4 碼租戶段照常可用。
+
+完整金鑰為 `{prefix}_{40 個十六進位字元}_{4 碼校驗}`（隨機段 160 bits）。secret scanner 用的正規式：`apk_[a-z0-9]{0,12}_[a-z]{1,4}_[0-9a-f]{40}_[0-9a-f]{4}`。隨機段由 32 字元加長到 40 字元時不保留舊格式：加長前發出的金鑰一律回 `KEY_FORMAT_INVALID`，需重新建立。
 
 **Response `200 OK`：**
 

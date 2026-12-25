@@ -427,8 +427,9 @@ public class ApiKey : AggregateRoot<Guid>
         };
         var prefix = $"{ApiKeyFormat.Prefix}{tenantAbbr}_{envAbbr}";
 
-        // random body: 32 hex chars (128-bit entropy — ADR-017 Implementation Rule 1)
-        var randomBytes = RandomNumberGenerator.GetBytes(16);
+        // random body: 40 hex chars (160-bit; ADR-017 Implementation Rule 1 sets the floor).
+        // 末四碼（校驗碼）會存下供顯示，等於公開 16 bits，留餘量後仍高於 128 bits。
+        var randomBytes = RandomNumberGenerator.GetBytes(20);
         var randomHex = Convert.ToHexString(randomBytes).ToLowerInvariant();
 
         var combined = $"{prefix}_{randomHex}";

@@ -4,14 +4,14 @@ using System.Text;
 namespace ApiKeyManagement.KeyLifecycle.Domain;
 
 /// <summary>
-/// Wire format of a raw API key: <c>apk_{tenantAbbr}_{envAbbr}_{32 hex}_{4 hex checksum}</c>.
+/// Wire format of a raw API key: <c>apk_{tenantAbbr}_{envAbbr}_{40 hex}_{4 hex checksum}</c>.
 /// Generation and Layer 1 validation share this type so the checksum algorithm exists once.
 /// </summary>
 public static class ApiKeyFormat
 {
     public const string Prefix = "apk_";
 
-    private const int RandomBodyLength = 32;
+    private const int RandomBodyLength = 40;
     private const int ChecksumLength = 4;
 
     public static string ComputeChecksum(string body) =>
