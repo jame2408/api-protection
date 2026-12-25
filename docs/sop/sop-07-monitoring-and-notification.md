@@ -31,6 +31,8 @@
    | `Lock target not found` | `SecurityAdmin` | | |
    | `Anomaly detected: <規則名稱>` | `SecurityAdmin` | | |
    | `Audit log export completed` | 無（看 `data.requestedBy`） | | |
+   | `API 金鑰即將到期：…`、`API 金鑰久未使用：…`（`data.type` 是 `KEY_EXPIRING`、`KEY_UNUSED`） | `TenantAdmin`，依 `tenantId` 分給該租戶 | | |
+   | `API 金鑰已因久未使用暫停：…`（`KEY_SUSPENDED_UNUSED`） | 同上。服務可能已中斷，要能當天處理 | | |
    | Prometheus 告警（下述步驟 6） | 不適用 | | |
 
 2. **準備接收端。** 通知是固定格式的 JSON，不是任何聊天工具的原生格式，需要時由轉接服務改寫：
@@ -41,7 +43,7 @@
             "alertId":"…","count":"55","target":"203.0.113.77"}}
    ```
 
-   接收端要做到：5 秒內回 2xx；能存放來源 IP 與使用者識別碼；容許重複收到；依 `data.recipientRole`（給 `Consumer` 的再依 `data.consumerId`）分派給步驟 1 的人。成功：用 `curl` 送一則上面的範例，指定的人收到。
+   接收端要做到：5 秒內直接回 2xx（**回 3xx 轉址算失敗**）；能存放來源 IP 與使用者識別碼；容許重複收到；依 `data.recipientRole`（給 `Consumer` 的再依 `data.consumerId`）分派給步驟 1 的人。成功：用 `curl` 送一則上面的範例，指定的人收到。
 
 3. **設定 webhook 網址。** 網址常含權杖，放在 Secret：鍵名 `Notifications__WebhookUrl`，Secret `apikeymgmt-api`。改單一鍵的指令見 [SOP-05](sop-05-secrets-and-pepper.md)，之後執行：
 
@@ -51,7 +53,7 @@
    kubectl -n apikeymgmt logs deployment/apikeymgmt-api | grep 'WebhookUrl'
    ```
 
-   成功：`successfully rolled out`，最後一行指令沒有輸出（有 `Notifications:WebhookUrl is not set` 代表沒吃到設定）。網址不是完整的 http(s) 時 API 啟動失敗。
+   成功：`successfully rolled out`，最後一行指令沒有輸出。有 `is not set` 代表沒吃到設定；有 `does not use TLS` 代表網址是 http，請改用 https。網址不是完整的 http(s) 時 API 啟動失敗。
 
 4. **開啟指標匯出。** 在 overlay 的 `api-configmap-patch.yaml` 的 `data` 加（二擇一）：
 
@@ -77,7 +79,7 @@
 
    成功：`result` 不是空陣列，且 `job` 是 `apikeymgmt-api`。空的：看 API 日誌與 Prometheus 是否收得到；接收端連不上不影響服務，所以不會有其他徵兆。
 
-6. **匯入告警規則。** 規則檔是 `deploy/monitoring/prometheus-rules.yaml`。
+6. **匯入告警規則。** 規則檔是 `deploy/monitoring/prometheus-rules.yaml`。其中 `ApiKeyMgmtDeadLetterQueueNotEmpty` 需要 RabbitMQ 自己的指標：每台 broker 執行 `rabbitmq-plugins enable rabbitmq_prometheus`，並讓 Prometheus 抓取 `<RabbitMQ 主機>:15692/metrics/per-object`。在 Prometheus 查 `rabbitmq_queue_messages{queue=~"audit-.*"}` 有結果才算完成；沒有時這條規則永遠不會觸發，佇列要改為每天人工檢查（[SOP-12](sop-12-routine-maintenance.md) 第 3 項）。
 
    ```bash
    promtool check rules deploy/monitoring/prometheus-rules.yaml
@@ -102,7 +104,7 @@
 
    成功：印出 20 個 `401`；約 1 分鐘內收件人收到 `安全事件告警：偽造登入權杖`。通知內的來源 IP 是 port-forward 的位址。沒收到時：
    - 管理介面「安全告警」有沒有這筆：沒有，檢查「平台設定」→「安全事件告警」是否停用或門檻改過。
-   - 有告警但沒通知：同一種告警兩則通知至少隔 5 分鐘，同一來源 60 分鐘內只通知一次。仍沒有就看 API 日誌的 `Webhook notification … failed`。
+   - 有告警但沒通知：同一種告警兩則通知至少隔 5 分鐘，同一來源 60 分鐘內只通知一次。仍沒有就查 `kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep 'Webhook notification'`。訊息結尾的 `HTTP 302` 之類是接收端的回應；中文主旨會顯示成 `\uXXXX`。
 
 9. **結案測試告警。** 管理介面「安全告警」→ 該筆「結案」→ 結案說明填「SOP-07 通知測試」→「結案」。成功：它不再出現在「未結案」。停掉 port-forward。
 

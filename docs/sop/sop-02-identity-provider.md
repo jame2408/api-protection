@@ -15,7 +15,7 @@
 
 - [ ] IdP 支援 OIDC discovery（提供 `<issuer>/.well-known/openid-configuration`）。
 - [ ] IdP 簽發的 access token 是 JWT（三段以 `.` 分隔），不是無法解讀的 opaque token。
-- [ ] API 與管理介面的 Pod 能以 https 連到 IdP。
+- [ ] API 與管理介面的 Pod 能以 https 連到 IdP，包括 metadata 裡 `token_endpoint` 與 `jwks_uri` 的主機。
 - [ ] 管理介面的網域已決定。
 - [ ] 既有環境切換時：已和所有系統呼叫者約好維護時段。**切換當下舊權杖立即失效**，Gateway 換成新權杖前所有 API 請求都會被拒。
 
@@ -165,7 +165,7 @@
    kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
    ```
 
-   成功：兩個 `successfully rolled out`。API 連不到 IdP 時新 Pod 不會就緒，舊 Pod 繼續服務；日誌有 Warning。先查 `Jwt__Authority` 與網路。日誌有 Error `The identity provider metadata names another issuer than "Jwt:Authority"` 時不是網路問題：`Jwt__Authority` 要改成步驟 2 第一行印出的 issuer。Microsoft Entra ID 不能用 `common` 或 `organizations` 的網址，見[IdP 端](../operations.md#idp-端)第 7 點。滾動更新期間新舊 Pod 並存，兩種權杖都可能偶爾回 401。
+   成功：兩個 `successfully rolled out`。API 連不到 IdP 時新 Pod 不會就緒，舊 Pod 繼續服務；日誌有 Warning。先查 `Jwt__Authority` 與網路。`kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep 'names another issuer'` 有輸出時不是網路問題：`Jwt__Authority` 要改成步驟 2 第一行印出的 issuer。Microsoft Entra ID 不能用 `common` 或 `organizations` 的網址，見[IdP 端](../operations.md#idp-端)第 7 點。滾動更新期間新舊 Pod 並存，兩種權杖都可能偶爾回 401。
 
 8. **請所有系統呼叫者改用 IdP 權杖。** Gateway 依 [SOP-04](sop-04-gateway-integration.md)。成功：各呼叫者回報呼叫結果不再是 401。
 
@@ -221,6 +221,14 @@
 - [ ] `apikeymgmt-api` Secret 沒有 `Jwt__SigningKey`。
 
 ## 出問題時
+
+| 登入頁的訊息 | 原因與處理 |
+|:-----|:-----|
+| 「身分提供者沒有回報你的登入時間（auth_time）…」 | IdP 沒有在 ID token 放 `auth_time`。請 IdP 管理員補上（申請單 B 段） |
+| 「身分提供者沒有要求你重新驗證身分…」 | IdP 沒有遵守 `max_age`，沿用了太久以前的登入。先在 IdP 登出再登入；反覆發生時請 IdP 管理員處理 |
+| 「這個帳號剛被強制登出…」 | 資安人員剛做過強制登出，等一分鐘再登入 |
+| 「這個帳號沒有可使用管理介面的角色」 | 角色沒有指派，或同時有兩個 |
+| 點了別的網站上的連結後停在登入頁 | 正常。按「以公司帳號登入」 |
 
 - **停下來**：步驟 6 之前停止不影響服務。步驟 7 卡住時舊 Pod 仍在服務，但不要讓它長時間停在這個狀態（舊 Pod 一旦重啟就會讀到新的 Secret 而起不來）。
 - **退回原狀**：把 overlay 的 `Jwt__Authority`、`Jwt__Audience`、`NUXT_OIDC_*`、`NUXT_APP_ORIGIN` 移除，放回舊金鑰，並**移除管理介面的 client secret**（沒有 issuer 卻留著 secret，管理介面會拒絕啟動）：
