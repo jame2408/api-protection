@@ -23,12 +23,13 @@ updates:
     # Shorter than elsewhere: .NET ships on Tuesdays, and the images below come from a registry without
     # release dates, where no cooldown applies. With 7 days the two would split over two weeks.
     cooldown:
-      default-days: 3
+      default-days: 3 # zizmor: ignore[dependabot-cooldown]
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
 
-  - package-ecosystem: docker
+  # No cooldown: the registry publishes no release dates, so it would have no effect.
+  - package-ecosystem: docker # zizmor: ignore[dependabot-cooldown]
     directories: [/backend, /perf/tool, /perf/diag]
     multi-ecosystem-group: dotnet-platform
     patterns: ["*"]

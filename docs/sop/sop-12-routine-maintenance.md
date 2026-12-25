@@ -33,6 +33,7 @@
 |:--|:--|:--|:--|:--|
 | 5 | 弱點掃描 | 版本庫 Actions 的 `Security scan`，**Branch 篩 `main`**（或 `gh run list --workflow=security-scan.yml --branch main -L 5 --json createdAt,conclusion,event`）。看最新一筆 `event` 是 `schedule` 或 `workflow_dispatch` 的；PR 也會跑這個檢查，不能當成 `main` 的結果 | `success`，**而且執行日期在 8 天內** | 失敗：下方「掃描失敗」。日期太舊：下方「排程停了」 |
 | 5a | 升版 PR | 版本庫 Pull requests 中作者是 `dependabot` 的（或 `gh pr list --author app/dependabot`）；Security 頁的 Dependabot alerts（或 `gh api 'repos/{owner}/{repo}/dependabot/alerts?state=open' --jq length`，要有版本庫管理權限） | 沒有超過兩週的 PR；弱點警示為 0。出現 `alerts are disabled`：到版本庫 Settings 的安全性頁開啟 Dependabot alerts 與 security updates | 下方「處理升版 PR」 |
+| 5b | 源碼與部署設定掃描 | 版本庫 Security 頁的 Code scanning（或 `gh api 'repos/{owner}/{repo}/code-scanning/alerts?state=open' --jq length`）；Actions 的 `Code scanning`，Branch 篩 `main` | 未結項目為 0；最近一次 `success`，**而且執行日期在 8 天內** | 下方「處理源碼掃描結果」 |
 | 6 | 還原演練（自動） | `Restore drill`（`gh run list --workflow=restore-drill.yml -L 1 --json createdAt,conclusion`） | 同上 | 失敗：下方「演練失敗」。日期太舊：下方「排程停了」 |
 | 7 | 平台角色跨租戶存取 | 「安全事件」→ 類型「平台角色存取租戶資料」 | 每筆對得上一張工單或值班工作 | 詢問本人；對不上走 [SOP-09](sop-09-credential-leak.md) C 段 |
 | 7a | 管理 API 超限 | 「安全事件」→ 類型「請求遭限速」 | 沒有，或對得上已知的批次作業 | 問本人：程式寫錯就修正並依 `Retry-After` 等待；確實需要就由平台管理員調高額度；本人不知情走 [SOP-09](sop-09-credential-leak.md) C 段 |
@@ -142,6 +143,13 @@ ORDER BY k."ExpiresAt";
 - 備份還原腳本、弱點掃描工具、`verify-local.sh` 與本機 compose 用的 image。
 - `samples/`、`perf/` 自己的套件：只有出現已知弱點時才會開 PR。
 
+### 處理源碼掃描結果
+
+1. 打開該項目，看它指出的程式與資料流向。
+2. 是真的問題：開工單給開發團隊，修好合併後項目會自動關閉。期限照下方「掃描失敗」步驟 2 的等級。
+3. 是誤報，或評估後接受：按「Dismiss alert」，**一定要填理由**。拿不準時找資安決定，不要自行關閉。
+4. `deployment` 工作失敗時，紀錄會寫出檔案與規則編號：照建議修改設定。要接受時由資安審查：Kubernetes 與 Dockerfile 的規則編號與理由寫進 `deploy/k8s/.trivyignore.yaml`；GitHub Actions 的在該行加 `# zizmor: ignore[規則]`，上一行寫理由。出現 `is a secret but is set in a ConfigMap` 時不得列為例外：把它移回 Secret；已推上版本庫的值視為外洩，走 [SOP-09](sop-09-credential-leak.md)。
+
 ### 掃描失敗
 
 1. 打開失敗的執行紀錄，記下套件或 image 名稱與弱點編號。
@@ -152,7 +160,7 @@ ORDER BY k."ExpiresAt";
 
 GitHub 會自動停用公開版本庫 60 天沒有活動的排程。停用後，最近一次的結果仍然是綠的，所以要看日期。
 
-1. 重新啟用：`gh workflow enable security-scan.yml`（或 `restore-drill.yml`），也可以在 Actions 頁按「Enable workflow」。
+1. 重新啟用：`gh workflow enable security-scan.yml`（或 `code-scanning.yml`、`restore-drill.yml`），也可以在 Actions 頁按「Enable workflow」。
 2. 立刻手動跑一次：`gh workflow run <同一個檔名>`。成功：`success`，日期是今天。
 
 ### 演練失敗

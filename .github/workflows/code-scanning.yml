@@ -1,0 +1,67 @@
+name: Code scanning
+
+# Security analysis of what we write ourselves: source code, deployment manifests, workflows
+# (docs/adr/adr-049-security-scanning-and-parallel-ci.md). Packages and images: security-scan.yml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # New queries find problems in code that did not change.
+    - cron: "31 1 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: codeql (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # publish the results under Security > Code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [csharp, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # Lets the analysis resolve the packages the code uses; without them it misses calls.
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        if: matrix.language == 'csharp'
+        with:
+          global-json-file: global.json
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config-file: .github/codeql.yml
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # v1.33.1
+      ZIZMOR: ghcr.io/zizmorcore/zizmor@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Kubernetes manifests and Dockerfiles
+        run: bash scripts/deploy-scan.sh
+
+      - name: GitHub Actions workflows
+        if: always()
+        run: docker run --rm -v "$PWD/.github:/repo/.github:ro" -w /repo "$ZIZMOR" --offline --no-progress .github

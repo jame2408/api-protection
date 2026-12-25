@@ -1,0 +1,8 @@
+# Accepted findings of scripts/deploy-scan.sh. Every entry states why.
+misconfigurations:
+  - id: KSV-0125
+    statement: The registry is chosen by whoever deploys; the example uses a placeholder.
+  - id: KSV-01010
+    statement: >-
+      Matches harmless key names such as ASPNETCORE_HTTP_PORTS and certificate file paths. What it is meant to
+      find, a secret placed in a ConfigMap, is checked by scripts/configmap-secrets.py instead.

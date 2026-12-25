@@ -54,3 +54,4 @@
 | [046](adr-046-audit-retention.md) | 2026-12-25 | 稽核有保存期限：期限內不可刪，到期只能經由資料庫函式刪除 |
 | [047](adr-047-pepper-rotation-key-length-and-internal-tls.md) | 2026-12-25 | pepper 可更換、金鑰加長、API 內建 HTTPS |
 | [048](adr-048-assertion-library-awesomeassertions.md) | 2026-12-25 | 測試斷言套件改用 AwesomeAssertions |
+| [049](adr-049-security-scanning-and-parallel-ci.md) | 2026-12-25 | 源碼與部署設定的資安掃描，CI 拆成平行工作 |
