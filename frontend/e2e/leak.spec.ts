@@ -245,6 +245,7 @@ test('平台設定：pepper 更換進度的各種狀態，讀取失敗不影響�
   usage = { json: { previousPepperConfigured: false, keysNotOnCurrentPepper: 3, tenants } }
   await page.reload()
   await expect(section).toContainText('這 3 把金鑰現在驗證不過')
+  await expect(section).toContainText('或是加長格式之前建立的金鑰，需要重新建立')
   await expect(section.getByRole('listitem')).toHaveCount(2)
 
   usage = { status: 500, json: { errorCode: 'INTERNAL_ERROR' } }

@@ -52,7 +52,7 @@ onMounted(() => {
             variant="subtle"
             icon="i-lucide-triangle-alert"
             :title="`這 ${usage.data.value.keysNotOnCurrentPepper} 把金鑰現在驗證不過`"
-            description="它們停在舊的 pepper，而系統沒有設定 PreviousPepper。把舊值設回 PreviousPepper 並重啟，或請租戶重建金鑰。"
+            description="它們停在舊的 pepper 而系統沒有設定 PreviousPepper，或是加長格式之前建立的金鑰，需要重新建立。前者也可以把舊值設回 PreviousPepper 並重啟。"
           />
           <ul class="list-disc pl-5">
             <li
