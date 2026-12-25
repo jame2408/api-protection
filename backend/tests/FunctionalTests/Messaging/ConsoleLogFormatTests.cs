@@ -25,13 +25,15 @@ public sealed class ConsoleLogFormatTests(MessagingFixture fixture)
 
         var formatter = host.Services.GetServices<ConsoleFormatter>().Single(f => f.Name == name);
         using var output = new StringWriter();
-        const string forged = "caller\n2030-01-01T00:00:00Z fail: forged entry";
+        // 換行、控制字元與 Unicode 的行分隔字元都可能讓收集端切出第二筆。
+        const string forged = "使用者 \"甲\"\n2030-01-01T00:00:00Z fail: forged\r\t\u0000\u001b\u0085\u2028\u2029end";
         formatter.Write(
             new LogEntry<string>(LogLevel.Warning, "test", default, forged, null, (state, _) => state),
             null, output);
 
         var line = output.ToString().TrimEnd('\r', '\n');
-        line.Should().NotContain("\n").And.NotContain("\r");
+        line.Should().Contain("使用者 \\\"甲\\\"", "the people on call have to be able to read it");
+        line.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029').Should().BeFalse();
         using var entry = JsonDocument.Parse(line);
         entry.RootElement.GetProperty("Message").GetString().Should().Be(forged);
         entry.RootElement.GetProperty("Timestamp").GetString()
