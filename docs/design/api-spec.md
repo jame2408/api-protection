@@ -135,7 +135,7 @@ JWT Claims：
 |:----------|:------------|:-----|
 | VALIDATION_ERROR | 400 | 輸入驗證失敗（`errors` 陣列含各欄位錯誤）；查詢字串、游標或 request body 含 U+0000 亦同（所有端點一致） |
 | UNAUTHORIZED | 401 | 認證失敗或缺少 Token |
-| TOKEN_REVOKED | 401 | 權杖已登出（§3.8.3）。附 `WWW-Authenticate: Bearer error="invalid_token"`，須取得新的權杖 |
+| TOKEN_REVOKED | 401 | 權杖已登出（§3.8.3），或使用者已被強制登出（§3.8.4）。附 `WWW-Authenticate: Bearer error="invalid_token"`，須取得新的權杖 |
 | SERVICE_UNAVAILABLE | 503 | OIDC 模式啟動後尚未取得 IdP 的簽章金鑰，無法驗證 Bearer token；或 validate-key 超過單一副本的同時處理上限（ADR-038 §3，請求未被處理、nonce 未消耗，可用原請求重送）；或資料庫暫時性錯誤（簽章請求重送後若回 `SIGNATURE_REPLAYED`，須重新簽章）。附 `Retry-After` |
 | FORBIDDEN | 403 | 無權限執行此操作 |
 | RESUME_REQUIRES_SECURITY_ADMIN | 403 | 金鑰由資安層級（SecurityAdmin／PlatformAdmin）暫停，TenantAdmin 不能恢復（§3.2.6） |
@@ -1798,7 +1798,7 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 
 | type | reason | 記錄時機 |
 |:-----|:-------|:---------|
-| `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2）、`revoked`（§3.8.3） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject`；`revoked` 的權杖驗證過，帶 `subject` |
+| `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2）、`revoked`（§3.8.3）、`signed_out`（§3.8.4） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject`；`revoked`、`signed_out` 的權杖驗證過，帶 `subject` |
 | `ROLE_DENIED` | — | 角色不足的 403。使用者帶 `tenantId` 而路由指向別的租戶時改記 `CROSS_TENANT_DENIED`（`tenant`），同一請求只記一筆 |
 | `CROSS_TENANT_DENIED` | `tenant`、`consumer` | 跨租戶或跨 consumer 的 403 |
 | `CROSS_TENANT_ACCESS` | — | PlatformAdmin、SecurityAdmin 存取 `/tenants/{tenantId}/…` |
@@ -1828,6 +1828,25 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 
 - 只保存權杖 `header.payload` 的 SHA-256，不存權杖；簽章段改寫法不能繞過。保留到權杖的 `exp` 加時鐘容許值之後由背景工作刪除。
 - 人為角色打到管理端點的每個請求查一次資料庫，不快取；查不到資料庫時請求失敗（`503`），不放行。查詢在限速之後，被限速的請求不查。機器角色不查；對稱金鑰模式下兼有人為與機器角色的權杖，打內部端點時也會查，登出後同樣回 `401 TOKEN_REVOKED`。
+
+#### 3.8.4 POST /admin/users/sign-out — 強制登出
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | PlatformAdmin, SecurityAdmin |
+
+```json
+{ "subject": "auth0|abc123", "reason": "筆電遺失" }
+```
+
+`subject` 是權杖的 `sub`（1–200 字元，區分大小寫，逐字比對），`reason` 必填（1–1000）。回 `200 { "subject", "revokedBefore" }`。缺欄或超長回 400 `VALIDATION_ERROR:subject_required`、`subject_too_long`、`reason_required`、`reason_too_long`。
+
+- 該 `subject` 的人員權杖只要 `iat` 不晚於 `revokedBefore` 加 60 秒（容許 IdP 時鐘較快），在所有副本立即失效：回 `401 TOKEN_REVOKED`，記 `TOKEN_REJECTED`／`signed_out`。沒有 `iat` 的權杖在該 `subject` 有紀錄時一律拒絕。
+- 因此強制登出後 **60 秒內重新登入仍會被拒**，請稍後再登入。
+- **對系統帳號無效**：機器角色的權杖不查這份紀錄（驗證熱路徑不增加查詢）。系統帳號外洩請在 IdP 停用或更換其憑證。
+- 只讓既有權杖失效，不停用帳號；帳號仍能向 IdP 取得新權杖，需要時在 IdP 停用。
+- 可重複呼叫；`revokedBefore` 只會往後。每次呼叫產生一筆稽核 `USER_SIGNED_OUT`（租戶 `platform`，resourceType `User`，resourceId 為 `subject`，after 為 `revokedBefore`，含原因）。
+- 紀錄在 `revokedBefore` 之後保留 365 天。與 §3.8.3 的名單在同一次資料庫往返查詢，不快取。
 
 ---
 
@@ -2113,6 +2132,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Q: SearchSecurityEvents | GET | /admin/security-events | ✅ |
 | CreateConsoleSession | POST | /console/sessions | ✅（僅管理介面伺服器端呼叫） |
 | EndConsoleSession | DELETE | /console/sessions | ✅ |
+| SignOutUser | POST | /admin/users/sign-out | ✅ |
 
 ### 5.7 Team Access
 
@@ -2146,7 +2166,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Key Lifecycle | 12 |
 | Access Policy | 3 |
 | Monitoring & Detection | 12 |
-| Audit & Compliance | 6 |
+| Audit & Compliance | 7 |
 | Team Access | 19 |
 | Data Plane (Internal) | 1 |
-| **總計** | **62** |
+| **總計** | **63** |

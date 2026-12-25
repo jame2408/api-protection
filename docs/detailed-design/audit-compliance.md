@@ -96,7 +96,8 @@ AuditAction ∈ {
   PLATFORM_SETTINGS_CHANGED,
   SECURITY_ALERT_SETTINGS_CHANGED,
   SECURITY_ALERT_ACKNOWLEDGED,
-  SECURITY_ALERT_RESOLVED
+  SECURITY_ALERT_RESOLVED,
+  USER_SIGNED_OUT
 }
 ```
 
@@ -170,6 +171,7 @@ EventToAuditEntry(envelope: EventEnvelope):
 | AlertResolved | { status: previousStatus } | { status: Resolved, resolution } | — |
 | AuditExportRequested | null | { timeFrom, timeTo, format } | — |
 | PlatformSettingsChanged | 三個設定值 | 三個設定值 | — |
+| UserSignedOut（資源為 `User`，租戶 `platform`） | null | { revokedBefore } | payload.reason |
 
 偵測規則、平台設定、停用或重新開放的無主 scope 不屬於任何租戶，歸 `platform`。快照採欄位白名單，聯絡人 email 不進快照。
 

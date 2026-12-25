@@ -75,6 +75,7 @@ public static class InfrastructureModule
         services.AddScoped<IPlatformSettingsReader, PlatformSettingsRepository>();
         services.AddScoped<RevokedTokenStore>();
         services.AddScoped<IRevokedTokens>(sp => sp.GetRequiredService<RevokedTokenStore>());
+        services.AddScoped<IUserSignOutRepository, UserSignOutRepository>();
         services.AddScoped<SignatureNonceStore>();
         services.AddScoped<ISignatureNonceStore>(sp => sp.GetRequiredService<SignatureNonceStore>());
         services.AddScoped<ITeamRepository, TeamRepository>();

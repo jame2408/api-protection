@@ -228,6 +228,12 @@ internal static class AuditEventRules
                 Before = payload => Pick(payload.GetProperty("before"), AlertSettingAttributes),
                 After = payload => Pick(payload.GetProperty("after"), AlertSettingAttributes),
             },
+            ["UserSignedOut"] = new(AuditActions.UserSignedOut)
+            {
+                After = payload => Pick(payload, ["revokedBefore"]),
+                HasReason = true,
+                PayloadResource = ("User", "subject"),
+            },
             ["SecurityEventAlertAcknowledged"] = new(AuditActions.SecurityAlertAcknowledged)
             {
                 Before = _ => Status("Open"),

@@ -46,6 +46,7 @@ public static class AuditActions
     public const string SecurityAlertSettingsChanged = "SECURITY_ALERT_SETTINGS_CHANGED";
     public const string SecurityAlertAcknowledged = "SECURITY_ALERT_ACKNOWLEDGED";
     public const string SecurityAlertResolved = "SECURITY_ALERT_RESOLVED";
+    public const string UserSignedOut = "USER_SIGNED_OUT";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -61,5 +62,6 @@ public static class AuditActions
         DetectionRuleCreated, DetectionRuleUpdated, DetectionRuleToggled, AlertAcknowledged, AlertResolved,
         AuditExportRequested, PlatformSettingsChanged,
         SecurityAlertSettingsChanged, SecurityAlertAcknowledged, SecurityAlertResolved,
+        UserSignedOut,
     };
 }
