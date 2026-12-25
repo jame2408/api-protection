@@ -184,18 +184,23 @@ mint() {
     printf '%s.%s.%s' "$header" "$payload" "$signature"
 }
 
+# 啟用 api-tls 之後改成 https 與測試 CA。
+API_URL=http://apikeymgmt-api:8080
+CA_OPTS=""
+
 # api <method> <path> <token> [body]
 api() {
-    kc exec k-client -- curl -sS --fail-with-body -m 10 -X "$1" "http://apikeymgmt-api:8080$2" \
+    # shellcheck disable=SC2086
+    kc exec k-client -- curl -sS --fail-with-body -m 10 $CA_OPTS -X "$1" "$API_URL$2" \
         -H "Authorization: Bearer $3" -H 'Content-Type: application/json' ${4:+-d "$4"}
 }
 
-# create_key <name> <有效秒數>：回應 JSON
+# create_key <name> <有效秒數> [scope]：回應 JSON
 create_key() {
     local expires
     expires=$(python3 -I -c 'import datetime,sys; print((datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(seconds=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$2")
     api POST "/api/v1/tenants/$TENANT/consumers/$CONSUMER/keys" "$(mint PlatformAdmin)" \
-        "{\"name\":\"$1\",\"environment\":\"Sandbox\",\"scopes\":[\"orders:read\"],\"expiresAt\":\"$expires\"}"
+        "{\"name\":\"$1\",\"environment\":\"Sandbox\",\"scopes\":[\"${3:-orders:read}\"],\"expiresAt\":\"$expires\"}"
 }
 
 seed() {
@@ -544,7 +549,154 @@ wait_old_pods() {
     die "舊的 Pod 沒有結束"
 }
 
-# 放在最後：啟用後叢集就停在 https。
+# ---- 更換 pepper ----
+
+fingerprint() { printf '%s' "$1" | openssl dgst -sha256 | awk '{print $NF}'; }
+secret_data() { kc get secret apikeymgmt-api -o jsonpath='{.data}'; }
+api_pod_ids() {
+    kc get pods -l "$API_PODS" -o jsonpath='{.items[*].metadata.uid}/{.items[*].status.containerStatuses[0].restartCount}'
+}
+
+# new_canary <名稱>：建一把 ops:canary 金鑰，印出回應 JSON。
+new_canary() { create_key "$1" 86400 ops:canary; }
+
+# validate_raw <金鑰> <scope>：回 valid 或錯誤回應
+validate_raw() {
+    local reply
+    reply=$(printf '{"apiKey":"%s","sourceIp":"192.0.2.1","requestedScope":"%s"}' "$1" "$2" \
+        | kc exec -i k-client -- sh -c 'curl -sS -m 5 '"$CA_OPTS"' -X POST '"$API_URL"'/api/internal/v1/validate-key \
+            -H "Authorization: Bearer $(cat /tmp/token)" -H "Content-Type: application/json" -d @-')
+    [[ "$reply" == *'"valid":true'* ]] && echo valid || echo "$reply"
+}
+
+# rotate <舊指紋的來源值> <新指紋的來源值> <貼上的新 pepper> <canary>：像操作者一樣執行腳本，輸入從 stdin 餵。
+rotate() {
+    local token
+    token=$(mint KeyValidator)
+    printf '%s\n' "$token" >> "$WORKDIR/secrets-in-use"
+    printf '%s\n' "$4" >> "$WORKDIR/secrets-in-use"
+    printf '%s\n' "$3" "$4" "$token" \
+        | KUBECONFIG="$KUBECONFIG_FILE" PATH="$WORKDIR/shim:$PATH" \
+            bash deploy/k8s/rotate-pepper.sh "$(fingerprint "$1")" "$(fingerprint "$2")" 2>&1
+}
+
+# 記下腳本傳給 curl 的參數：同一台機器的 ps 看得到的就是這些。
+install_curl_shim() {
+    mkdir -p "$WORKDIR/shim"
+    printf '%s\n' '#!/bin/sh' "printf '%s\\n' \"\$@\" >> '$WORKDIR/curl.argv'" "exec '$(command -v curl)' \"\$@\"" \
+        > "$WORKDIR/shim/curl"
+    chmod +x "$WORKDIR/shim/curl"
+    : > "$WORKDIR/curl.argv"
+    : > "$WORKDIR/secrets-in-use"
+}
+
+assert_no_secret_in_argv() {
+    [[ -s "$WORKDIR/curl.argv" ]] || die "沒有記到 curl 的參數"
+    if grep -qFf "$WORKDIR/secrets-in-use" "$WORKDIR/curl.argv"; then
+        die "curl 的參數出現權杖或 canary 金鑰"
+    fi
+    echo "curl 的參數不含權杖與 canary 金鑰"
+}
+
+# expect_abort <情境> <應出現的訊息> <rotate 參數...>：中止、Secret 不變、正式 Pod 沒動。
+expect_abort() {
+    local label="$1" message="$2" secret pods output
+    shift 2
+    secret=$(secret_data)
+    pods=$(api_pod_ids)
+    if output=$(rotate "$@"); then
+        die "${label}：應該中止卻成功了"
+    fi
+    printf '%s\n' "--- ${label}" "$output"
+    [[ "$output" == *"$message"* ]] || die "${label}：訊息裡沒有「${message}」"
+    [[ "$(secret_data)" == "$secret" ]] || die "${label}：Secret 被改了"
+    [[ "$(api_pod_ids)" == "$pods" ]] || die "${label}：正式的 Pod 被重啟"
+    echo "${label}：中止，Secret 不變，API Pod 沒有重啟"
+}
+
+pepper_usage() { api GET /api/v1/admin/pepper-usage "$(mint PlatformAdmin)"; }
+
+usable_bearer_keys() {
+    psql_super "SELECT count(*) FROM \"ApiKeys\" WHERE \"CredentialType\"='Bearer' AND \"Status\" NOT IN ('Revoked','Expired') AND \"ExpiresAt\" > now()"
+}
+
+# rotate_successfully <舊 pepper> <新 pepper> <canary>：成功、新金鑰用新 pepper、pepper-usage 正確。
+rotate_successfully() {
+    local output old_keys usage raw
+    old_keys=$(usable_bearer_keys)
+    output=$(rotate "$1" "$2" "$2" "$3") || { echo "$output"; die "更換沒有成功"; }
+    echo "$output"
+    [[ "$output" == *完成。* ]] || die "沒有印出完成"
+    wait_rollouts
+    wait_old_pods
+    [[ "$(validate_raw "$3" ops:canary)" == valid ]] || die "更換後舊金鑰不能用"
+    raw=$(create_key "after-rotate-$(date +%s)" 86400 | json rawKey)
+    [[ "$(validate_raw "$raw" orders:read)" == valid ]] || die "新金鑰不能用"
+    usage=$(pepper_usage)
+    echo "pepper-usage: $usage"
+    [[ "$usage" == *'"previousPepperConfigured":true'* && "$usage" == *"\"keysNotOnCurrentPepper\":${old_keys},"* ]] \
+        || die "pepper-usage 應回報 ${old_keys} 把舊金鑰"
+}
+
+check_rotate_pepper() {
+    say "更換 pepper：rotate-pepper.sh"
+    load_env secrets.env
+    load_env state.env
+    install_curl_shim
+    local new_pepper canary revoked revoked_id load_pid
+    new_pepper=$(openssl rand -base64 32)
+    canary=$(new_canary "canary-$(date +%s)" | json rawKey)
+    [[ "$(validate_raw "$canary" ops:canary)" == valid ]] || die "canary 金鑰不能用"
+
+    expect_abort "舊指紋給錯" "的指紋和你給的不同" "$new_pepper" "$new_pepper-x" "$new_pepper" "$canary"
+    expect_abort "新指紋給錯" "新的 pepper 的指紋和你給的不同" "$PEPPER" "$PEPPER-x" "$new_pepper" "$canary"
+    kc patch secret apikeymgmt-api --type json -p '[{"op":"remove","path":"/data/ApiKeyHashing__Pepper"}]'
+    expect_abort "Secret 沒有這個鍵" "是空的" "$PEPPER" "$new_pepper" "$new_pepper" "$canary"
+    kc patch secret apikeymgmt-api --type merge -p "{\"stringData\":{\"ApiKeyHashing__Pepper\":\"$PEPPER\"}}"
+
+    revoked=$(new_canary "canary-revoked-$(date +%s)")
+    revoked_id=$(echo "$revoked" | json keyId)
+    api POST "/api/v1/tenants/$TENANT/keys/$revoked_id/revoke" "$(mint PlatformAdmin)" '{"reason":"verify"}' >/dev/null
+    expect_abort "寫入後驗證失敗（canary 已撤銷）" "已把 Secret 改回只有舊的 pepper" \
+        "$PEPPER" "$new_pepper" "$new_pepper" "$(echo "$revoked" | json rawKey)"
+
+    say "正常更換：期間持續用舊金鑰呼叫 validate-key"
+    kc exec k-client -- sh /tmp/load-validate.sh /tmp/token /tmp/body > "$WORKDIR/load-rotate.log" 2>&1 &
+    load_pid=$!
+    sleep 5
+    rotate_successfully "$PEPPER" "$new_pepper" "$canary"
+    kc exec k-client -- touch /tmp/stop
+    wait "$load_pid"
+    grep -m10 '^FAIL' "$WORKDIR/load-rotate.log" || true
+    grep -E '^(new-connection|keep-alive|web) ' "$WORKDIR/load-rotate.log"
+    [[ "$(grep -cE '^(new-connection|keep-alive|web) ok=[1-9][0-9]* fail=0$' "$WORKDIR/load-rotate.log")" == 5 ]] \
+        || die "更換期間有請求失敗（$WORKDIR/load-rotate.log）"
+    assert_no_secret_in_argv
+    printf 'PEPPER=%s\n' "$new_pepper" >> "$WORKDIR/secrets.env"
+}
+
+# 放在 check_api_tls 之後：API 只聽 https 時腳本也要能跑。
+check_rotate_pepper_tls() {
+    say "api-tls 啟用時更換 pepper"
+    load_env secrets.env
+    load_env state.env
+    install_curl_shim
+    API_URL=https://apikeymgmt-api:8080
+    CA_OPTS="--cacert /tmp/ca.crt"
+    # SOP-05 步驟 5：上一輪的舊 pepper 移除後才能再換。
+    kc patch secret apikeymgmt-api --type json -p '[{"op":"remove","path":"/data/ApiKeyHashing__PreviousPepper"}]'
+    kc rollout restart deployment/apikeymgmt-api
+    wait_rollouts
+    wait_old_pods
+    local new_pepper canary
+    new_pepper=$(openssl rand -base64 32)
+    canary=$(new_canary "canary-tls-$(date +%s)" | json rawKey)
+    [[ "$(validate_raw "$canary" ops:canary)" == valid ]] || die "canary 金鑰不能用"
+    rotate_successfully "$PEPPER" "$new_pepper" "$canary"
+    assert_no_secret_in_argv
+}
+
+# 啟用後叢集就停在 https。
 check_api_tls() {
     say "api-tls component：API 改提供 https"
     mkdir -p "$WORKDIR/tls"
@@ -620,7 +772,7 @@ delete_cluster() {
     say "刪除叢集 $CLUSTER"
     "$KIND" delete cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG_FILE"
     rm -f "$WORKDIR/owned" "$WORKDIR/secrets.env"
-    rm -rf "$WORKDIR/tls"
+    rm -rf "$WORKDIR/tls" "$WORKDIR/shim" "$WORKDIR/secrets-in-use" "$WORKDIR/curl.argv"
 }
 
 mkdir -p "$WORKDIR"
@@ -649,5 +801,7 @@ check_probes
 check_rolling_update
 check_pdb
 check_takeover
+check_rotate_pepper
 check_api_tls
+check_rotate_pepper_tls
 say "全部通過"

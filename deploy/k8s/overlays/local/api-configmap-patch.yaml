@@ -5,6 +5,8 @@ metadata:
 data:
   ScopeRegistry__Scopes__0: "orders:read"
   ScopeRegistry__Scopes__1: "orders:write"
+  # rotate-pepper.sh 用它驗證 canary 金鑰（docs/sop/sop-01-first-deployment.md）。
+  ScopeRegistry__Scopes__2: "ops:canary"
   # 驗證腳本用 bearer 金鑰；正式環境用預設值 true。
   ScopeRegistry__RequireSignatureByDefault: "false"
   # 驗證腳本要在幾秒內看到到期掃描的結果。

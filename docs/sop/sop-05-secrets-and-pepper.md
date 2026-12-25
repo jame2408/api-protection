@@ -59,129 +59,15 @@
 - [ ] 已通知所有租戶管理員，並約定完成期限。
 
 1. **產生新的 pepper** 並完成雙重保存，照「產生 pepper」步驟 1 至 3。**舊的副本留著，不要覆蓋。**
-2. **同時設定新舊兩個，驗證後才重啟。** 把下面存成 `rotate-pepper.sh`。它會自己核對兩個值，寫入後先起一個**不收流量**的 Pod，確認舊的 canary 金鑰仍可用，才重啟正式的 Pod。重啟之前任何一步不對都會中止，並把 Secret 改回原狀。
-
-   ```bash
-   #!/usr/bin/env bash
-   # 更換 pepper：檢查 → 寫入新舊兩個值 → 在不收流量的 Pod 上驗證 → 全部重啟。
-   # 重啟之前任何一步失敗都會把 Secret 改回原狀。
-   # 用法：bash rotate-pepper.sh <舊 pepper 的指紋> <新 pepper 的指紋>
-   set -euo pipefail
-   NS=apikeymgmt SECRET=apikeymgmt-api CHECK=apikeymgmt-pepper-check
-   old_fp=${1:-} new_fp=${2:-} patched=no forward='' tmp=$(mktemp -d)
-
-   stop() { echo "中止：$*" >&2; exit 1; }
-   k() { kubectl -n "$NS" "$@"; }
-   b64() { printf '%s' "$1" | openssl base64 -A; }
-   fingerprint() { printf '%s' "$1" | openssl dgst -sha256 | awk '{print $NF}'; }
-   secret_value() { k get secret "$SECRET" -o jsonpath="{.data.$1}" | openssl base64 -d -A; }
-   write_secret() {  # <pepper> <previous 的 JSON 值>
-       printf '{"data":{"ApiKeyHashing__Pepper":"%s","ApiKeyHashing__PreviousPepper":%s}}' "$(b64 "$1")" "$2" \
-           | k patch secret "$SECRET" --type merge --patch-file /dev/stdin >/dev/null
-   }
-   check() {  # <名稱> <值> <指紋>：不靠人眼比對
-       [ -n "$2" ] || stop "$1 是空的（檢查 kubectl 的 context、namespace 與鍵名）"
-       [[ "$2" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] || stop "$1 不是 Base64"
-       [ "$(printf '%s' "$2" | openssl base64 -d -A | wc -c)" -ge 32 ] || stop "$1 解碼後不到 32 bytes"
-       [ "$(fingerprint "$2")" = "$3" ] || stop "$1 的指紋和你給的不同"
-   }
-   finish() {
-       local result=$?
-       trap - EXIT
-       [ -z "$forward" ] || kill "$forward" 2>/dev/null || true
-       k delete pod "$CHECK" --ignore-not-found --wait=false >/dev/null 2>&1 || true
-       if [ "$patched" = yes ]; then
-           if write_secret "$old" null; then
-               echo "已把 Secret 改回只有舊的 pepper；執行中的 Pod 沒有動過。" >&2
-           else
-               echo "改回 Secret 失敗！在改回之前不要重啟任何 API Pod，立刻找平台維運。" >&2
-           fi
-       fi
-       rm -rf "$tmp"
-       exit "$result"
-   }
-   trap finish EXIT
-   trap 'exit 130' INT TERM
-
-   [[ "$old_fp" =~ ^[0-9a-f]{64}$ && "$new_fp" =~ ^[0-9a-f]{64}$ ]] || stop "要給舊、新兩個指紋（各 64 個十六進位字元）"
-   [ "$old_fp" != "$new_fp" ] || stop "新舊指紋相同"
-   echo "叢集：$(kubectl config current-context)"
-
-   # 1. 目前的狀態
-   old=$(secret_value ApiKeyHashing__Pepper)
-   previous=$(secret_value ApiKeyHashing__PreviousPepper)
-   if [ -n "$previous" ]; then
-       # 外部工具已同步，或上次中斷：兩個值都對就接著驗證，不寫入。
-       check "Secret 裡的新 pepper" "$old" "$new_fp"
-       check "Secret 裡的舊 pepper" "$previous" "$old_fp"
-   else
-       check "Secret 裡的舊 pepper" "$old" "$old_fp"
-       owner=$(k get secret "$SECRET" -o jsonpath='{.metadata.ownerReferences[*].kind}')
-       [ -z "$owner" ] || stop "這個 Secret 由外部工具管理。到工具裡設定兩個鍵，同步後再執行一次"
-       read -rsp "貼上新的 pepper：" new; echo
-       check "新的 pepper" "$new" "$new_fp"
-   fi
-   read -rsp "貼上目前的 canary 金鑰：" canary; echo
-   read -rsp "貼上 KeyValidator 的權杖：" token; echo
-   [ -n "$canary" ] && [ -n "$token" ] || stop "canary 金鑰與權杖都要有"
-
-   # 2. 寫入兩個值。執行中的 Pod 不受影響，重啟才會讀到。
-   if [ -z "$previous" ]; then
-       patched=yes
-       write_secret "$new" "\"$(b64 "$old")\""
-   fi
-
-   # 3. 用同樣的設定起一個不收流量的 Pod（標籤不同，Service 不會選到它），確認舊金鑰仍可用。
-   k get deployment apikeymgmt-api -o json | python3 -c '
-   import json, sys
-   spec = json.load(sys.stdin)["spec"]["template"]["spec"]
-   spec["restartPolicy"] = "Never"
-   api = next(c for c in spec["containers"] if c["name"] == "api")
-   api["env"] = [e for e in api.get("env", []) if e["name"] != "BackgroundJobs__Enabled"]
-   api["env"].append({"name": "BackgroundJobs__Enabled", "value": "false"})
-   labels = {"app.kubernetes.io/name": "apikeymgmt", "app.kubernetes.io/component": "pepper-check"}
-   print(json.dumps({"apiVersion": "v1", "kind": "Pod",
-                     "metadata": {"name": sys.argv[1], "labels": labels}, "spec": spec}))' "$CHECK" \
-       | k create -f - >/dev/null
-   k wait --for=condition=Ready "pod/$CHECK" --timeout=5m >/dev/null || {
-       k get pod "$CHECK" >&2 || true
-       k logs "$CHECK" --tail=20 >&2 || true  # 等一下就會刪掉這個 Pod，先印出來
-       stop "檢查用的 Pod 沒有就緒，原因看上面的日誌"
-   }
-   # 埠由系統挑：固定的埠若被別的 port-forward 占用，會驗到別的 Pod 而誤判成功。
-   kubectl -n "$NS" port-forward "pod/$CHECK" :8080 >"$tmp/forward" 2>&1 &
-   forward=$!
-   port=''
-   for _ in $(seq 1 30); do
-       port=$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\).*/\1/p' "$tmp/forward")
-       [ -z "$port" ] || break
-       sleep 1
-   done
-   [ -n "$port" ] || stop "port-forward 沒有成功：$(cat "$tmp/forward")"
-   url="http://127.0.0.1:$port"
-   k get configmap apikeymgmt-api-ca -o jsonpath='{.data.ca\.crt}' >"$tmp/ca.crt" 2>/dev/null || true
-   [ ! -s "$tmp/ca.crt" ] || url="https://apikeymgmt-api:8080"
-   reply=$(curl -sS --retry 10 --retry-delay 1 --retry-all-errors -m 15 \
-       $([ ! -s "$tmp/ca.crt" ] || echo --cacert "$tmp/ca.crt" --connect-to "apikeymgmt-api:8080:127.0.0.1:$port") \
-       -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-       -d "{\"apiKey\":\"$canary\",\"sourceIp\":\"192.0.2.1\",\"requestedScope\":\"ops:canary\"}" \
-       "$url/api/internal/v1/validate-key") || stop "連不到檢查用的 Pod"
-   [[ "$reply" == *'"valid":true'* ]] || stop "舊的 canary 金鑰驗證沒有通過：${reply:-（空的回應，多半是權杖不對）}"
-   echo "檢查用的 Pod 接受舊的 canary 金鑰。"
-
-   # 4. 全部重啟。從這裡開始不再改回：兩個值都在，新舊金鑰都能用。
-   patched=no
-   k rollout restart deployment/apikeymgmt-api || stop "沒有重啟成功。不要改 Secret，直接重新執行 rollout restart"
-   k rollout status deployment/apikeymgmt-api --timeout=10m \
-       || stop "重啟沒有完成。不要改 Secret；查明原因後重新執行 rollout restart"
-   echo "完成。"
-   ```
+2. **同時設定新舊兩個，驗證後才重啟。** 用版本庫裡的 [`rotate-pepper.sh`](../../deploy/k8s/rotate-pepper.sh)，在版本庫根目錄執行。它會自己核對兩個值，寫入後先起一個**不收流量**的 Pod，確認舊的 canary 金鑰仍可用，才重啟正式的 Pod。重啟之前任何一步不對都會中止，並把 Secret 改回原狀。工作機需要 `kubectl`、`openssl`、`curl`、`python3`。
 
    先準備好：兩個指紋（舊的抄自上次紀錄，新的來自步驟 1）、新的 pepper、目前的 canary 金鑰、`KeyValidator` 的權杖（[SOP-01](sop-01-first-deployment.md) 步驟 18 的 `TOKEN`）。執行：
 
    ```bash
-   bash rotate-pepper.sh <舊 pepper 的指紋> <新 pepper 的指紋>
+   bash deploy/k8s/rotate-pepper.sh <舊 pepper 的指紋> <新 pepper 的指紋>
    ```
+
+   腳本依序詢問新的 pepper、canary 金鑰與權杖，貼上時畫面不顯示；這些值不會出現在任何指令的參數上。
 
    **執行期間，請大家不要建立或輪替金鑰**：還沒重啟的副本不認得用新 pepper 建立的金鑰。檢查用的 Pod 會多用一份資料庫連線，和滾動更新時一樣。
 
