@@ -201,11 +201,13 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
             .SqlQuery<string>(
                 $"""
                  SELECT concat_ws(',', "MaxGracePeriodDays", "ManagementRequestsPerMinute",
-                     "HeavyOperationsPerMinute", "AnonymousRequestsPerMinute") AS "Value"
+                     "HeavyOperationsPerMinute", "AnonymousRequestsPerMinute", "MaxKeyValidityDaysProduction",
+                     "MaxKeyValidityDaysSandbox", "KeyExpiryNoticeDays", "UnusedKeyNoticeDays",
+                     "SuspendUnusedKeys") AS "Value"
                  FROM "PlatformSettings"
                  """)
             .SingleAsync();
-        saved.Should().Be("14,300,30,60");
+        saved.Should().Be("14,300,30,60,365,365,30,90,f");
     }
 
     [Fact]

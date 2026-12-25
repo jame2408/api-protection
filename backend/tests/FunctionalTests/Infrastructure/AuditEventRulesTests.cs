@@ -207,6 +207,11 @@ public class AuditEventRulesTests
                 managementRequestsPerMinute = 300,
                 heavyOperationsPerMinute = 30,
                 anonymousRequestsPerMinute = 60,
+                maxKeyValidityDaysProduction = 365,
+                maxKeyValidityDaysSandbox = 30,
+                keyExpiryNoticeDays = 14,
+                unusedKeyNoticeDays = 0,
+                suspendUnusedKeys = false,
                 secret = "no"
             },
             after = new
@@ -215,6 +220,11 @@ public class AuditEventRulesTests
                 managementRequestsPerMinute = 600,
                 heavyOperationsPerMinute = 40,
                 anonymousRequestsPerMinute = 90,
+                maxKeyValidityDaysProduction = 90,
+                maxKeyValidityDaysSandbox = 30,
+                keyExpiryNoticeDays = 14,
+                unusedKeyNoticeDays = 0,
+                suspendUnusedKeys = true,
                 secret = "no"
             },
         });
@@ -222,9 +232,9 @@ public class AuditEventRulesTests
         var entry = entries.Should().ContainSingle().Subject;
         entry.Action.Should().Be("PLATFORM_SETTINGS_CHANGED");
         SameJson(entry.SnapshotBefore,
-            """{"maxGracePeriodDays":7,"managementRequestsPerMinute":300,"heavyOperationsPerMinute":30,"anonymousRequestsPerMinute":60}""");
+            """{"maxGracePeriodDays":7,"managementRequestsPerMinute":300,"heavyOperationsPerMinute":30,"anonymousRequestsPerMinute":60,"maxKeyValidityDaysProduction":365,"maxKeyValidityDaysSandbox":30,"keyExpiryNoticeDays":14,"unusedKeyNoticeDays":0,"suspendUnusedKeys":false}""");
         SameJson(entry.SnapshotAfter,
-            """{"maxGracePeriodDays":30,"managementRequestsPerMinute":600,"heavyOperationsPerMinute":40,"anonymousRequestsPerMinute":90}""");
+            """{"maxGracePeriodDays":30,"managementRequestsPerMinute":600,"heavyOperationsPerMinute":40,"anonymousRequestsPerMinute":90,"maxKeyValidityDaysProduction":90,"maxKeyValidityDaysSandbox":30,"keyExpiryNoticeDays":14,"unusedKeyNoticeDays":0,"suspendUnusedKeys":true}""");
     }
 
     [Fact]

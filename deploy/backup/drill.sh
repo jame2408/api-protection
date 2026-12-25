@@ -111,7 +111,7 @@ call POST "$tenant/keys/$key_id/revoke" '{"reason":"before backup"}' >/dev/null
 new_key suspended; suspended=$raw_key; suspended_id=$key_id
 call POST "$tenant/keys/$key_id/suspend" '{"reason":"before backup"}' >/dev/null
 new_key late; late=$raw_key; late_id=$key_id
-settings='{"maxGracePeriodDays":3,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90,"managementRequestsPerMinute":300,"heavyOperationsPerMinute":30,"anonymousRequestsPerMinute":60,"version":"0"}'
+settings='{"maxGracePeriodDays":3,"suspendedTenantBlocksKeys":true,"securityEventRetentionDays":90,"managementRequestsPerMinute":300,"heavyOperationsPerMinute":30,"anonymousRequestsPerMinute":60,"maxKeyValidityDaysProduction":365,"maxKeyValidityDaysSandbox":365,"keyExpiryNoticeDays":30,"unusedKeyNoticeDays":90,"suspendUnusedKeys":false,"version":"0"}'
 call PUT /api/v1/admin/settings "$settings" >/dev/null
 wait_audited KEY_SUSPENDED "$suspended_id"
 check "備份前可用" true "$(validate "$canary")"

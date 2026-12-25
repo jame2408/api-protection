@@ -324,6 +324,11 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
             managementRequestsPerMinute = 300,
             heavyOperationsPerMinute = 30,
             anonymousRequestsPerMinute = 10,
+            maxKeyValidityDaysProduction = 365,
+            maxKeyValidityDaysSandbox = 365,
+            keyExpiryNoticeDays = 30,
+            unusedKeyNoticeDays = 90,
+            suspendUnusedKeys = false,
             version = "0",
         });
         saved.StatusCode.Should().Be(HttpStatusCode.OK);

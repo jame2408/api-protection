@@ -40,7 +40,9 @@ internal static class AuditEventRules
     private static readonly string[] SettingAttributes =
     [
         "maxGracePeriodDays", "suspendedTenantBlocksKeys", "securityEventRetentionDays",
-        "managementRequestsPerMinute", "heavyOperationsPerMinute", "anonymousRequestsPerMinute"
+        "managementRequestsPerMinute", "heavyOperationsPerMinute", "anonymousRequestsPerMinute",
+        "maxKeyValidityDaysProduction", "maxKeyValidityDaysSandbox", "keyExpiryNoticeDays", "unusedKeyNoticeDays",
+        "suspendUnusedKeys"
     ];
 
     private static readonly string[] AlertSettingAttributes = ["cooldownMinutes", "rules"];

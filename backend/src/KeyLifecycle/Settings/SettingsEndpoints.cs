@@ -17,10 +17,29 @@ public static class SettingsEndpoints
         int? ManagementRequestsPerMinute,
         int? HeavyOperationsPerMinute,
         int? AnonymousRequestsPerMinute,
+        int? MaxKeyValidityDaysProduction,
+        int? MaxKeyValidityDaysSandbox,
+        int? KeyExpiryNoticeDays,
+        int? UnusedKeyNoticeDays,
+        bool? SuspendUnusedKeys,
         string? Version);
 
     public static void Map(IEndpointRouteBuilder app)
     {
+        // 建立金鑰的人要看得到上限，但不該看到其他平台設定。
+        app.MapGet(
+            "/api/v1/key-policy",
+            async (IGetKeyPolicyHandler handler, HttpContext httpContext, CancellationToken cancel) =>
+            {
+                var result = await handler.HandleAsync(cancel);
+
+                return result.IsFailure
+                    ? ApiProblem.FromFailure(result.Error, httpContext)
+                    : Results.Ok(result.Value);
+            })
+            .RequireAuthorization(policy => policy.RequireRole(
+                "PlatformAdmin", "SecurityAdmin", "TenantAdmin", "Consumer"));
+
         app.MapGet(
             Route,
             async (IGetSettingsHandler handler, HttpContext httpContext, CancellationToken cancel) =>
@@ -48,6 +67,11 @@ public static class SettingsEndpoints
                     request.ManagementRequestsPerMinute,
                     request.HeavyOperationsPerMinute,
                     request.AnonymousRequestsPerMinute,
+                    request.MaxKeyValidityDaysProduction,
+                    request.MaxKeyValidityDaysSandbox,
+                    request.KeyExpiryNoticeDays,
+                    request.UnusedKeyNoticeDays,
+                    request.SuspendUnusedKeys,
                     request.Version,
                     Actor.FromClaims(httpContext.User));
 

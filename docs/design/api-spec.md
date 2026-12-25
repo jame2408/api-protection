@@ -601,7 +601,7 @@ JWT Claims：
 | KEY_LIMIT_EXCEEDED | 409 | 同 Consumer + Environment 下 Active 金鑰數達上限 |
 | KEY_NAME_DUPLICATE | 409 | 同 Consumer + Environment 下名稱重複 |
 | SCOPE_NOT_FOUND | 422 | Scope 不存在於 Registry |
-| EXPIRES_AT_EXCEEDS_MAX | 422 | 超過最大允許有效期 |
+| EXPIRES_AT_EXCEEDS_MAX | 422 | 超過該環境的最長效期（§3.7 `maxKeyValidityDays*`） |
 | VALIDATION_ERROR:public_key_invalid | 400 | `Signature` 未附公鑰，或不是 P-256 SPKI PEM（回應與日誌不含輸入內容） |
 | VALIDATION_ERROR:public_key_unexpected | 400 | `Bearer` 金鑰帶了 `publicKey` |
 | SIGNATURE_REQUIRED_BY_SCOPE | 422 | 要求 `Bearer` 但 scope 需要簽章 |
@@ -1753,6 +1753,8 @@ JWT Claims：
 ```json
 { "maxGracePeriodDays": 7, "suspendedTenantBlocksKeys": true, "securityEventRetentionDays": 90,
   "managementRequestsPerMinute": 300, "heavyOperationsPerMinute": 30, "anonymousRequestsPerMinute": 60,
+  "maxKeyValidityDaysProduction": 365, "maxKeyValidityDaysSandbox": 365, "keyExpiryNoticeDays": 30,
+  "unusedKeyNoticeDays": 90, "suspendUnusedKeys": false,
   "version": "123", "updatedAt": null, "updatedBy": null }
 ```
 
@@ -1764,9 +1766,26 @@ JWT Claims：
 | managementRequestsPerMinute | 300 | 60–10000 | 每個登入者每分鐘的管理 API 請求數（§2.8） |
 | heavyOperationsPerMinute | 30 | 5–1000 | 每個登入者每分鐘的較重操作數（§2.8） |
 | anonymousRequestsPerMinute | 60 | 10–10000 | 每個來源每分鐘沒有有效權杖的請求數（§2.8） |
+| maxKeyValidityDaysProduction | 365 | 1–365 | 新建 Production 金鑰的最長效期；不影響既有金鑰與輪替（新金鑰沿用原到期日） |
+| maxKeyValidityDaysSandbox | 365 | 1–365 | 同上，Sandbox |
+| keyExpiryNoticeDays | 30 | 0–90 | 金鑰到期前幾天通知租戶；0 關閉 |
+| unusedKeyNoticeDays | 90 | 0 或 7–365 | 金鑰多久沒用就通知租戶；0 關閉（此時也不自動暫停） |
+| suspendUnusedKeys | false | 布林 | 通知後 14 天仍沒用就自動暫停 |
 
 PUT 整份取代，body 為上表各欄與 `version`，回傳更新後的設定。缺欄或超出範圍回 400 `VALIDATION_ERROR:settings_invalid`；`version` 不是目前值回 409 `CONFLICT`。尚未儲存過時 `version` 為 `"0"`。值沒有改變時不寫入、不產生稽核。
 變更產生稽核動作 `PLATFORM_SETTINGS_CHANGED`（租戶 `platform`，before／after 為上表各設定值）。
+
+#### GET /api/v1/key-policy — 建立金鑰時的限制
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer（機器角色 403） |
+
+```json
+{ "maxValidityDays": { "production": 365, "sandbox": 365 } }
+```
+
+供沒有權限讀平台設定的角色在建立金鑰前顯示上限；不含其他設定。
 
 ---
 

@@ -84,6 +84,7 @@ public static class KeyLifecycleModule
         services.AddScoped<IListScopesHandler, ListScopesHandler>();
         services.AddScoped<ISearchKeysHandler, SearchKeysHandler>();
         services.AddScoped<IGetSettingsHandler, GetSettingsHandler>();
+        services.AddScoped<IGetKeyPolicyHandler, GetKeyPolicyHandler>();
         services.AddScoped<IUpdateSettingsHandler, UpdateSettingsHandler>();
         return services;
     }

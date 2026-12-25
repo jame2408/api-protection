@@ -87,11 +87,13 @@ public class ApiKey : AggregateRoot<Guid>
     }
 
     /// <summary>A new key expires in the future, within the maximum validity.</summary>
-    public static Result<DateTimeOffset, Failure> RequireValidExpiry(DateTimeOffset expiresAt, DateTimeOffset now)
+    /// <param name="maxValidityDays">The platform's maximum for the key's environment.</param>
+    public static Result<DateTimeOffset, Failure> RequireValidExpiry(
+        DateTimeOffset expiresAt, DateTimeOffset now, int maxValidityDays)
     {
         if (expiresAt <= now)
             return FailureProvider.CreateFailure(ApiKeyFailureCodes.ValidationErrorExpiresAtPast);
-        if (expiresAt > now.AddDays(MaxKeyValidityDays))
+        if (expiresAt > now.AddDays(maxValidityDays))
             return FailureProvider.CreateFailure(ApiKeyFailureCodes.ExpiresAtExceedsMax);
 
         return expiresAt;

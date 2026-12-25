@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261225050154_AddLeakResponseAndKeyPolicies")]
+    [Migration("20261225051637_AddLeakResponseAndKeyPolicies")]
     partial class AddLeakResponseAndKeyPolicies
     {
         /// <inheritdoc />
@@ -609,17 +609,32 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<int>("HeavyOperationsPerMinute")
                         .HasColumnType("integer");
 
+                    b.Property<int>("KeyExpiryNoticeDays")
+                        .HasColumnType("integer");
+
                     b.Property<int>("ManagementRequestsPerMinute")
                         .HasColumnType("integer");
 
                     b.Property<int>("MaxGracePeriodDays")
                         .HasColumnType("integer");
 
+                    b.Property<int>("MaxKeyValidityDaysProduction")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MaxKeyValidityDaysSandbox")
+                        .HasColumnType("integer");
+
                     b.Property<int>("SecurityEventRetentionDays")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("SuspendUnusedKeys")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("SuspendedTenantBlocksKeys")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("UnusedKeyNoticeDays")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

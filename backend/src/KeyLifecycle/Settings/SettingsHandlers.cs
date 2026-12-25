@@ -19,6 +19,11 @@ public record SettingsView(
     int ManagementRequestsPerMinute,
     int HeavyOperationsPerMinute,
     int AnonymousRequestsPerMinute,
+    int MaxKeyValidityDaysProduction,
+    int MaxKeyValidityDaysSandbox,
+    int KeyExpiryNoticeDays,
+    int UnusedKeyNoticeDays,
+    bool SuspendUnusedKeys,
     string Version,
     DateTimeOffset? UpdatedAt,
     string? UpdatedBy)
@@ -30,6 +35,11 @@ public record SettingsView(
         settings.ManagementRequestsPerMinute,
         settings.HeavyOperationsPerMinute,
         settings.AnonymousRequestsPerMinute,
+        settings.MaxKeyValidityDaysProduction,
+        settings.MaxKeyValidityDaysSandbox,
+        settings.KeyExpiryNoticeDays,
+        settings.UnusedKeyNoticeDays,
+        settings.SuspendUnusedKeys,
         settings.Version.ToString(CultureInfo.InvariantCulture),
         settings.UpdatedAt,
         settings.UpdatedBy);
@@ -54,6 +64,11 @@ public record UpdateSettingsCommand(
     int? ManagementRequestsPerMinute,
     int? HeavyOperationsPerMinute,
     int? AnonymousRequestsPerMinute,
+    int? MaxKeyValidityDaysProduction,
+    int? MaxKeyValidityDaysSandbox,
+    int? KeyExpiryNoticeDays,
+    int? UnusedKeyNoticeDays,
+    bool? SuspendUnusedKeys,
     string? Version,
     Actor UpdatedBy);
 
@@ -73,13 +88,18 @@ public class UpdateSettingsHandler(IPlatformSettingsRepository repository, TimeP
             {
                 MaxGracePeriodDays: { } maxGrace, SuspendedTenantBlocksKeys: { } blocks,
                 SecurityEventRetentionDays: { } retention, ManagementRequestsPerMinute: { } management,
-                HeavyOperationsPerMinute: { } heavy, AnonymousRequestsPerMinute: { } anonymous, Version: { } version
+                HeavyOperationsPerMinute: { } heavy, AnonymousRequestsPerMinute: { } anonymous,
+                MaxKeyValidityDaysProduction: { } production, MaxKeyValidityDaysSandbox: { } sandbox,
+                KeyExpiryNoticeDays: { } expiryNotice, UnusedKeyNoticeDays: { } unusedNotice,
+                SuspendUnusedKeys: { } suspendUnused, Version: { } version
             })
         {
             return FailureProvider.CreateFailure(SettingsFailureCodes.ValidationErrorSettingsInvalid);
         }
 
-        var values = new PlatformSettingsSnapshot(maxGrace, blocks, retention, management, heavy, anonymous);
+        var values = new PlatformSettingsSnapshot(
+            maxGrace, blocks, retention, management, heavy, anonymous,
+            production, sandbox, expiryNotice, unusedNotice, suspendUnused);
         if (!PlatformSettings.IsValid(values))
             return FailureProvider.CreateFailure(SettingsFailureCodes.ValidationErrorSettingsInvalid);
 
@@ -97,5 +117,26 @@ public class UpdateSettingsHandler(IPlatformSettingsRepository repository, TimeP
         }
 
         return SettingsView.From(settings);
+    }
+}
+
+public record KeyValidityDays(int Production, int Sandbox);
+
+/// <summary>What anyone creating a key needs to know, and no other setting.</summary>
+public record KeyPolicyView(KeyValidityDays MaxValidityDays);
+
+public interface IGetKeyPolicyHandler
+{
+    Task<Result<KeyPolicyView, Failure>> HandleAsync(CancellationToken cancel = default);
+}
+
+public class GetKeyPolicyHandler(IPlatformSettingsReader settings) : IGetKeyPolicyHandler
+{
+    public async Task<Result<KeyPolicyView, Failure>> HandleAsync(CancellationToken cancel = default)
+    {
+        var current = await settings.ReadAsync(cancel);
+
+        return new KeyPolicyView(
+            new KeyValidityDays(current.MaxKeyValidityDaysProduction, current.MaxKeyValidityDaysSandbox));
     }
 }

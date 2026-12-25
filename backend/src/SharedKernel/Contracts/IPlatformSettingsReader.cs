@@ -8,7 +8,12 @@ public record PlatformSettingsSnapshot(
     int SecurityEventRetentionDays,
     int ManagementRequestsPerMinute,
     int HeavyOperationsPerMinute,
-    int AnonymousRequestsPerMinute);
+    int AnonymousRequestsPerMinute,
+    int MaxKeyValidityDaysProduction,
+    int MaxKeyValidityDaysSandbox,
+    int KeyExpiryNoticeDays,
+    int UnusedKeyNoticeDays,
+    bool SuspendUnusedKeys);
 
 public interface IPlatformSettingsReader
 {
