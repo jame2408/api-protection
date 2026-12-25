@@ -5,4 +5,5 @@ misconfigurations:
   - id: KSV-01010
     statement: >-
       Matches harmless key names such as ASPNETCORE_HTTP_PORTS and certificate file paths. What it is meant to
-      find, a secret placed in a ConfigMap, is checked by scripts/configmap-secrets.py instead.
+      find is covered by scripts/configmap-secrets.py for this project's secrets: every setting a container
+      reads from a Secret, and a fixed list of the known ones.

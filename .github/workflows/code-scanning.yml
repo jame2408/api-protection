@@ -35,7 +35,8 @@ jobs:
           - language: actions
             build-mode: none
     env:
-      # A pull request reports every finding, not only those in the changed lines.
+      # A pull request reports every finding, not only those in the changed lines. An internal switch of the
+      # action: if it stops working, pull requests report less; main is always scanned in full.
       CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

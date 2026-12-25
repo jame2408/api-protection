@@ -141,6 +141,8 @@ case "$MODE" in
         filter=$(shard_filter "${2:-}")
         restore_audited
         log=$(mktemp)
+        trap 'rm -f "$log"' EXIT
+        export DOTNET_CLI_UI_LANGUAGE=en # the check below reads the summary line
         build_and_test "$filter" | tee "$log"
         # `dotnet test` succeeds when a filter matches nothing.
         if ! grep -qE 'Passed: +[1-9][0-9]*,.*FunctionalTests\.dll' "$log"; then

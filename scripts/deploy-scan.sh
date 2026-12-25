@@ -43,5 +43,6 @@ python3 "$REPO_ROOT/scripts/configmap-secrets.py" "$work"/scan/k8s/*.yaml
 echo "[deploy-scan] manifests and Dockerfiles"
 chmod -R a+rX "$work"
 # --skip-check-update: the rules built into the pinned image, so that only a version bump changes the result.
+# It logs "Falling back to embedded checks" as an error; that is expected.
 docker run --rm -v "$work:/work:ro" "$TRIVY" config /work/scan --skip-check-update \
     --ignorefile /work/k8s/.trivyignore.yaml --severity MEDIUM,HIGH,CRITICAL --exit-code 1
