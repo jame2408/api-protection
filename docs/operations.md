@@ -99,8 +99,8 @@ kubectl -n apikeymgmt create secret generic apikeymgmt-api --from-env-file=<不�
   ```
 
 base 不限制誰能連管理介面。要只收 Ingress controller 的連線，在 overlay 加
-`components: [../../components/web-ingress]`（預設 namespace `ingress-nginx`，其他 controller 用 patch 改
-`namespaceSelector`）。以 `hostNetwork` 執行的 controller 不屬於任何 namespace selector，要改用 `ipBlock` 列節點網段。
+`components: [../../components/web-ingress]`。它預設只認 namespace `ingress-nginx`，用別的 controller 時**一定要改**，否則管理介面會連不上；
+patch 見「[Ingress 需求](#ingress-需求)」。以 `hostNetwork` 執行的 controller 不屬於任何 namespace selector，要改用 `ipBlock` 列節點網段。
 
 PodDisruptionBudget 保留至少一個就緒副本；未就緒的 Pod（例如資料庫停機時）仍可驅逐，節點維護不會卡住。
 
@@ -192,14 +192,36 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
     SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Active' AND "SuccessorKeyId" IS NOT NULL;
     ```
   - 沿用版本庫開發用機密的環境會啟動失敗。換掉 pepper 會使已發出的金鑰全部失效。
-- 升到會檢查 `issuer` 與 `typ` 的版本前（設定表有 `Jwt__RequireAccessTokenType` 的版本），先確認下列幾點。不符時，新 Pod 不會就緒，或所有登入與
-  Gateway 呼叫都回 401：
-  - 接 IdP：`<Jwt__Authority>/.well-known/openid-configuration` 回應的 `issuer` 與 `Jwt__Authority` 相同，只容許結尾斜線不同。Microsoft Entra ID 見
-    「IdP 端」第 7 點。
-  - 權杖標頭的 `typ` 是 `JWT`、`at+jwt`、`application/at+jwt`，或沒有這一欄。檢查方式見 [SOP-02](sop/sop-02-identity-provider.md) 步驟 2。
-  - 對稱金鑰模式：權杖以 HS256 簽發。以前金鑰夠長時也收 HS384、HS512，現在一律拒絕。設了 `Jwt__Audience` 就會檢查 `aud`；以前設了會拒絕啟動。
-  - `SSL Mode=Require` 的 PostgreSQL 連線現在會有啟動警告，改成 `VerifyFull` 並提供 CA 檔。服務不受影響。
-  - 401 回應的 `WWW-Authenticate` 不再有 `error_description`；有程式解析它時要改。
+- 升到含 ADR-044、045、046 的版本：
+
+  **升版前**
+  - 接 IdP：`<Jwt__Authority>/.well-known/openid-configuration` 回應的 `issuer` 要與 `Jwt__Authority` 相同，只容許結尾斜線不同；否則新 Pod 不會
+    就緒。Microsoft Entra ID 見「IdP 端」第 7 點。
+  - 權杖標頭的 `typ` 要是 `JWT`、`at+jwt`、`application/at+jwt`，或沒有這一欄；否則一律 401。檢查方式見
+    [SOP-02](sop/sop-02-identity-provider.md) 步驟 2。
+  - IdP 的 ID token 要帶 `auth_time`；否則**沒有人能登入管理介面**。
+  - `NUXT_APP_ORIGIN` 是 `http://`（localhost 除外）而 cookie 為 secure 時，管理介面拒絕啟動。
+  - 管理介面現在會抓 IdP 的公鑰（metadata 的 `jwks_uri`）。它和 token 端點不同主機、而你限制了 egress 時，要一併放行。
+  - 對稱金鑰模式：權杖要以 HS256 簽發，HS384、HS512 一律拒絕。設了 `Jwt__Audience` 就會檢查 `aud`；以前設了會拒絕啟動。
+  - **超過 3 年的稽核會在新版 API 第一次啟動時就永久刪除**（預設 1095 天）。要留更久時：先備份，新版以 `BackgroundJobs__Enabled=false` 啟動，在
+    「平台設定」調高「稽核紀錄保留天數」，再移除這個設定並重啟。關閉期間事件不會送出、告警不會成立，不要關太久。
+  - 執行期帳號的授權要符合「資料庫帳號」一節。migration 靠既有授權判斷哪個帳號可以執行清除，認不出來時每天的清理會失敗。
+  - `AddOutboxUnsentIndex` 與 `AddAuditRetention` 建索引期間，`OutboxMessages` 與 `AuditEntries` 會暫停寫入。資料量大時選低流量時段。
+
+  **升版時**
+  - 滾動更新完成前不要改平台設定，也不要強制登出：舊副本不檢查強制登出，也不認得新的稽核事件，會把它們送進 `audit-domain-event_error`。
+  - 舊副本不認得第五種告警，每輪會記一次 Error，全部更新後消失。
+
+  **升版後**
+  - `PUT /api/v1/admin/settings` 新增六個必填欄位（`auditRetentionDays`、`maxKeyValidityDaysProduction`、`maxKeyValidityDaysSandbox`、
+    `keyExpiryNoticeDays`、`unusedKeyNoticeDays`、`suspendUnusedKeys`），呼叫它的程式要一起改。
+  - 安全事件的保留天數由 90 改為 185。有人改過這個設定的環境維持原值，請自行確認是否足夠。
+  - 日誌改為 JSON，依文字解析日誌的程式與告警要改，見「日誌」。
+  - 已放棄的事件不再自動刪除，`Retention:AbandonedDays` 已移除。
+  - `SSL Mode=Require` 的 PostgreSQL 連線會有啟動警告，改成 `VerifyFull` 並提供 CA 檔。服務不受影響。
+  - 401 回應的 `WWW-Authenticate` 不再有 `error_description`。
+
+  **退回舊版**：舊版不檢查強制登出，被強制登出的權杖在到期前會重新可用。退版前先確認相關帳號已在 IdP 停用。
 - 升到含 ADR-042 的版本前，先確認有沒有自動化程式會密集呼叫管理 API（每分鐘 30 次以上建立或輪替金鑰，或 300 次以上任何操作）；
   有就先讓它依 `Retry-After` 等待，或升版後立刻調高額度。`PUT /api/v1/admin/settings` 新增三個必填欄位，呼叫它的程式要一起改；
   滾動更新完成前不要改平台設定。
@@ -251,7 +273,7 @@ Bearer 金鑰會被拒），完整金鑰存在機密管理工具。還原後拿�
 docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt \
   -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt -v "<資料庫 CA 檔的完整路徑>:/ca.crt:ro" \
   -v "$PWD/deploy/backup:/backup:ro" -v "<輸出目錄>:/out" \
-  postgres:17-alpine sh /backup/backup.sh /out
+  postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 sh /backup/backup.sh /out
 ```
 
 `verify-full` 會確認連到的真的是你的資料庫；`require` 只加密，連到假冒的主機也不會發現。CA 檔向資料庫服務商或管理者取得，`PGHOST` 要和憑證上的主機名稱相同。憑證由公開 CA 簽發時，改用 `-e PGSSLROOTCERT=system`，不必掛 CA 檔。
@@ -331,7 +353,7 @@ bash deploy/backup/drill.sh
   讀取（綁定佇列需要寫入），事件 exchange 只給讀取。能寫入 exchange 的人可以偽造領域事件，包括稽核紀錄的來源。指令見
   [SOP-04](sop/sop-04-gateway-integration.md)。
 - namespace 加上 Pod Security 標籤 `pod-security.kubernetes.io/enforce: restricted`，本專案的 Pod 都符合。
-- 稽核紀錄擋得住執行期帳號的竄改，擋不住資料庫的擁有者與 superuser。需要更強的保證時，定期匯出到另一個不可改寫的儲存。
+- 稽核紀錄的保護範圍與擋不住的情況見「資料庫帳號」。
 
 **登入時間**。登出會讓這次登入的權杖立即失效，被複製走的登入狀態也不能再用（ADR-043）。沒有按登出、只是關掉瀏覽器的，
 要等 access token 到期。
@@ -374,14 +396,13 @@ bash deploy/backup/drill.sh
 - 只開 TLS 1.2 與 1.3，優先 1.3。
 - TLS 1.2 只開 ECDHE 加 AEAD（GCM 或 ChaCha20-Poly1305）的套件。DHE 與 RSA 金鑰交換自 2026 年 7 月起禁止使用（RFC 10015），**沿用舊設定範本時要重新檢查**。
 
-nginx 系列的設定：
+允許的 TLS 1.2 套件（OpenSSL 名稱；TLS 1.3 的套件不必另外設定）：
 
 ```text
-ssl-protocols: "TLSv1.2 TLSv1.3"
-ssl-ciphers: "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305"
+ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305
 ```
 
-在 ingress-nginx，這兩項放在 controller 的 ConfigMap，會影響它服務的所有網站。設好後，從外部對每個網域檢查一次：
+設定位置依 controller 而異，見「[Ingress 需求](#ingress-需求)」的例子。設好後，從外部對每個網域檢查一次：
 
 ```bash
 nmap --script ssl-enum-ciphers -p 443 <網域>
@@ -416,25 +437,57 @@ API 目前只提供 HTTP（8080）。登入權杖與**完整的 API 金鑰**會�
 
 ### API 內建 HTTPS
 
-尚未提供，排在下一批。完成後在這裡補上啟用步驟，屆時不必再依賴上面兩種方式。
+開發中。完成後在這裡補上啟用步驟，屆時不必再依賴上面兩種方式。
 
 ## 平台設定
 
 管理介面「平台設定」頁（`/settings`），或 `PUT /api/v1/admin/settings`。只有 PlatformAdmin 能改，SecurityAdmin 可讀。
-變更立即生效，每次都進稽核：在「稽核」頁把紀錄範圍切到「平台」查看。
+變更立即生效，每次都進稽核：在「稽核」頁把紀錄範圍切到「平台」查看。以 API 修改時要送出全部欄位。
 
-| 設定 | 預設 | 說明 |
+| 設定（畫面名稱） | 預設 | 說明 |
 |:-----|:-----|:-----|
-| 寬限期上限 | 7 天 | 輪替後舊金鑰最長還能用多久（1–365）。只影響之後的輪替 |
-| 暫停租戶時停用其金鑰 | 是 | 關閉後，暫停的租戶不能建立金鑰，但既有金鑰照常可用 |
-| 安全事件保留天數 | 90 天 | 7–365，到期由背景工作刪除 |
+| 輪替寬限期上限 | 7 天 | 輪替後舊金鑰最長還能用多久（1–365）。只影響之後的輪替 |
+| 暫停租戶即停用金鑰 | 開啟 | 關閉後，暫停的租戶不能建立金鑰，但既有金鑰照常可用 |
+| 安全事件保留天數 | 185 天 | 7–365，到期每日刪除。已結案的告警與警報、過期的稽核匯出申請也依這個天數。設得比 185 短，就不滿六個月 |
+| 稽核紀錄保留天數 | 1095 天（3 年） | 365–3650，到期**永久刪除**，見「稽核保存期限」 |
 | 管理 API 限速（三項） | 300／30／60 | 見「管理 API 限速」 |
-| 金鑰效期上限（`maxKeyValidityDaysProduction`、`maxKeyValidityDaysSandbox`） | 各 365 天 | 新建金鑰最長能用多久（1–365），依環境分開設。只影響之後建立的金鑰；輪替沿用原到期日，不受影響 |
-| 到期通知（`keyExpiryNoticeDays`） | 30 天 | 到期前幾天通知（0–90，0 關閉），剩 7 天時再通知一次 |
-| 久未使用通知（`unusedKeyNoticeDays`） | 90 天 | 多久沒用就通知（7–365，0 關閉） |
-| 自動暫停久未使用的金鑰（`suspendUnusedKeys`） | 否 | 開啟後，通知 14 天仍沒用就暫停，租戶管理員可以恢復。**一年才跑一次的程式也會被暫停**，開啟前先確認 |
+| Production／Sandbox 金鑰最長效期 | 各 365 天 | 新建金鑰最長能用多久（1–365），依環境分開設。只影響之後建立的金鑰；輪替沿用原到期日，不受影響 |
+| 到期前幾天通知 | 30 天 | 0–90，0 關閉。剩 7 天時再通知一次。已經輪替、有新金鑰的不通知 |
+| 閒置幾天通知 | 90 天 | 7–365，0 關閉，同時也不會自動暫停。從未用過的從建立時間起算 |
+| 通知後仍未使用就自動暫停 | 關閉 | 見「金鑰通知與自動暫停」 |
 
-到期與久未使用的通知送到 `Notifications:WebhookUrl`。沒設 webhook 時不會有人收到，要照 [SOP-12](sop/sop-12-routine-maintenance.md) 自己查。
+租戶管理員與 API 消費者看不到這一頁，但能從 `GET /api/v1/key-policy` 查到金鑰最長效期，建立金鑰的畫面也會顯示。
+
+### 稽核保存期限
+
+稽核在期限內不能修改或刪除，超過期限的每天自動永久刪除（ADR-046）。
+
+- **縮短期限會刪掉現有資料。** 畫面會先列出要刪除的筆數，按「永久刪除並儲存」才生效。用 API 時第一次回 409 `AUDIT_RETENTION_SHORTENED` 與筆數，
+  確認後再送一次並加上 `"confirmAuditDeletion": true`。先確認法規與合約要求的年限。
+- 每次清除會留一筆稽核「清除到期稽核紀錄」（`AUDIT_PURGED`，範圍「平台」），記截止時間與筆數。截止時間應該是當天往前推設定的天數；
+  **對不上代表有人直接操作資料庫**，依 [SOP-09](sop/sop-09-credential-leak.md) 調查。
+- 處理資安事件期間，先調高期限，避免證據到期被刪。
+- 它擋不住的情況見「資料庫帳號」。
+
+### 金鑰通知與自動暫停
+
+系統每小時檢查一次，每個租戶合併成一則，送到 `Notifications:WebhookUrl`。送失敗下一輪再試，成功後同一把金鑰不重複通知。
+**沒設 webhook 時只寫進日誌，並視為已通知**，之後補設 webhook 也不會重送，要照 [SOP-12](sop/sop-12-routine-maintenance.md) 自己查。
+
+| 通知（`data.type`） | 何時 | 嚴重度 |
+|:-----|:-----|:-----|
+| `KEY_EXPIRING` | 到期前 30 天與 7 天（第一個天數可調） | Medium |
+| `KEY_UNUSED` | 超過設定的天數沒有使用 | Medium |
+| `KEY_SUSPENDED_UNUSED` | 已被自動暫停，**使用它的服務會中斷** | High |
+
+開啟自動暫停**之前**：
+
+1. 確認使用紀錄正常：抽幾把常用的金鑰，「最後使用」是最近的時間。日誌反覆出現 `Dropped a batch of validation telemetry` 代表使用紀錄有遺失。
+2. 確認沒有一季或一年才跑一次的程式。
+3. 知道會發生什麼：之前已通知滿 14 天、仍未使用的金鑰，**開啟後一小時內就會暫停**。
+
+暫停後，租戶管理員可以按「恢復」，恢復後重新起算。使用紀錄不可靠時系統不會暫停任何金鑰：過去 24 小時全平台沒有使用紀錄，或距最近一次中斷未滿
+14 天。這時日誌有 Warning `Unused key suspension held back`，後面寫明原因。先查 Gateway 是否真的在呼叫驗證，再查上面那則遙測警告。
 
 ## 管理 API 限速（ADR-042）
 
@@ -472,7 +525,7 @@ API 目前只提供 HTTP（8080）。登入權杖與**完整的 API 金鑰**會�
 | `API_KEY_REJECTED` | API 金鑰驗證失敗 | 同一來源大量 `KEY_NOT_FOUND`、`KEY_FORMAT_INVALID`：有人在猜金鑰 |
 | `SIGNATURE_REJECTED` | 請求簽章未通過 | 新接入者多半是整合錯誤 |
 | `RATE_LIMITED` | 管理 API 超過限速 | 同一人反覆出現：程式寫錯，或帳號被盜用 |
-| `AUDIT_ACCESSED` | 有人查稽核、下載匯出檔或查安全事件 | 不是告警。清查帳號被盜或資料外流時，用來看對方看過什麼 |
+| `AUDIT_ACCESSED` | 有人查稽核（`audit`）、下載匯出檔（`export`）或查安全事件（`security_events`） | 不是告警。清查帳號被盜或資料外流時，用來看對方看過什麼 |
 | `CONSOLE_LOGIN_SUCCEEDED` | 管理介面登入成功 | 不尋常的時間或來源 |
 
 - 同一分鐘內相同的事件合併成一列，看「次數」。每個副本每分鐘每種類型最多 500 種組合（已識別的金鑰與使用者另計），其餘併入 `overflow`；看到它代表
@@ -481,7 +534,7 @@ API 目前只提供 HTTP（8080）。登入權杖與**完整的 API 金鑰**會�
 - 來源 IP 要正確，須先設定「可信代理與反向代理」。API 金鑰的來源 IP 是 Gateway 在請求內容送來的 `sourceIp`，
   只能是單一 IP，不帶埠號，也不要直接轉送 `X-Forwarded-For` 的整串內容；不是合法 IP 時記為空，告警就說不出來源。
 - 指標 `apikeymgmt.security_events.dropped` 增加，代表寫入跟不上或資料庫有狀況，有事件遺失。
-- 持續受攻擊時，每個副本每天最多約 360 萬列。資料庫空間吃緊就把保留天數調低，每日的清理會刪掉舊的。
+- 持續受攻擊時，每個副本每天最多約 360 萬列。資料庫空間吃緊時先擴充；不得已才調低保留天數，低於 185 天就不滿六個月。
 
 ## 安全事件告警
 
@@ -502,8 +555,9 @@ API 目前只提供 HTTP（8080）。登入權杖與**完整的 API 金鑰**會�
 - **確認**：之後不再通知，次數照常累計。**結案**：之後再達到門檻會開新的告警。處理完一定要結案：只停在「確認」，
   同一目標之後的攻擊都不會再通知，「來源分散或不明」的告警尤其如此。
 - 目標顯示「來源分散或不明」，代表來源太多或 Gateway 沒有送來源 IP，要看 Gateway 的存取紀錄。
-- 接收端要在 5 秒內回應 2xx，否則視為失敗、每 30 秒重試，所以可能收到重複的通知。通知內容含來源 IP 或使用者識別碼，接收端要能存放這類資料。
+- 接收端要在 5 秒內回應 2xx，否則視為失敗、每 30 秒重試；**系統不跟隨轉址，回 3xx 也算失敗**，網址要填最終位址，所以可能收到重複的通知。通知內容含來源 IP 或使用者識別碼，接收端要能存放這類資料。
 - 把次數壓在門檻以下的攻擊不會觸發，需要更敏感時調低門檻。
+- 登出或強制登出後繼續使用舊權杖，每次都會被擋下；只有次數達到門檻才成立告警。
 - 7 天沒有再發生的告警由系統結案。已結案的依「安全事件保留天數」刪除。
 - 每種告警最多 1,000 筆未結案；到達時日誌有 Warning，新的來源改併入「來源分散或不明」告警並照常通知，先處理或結案既有的。
 
@@ -523,6 +577,8 @@ OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
 
 | 指標 | 增加代表 |
 |:-----|:---------|
+| `apikeymgmt.outbox.oldest_unsent_age` | 最舊的未送出事件等了幾秒。持續變大代表稽核與通知落後，先查 RabbitMQ |
+| `apikeymgmt.outbox.abandoned` | 已放棄重送的事件數。大於 0 就是稽核有缺漏，見「死信」 |
 | `apikeymgmt.validation.shed` | 驗證請求超過處理上限而回 503，要加副本 |
 | `apikeymgmt.security_events.dropped` | 有安全事件沒寫進資料庫，告警可能漏判 |
 | `apikeymgmt.notifications.failed` | webhook 送不出去，資安告警沒有人收到 |
@@ -532,20 +588,129 @@ OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
 | `http.server.request.duration` | 各端點的次數、延遲與狀態碼 |
 | `db.client.*`、`dotnet.*` | 資料庫連線池、.NET 執行階段 |
 
-告警規則範例在 `deploy/monitoring/prometheus-rules.yaml`，匯入後依環境調整門檻。
+上面兩個 outbox 指標是整個資料庫的數字，每 30 秒更新，每個副本回報同一個值；畫圖或告警時取 `max`，不要加總。在 Prometheus 的名稱是
+`apikeymgmt_outbox_oldest_unsent_age_seconds` 與 `apikeymgmt_outbox_abandoned`。
+
+告警規則範例在 `deploy/monitoring/prometheus-rules.yaml`，匯入後依環境調整門檻。其中 `ApiKeyMgmtDeadLetterQueueNotEmpty` 用的是 RabbitMQ 自己的指標：
+RabbitMQ 要啟用 `rabbitmq_prometheus` 外掛，Prometheus 要抓取 `<RabbitMQ 主機>:15692/metrics/per-object`。預設的 `/metrics` 沒有佇列名稱，這條規則不會觸發。
+
+## 日誌
+
+非 Development 環境一行一筆 JSON，時間是 UTC，寫到標準輸出。
+
+| 來源 | 欄位 |
+|:-----|:-----|
+| API | `Timestamp`、`LogLevel`（`Information`、`Warning`、`Error`、`Critical`）、`Category`、`Message`、`State`；有例外時另有 `Exception` |
+| 管理介面 | `time`、`level`（`info`、`warn`、`error`）、`message` |
+
+只看 API 的錯誤：
+
+```bash
+kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep -E '"LogLevel":"(Error|Critical)"'
+```
+
+**API 的日誌把雙引號寫成 `\u0022`、中文寫成 `\uXXXX`。** 直接搜尋中文，或搜尋帶引號的設定名稱都找不到；改搜尋英文片段，或先轉成可讀的文字：
+
+```bash
+kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | python3 -c '
+import sys, json
+for line in sys.stdin:
+    if line.startswith("{"):
+        r = json.loads(line)
+        print(r["Timestamp"], r["LogLevel"], r["Message"])'
+```
+
+啟動設定有誤而拒絕啟動時，錯誤（`Missing or invalid configuration: …`）在日誌系統就緒前發生，是純文字，不是 JSON。
 
 ## Ingress 需求
 
-Ingress 不在清單內，自行建立時要滿足（以 ingress-nginx 的 annotation 為例）：
+Ingress 不在清單內，要自己選 controller 並設定。
 
-> **ingress-nginx 已在 2026 年 3 月停止維護**，之後發現的弱點不會有修補（[Kubernetes 公告](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)）。
-> 新環境請選仍在維護的 Ingress controller 或 Gateway API；已在使用的請排定更換。下表的需求對任何 controller 都適用，設定名稱要換成它自己的。
+**怎麼選**：仍在維護、會發安全更新；支援 Kubernetes 的 `Ingress` 資源；能依網站限制來源 IP；能設定 TLS 版本與套件；轉送時保留 `Host`，並把來源位址加進
+`X-Forwarded-For`。**不要新採用 ingress-nginx**：它在 2026 年 3 月停止維護，之後發現的弱點不會有修補
+（[Kubernetes 公告](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)），已在使用的請排定更換。
 
-| 項目 | 需求 |
-|:-----|:-----|
-| request body 上限 | API 收 1 MiB 以內（`proxy-body-size: 1m`，即 nginx 預設）；管理介面的登入與 BFF 為 64 KiB 以內 |
-| 回應標頭緩衝 | 管理介面回應的 `Set-Cookie` 合計可到約 7,000 字元，需 `proxy-buffer-size: 16k` |
-| 請求標頭緩衝 | 單行 8k 足夠（nginx 預設） |
+下表是任何 controller 都要達成的。右邊兩欄是兩種仍在維護的實作的做法，名稱取自官方文件，版本更新時以官方文件為準。
+
+| 要達成什麼 | Traefik | HAProxy Kubernetes Ingress Controller |
+|:-----|:-----|:-----|
+| 收得下 1 MiB 的請求內容（API 的上限；管理介面是 64 KiB） | 預設不限制 | 預設不限制 |
+| 管理介面回應的 `Set-Cookie` 合計可到約 7,000 字元，請求的 `Cookie` 單行約 8k，兩者都不能被截斷或擋下 | 預設就夠 | 預設就夠；調過 `tune.bufsize` 時不要低於 16384 |
+| 管理介面只收公司網路或 VPN 的來源 | `ipAllowList` middleware | annotation `haproxy.org/allow-list` |
+| TLS 1.2 以上與指定套件（見「TLS 版本與套件」） | `TLSOption` | ConfigMap 的 `global-config-snippet` |
+| API 網域的 http 被拒絕，不轉址 | Ingress 只掛在 https 的 entrypoint，http 就沒有對應的路由 | 有 TLS 的 Ingress 預設會轉址；**關掉 `ssl-redirect` 會變成直接服務 http**。改在前方負載平衡器或防火牆關閉 80 埠 |
+
+**確認方式**：登入管理介面後切換幾個頁面，都正常；從公司網路以外連管理介面會被拒；依「傳輸加密」檢查 TLS 與 http；安全事件「管理介面登入成功」的來源
+是使用者的真實位址，不是叢集內部位址。登入後立刻回 502 或 431，多半是標頭大小。
+
+### 例：Traefik
+
+`websecure` 是 Traefik 監聽 443 的 entrypoint 名稱，依你的安裝調整。
+
+```yaml
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: office-only
+spec:
+  ipAllowList:
+    sourceRange: ["<公司或 VPN 網段>"]
+---
+apiVersion: traefik.io/v1alpha1
+kind: TLSOption
+metadata:
+  name: modern
+spec:
+  minVersion: VersionTLS12
+  cipherSuites:
+    - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+    - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+    - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+    - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+    - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256
+    - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256
+```
+
+管理介面 Ingress 的 annotation（`apikeymgmt` 是 namespace）：
+
+```yaml
+traefik.ingress.kubernetes.io/router.entrypoints: websecure
+traefik.ingress.kubernetes.io/router.tls.options: apikeymgmt-modern@kubernetescrd
+traefik.ingress.kubernetes.io/router.middlewares: apikeymgmt-office-only@kubernetescrd
+```
+
+Traefik 前面還有負載平衡器時，它看到的來源是負載平衡器：先讓 Traefik 信任該來源的轉送標頭，再依它的文件設定 `ipStrategy`，否則來源限制會放行所有人或擋掉所有人。
+
+### 例：HAProxy Kubernetes Ingress Controller
+
+管理介面 Ingress 的 annotation：
+
+```yaml
+haproxy.org/allow-list: "<公司或 VPN 網段>"
+```
+
+controller 的 ConfigMap（影響它服務的所有網站）：
+
+```yaml
+global-config-snippet: |
+  ssl-default-bind-options ssl-min-ver TLSv1.2
+  ssl-default-bind-ciphers <「TLS 版本與套件」列出的那一行>
+```
+
+### NetworkPolicy
+
+使用 `components/web-ingress` 時，把它放行的 namespace 改成 controller 所在的 namespace。在 overlay 的 `kustomization.yaml` 加：
+
+```yaml
+patches:
+  - target:
+      kind: NetworkPolicy
+      name: apikeymgmt-web-ingress
+    patch: |-
+      - op: replace
+        path: /spec/ingress/0/from/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name
+        value: <controller 的 namespace>
+```
 
 IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面拒絕登入；應在 IdP 端減少放進 token 的宣告（群組、
 角色清單等）。
@@ -563,7 +728,7 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 | `Jwt:SigningKey` | Base64，解碼後至少 32 bytes；與 `Jwt:Authority` 互斥。沒有 MFA、也無法停用個別人員，非 Development 使用時啟動記一筆 Warning。只收 HS256 簽的權杖。可另設 `Jwt:Audience`，有設就會檢查 `aud` |
 | `Jwt:Authority`＋`Jwt:Audience` | issuer URL（非 Development 必須 https）與本 API 的 audience，接 IdP 時兩個都必填，見「身分提供者（OIDC）」 |
 
-`Notifications:WebhookUrl` 與 `OTEL_EXPORTER_OTLP_ENDPOINT` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。沒設 webhook 時啟動記一筆 Warning，通知只寫日誌，Critical 以 Error、High 以 Warning 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
+`Notifications:WebhookUrl` 與 `OTEL_EXPORTER_OTLP_ENDPOINT` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。webhook 用 `http://` 時啟動記一筆 Warning：通知含識別碼與 IP。沒設 webhook 時啟動記一筆 Warning，通知只寫日誌，Critical 以 Error、High 以 Warning 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
 
 ## 容量與超載（ADR-038）
 
@@ -635,6 +800,9 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 - 管理介面等 API 的回應標頭最多 30 秒；下載期間 60 秒沒有進展就中斷，使用者會看到不完整的檔案（日誌
   `[bff] stream idle timeout`）。
 - 使用者看到的網址必須等於 `NUXT_APP_ORIGIN`，換一個主機名稱開啟會在 callback 失敗。
+- 從公司入口網站、IdP 的應用程式清單等**別的網站**點進登入網址時，會停在登入頁，要自己按「以公司帳號登入」。這是刻意的，連結請指向管理介面首頁。
+- 管理介面除了 token 端點，也要連到 metadata 的 `jwks_uri` 取得公鑰。兩者主機不同時，egress 都要放行。
+- 管理介面依 IdP 的 metadata 決定怎麼送 client secret：宣告只支援 `client_secret_post` 時放本文，其他情況用 Basic 標頭。
 - session cookie 的大小限制見「Ingress 需求」。
 
 ### IdP 無法連線時
@@ -707,11 +875,11 @@ docker compose --profile oidc down -v
 
 讓某個人**已經拿到的所有登入權杖**立即失效。用在帳號被盜、人員離職，或懷疑登入狀態被複製。
 
-- 在「安全事件」或「安全告警」頁，對有使用者的列按「強制登出」；也可以直接輸入識別碼（`sub`）。原因必填。需要 PlatformAdmin 或
-  SecurityAdmin。API 是 `POST /api/v1/admin/users/sign-out`，body 為 `{"subject":"…","reason":"…"}`。
+- 「安全事件」頁：在使用者的那一列按「強制登出」，或按右上角「強制登出使用者」自己輸入識別碼（`sub`）。「安全告警」頁：對象是使用者的
+  告警也有「強制登出」。原因必填。需要 PlatformAdmin 或 SecurityAdmin。API 是 `POST /api/v1/admin/users/sign-out`，body 為 `{"subject":"…","reason":"…"}`。
 - **先在 IdP 停用帳號，再強制登出。** 只做強制登出的話，對方可以重新登入。
-- 所有副本立即生效，操作會進稽核（「平台」範圍的 `USER_SIGNED_OUT`）。可以重複執行。
-- 按下後 60 秒內重新登入的權杖仍會被拒，這是為了容許 IdP 時鐘稍快。請本人等一分鐘再登入。
+- 所有副本立即生效，操作會進稽核（「平台」範圍的「強制登出使用者」，`USER_SIGNED_OUT`）。可以重複執行。紀錄保留 365 天。
+- 按下後 60 秒內重新登入的權杖仍會被拒，這是為了容許 IdP 時鐘稍快。登入頁會提示，請本人等一分鐘再登入。
 - **對系統帳號無效。** 系統帳號走 [SOP-09](sop/sop-09-credential-leak.md) B 段。
 
 ## 資安處置：暫停金鑰
@@ -765,8 +933,8 @@ consumer 以 eventId 去重，重送已處理過的訊息不會重複生效。
 進死信滿 7 天後停止，記一筆 Error，並在 `LastError` 前加上 `[abandoned] `。
 payload 超過 8 MiB 的事件一開始就是這個狀態。
 
-清理工作每日執行：已送出（含從死信補送成功）的事件保留 `Retention:Days`（預設 30 天）；標記
-`[abandoned]` 的事件自進死信起保留 `Retention:AbandonedDays`（預設 90 天），到期刪除。要處理的須在此之前處理。
+清理工作每日執行：已送出（含從死信補送成功）的事件保留 `Retention:Days`（預設 30 天）。**沒送出的事件不會自動刪除**，包括標記 `[abandoned]`
+的：每一筆都是一筆缺漏的稽核。告警 `ApiKeyMgmtOutboxAbandoned` 會持續到處理完為止。
 
 查詢尚未送出的死信：
 
@@ -786,6 +954,12 @@ SET "DeadLetteredAt" = now(), "LastError" = NULL
 WHERE "EventId" = '<event id>' AND "ProcessedAt" IS NULL;
 ```
 
+永遠送不出去的那兩種，依序處理，不要只是刪掉：
+
+1. 匯出留存：`psql … --csv -c "SELECT * FROM \"OutboxMessages\" WHERE \"EventId\" = '<event id>'" > <檔名>.csv`。檔案含個人資料，存放處要限制存取。
+2. 開事件單，寫明稽核缺了哪一筆（時間、事件類型、操作者）與匯出檔的位置，由資安負責人確認。
+3. 以擁有者帳號刪除：`DELETE FROM "OutboxMessages" WHERE "EventId" = '<event id>' AND "ProcessedAt" IS NULL;`
+
 ## 套用 migration
 
 `dotnet ef` 只需要 `ConnectionStrings:Default`，不需要 Redis、RabbitMQ、金鑰等執行期設定。以擁有者帳號執行：
@@ -800,15 +974,15 @@ ConnectionStrings__Default="<擁有者連線字串>" \
 
 ## 資料庫帳號
 
-審計記錄的不可竄改靠 `AuditEntries` 上的 trigger（擋 `UPDATE`、`DELETE`、`TRUNCATE`）。資料表擁有者可以停用或
-移除 trigger，所以執行期帳號：
+稽核紀錄在保存期限內不能修改或刪除，靠兩層保護：執行期帳號沒有 `UPDATE`、`DELETE`、`TRUNCATE` 權限，`AuditEntries` 上的 trigger 也會擋。
+到期的只能由資料庫函式 `purge_audit_entries` 刪除，它拒絕刪除一年內的紀錄。資料表擁有者可以停用這些保護，所以執行期帳號：
 
 - 不應是任何資料表的擁有者。migration 用另一個擁有者帳號執行。
 - 不應具有 `TRUNCATE`、`TRIGGER` 權限，也不應是 superuser（superuser 可用 `session_replication_role` 繞過 trigger）。
 
 PostgreSQL 15 起一般帳號不能在 `public` schema 建表，migration 帳號應是資料庫的擁有者（`CREATE DATABASE … OWNER`）。
 
-以擁有者帳號授權（在第一次 migration 之前執行，之後新增的資料表會自動帶權限）：
+以擁有者帳號授權。**要在第一次 migration 之前執行**：之後新增的資料表會自動帶權限，migration 也靠它判斷誰可以執行清除：
 
 ```sql
 GRANT USAGE ON SCHEMA public TO <執行期帳號>;
@@ -819,3 +993,19 @@ ALTER DEFAULT PRIVILEGES FOR ROLE <擁有者> IN SCHEMA public
 ALTER DEFAULT PRIVILEGES FOR ROLE <擁有者> IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO <執行期帳號>;
 ```
+
+- **先跑了 migration 才授權**：每天的清理會失敗，日誌有 Error `Background job data retention failed`。以擁有者帳號補：
+
+  ```sql
+  GRANT EXECUTE ON FUNCTION purge_audit_entries(timestamptz) TO <執行期帳號>;
+  REVOKE UPDATE, DELETE, TRUNCATE ON "AuditEntries" FROM <執行期帳號>;
+  ```
+
+- **之後任何時候重跑上面的 `GRANT … ON ALL TABLES`**：會把稽核表的修改權限給回去，要接著執行上面的 `REVOKE`。
+
+擋不住的情況（ADR-046）：
+
+- 資料表擁有者、superuser，或能更改資料庫主機時間的人。這些帳號不給應用程式使用。
+- 拿到執行期帳號的人可以提早刪除**滿一年**的稽核，即使設定的期限更長。他會留下 `AUDIT_PURGED`，而且一年內刪不掉那一筆。
+
+需要更強的保證時，定期把稽核匯出到另一個不可改寫的儲存。

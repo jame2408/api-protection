@@ -165,7 +165,7 @@ bash scripts/dev-jwt.sh SecurityAdmin
 
 `frontend/` 是 Nuxt 4 應用（docs/adr/adr-034-admin-console-and-deployment.md）。瀏覽器只與 Nuxt 伺服器溝通，由伺服器端依允許清單轉呼叫 API；JWT 放在加密的 httpOnly cookie，瀏覽器腳本讀不到。
 
-cookie 合計上限約 7,000 字元（常見代理的單行標頭上限為 8k）：超過時先捨棄 id_token，仍超過則拒絕登入，需請 IdP 管理員減少 token 內的宣告（例如群組清單）。Set-Cookie 也會接近這個大小，前面的反向代理回應標頭緩衝需放得下（nginx 的 `proxy_buffer_size` 建議 16k）。本站接收的請求本文上限 64 KiB。需要 Node 24（`frontend/.nvmrc`，26 也可執行）。
+cookie 合計上限約 7,000 字元（常見代理的單行標頭上限為 8k）：超過時先捨棄 id_token，仍超過則拒絕登入，需請 IdP 管理員減少 token 內的宣告（例如群組清單）。Set-Cookie 也會接近這個大小，前面的反向代理要放得下這麼大的回應標頭（見 `docs/operations.md`「Ingress 需求」）。本站接收的請求本文上限 64 KiB。需要 Node 24（`frontend/.nvmrc`，26 也可執行）。
 
 ```bash
 cd frontend
@@ -224,6 +224,12 @@ bash scripts/ci-checks.sh full                # 完整 gate（與 CI 相同）
 ```
 
 功能測試用 Testcontainers 自起相依服務，不需要上面的 compose，只需要 Docker。
+
+後端套件以 `packages.lock.json` 鎖定，gate、CI 與 image 建置都不接受不一致的鎖定檔。新增或升級套件後重新產生，並和套件變更放在同一個 commit：
+
+```bash
+dotnet restore backend/ApiKeyManagement.slnx --force-evaluate
+```
 
 ### 效能 smoke
 
