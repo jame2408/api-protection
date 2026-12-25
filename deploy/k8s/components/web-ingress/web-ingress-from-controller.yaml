@@ -16,7 +16,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: ingress-nginx
+              apikeymgmt/ingress-controller: "true"
       ports:
         - protocol: TCP
           port: 3000

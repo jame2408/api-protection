@@ -4,7 +4,7 @@
 
 > **這是技術對照，不是認證，也不是法律意見。** 是否適用某部法規，由使用本系統的組織請法務或主管機關確認。
 
-- 查核日：2026-12-25。程式以 commit `cf37f0b` 為準，文件以本次更新後為準。以閱讀程式與測試為主，沒有在正式環境實測。
+- 查核日：2026-12-25。初次查核以 commit `cf37f0b` 為準；ADR-044、045、046 完成後，已逐列重新核對受影響的項目。以閱讀程式與測試為主，沒有在正式環境實測。
 - “……” 內是規範原文，其他是摘要。
 - 相關文件：[個資清冊](personal-data.md)、[密碼學與金鑰清冊](cryptography.md)。
 
@@ -28,18 +28,23 @@
 
 | 狀態 | 項目 |
 |:--|:--|
-| **Wave 32 處理中** | 強制登出某位人員；使用已登出權杖的告警；401／403 標頭；issuer、`typ`、`aud` 檢查；ID token 驗簽；重新驗證時限；擋跨站登入；`no-store`；JSON 日誌；稽核寫入失敗的告警；讀取稽核留紀錄；webhook 不跟隨轉址；鎖定檔與 SBOM；不安全設定的啟動警告；金鑰效期上限與到期通知 |
-| **下一批** | 稽核保存期限（預設 3 年）；安全事件預設改為 185 天；pepper 可輪替；金鑰隨機段加長到 160 bits；API 內建 HTTPS |
+| **處理中** | API 內建 HTTPS；pepper 可輪替；金鑰隨機段加長到 160 bits |
 | **未排程** | 稽核遭竄改的偵測與告警；安全事件防竄改；定期審查稽核；匯出到外部 SIEM；image 簽章與來源證明；資安導向的源碼掃描；有報告的滲透測試；使用者查看自己的登入；敏感操作前再驗證；由權杖確認是否用了 MFA |
 | **組織要做** | MFA 與密碼政策（[SOP-02](../sop/sop-02-identity-provider.md)）；對外與叢集內加密（[維運手冊](../operations.md#傳輸加密)）；通報對象與時限（[SOP-09](../sop/sop-09-credential-leak.md#通報與通知時限)）；可容忍的中斷與資料損失時間；靜態加密；告知當事人 |
 
-以附表十來看，**目前還不到「普」級**：叢集內是明文 HTTP、安全事件預設只留 90 天、應用程式日誌格式不一致。補完後，「中」級還差定期審查稽核、安全事件防竄改、軟體完整性驗證；「高」級另差源碼掃描、滲透測試報告、靜態加密與流量監控。
+以附表十來看，本系統離各級還差這些（組織自己要做的不算在內）：
+
+| 級別 | 還差什麼 |
+|:--|:--|
+| 普 | 叢集內加密：內建 HTTPS 處理中，先以 service mesh 或加密 CNI 補上就滿足 |
+| 中 | 另差定期審查稽核、安全事件防竄改、軟體完整性驗證 |
+| 高 | 另差資安導向的源碼掃描、有報告的滲透測試；靜態加密與流量監控由平台負責 |
 
 ## 對照表
 
 **判定**：符合、部分、不符合、外部責任（由 IdP、Gateway、平台或組織負責）、不適用、無法確認。
 
-**後續**：`W32` 是 Wave 32 處理中；`下一批`、`未排程` 見上一節；`不照做` 的理由見[不照做的項目](#不照做的項目)；`—` 是沒有待辦。
+**後續**：`處理中`、`未排程` 見上一節；`不照做` 的理由見[不照做的項目](#不照做的項目)；`—` 是沒有待辦。
 
 同一個缺口被多份規範提到時合併成一列。63B-4、63C-4 指 NIST SP 800-63B-4、63C-4；AC、AU 等編號屬 NIST SP 800-53；API1 至 API10 屬 OWASP API Top 10。
 
@@ -47,17 +52,17 @@
 
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
-| RFC 7519 §6；RFC 8725 §3.1、§3.2；ASVS 9.1.1、9.1.2 | 只收有簽章的權杖，允許的演算法要列白名單 | 部分 | W32 | `AsymmetricAlgorithms`、`UseSigningKey`；`AnUnsignedToken_IsRejected`、`HmacWithThePublicKeyAsSecret_IsRejected` | 接 IdP 時已有白名單。對稱金鑰模式只靠金鑰長度擋，將改為只收 HS256 |
+| RFC 7519 §6；RFC 8725 §3.1、§3.2；ASVS 9.1.1、9.1.2 | 只收有簽章的權杖，允許的演算法要列白名單 | 符合 | — | `ValidAlgorithms`；`AnUnsignedToken_IsRejected`、`HmacWithThePublicKeyAsSecret_IsRejected`、`OnlyHs256_IsAccepted` | 接 IdP 時只收 RS、PS、ES 系列；對稱金鑰模式只收 HS256 |
 | RFC 7518 §3.2 | HS256 的金鑰至少 256 bits | 符合 | — | `RequiredConfiguration` 的 `IsKey` | 不足時拒絕啟動 |
 | RFC 7519 §4.1.4、§4.1.5 | 檢查到期與生效時間 | 符合 | — | `ValidateLifetime`；`AnExpiredToken_IsRejected` | 時鐘容許 5 分鐘 |
-| RFC 7519 §4.1.3；ASVS 9.2.3、10.3.1 | `aud` 不是自己就拒絕 | 部分 | W32 | `ValidateAudience`；`AWrongOrMissingClaim_IsRejected` | 接 IdP 時會檢查；對稱金鑰模式不檢查，將改為可設定 |
-| RFC 8414 §3.3；OIDC Discovery §4.3 | IdP metadata 的 issuer 與設定不同時，“the data contained in the response MUST NOT be used” | 不符合 | W32 | `UseIdentityProvider` | 管理介面有比對，API 沒有 |
-| RFC 8725 §3.12；ASVS 9.2.2 | 不同用途的 JWT 不能互相冒充 | 部分 | W32 | `UseIdentityProvider` | 目前只靠 `aud` 區隔，不看 `typ` |
-| RFC 9068 §4 | `typ` 必須是 `at+jwt` | 不適用 | 不照做 | — | 本系統沒有宣稱採用這個 profile，將提供選項 |
+| RFC 7519 §4.1.3；ASVS 9.2.3、10.3.1 | `aud` 不是自己就拒絕 | 部分 | — | `AWrongOrMissingClaim_IsRejected`、`TheAudience_IsCheckedOnlyWhenConfigured` | 接 IdP 時一定檢查。對稱金鑰模式要設 `Jwt:Audience` 才檢查；只有一把金鑰、一個簽發者，風險低 |
+| RFC 8414 §3.3；OIDC Discovery §4.3 | IdP metadata 的 issuer 與設定不同時，“the data contained in the response MUST NOT be used” | 符合 | — | `IssuerCheckedMetadata`；`MetadataNamingAnotherIssuer_IsNotUsed` | 不符時不採用金鑰，服務不就緒 |
+| RFC 8725 §3.12；ASVS 9.2.2 | 不同用途的 JWT 不能互相冒充 | 符合 | — | `HasAcceptableType`；`TheTypHeader_MustNotNameAnotherKindOfToken` | 標示為其他用途的 `typ` 一律拒絕 |
+| RFC 9068 §4 | `typ` 必須是 `at+jwt` | 不適用 | 不照做 | `Jwt:RequireAccessTokenType` | 本系統沒有宣稱採用這個 profile；提供選項 |
 | RFC 8725 §3.1 | 一把金鑰只用一種演算法 | 不符合 | 不照做 | `UseIdentityProvider` | 套件不檢查 JWK 的 `alg` |
 | RFC 8725 §3.10 | `kid`、`jku` 不能被用來注入或引導連線 | 符合 | — | `OidcSigningKeys` | 金鑰只來自設定的 IdP |
 | OIDC Core §10.1.1 | IdP 換簽章金鑰時能跟上 | 符合 | — | `OidcSigningKeys` | 遇到新的 `kid` 會重抓。IdP **撤下**舊金鑰後 API 多久停止接受，則**無法確認**，所以 [SOP-09](../sop/sop-09-credential-leak.md) D 段要求重啟 |
-| ASVS 6.3.4 | 不同登入途徑的強度要一致 | 部分 | W32 | `RequiredConfiguration` 的 `JwtProblems` | 兩種模式互斥。正式環境用對稱金鑰時沒有 MFA，將在啟動時警告，不禁止（業主裁決） |
+| ASVS 6.3.4 | 不同登入途徑的強度要一致 | 部分 | — | `RequiredConfiguration` 的 `Warnings` | 兩種模式互斥。正式環境用對稱金鑰時沒有 MFA：啟動會警告，不禁止（業主裁決） |
 | RFC 9700 §2.3 | 權杖權限最小化 | 部分 | — | `LegacySystemRole`；`A_Machine_Role_Is_Admitted_By_One_Endpoint_Only` | 舊角色 `System` 預設仍收，依 [SOP-03](../sop/sop-03-machine-roles.md) 關閉 |
 | RFC 9700 §2.2.1；ASVS 10.3.5 | 權杖綁定持有者（DPoP、mTLS） | 不符合 | 不照做 | ADR-041 | 規範是 SHOULD |
 
@@ -69,10 +74,10 @@
 | RFC 9700 §2.1.2、§2.4 | 不用 implicit；密碼授權 “MUST NOT be used” | 符合 | — | SOP-02 申請單 B 段 | 本系統不用，也要求 IdP 關閉 |
 | RFC 9207 §2.4；RFC 9700 §4.11.1 | 核對回應的 `iss`；不能成為任意轉址點 | 符合 | — | `safeReturnPath` | |
 | OIDC Core §3.1.3.7 | 檢查 ID token 的 `iss`、`aud`、`exp`、`nonce` | 符合 | — | `completeLogin` | |
-| 63C-4（Signed Assertion）；ASVS 6.8.2 | ID token 一定要驗簽 | 不符合 | W32 | `completeLogin` | 見[衝突 9](#9-id-token-要不要驗簽) |
-| RFC 6749 §2.3.1 | client secret 放在 Basic 標頭，不放本文 | 不符合 | W32 | `oidc.ts` 的 `configuration` | 將依 IdP 的 metadata 選擇 |
-| RFC 9700 §2.6 | 登入回應不能走明文 | 部分 | W32 | `oidcProblems` | 將擋下 http 的對外網址 |
-| ASVS 7.6.2 | 沒有使用者動作不能建立登入 | 部分 | W32 | `login.get.ts` | 別的網站目前能把瀏覽器帶進登入流程 |
+| 63C-4（Signed Assertion）；ASVS 6.8.2 | ID token 一定要驗簽 | 符合 | — | `enableNonRepudiationChecks` | 見[衝突 9](#9-id-token-要不要驗簽) |
+| RFC 6749 §2.3.1 | client secret 放在 Basic 標頭，不放本文 | 符合 | — | `clientAuthentication` | IdP 只支援放本文時才放本文 |
+| RFC 9700 §2.6 | 登入回應不能走明文 | 符合 | — | `transportCheck` | 對外網址是 http 時拒絕啟動，本機測試除外 |
+| ASVS 7.6.2 | 沒有使用者動作不能建立登入 | 符合 | — | `login.get.ts` | 跨站發起的停在登入頁。不送 `Sec-Fetch-Site` 的舊瀏覽器擋不到 |
 | ASVS 10.1.1 | 權杖只留在後端 | 符合 | — | `session.ts`；ADR-034 | 瀏覽器只有加密 cookie |
 | RFC 9068 §6 | client 不解析 access token | 不符合 | 不照做 | `readToken` | 只用於顯示與登入時限 |
 | RFC 9700 §2.5；ASVS 10.4.16 | client 用非對稱金鑰驗證 | 不符合 | 未排程 | — | 規範是 RECOMMENDED；ASVS 列 L3 |
@@ -81,15 +86,15 @@
 
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
-| 63B-4 §2.2.3、§5.2；ASVS 7.3.2、7.6.1 | 有絕對時限，並由應用系統確認真的重新驗證過 | 部分 | W32 | `sessionLifetime`、`MAX_SESSION_SECONDS` | 到期後可由 IdP 的單一登入直接換新。將要求 12 小時內驗證過（可設定） |
+| 63B-4 §2.2.3、§5.2；ASVS 7.3.2、7.6.1 | 有絕對時限，並由應用系統確認真的重新驗證過 | 符合 | — | `staleAuthentication`、`sessionLifetime` | 要求 12 小時內在 IdP 真正驗證過（可設 15 分鐘到 24 小時），並自行核對 `auth_time` |
 | 63B-4 §2.2.3；ASVS 7.3.1；附表十（中）帳號管理 | 閒置或到期要登出 | 部分 | 不照做 | `sessionLifetime` | 以短效權杖代替閒置計時器。附表十接受 “可使用期限”，所以這一條已符合。見[衝突 4](#4-閒置多久要登出) |
 | ASVS 7.1.1 至 7.1.3 | 時限與偏離標準的理由要有文件 | 符合 | — | 本文件；維運手冊「登入時間」 | 不限制同一人同時登入幾處 |
 | 63B-4 §5.1.1；ASVS 3.3.1 至 3.3.4 | cookie 要 `Secure`、`HttpOnly`、`SameSite`、`__Host-` | 符合 | — | `cookies.ts` 的 `sessionConfig` | |
-| 63B-4 §5.1 | 登入後不能退回不安全的傳輸 | 部分 | W32 | `cookies.ts`、`transport-headers.ts` | `NUXT_COOKIE_SECURE=false` 會關掉保護，目前不警告 |
+| 63B-4 §5.1 | 登入後不能退回不安全的傳輸 | 部分 | — | `transportCheck` | `NUXT_COOKIE_SECURE=false` 會關掉保護，啟動時警告但不禁止 |
 | 63B-4 §5.1 | 工作階段 cookie 不該在瀏覽器重開後還在 | 不符合 | 不照做 | `writeParts` | 時限由伺服器檢查 |
 | 63B-4 §5.1；ASVS 3.5.1、3.5.3 | 防跨站請求 | 部分 | 不照做 | `origin.ts` | 檢查 `Origin` 與 `Sec-Fetch-Site`，符合 ASVS；63B-4 要求在本文帶識別碼，做法不同 |
 | ASVS 7.4.1；63B-4 §5.1 | 登出後不能再用 | 符合 | — | `RevokedTokenRejection`；`ConsoleLogoutTests` | 所有副本立即生效（ADR-043） |
-| ASVS 7.4.2、7.4.5、8.3.2 | 帳號停用時結束所有登入；管理者能結束某人的登入 | 不符合 | W32 | `EndConsoleSessionEndpoint` | 現在只能登出自己。將新增「強制登出」，停用帳號時仍要由人員按下 |
+| ASVS 7.4.2、7.4.5、8.3.2 | 帳號停用時結束所有登入；管理者能結束某人的登入 | 部分 | — | `SignOutUserHandler`；`RevokedTokenRejection` | 管理者能立即結束某人的所有登入（ADR-044）。在 IdP 停用帳號或改角色不會自動觸發，要由人員按下，步驟在 SOP-05、SOP-09 |
 | ASVS 7.5.2 | 使用者能看到並結束自己的登入 | 不符合 | 未排程 | — | |
 | ASVS 7.5.3 | 敏感操作前再驗證一次 | 不符合 | 未排程 | — | ASVS 列 L3 |
 | RP-Initiated Logout §2、§3 | 登出時一併結束 IdP 的登入 | 符合 | — | `endIdpSession` | |
@@ -116,7 +121,7 @@
 | API1；ASVS 8.2.2、8.4.1 | 每筆資料檢查歸屬，隔離租戶 | 符合 | — | `TenantScopeFilter`；`Every_Tenant_Route_Is_Tenant_Scoped` | |
 | API3；ASVS 15.3.3 | 只收、只回必要欄位 | 符合 | — | `AuditEventRules` | |
 | API4、API6；ASVS 2.4.1；SC-5 | 限制大小、頻率與數量 | 符合 | — | `RequestBodyLimitMiddleware`、`ManagementRateLimiting`、`ValidationLoadShedding` | 限速是每個副本各自計數（ADR-042） |
-| API7、API10；ASVS 15.3.2 | 對外連線不任意跟隨轉址，而且要加密 | 部分 | W32 | `NotificationsModule` | 使用者不能指定網址；但 webhook 目前會跟隨轉址，也接受 http |
+| API7、API10；ASVS 15.3.2 | 對外連線不任意跟隨轉址，而且要加密 | 部分 | — | `NotificationsModule` | 使用者不能指定網址，也不跟隨轉址。webhook 仍接受 http，啟動時警告 |
 | ASVS 1.2.4、1.2.10、2.2.1、2.3.3 | 防注入、防試算表公式、伺服器端驗證、交易 | 符合 | — | `Export_Csv_EscapesQuotesAndNeutralizesFormulas` | |
 | API8（傳輸以外）；ASVS 13.4.2、16.5.1 | 安全標頭、不洩漏錯誤細節 | 符合 | — | `security-headers.ts`、`UnhandledExceptionMiddleware` | |
 | ASVS 4.1.3、15.3.4 | 使用者不能偽造來源位址 | 符合 | — | `TrustedProxies`；`ForwardedHeadersTests` | 前提是依手冊設定可信代理 |
@@ -141,12 +146,12 @@
 
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
-| RFC 6750 §3；RFC 9110 §15.5.2 | 401 與權限不足的 403 要帶 `WWW-Authenticate` | 部分 | W32 | `ProblemAuthorizationResultHandler`、`GatewayApp` | API 的 401 有，但沒帶權杖時缺參數；403 與參考 Gateway 沒有 |
+| RFC 6750 §3；RFC 9110 §15.5.2 | 401 與權限不足的 403 要帶 `WWW-Authenticate` | 符合 | — | `ApiProblem`、`GatewayApp`；`WithoutABearerToken_TheChallengeNamesTheRealm`、`ARefusedToken_IsInsufficientScope` | 不附失敗細節 |
 | RFC 9110 §15.5.2（管理介面） | 同上 | 不符合 | 不照做 | `session.ts` | cookie 登入沒有對應的標準 scheme |
 | RFC 9457 §3、§3.1.2 | 錯誤格式一致 | 符合 | — | `ApiProblem` | |
 | RFC 9457 §3.1.1 | `type` 網址應該打得開 | 部分 | 未排程 | `TypeBaseUri` | 固定是 `api.example.com`，只當識別字串用 |
 | RFC 9110 §10.2.3；RFC 6585 §4 | `Retry-After`、429 | 符合 | — | `ManagementRateLimiting` | |
-| RFC 9111 §5.2.2.5；ASVS 14.3.2 | 敏感回應標示不可快取 | 部分 | W32 | `CreateApiKeyEndpoint` | 管理介面有，API 本身沒有 |
+| RFC 9111 §5.2.2.5；ASVS 14.3.2 | 敏感回應標示不可快取 | 符合 | — | `CorrelationIdMiddleware`；`EveryEndpoint_AnswersNoStore` | |
 | RFC 6797 §7.1；ASVS 3.4.1 | HSTS，並含子網域 | 部分 | 不照做 | `transport-headers.ts` | 有 HSTS；是否含子網域由組織決定 |
 | RFC 9116 | `security.txt` | 不適用 | 不照做 | `SECURITY.md` | 由部署的組織提供 |
 
@@ -154,21 +159,21 @@
 
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
-| ASVS 12.3.1、12.3.3；API8；SC-8；RFC 6750 §5.3；附表十（普）身分驗證管理；NCSC HTTP API §3 | 內部連線也要加密；“身分驗證相關資訊不以明文傳輸” | 不符合 | W32、下一批 | `web-configmap.yaml`；SOP-04 | 管理介面與 Gateway 到 API 是明文 HTTP，權杖與完整金鑰會經過。W32 加上管理介面的啟動警告，下一批讓 API 內建 HTTPS；在那之前用 service mesh 或加密 CNI |
+| ASVS 12.3.1、12.3.3；API8；SC-8；RFC 6750 §5.3；附表十（普）身分驗證管理；NCSC HTTP API §3 | 內部連線也要加密；“身分驗證相關資訊不以明文傳輸” | 不符合 | 處理中 | `web-configmap.yaml`；`transportCheck`；SOP-04 | 管理介面與 Gateway 到 API 是明文 HTTP，權杖與完整金鑰會經過；管理介面啟動時會警告。內建 HTTPS 開發中，在那之前用 service mesh 或加密 CNI。附表十「高」的傳輸加密另有例外：“但傳輸過程中有替代之實體保護措施者，不在此限”，是否適用由機關認定 |
 | RFC 9325 §3.1.1、§4.1；RFC 10015；RFC 9421 §7.1.2 | TLS 1.2 以上，不用過時套件 | 外部責任 | — | 維運手冊「傳輸加密」 | |
 | ASVS 4.1.2 | 只有給人用的網站才把 http 轉到 https | 外部責任 | — | 維運手冊「傳輸加密」 | API 網域直接拒絕 http |
-| ASVS 12.3.2 | 確認連到的是對的伺服器 | 部分 | W32 | `RequiredConfiguration` 的 `Warnings` | 將在 PostgreSQL 連線不驗憑證時警告；備份、還原與升版的指令已改為驗證伺服器 |
+| ASVS 12.3.2 | 確認連到的是對的伺服器 | 部分 | — | `RequiredConfiguration` 的 `Warnings` | PostgreSQL 連線不驗憑證時警告，不禁止；手冊的資料庫指令都會驗證伺服器 |
 
 ### 密碼學與金鑰
 
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
 | 63B-4 §3.1.2.2；ASVS 6.5.2、11.5.1 | 高熵祕密以核可的雜湊保存 | 符合 | — | `HmacApiKeyHasher` | 見[衝突 5](#5-金鑰雜湊要不要刻意放慢) |
-| ASVS 11.2.3 | 至少 128 bits 強度 | 部分 | 下一批 | `GenerateKeyMaterial`、`KeyLastFour` | 隨機段 128 bits，但保存的末四碼會洩漏 16 bits，實際 112 bits。仍然猜不出來 |
+| ASVS 11.2.3 | 至少 128 bits 強度 | 部分 | 處理中 | `GenerateKeyMaterial`、`KeyLastFour` | 隨機段 128 bits，但保存的末四碼會洩漏 16 bits，實際 112 bits。仍然猜不出來 |
 | FIPS 180-4、186-5、198-1；SP 800-131A r2、800-186 | 使用核可的演算法並檢查公鑰 | 符合 | — | `SignaturePublicKey` | |
 | ASVS 11.2.4 | 以固定時間比較 | 符合 | — | `MatchesHash` | |
-| SP 800-57 §5.3.6 | 認證金鑰使用不超過 1 至 2 年 | 符合 | — | `RequireValidExpiry` | 最長 365 天，輪替也不延長 |
-| SP 800-57 §5.3.6、§5.5.2；ASVS 11.2.2 | 伺服器金鑰也要能更換 | 不符合 | 下一批 | SOP-05 | pepper 目前不能更換，換了就要重發全部金鑰 |
+| SP 800-57 §5.3.6 | 認證金鑰使用不超過 1 至 2 年 | 符合 | — | `MaxKeyValidityDaysProduction`；`EXPIRES_AT_EXCEEDS_MAX` | 上限可由平台設定，最長 365 天；輪替不延長 |
+| SP 800-57 §5.3.6、§5.5.2；ASVS 11.2.2 | 伺服器金鑰也要能更換 | 不符合 | 處理中 | SOP-05 | pepper 目前不能更換，換了就要重發全部金鑰 |
 | ASVS 11.1.1、11.1.2 | 有金鑰管理政策與清冊 | 符合 | — | [cryptography.md](cryptography.md) | |
 | ASVS 11.1.4；NIST IR 8547 | 後量子遷移計畫 | 符合 | — | [cryptography.md](cryptography.md#後量子時程) | 有計畫，尚未實作 |
 | ASVS 11.3.2、11.3.3 | 加密要能發現竄改 | 符合 | — | `cookies.ts` | |
@@ -181,16 +186,16 @@
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
 | AU-2、AU-3、AU-12；ASVS 16.3.2；附表十（普）記錄事件 | 記下誰、何時、從哪裡、做了什麼 | 符合 | — | `AuditEntry`、`SecurityEventRecord`；`EveryDomainEventType_IsMappedOrExplicitlyNotAudited` | |
-| PCI 10.2.1.3；個資法施行細則 §12 | 看過稽核也要留紀錄 | 不符合 | W32 | `SearchAuditLogsEndpoint` | |
-| AU-5；附表十（高）日誌處理失效；PCI 10.7.2 | 稽核寫不進去時通知人 | 不符合 | W32 | `OutboxRelay`、`prometheus-rules.yaml` | 現在靠 SOP-12 每日檢查 |
-| 附表十（普）記錄事件；PCI 10.5.1 | “保留日誌至少六個月” | 部分 | 下一批 | `PlatformSettings` | 稽核符合；安全事件預設 90 天。**現在就可以在「平台設定」改成 185 天以上** |
-| AU-9；附表十（中）日誌保護；ASVS 16.4.2 | 日誌不能被竄改 | 部分 | 未排程 | `audit_entries_worm`；`AuditStorageTests` | 稽核有保護，但資料庫擁有者可以停用而且不會告警；安全事件沒有保護 |
-| 附表十（普）日誌內容；ASVS 16.2.2、16.2.4、16.4.1 | 應用程式日誌格式一致、含 UTC 時間、防注入 | 部分 | W32 | `appsettings.json` | |
+| PCI 10.2.1.3；個資法施行細則 §12 | 看過稽核也要留紀錄 | 符合 | — | `AuditAccessEvents`；`AuditAccessEventTests` | 記為安全事件 `AUDIT_ACCESSED` |
+| AU-5；附表十（高）日誌處理失效；PCI 10.7.2 | 稽核寫不進去時通知人 | 符合 | — | `OutboxStatistics`；`ApiKeyMgmtOutboxStuck`、`ApiKeyMgmtOutboxAbandoned`、`ApiKeyMgmtDeadLetterQueueNotEmpty` | 要依 SOP-07 匯入規則並抓取 RabbitMQ 指標才會通知 |
+| 附表十（普）記錄事件；PCI 10.5.1 | “保留日誌至少六個月” | 符合 | — | `PlatformSettings` | 稽核預設 1095 天、最短 365；安全事件預設 185 天，可調低到 7 天，調低就不符合 |
+| AU-9；附表十（中）日誌保護；ASVS 16.4.2 | 日誌不能被竄改 | 部分 | 未排程 | `purge_audit_entries`；`AuditStorageTests`、`AuditPurgeTests` | 稽核在期限內改不了也刪不掉，但資料庫擁有者可以停用保護而且不會告警；安全事件沒有保護（ADR-046） |
+| 附表十（普）日誌內容；ASVS 16.2.2、16.2.4、16.4.1 | 應用程式日誌格式一致、含 UTC 時間、防注入 | 符合 | — | `AddJsonConsole`、`jsonConsole`；`ConsoleLogFormatTests` | 正式環境一行一筆 JSON，時間為 UTC |
 | AU-8；附表十時戳及校時 | 使用 UTC，主機校時 | 符合 | — | `RecordAuditEntryHandler` | 主機校時是平台責任，已列入上線檢查表 |
 | AU-6；附表十（中）記錄事件 | 定期審查日誌 | 部分 | 未排程 | SOP-12 | 有定期看安全事件，沒有定期看稽核 |
 | ASVS 16.4.3 | 日誌送到另一個系統 | 部分 | 未排程 | SOP-06 | 靠異地備份與人工匯出。PRD R-AUD-01 要求的 SIEM 匯出沒有實作 |
 | ASVS 16.2.5 | 日誌不含機密 | 符合 | — | `TheUrl_NeverReachesTheLog` | |
-| SI-4；附表十系統監控 | 偵測攻擊並通知 | 符合 | — | `EvaluateSecurityAlertsHandler` | W32 另加「使用已登出的權杖」告警 |
+| SI-4；附表十系統監控 | 偵測攻擊並通知 | 符合 | — | `EvaluateSecurityAlertsHandler`；`REVOKED_TOKEN_USED` | 五種告警 |
 
 ### 個人資料
 
@@ -198,8 +203,8 @@
 
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
-| 個資法 §11 第 3 項；GDPR 5(1)(e)、25(2)；AU-11 | 目的消失或期限屆滿要刪除 | 不符合 | 下一批 | `DataRetention` | 稽核、偵測警報與匯出工作列目前沒有期限。見[衝突 2](#2-稽核要留多久能不能刪) |
-| 個資法 §5；GDPR 5(1)(c)；AU-3(3) | 只收必要的資料 | 部分 | — | `ActorName` | 保留姓名是刻意的：部分 IdP 的識別碼看不出是誰，沒有姓名會難以追查。姓名隨稽核到期刪除（下一批） |
+| 個資法 §11 第 3 項；GDPR 5(1)(e)、25(2)；AU-11 | 目的消失或期限屆滿要刪除 | 部分 | 未排程 | `purge_audit_entries`、`DataRetention` | 稽核、安全事件、告警與匯出紀錄都有期限並自動刪除。還沒有期限的：未結案的警報、自動鎖定失敗的紀錄、業務資料的自由文字欄位。見[衝突 2](#2-稽核要留多久能不能刪) |
+| 個資法 §5；GDPR 5(1)(c)；AU-3(3) | 只收必要的資料 | 部分 | — | `ActorName` | 保留姓名是刻意的：部分 IdP 的識別碼看不出是誰，沒有姓名會難以追查。姓名隨稽核到期刪除 |
 | 個資法施行細則 §12；GDPR 5(2) | 知道自己存了哪些個資 | 符合 | — | 個資清冊 | |
 | ASVS 14.1.1 | 敏感資料要分級 | 部分 | 未排程 | 個資清冊、密碼學清冊 | 有清冊，沒有保護等級 |
 | 個資法施行細則 §12 | 個資風險評估 | 外部責任 | — | 個資清冊 | 由使用組織依清冊評估 |
@@ -211,9 +216,9 @@
 
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
-| ASVS 15.1.2；CM-8；SSDF PS.3.2；附表十（普）獲得程序 | 元件清單（SBOM） | 不符合 | W32 | `Directory.Packages.props` | 目前只看得到直接相依 |
-| ASVS 15.2.4；SSDF PW.4 | 鎖定相依套件與工具 image | 部分 | W32 | `package-lock.json`、`backup.sh` | 前端已鎖定；NuGet 與備份用的 image 沒有 |
-| RA-5、SI-2；附表十漏洞修復；PCI 6.3.3 | 掃描並追蹤弱點 | 部分 | W32 | `security-scan.yml`；SOP-12 | 每週掃描，HIGH 以上會失敗。W32 補上中低風險與未修補清單，每月看一次 |
+| ASVS 15.1.2；CM-8；SSDF PS.3.2；附表十（普）獲得程序 | 元件清單（SBOM） | 符合 | — | `security-scan.yml` | 每週產出三個 image 的 CycloneDX 清單。它描述的是當時的 `main`，不是你部署的版本 |
+| ASVS 15.2.4；SSDF PW.4 | 鎖定相依套件與工具 image | 符合 | — | `packages.lock.json`、`package-lock.json`、`backup.sh` | CI 與 image 建置只接受一致的鎖定檔；備份用的 image 固定 digest |
+| RA-5、SI-2；附表十漏洞修復；PCI 6.3.3 | 掃描並追蹤弱點 | 部分 | — | `security-scan.yml`；SOP-12 | 每週掃描，有修補的 HIGH 以上會失敗；其餘列在清單，每月看一次。只掃 `main`，不掃實際部署的版本 |
 | SR-4；SSDF PS.2.1；附表十（中）軟體完整性 | image 簽章與來源證明 | 不符合 | 未排程 | — | 部署時以 digest 指定，可防止內容被換掉 |
 | 附表十（高）開發階段 | 源碼掃描 | 部分 | 未排程 | `Directory.Build.props` | 只有一般品質分析 |
 | 附表十（高）測試階段 | 滲透測試 | 無法確認 | 未排程 | ADR-039 | 做過內部攻擊測試，沒有正式報告 |
@@ -247,7 +252,7 @@
 
 沒有任何一份規範要求永久保存。期限內可以拒絕刪除：個資法施行細則 §21 承認 “有法令規定或契約約定之保存期限”。
 
-**本專案立場**：訂期限，預設 3 年、最短 1 年，到期整批刪除並留下刪除紀錄（下一批實作）。期限內仍不可竄改。需要留五年的行業自行調高。
+**本專案立場**：訂期限，預設 3 年、最短 1 年，到期自動刪除並留下刪除紀錄（ADR-046）。期限內仍不可竄改。需要留五年的行業自行調高。
 
 ### 3. 登入失敗要鎖帳號還是放慢
 
@@ -281,7 +286,7 @@
 
 SP 800-57 §5.3.6 建議認證金鑰使用 “no more than one or two years”；密碼標準卻禁止定期更換。兩者沒有矛盾：反對更換的理由是「人會選相近的密碼」，隨機金鑰沒有這個問題。
 
-**本專案立場**：API 金鑰一定要有到期日，上限可由平台設定，預設 365 天（可設定的部分 Wave 32 處理中）。PRD 原本的「每 90 天強制輪替」已取消：現行標準沒有這個要求，太常更換也會增加分送時外洩的機會。有外洩跡象時立即撤銷。
+**本專案立場**：API 金鑰一定要有到期日，上限可由平台設定，預設 365 天，到期前通知（ADR-044）。PRD 原本的「每 90 天強制輪替」已取消：現行標準沒有這個要求，太常更換也會增加分送時外洩的機會。有外洩跡象時立即撤銷。
 
 ### 7. P-256 現在核可，量子電腦卻能破解
 
@@ -299,7 +304,7 @@ RFC 9325 要求必須支援 TLS 1.2；RFC 9852（2026-07）要求**新協定**�
 
 OIDC Core §3.1.3.7 允許直接向 IdP 取得時，以 TLS 驗證 “in place of checking the token signature”；63C-4 與 ASVS 6.8.2 要求一律驗簽。
 
-**本專案立場**：驗簽（Wave 32 處理中）。成本只有第一次登入多抓一次公鑰。
+**本專案立場**：驗簽（ADR-045）。成本只有第一次登入多抓一次公鑰。
 
 ## 不照做的項目
 
@@ -309,9 +314,9 @@ OIDC Core §3.1.3.7 允許直接向 IdP 取得時，以 TLS 驗證 “in place o
 | 驗證失敗就鎖來源或金鑰 | 會讓攻擊者能阻斷正常使用者（衝突 3）。改以告警通知人處理 |
 | 閒置計時器 | 短效權杖效果相同或更嚴（衝突 4） |
 | 應要求立即刪除期限內的稽核 | 稽核用來查明安全事件，施行細則 §21 允許在保存期限內拒絕，但要附理由回覆 |
-| 只收 `typ` 為 `at+jwt` 的權杖 | 許多 IdP 不發，會擋掉合法部署。改為拒絕其他用途的 `typ`，並提供只收 `at+jwt` 的選項 |
+| 只收 `typ` 為 `at+jwt` 的權杖 | 許多 IdP 不發，會擋掉合法部署。已改為拒絕其他用途的 `typ`，並提供只收 `at+jwt` 的選項 |
 | 一把 IdP 金鑰只准一種演算法 | 沒有私鑰就無法利用；自己改寫挑選金鑰的邏輯，風險更高 |
-| 權杖綁定持有者（DPoP、mTLS） | 規範是 SHOULD，需要 IdP 與 Gateway 一起支援。先做強制登出與加密傳輸 |
+| 權杖綁定持有者（DPoP、mTLS） | 規範是 SHOULD，需要 IdP 與 Gateway 一起支援。以短效權杖、強制登出與加密傳輸降低風險 |
 | 管理介面不解析 access token | 介面與 API 是同一個產品，解析只為了顯示與時限；授權仍由 API 判定 |
 | 管理介面的 401 帶 `WWW-Authenticate` | cookie 登入沒有標準 scheme，亂送會讓瀏覽器跳出帳密視窗 |
 | CSRF 權杖 | 已檢查 `Origin` 與 `Sec-Fetch-Site`，並用 `SameSite=Strict`，達到同樣目的 |
@@ -340,5 +345,5 @@ OIDC Core §3.1.3.7 允許直接向 IdP 取得時，以 TLS 驗證 “in place o
 
 ## 維護
 
-- 完成標示 `W32` 或 `下一批` 的項目時，在同一次變更裡更新它的判定與證據，並從「還差什麼」移除。
+- 完成標示 `處理中` 或 `未排程` 的項目時，在同一次變更裡更新它的判定與證據，並從「還差什麼」移除。
 - 每年，或上列規範改版、新法施行時，重新查核一次。

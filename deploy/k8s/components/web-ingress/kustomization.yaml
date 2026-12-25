@@ -1,7 +1,8 @@
 # 限制管理介面只收 Ingress controller 所在 namespace 的連線。在 overlay 啟用：
 #   components:
 #     - ../../components/web-ingress
-# 預設 namespace 是 ingress-nginx；其他 controller 用 patch 改 matchLabels（見 web-ingress-from-controller.yaml）。
+# 放行的是帶這個標籤的 namespace，在 Ingress controller 所在的 namespace 加上（沒加則管理介面連不上）：
+#   kubectl label namespace <controller 的 namespace> apikeymgmt/ingress-controller=true
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 resources:

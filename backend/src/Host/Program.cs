@@ -1,3 +1,5 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using ApiKeyManagement.Api;
 using ApiKeyManagement.Api.Auth;
@@ -28,6 +30,8 @@ if (!builder.Environment.IsDevelopment())
     {
         json.UseUtcTimestamp = true;
         json.TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+        // 預設把中文與引號寫成 \uXXXX，值班時讀不懂。日誌不會嵌進 HTML；控制字元與換行仍會跳脫。
+        json.JsonWriterOptions = new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     });
 }
 

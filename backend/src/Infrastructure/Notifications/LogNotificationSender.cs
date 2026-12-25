@@ -7,6 +7,8 @@ namespace ApiKeyManagement.Infrastructure.Notifications;
 /// <summary>Stand-in until a real notification channel exists.</summary>
 public sealed partial class LogNotificationSender(ILogger<LogNotificationSender> logger) : INotificationSender
 {
+    public bool ReachesPeople => false;
+
     public Task<bool> SendAsync(Notification notification, CancellationToken cancel = default)
     {
         // 沒有其他通道時，只能從日誌等級看出嚴重度；Critical 要能被 Error 告警抓到。

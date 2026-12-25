@@ -1,6 +1,8 @@
+using System.Text.Json;
 using ApiKeyManagement.Infrastructure.BackgroundJobs;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.SharedKernel.Contracts;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -103,6 +105,42 @@ public class RetentionTests(MessagingFixture fixture)
         (alerts["active"].Status, alerts["active"].NotificationPending).Should().Be((AlertStatus.Open, true));
         await db.SecurityEventAlerts.ExecuteDeleteAsync();
     }
+
+    // 佐證裡有來源 IP；待處理的鎖定要求不能丟，所以到期只清掉佐證。
+    [Fact]
+    public async Task Purge_DropsFinishedLockRequests_AndTheEvidenceOfOldPendingOnes()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().ToUniversalTime();
+        await db.LockRequestDeadLetters.ExecuteDeleteAsync();
+        await db.Database.ExecuteSqlRawAsync("""DELETE FROM "PlatformSettings" """);
+        var days = (await scope.ServiceProvider.GetRequiredService<IPlatformSettingsReader>().ReadAsync())
+            .SecurityEventRetentionDays;
+        var oldDone = LockRequest(now.AddDays(-(days + 100)));
+        oldDone.Complete(now.AddDays(-(days + 1)));
+        var recentDone = LockRequest(now.AddDays(-(days - 1)));
+        recentDone.Complete(now.AddDays(-(days - 1)));
+        var oldPending = LockRequest(now.AddDays(-(days + 1)));
+        var recentPending = LockRequest(now.AddDays(-(days - 1)));
+        db.LockRequestDeadLetters.AddRange(oldDone, recentDone, oldPending, recentPending);
+        await db.SaveChangesAsync();
+
+        await scope.ServiceProvider.GetRequiredService<DataRetention>().PurgeAsync();
+
+        var left = await db.LockRequestDeadLetters.AsNoTracking().ToDictionaryAsync(d => d.Id);
+        left.Keys.Should().BeEquivalentTo([recentDone.Id, oldPending.Id, recentPending.Id]);
+        left[oldPending.Id].Evidence.Should().Be("{}");
+        left[oldPending.Id].CompletedAt.Should().BeNull("the key still has to be locked");
+        left[recentPending.Id].Evidence.Should().Contain("203.0.113.7");
+        await db.LockRequestDeadLetters.ExecuteDeleteAsync();
+    }
+
+    private static LockRequestDeadLetter LockRequest(DateTimeOffset createdAt) => LockRequestDeadLetter.From(
+        new KeyLockRequest(
+            "tenant", Guid.NewGuid(), "rule", "Critical", "Detection rule triggered", createdAt,
+            JsonSerializer.SerializeToElement(new { sourceIp = "203.0.113.7" })),
+        createdAt);
 
     private static SecurityEventAlert Alert(string target, DateTimeOffset raisedAt, DateTimeOffset? resolvedAt)
     {

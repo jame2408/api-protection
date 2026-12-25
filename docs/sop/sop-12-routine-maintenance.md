@@ -22,8 +22,10 @@
 |:--|:--|:--|:--|:--|
 | 1 | 未結案告警 | 「安全告警」→「未結案」→「查詢」 | 沒有超過一個工作天的告警 | [SOP-08](sop-08-security-alert-handling.md) |
 | 2 | 備份 | 備份主機：`tail -n 1 /var/backups/apikeymgmt/backup.log`；`find /var/backups/apikeymgmt -name '*.dump' -mtime -1` | 最後一行 `OK`，找得到一天內的檔案 | [SOP-06](sop-06-backup-restore-drill.md) A 段；當天手動補做 |
-| 3 | 死信佇列 | `rabbitmqctl list_queues name messages` | `audit-domain-event_error`、`monitoring-domain-event_error` 不存在或為 0 | 下方「死信處理」 |
-| 4 | 監控告警 | Alertmanager | 沒有 `ApiKeyMgmt…` 在告警中 | 依告警說明處理；`ApiKeyMgmtNotificationsFailed` 見 [SOP-07](sop-07-monitoring-and-notification.md) |
+| 3 | 死信佇列（已由告警涵蓋時改為每週） | `rabbitmqctl list_queues name messages` | `audit-domain-event_error`、`monitoring-domain-event_error` 不存在或為 0 | 下方「死信處理」 |
+| 4 | 監控告警 | Alertmanager | 沒有 `ApiKeyMgmt…` 在告警中 | 依告警說明處理；`ApiKeyMgmtNotificationsFailed` 見 [SOP-07](sop-07-monitoring-and-notification.md)；`ApiKeyMgmtOutboxStuck`、`ApiKeyMgmtOutboxAbandoned`、`ApiKeyMgmtDeadLetterQueueNotEmpty` 見下方「死信處理」 |
+
+第 3 項：在 Prometheus 查 `rabbitmq_queue_messages{queue=~"audit-.*"}` 有結果，代表 `ApiKeyMgmtDeadLetterQueueNotEmpty` 會作用，可以改成每週確認一次。
 
 ### 每週
 
@@ -35,16 +37,18 @@
 | 7a | 管理 API 超限 | 「安全事件」→ 類型「請求遭限速」 | 沒有，或對得上已知的批次作業 | 問本人：程式寫錯就修正並依 `Retry-After` 等待；確實需要就由平台管理員調高額度；本人不知情走 [SOP-09](sop-09-credential-leak.md) C 段 |
 | 8 | 偵測警報 | 「警報」逐租戶看「未處理」 | 沒有超過一週的 | 「確認」並追查，處理完「解決」 |
 | 9 | 發佈端死信 | 下方 SQL 1 | 0 列 | 下方「死信處理」 |
+| 9a | 每日清理有在跑 | `kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 \| grep 'data retention'` | 沒有輸出 | 多半是資料庫授權不對，見[資料庫帳號](../operations.md#資料庫帳號)。清理失敗時，到期的稽核與個資會一直留著 |
 
 ### 每月
 
 | # | 檢查 | 怎麼做 | 正常 | 異常時 |
 |:--|:--|:--|:--|:--|
-| 10 | 30 天內到期的金鑰 | SQL 2，或各租戶「金鑰」頁「幾天內到期」填 30 | 每把都有負責團隊在處理，或確定不再使用 | 請團隊**建立新金鑰再換過去**（[SOP-13](sop-13-api-consumer-onboarding.md) 步驟 8）。**輪替不會延長效期**：新金鑰沿用原到期日，服務一樣會中斷。系統在到期前 30 天與 7 天會送通知（天數可在平台設定改），這裡是防止通知沒人看 |
+| 10 | 30 天內到期的金鑰 | SQL 2，或各租戶「金鑰」頁「幾天內到期」填 30 | 每把都有負責團隊在處理，或確定不再使用 | 請團隊**建立新金鑰再換過去**（[SOP-13](sop-13-api-consumer-onboarding.md) 步驟 8）。**輪替不會延長效期**：新金鑰沿用原到期日，服務一樣會中斷。系統在到期前 30 天與 7 天會送通知（天數可在平台設定改）。這裡是防止沒設 webhook 或通知沒人看 |
 | 11 | canary 金鑰到期日 | 「租戶」`ops-canary` 的「金鑰」 | 距到期超過 60 天 | 依 [SOP-01](sop-01-first-deployment.md) 步驟 17 建新的，更新機密管理工具 |
 | 12 | 90 天未使用的金鑰 | 「金鑰」頁「未使用天數」填 90（總覽頁也有「90 天未使用」） | 每把有保留理由 | 請團隊確認，沒人認領由資安決定暫停。平台設定開啟自動暫停時，先確認沒有一季或一年才跑一次的程式 |
 | 13 | 卡住的金鑰 | 「金鑰」頁狀態「已鎖定」「已暫停」 | 每把有進行中的工單 | 查明後解鎖、恢復或撤銷 |
-| 13a | 中低風險與尚無修補的弱點 | 最近一次 `Security scan` 附的清單。這些不會讓掃描變紅，不看就沒有人知道 | 每項都判斷過：會不會影響我們、何時處理 | 有修補就排入下次升版；沒有修補而且會影響我們，開工單找替代做法 |
+| 13a | 平台設定的保存天數 | 「平台設定」 | 安全事件 185 天以上、稽核符合公司規定 | 查「稽核」平台範圍的「修改平台設定」是誰改的 |
+| 13b | 中低風險與尚無修補的弱點 | 最近一次 `Security scan` 的 artifact：`image-report-api`、`image-report-migrations`、`image-report-web` 內的 `vulnerabilities-*.txt`（`gh run download <run id> -p 'image-report-*'`）。這些不會讓掃描變紅，不看就沒有人知道。同一份 artifact 有元件清單 `sbom-*.cdx.json`；保留 90 天，要留存請另外下載 | 每項都判斷過：會不會影響我們、何時處理 | 有修補就排入下次升版；沒有修補而且會影響我們，開工單找替代做法 |
 
 ### 每季
 
@@ -82,7 +86,12 @@ ORDER BY k."ExpiresAt";
 兩種死信分開處理，細節見[死信](../operations.md#死信)。
 
 - **`…_error` 佇列有訊息**（處理端失敗）：
-  1. 在 API 日誌找同一時間的 Error，先修好原因。沒修好就搬回只會再失敗。
+  1. 找同一時間的錯誤，先修好原因。沒修好就搬回只會再失敗：
+
+     ```bash
+     kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep -E '"LogLevel":"(Error|Critical)"'
+     ```
+
   2. 啟用搬移外掛（每台 broker 一次）：`rabbitmq-plugins enable rabbitmq_shovel rabbitmq_shovel_management`。
   3. RabbitMQ 管理介面 → Queues → `<名稱>_error` → Move messages，Destination queue 填去掉 `_error` 的名稱。
   4. 成功：`_error` 佇列歸 0，且 10 分鐘後仍是 0。重送處理過的訊息不會重複生效。
@@ -93,7 +102,9 @@ ORDER BY k."ExpiresAt";
   WHERE "EventId" = '<EventId>' AND "ProcessedAt" IS NULL;
   ```
 
-  成功：一小時後 SQL 1 不再列出它。已放棄的事件自進死信起保留 90 天後刪除，要在期限前處理。
+  成功：一小時後 SQL 1 不再列出它。
+
+  沒送出的事件**不會自動刪除**，告警會持續到處理完。永遠送不出去的，依[死信](../operations.md#發佈端outboxmessages-資料表)最後一段：先匯出留存、記錄稽核缺了哪一筆，再以擁有者帳號刪除。
 
 ### 掃描失敗
 

@@ -18,7 +18,8 @@ public sealed class RetentionOptions
 /// <summary>
 /// Purges delivery bookkeeping and expired export files. An event that never reached the broker stays,
 /// abandoned or not: every domain event belongs to the audit log. Audit entries, and security events
-/// with the resolved alerts and finished export jobs, are kept as long as their platform settings say.
+/// with the resolved alerts, finished lock requests and export jobs, are kept as long as their platform
+/// settings say.
 /// Also resolves security event alerts that went quiet.
 /// </summary>
 public sealed class DataRetention(
@@ -66,6 +67,14 @@ public sealed class DataRetention(
             .ExecuteDeleteAsync(cancel) == DeleteBatchSize)
         {
         }
+
+        await db.LockRequestDeadLetters
+            .Where(d => d.CompletedAt < eventCutoff)
+            .ExecuteDeleteAsync(cancel);
+        // 還沒鎖成的要求不能丟（金鑰仍待鎖定）；到期只清掉帶來源位址的佐證。
+        await db.LockRequestDeadLetters
+            .Where(d => d.CompletedAt == null && d.CreatedAt < eventCutoff)
+            .ExecuteUpdateAsync(set => set.SetProperty(d => d.Evidence, "{}"), cancel);
 
         var now = clock.GetUtcNow().ToUniversalTime();
         var idleCutoff = now - SecurityEventAlert.IdleLimit;

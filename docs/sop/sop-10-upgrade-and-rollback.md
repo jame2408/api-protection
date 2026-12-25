@@ -50,7 +50,7 @@
    docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt \
      -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt -v "<資料庫 CA 檔的完整路徑>:/ca.crt:ro" \
      -v "$PWD/deploy/backup:/backup:ro" -v "<輸出目錄>:/out" \
-     postgres:17-alpine sh /backup/backup.sh /out
+     postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 sh /backup/backup.sh /out
    (cd <輸出目錄> && shasum -a 256 -c <產生的檔名>.sha256)
    unset PGPASSWORD
    ```

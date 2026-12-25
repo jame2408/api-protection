@@ -67,7 +67,7 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
        -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE \
        -e PGSSLROOTCERT=/ca.crt -v "$CA_FILE:/ca.crt:ro" \
        -v "$REPO/deploy/backup:/backup:ro" -v "$OUT_DIR:/out" \
-       postgres:17-alpine sh /backup/backup.sh /out 2>>"$log") || fail "匯出"
+       postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 sh /backup/backup.sh /out 2>>"$log") || fail "匯出"
    name=$(basename "$file")
    "$UPLOAD_CMD" "$OUT_DIR/$name" "$OUT_DIR/$name.sha256" >>"$log" 2>&1 || fail "上傳"
    echo "$(date -u +%FT%TZ) OK $name" >>"$log"
@@ -94,7 +94,7 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
 
    成功：隔天 `backup.log` 有新的 `OK`。**排程根本沒跑時不會有通知**，所以每日檢查要看檔案日期（[SOP-12](sop-12-routine-maintenance.md)）。
 
-7. **訂定保留期限並自動清理。** 由資安負責人決定本機與遠端各保留幾天，寫進紀錄表。備份含個人資料，不要無限期保留（[個資清冊](../standards/personal-data.md#組織要決定的事)）。遠端在儲存設定自動刪除；本機在 root 的 crontab 再加一行，否則磁碟會被備份塞滿：
+7. **訂定保留期限並自動清理。** 備份留得比平台設定的稽核期限久，到期刪除的稽核就仍然存在。 由資安負責人決定本機與遠端各保留幾天，寫進紀錄表。備份含個人資料，不要無限期保留（[個資清冊](../standards/personal-data.md#組織要決定的事)）。遠端在儲存設定自動刪除；本機在 root 的 crontab 再加一行，否則磁碟會被備份塞滿：
 
    ```text
    45 1 * * * find /var/backups/apikeymgmt -name 'apikeymgmt-*.dump*' -mtime +<本機保留天數> -delete
@@ -116,7 +116,8 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    - 還原到**同一台主機**，且舊資料庫還在：以管理帳號把它改名。先確認 API 已停止，否則會因為有人連線而失敗。
 
      ```bash
-     psql -h <主機> -U <管理帳號> -d postgres -c 'ALTER DATABASE apikeymgmt RENAME TO apikeymgmt_old_<日期，例如 20260131>'
+     PGSSLMODE=verify-full PGSSLROOTCERT=<資料庫 CA 檔> \
+       psql -h <主機> -U <管理帳號> -d postgres -c 'ALTER DATABASE apikeymgmt RENAME TO apikeymgmt_old_<日期，例如 20260131>'
      ```
 
      成功：印出 `ALTER DATABASE`。
@@ -130,7 +131,7 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    docker run --rm -e PGHOST=<新資料庫主機> -e PGUSER=apikeymgmt_owner -e PGPASSWORD -e PGDATABASE=apikeymgmt \
      -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt -v "<資料庫 CA 檔的完整路徑>:/ca.crt:ro" -e APP_ROLE=apikeymgmt_app \
      -v "<原始碼目錄>/deploy/backup:/backup:ro" -v "<備份目錄>:/out" \
-     postgres:17-alpine sh /backup/restore.sh /out/<檔名>.dump
+     postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 sh /backup/restore.sh /out/<檔名>.dump
    unset PGPASSWORD
    ```
 
@@ -147,11 +148,11 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    ```bash
    read -rs PGPASSWORD; export PGPASSWORD
    docker run --rm -e PGPASSWORD -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt \
-     -v "<舊資料庫 CA 檔的完整路徑>:/ca.crt:ro" postgres:17-alpine \
+     -v "<舊資料庫 CA 檔的完整路徑>:/ca.crt:ro" postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 \
      psql -X -h <舊資料庫主機> -U apikeymgmt_owner -d <步驟 2 記下的舊資料庫名稱> -Atc \
      "SELECT current_database(), to_char(max(\"OccurredAt\") AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') FROM \"AuditEntries\""
    docker run --rm -e PGPASSWORD -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt \
-     -v "<舊資料庫 CA 檔的完整路徑>:/ca.crt:ro" -v "<原始碼目錄>/deploy/backup:/backup:ro" postgres:17-alpine \
+     -v "<舊資料庫 CA 檔的完整路徑>:/ca.crt:ro" -v "<原始碼目錄>/deploy/backup:/backup:ro" postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 \
      psql -X -h <舊資料庫主機> -U apikeymgmt_owner -d <步驟 2 記下的舊資料庫名稱> -v since='<data ends at>' --csv -f /backup/changes-since.sql > changes.csv
    unset PGPASSWORD
    ```

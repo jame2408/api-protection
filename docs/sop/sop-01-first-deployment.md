@@ -20,7 +20,7 @@
 - [ ] 工作機有 `docker`、`kubectl`、`openssl`、`psql`、`python3`、`curl`，並已取得要部署版本的原始碼。
 - [ ] 要部署的版本，CI（自動檢查）是綠的。
 - [ ] IdP 管理員已依 [SOP-02](sop-02-identity-provider.md) 步驟 1 至 3 完成設定，你手上有：issuer 網址、audience、管理介面的 client id 與 secret、`KeyValidator` 的 client id 與 secret、一個指派了 `PlatformAdmin`（平台管理員）角色的帳號。
-- [ ] 管理介面的網域（例如 `admin.example.com`）與 TLS 憑證已備妥，叢集有仍在維護的 Ingress controller。本文件以 ingress-nginx 的寫法為例，它已停止維護，新環境請選別的並換成對應的設定（[Ingress 需求](../operations.md#ingress-需求)）。
+- [ ] 管理介面的網域（例如 `admin.example.com`）與 TLS 憑證已備妥，叢集有仍在維護的 Ingress controller，選擇條件見 [Ingress 需求](../operations.md#ingress-需求)（不要新採用 ingress-nginx，它已停止維護）。
 - [ ] 已決定機密放在哪個機密管理工具，以及誰保管 pepper 的離線副本（[SOP-05](sop-05-secrets-and-pepper.md)）。
 
 ## 步驟
@@ -40,7 +40,7 @@
 
    成功：三次 push 各回報一個 `sha256:` 摘要，把它記下來。失敗：修正後重做，不要繼續。
 
-2. **建立資料庫帳號與資料庫。** 要有兩個帳號：擁有者（只給 migration 與備份用）與執行期（給 API 用）。把下面存成 `accounts.sql`，以 PostgreSQL 管理帳號執行 `psql -v ON_ERROR_STOP=1 -h <主機> -U <管理帳號> -d postgres -f accounts.sql`：
+2. **建立資料庫帳號與資料庫。** 要有兩個帳號：擁有者（只給 migration 與備份用）與執行期（給 API 用）。把下面存成 `accounts.sql`：
 
    ```sql
    CREATE ROLE apikeymgmt_owner LOGIN;
@@ -55,6 +55,15 @@
    ALTER DEFAULT PRIVILEGES FOR ROLE apikeymgmt_owner IN SCHEMA public
      GRANT USAGE, SELECT ON SEQUENCES TO apikeymgmt_app;
    ```
+
+   以 PostgreSQL 管理帳號執行。`PGSSLROOTCERT` 是資料庫的 CA 憑證檔，向服務商或管理者取得；由公開 CA 簽發時填 `system`。
+
+   ```bash
+   PGSSLMODE=verify-full PGSSLROOTCERT=<資料庫 CA 檔> \
+     psql -v ON_ERROR_STOP=1 -h <主機> -U <管理帳號> -d postgres -f accounts.sql
+   ```
+
+   **這一步一定要在步驟 13 的 migration 之前完成**，migration 靠這些授權判斷誰可以清除到期的稽核。
 
    成功：兩次密碼提示都輸入完成，指令沒有 `ERROR`。密碼立即存進機密管理工具。若管理帳號無法代 `apikeymgmt_owner` 設定預設權限（代管資料庫常見），先執行 `GRANT apikeymgmt_owner TO <管理帳號>;`。
 
@@ -155,18 +164,16 @@
 
    `NUXT_APP_ORIGIN` 不含路徑，結尾沒有斜線。IdP 要求特定 scope 才發 audience 時，另加 `NUXT_OIDC_SCOPE`。
 
-9. **寫 Ingress（對外入口）。** 在同一目錄新增 `ingress.yaml`：
+9. **寫 Ingress（對外入口）。** 先向叢集管理者確認 controller 的 IngressClass 名稱與所在的 namespace，再於同一目錄新增 `ingress.yaml`：
 
    ```yaml
    apiVersion: networking.k8s.io/v1
    kind: Ingress
    metadata:
      name: apikeymgmt-web
-     annotations:
-       nginx.ingress.kubernetes.io/proxy-body-size: "1m"
-       nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
+     annotations: {}   # 依 controller 填入下表的設定
    spec:
-     ingressClassName: nginx
+     ingressClassName: <IngressClass 名稱>
      tls:
        - hosts: ["<管理介面網域>"]
          secretName: <TLS 憑證的 Secret 名稱>
@@ -185,7 +192,17 @@
 
    **`/api/internal/`、`/internal/`、`/health/` 三類 API 路徑絕不可經 Ingress 對外。** 只在外部系統需要直接呼叫管理 API 時，才另建一個指向 `apikeymgmt-api:8080` 的 Ingress，路徑只能是 `/api/v1/`，並在 Ingress controller 的 Pod 加 label `apikeymgmt/api-client: "true"`（否則 NetworkPolicy 會擋掉它到 API 的連線）。這個網域**只開 https，http 直接拒絕、不轉址**。
 
-   依[TLS 版本與套件](../operations.md#tls-版本與套件)設定 controller，並限制管理介面只收公司網路或 VPN 的來源位址。
+   接著用你的 controller 的方式，逐項做到（Traefik 與 HAProxy 的寫法見 [Ingress 需求](../operations.md#ingress-需求)）：
+
+   | 要達成什麼 | 沒做會怎樣 |
+   |:-----|:-----|
+   | 管理介面只收公司網路或 VPN 的來源 | 任何人都能嘗試登入 |
+   | 只開 TLS 1.2 與 1.3，1.2 只用 ECDHE 加 AEAD 的套件 | 過時的加密方式仍可使用 |
+   | 回應標頭可到 16k，請求標頭單行可到 8k | 登入後出現 502 或 431 |
+   | 請求內容可到 1 MiB | 較大的請求被擋 |
+   | 保留 `Host`，把來源位址加進 `X-Forwarded-For` | 儲存時被拒；稽核記到的是代理位址 |
+
+   啟用 `web-ingress` component 時，還要把它放行的 namespace 改成 controller 所在的 namespace（[patch 寫法](../operations.md#networkpolicy)）。不改的話，除非 controller 剛好在 `ingress-nginx`，否則管理介面會連不上。
 
 10. **設定可信代理（讓稽核記到使用者的真實位址）。** 向叢集管理者取得管理介面 Pod 與 Ingress controller 所在的網段，加進 `api-configmap-patch.yaml`：
 
@@ -224,16 +241,19 @@
     kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
     ```
 
-    成功：兩個 `successfully rolled out`。失敗：`kubectl -n apikeymgmt logs deployment/apikeymgmt-api`。訊息 `Missing or invalid configuration: ...` 會列出錯的鍵名。API 一直未就緒，多半是連不到資料庫或 IdP；日誌有 `The identity provider metadata names another issuer than "Jwt:Authority"` 時，把 `Jwt__Authority` 改成 IdP metadata 內的 `issuer` 值（Microsoft Entra ID 見[IdP 端](../operations.md#idp-端)第 7 點）。
+    成功：兩個 `successfully rolled out`。失敗：`kubectl -n apikeymgmt logs deployment/apikeymgmt-api`。訊息 `Missing or invalid configuration: ...` 會列出錯的鍵名。API 一直未就緒，多半是連不到資料庫或 IdP；`grep 'names another issuer'` 找得到紀錄時，把 `Jwt__Authority` 改成 IdP metadata 內的 `issuer` 值（Microsoft Entra ID 見[IdP 端](../operations.md#idp-端)第 7 點）。
 
 15. **檢查 API 健康狀態與警告。** 另開一個終端機執行 `kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080`（本步到步驟 20 都要開著），然後：
 
     ```bash
     curl -s -w ' %{http_code}\n' http://127.0.0.1:18080/health/ready
     kubectl -n apikeymgmt logs deployment/apikeymgmt-api | grep 'Configuration:'
+    kubectl -n apikeymgmt logs deployment/apikeymgmt-web | grep -F '[config]'
     ```
 
-    成功：`Healthy 200`，第二個指令沒有輸出。有輸出時：「does not require TLS to a verified server」代表資料庫連線沒有驗證伺服器，步驟 5 要用 `VerifyFull`，`Require` 也會警告；「does not use TLS」代表 Redis 或 RabbitMQ 沒有加密；「`Jwt:SigningKey` is in use」代表還沒接 IdP；「AcceptLegacySystemRole」或「AllowedAuthorities」代表步驟 7 漏了這個設定。改掉再部署。
+    成功：`Healthy 200`，第二個指令沒有輸出。第三個指令只會有 `NUXT_API_BASE_URL 是 http`：API 還沒有內建 HTTPS，已用 service mesh 或 CNI 加密這段連線時可以接受，否則先回頭處理。其他輸出都要修正。
+
+    日誌是 JSON，設定名稱的引號顯示成 `\u0022`。第二個指令有輸出時：「does not require TLS to a verified server」代表資料庫連線沒有驗證伺服器，步驟 5 要用 `VerifyFull`，`Require` 也會警告；「does not use TLS」代表 Redis 或 RabbitMQ 沒有加密；「Jwt:SigningKey… is in use」代表還沒接 IdP；「WebhookUrl… does not use TLS」代表通知網址是 http；「AcceptLegacySystemRole」或「AllowedAuthorities」代表步驟 7 漏了這個設定。改掉再部署。
 
 16. **登入管理介面。** 用瀏覽器開 `https://<管理介面網域>`，按「以公司帳號登入」，用平台管理員帳號登入。成功：右上角顯示「平台管理員」。失敗訊息「這個帳號沒有可使用管理介面的角色」代表 IdP 沒有指派角色（[SOP-02](sop-02-identity-provider.md)）。
 
