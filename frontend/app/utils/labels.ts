@@ -78,6 +78,7 @@ export const SECURITY_EVENT_TYPES: Record<string, string> = {
   API_KEY_REJECTED: 'API 金鑰驗證失敗',
   SIGNATURE_REJECTED: '請求簽章遭拒',
   CONSOLE_LOGIN_SUCCEEDED: '管理介面登入成功',
+  CONSOLE_LOGOUT: '管理介面登出',
   RATE_LIMITED: '請求遭限速',
 }
 
@@ -88,6 +89,7 @@ export const SECURITY_EVENT_REASONS: Record<string, string> = {
   invalid_signature: '簽章不符',
   invalid_claims: '宣告不合規定',
   invalid: '格式不合',
+  revoked: '權杖已登出',
   login_state: '登入狀態不符',
   login_expired: '登入流程逾時或重複使用',
   login_idp: '身分提供者未完成登入',

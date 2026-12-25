@@ -5,7 +5,7 @@ import { clearSealed, hasCookie, readSealed, writeSealed, type SealedCookie } fr
 import { recordLoginFailure, recordRejectedToken, verifyAndRecordLogin } from './login-record'
 import { oidcEnabled } from './oidc-config'
 import { safeReturnPath } from './return-path'
-import { endSession, prepareSession, problem, readSession } from './session'
+import { endSession, prepareSession, problem } from './session'
 import { MAX_ISSUED_TOKEN_LENGTH, readToken } from './token'
 
 const CALLBACK_PATH = '/api/auth/oidc/callback'
@@ -146,7 +146,7 @@ export async function completeLogin(event: H3Event): Promise<string> {
   }
   try {
     // 讓 API 驗一次簽章、issuer 與 audience，並留下登入紀錄。
-    if (!await verifyAndRecordLogin(event, tokens.access_token)) return failed('failed')
+    if (await verifyAndRecordLogin(event, tokens.access_token)) return failed('failed')
   }
   catch (error) {
     log('API probe', error)
@@ -163,10 +163,9 @@ export async function completeLogin(event: H3Event): Promise<string> {
 }
 
 /** 登出請求（已過 Origin 檢查）呼叫：清工作階段，並允許接下來的一次 end-session 導向。 */
-export async function prepareLogout(event: H3Event): Promise<string> {
-  const session = await readSession(event)
+export async function prepareLogout(event: H3Event, idToken: string | undefined): Promise<string> {
   await endSession(event)
-  await writeLogoutHint(event, session?.idToken)
+  await writeLogoutHint(event, idToken)
   return '/api/auth/oidc/logout'
 }
 

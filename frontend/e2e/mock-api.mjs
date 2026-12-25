@@ -345,6 +345,9 @@ function teamAccess(response, method, path, query, body, claims) {
   return false
 }
 
+// 同真 API：以 header.payload 認權杖。
+const revokedTokens = new Set()
+
 createServer(async (request, response) => {
   let raw = ''
   for await (const chunk of request) raw += chunk
@@ -357,6 +360,12 @@ createServer(async (request, response) => {
     return fail(response, 401, 'UNAUTHORIZED')
   }
 
+  const signed = request.headers.authorization.slice(0, request.headers.authorization.lastIndexOf('.'))
+  if (revokedTokens.has(signed)) {
+    response.setHeader('www-authenticate', 'Bearer error="invalid_token"')
+    return fail(response, 401, 'TOKEN_REVOKED')
+  }
+
   let match
   const claims = JSON.parse(Buffer.from(request.headers.authorization.split('.')[1], 'base64url'))
   // 模擬限速：fake-throttled 登得進來但其他查詢都超量，fake-throttled-login 連登入驗證都超量。
@@ -365,6 +374,13 @@ createServer(async (request, response) => {
     return fail(response, 429, 'RATE_LIMITED')
   }
   if (path === '/console/sessions' && method === 'POST') {
+    response.writeHead(204)
+    return response.end()
+  }
+  if (path === '/console/sessions' && method === 'DELETE') {
+    // 模擬作廢失敗。
+    if (claims.sub === 'fake-revoke-down') return fail(response, 500, 'INTERNAL_ERROR')
+    revokedTokens.add(signed)
     response.writeHead(204)
     return response.end()
   }

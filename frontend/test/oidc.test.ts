@@ -1,5 +1,5 @@
 import { createApp, createRouter, eventHandler, toWebHandler, type EventHandler } from 'h3'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { oidcProblems } from '../server/utils/oidc-config'
 import { safeReturnPath } from '../server/utils/return-path'
 import { CLIENT_ID, CLIENT_SECRET, startFakeIdp } from './fake-idp'
@@ -35,6 +35,7 @@ beforeAll(async () => {
     .get('/api/auth/session', await route('../server/api/auth/session.get'))
     .post('/api/auth/login', await route('../server/api/auth/login.post'))
     .post('/api/auth/logout', await route('../server/api/auth/logout.post'))
+    .get('/api/bff/**', await route('../server/api/bff/[...path]'))
   handle = toWebHandler(createApp().use(router))
 })
 
@@ -46,6 +47,9 @@ beforeEach(() => {
   idp.state.sessionStatus = null
   idp.state.retryAfter = null
   idp.state.records.length = 0
+  idp.state.revokeStatuses.length = 0
+  idp.state.revocations.length = 0
+  idp.state.brokenRecord = null
   Object.assign(config.oidc, { roleClaim: 'role', tenantIdClaim: 'tenantId', consumerIdClaim: 'consumerId' })
 })
 
@@ -502,6 +506,133 @@ describe('登入紀錄', () => {
     finally {
       config.oidc.issuer = real
     }
+  })
+})
+
+describe('登出作廢權杖', () => {
+  const paste = (client: Browser, token: string) => client.request('/api/auth/login', {
+    method: 'POST', body: JSON.stringify({ token }), headers: { 'content-type': 'application/json' },
+  })
+  const signIn = {
+    token: async () => {
+      config.oidc.issuer = ''
+      const token = fakeToken()
+      const client = browser()
+      expect((await paste(client, token)).status).toBe(200)
+      return { client, token }
+    },
+    oidc: async () => {
+      const { client, accessToken } = await login()
+      return { client, token: accessToken }
+    },
+  }
+  const issuer = () => idp.state.issuer
+  afterEach(() => {
+    config.oidc.issuer = issuer()
+    config.apiBaseUrl = issuer()
+    vi.restoreAllMocks()
+  })
+
+  const logout = async (client: Browser) => {
+    const response = await client.request('/api/auth/logout', { method: 'POST' })
+    expect(response.status).toBe(200)
+    return await response.json() as { ok: boolean, next?: string, revoked?: boolean }
+  }
+  const copy = (client: Browser) => {
+    const stolen = browser()
+    for (const [name, value] of client.jar) stolen.jar.set(name, value)
+    return stolen
+  }
+
+  describe.each(['token', 'oidc'] as const)('%s 模式', (mode) => {
+    it('作廢目前的權杖，先前複製的 cookie 不能再用', async () => {
+      const { client, token } = await signIn[mode]()
+      const stolen = copy(client)
+      expect((await stolen.request('/api/bff/scopes')).status).toBe(200)
+
+      const body = await logout(client)
+
+      expect(body).not.toHaveProperty('revoked')
+      expect(idp.state.revocations).toEqual([token])
+      expect(client.jar.has('apikm_session')).toBe(false)
+      const refused = await stolen.request('/api/bff/scopes')
+      expect(refused.status).toBe(401)
+      expect(await refused.json()).toMatchObject({ errorCode: 'TOKEN_REVOKED' })
+      expect(stolen.jar.size).toBe(0)
+    })
+
+    it('作廢失敗仍完成登出並回 revoked: false，日誌不帶權杖', async () => {
+      const { client, token } = await signIn[mode]()
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      idp.state.revokeStatuses.push(500, 429)
+
+      const body = await logout(client)
+
+      expect(body).toMatchObject({ ok: true, revoked: false })
+      expect(idp.state.revocations).toEqual([token, token])
+      expect(client.jar.has('apikm_session')).toBe(false)
+      expect(warn.mock.calls).toEqual([['[logout] revoke failed: 429']])
+    })
+  })
+
+  it('401 代表已不能用，視為成功且不重試', async () => {
+    const { client } = await signIn.token()
+    idp.state.revokeStatuses.push(401)
+
+    expect(await logout(client)).toEqual({ ok: true })
+    expect(idp.state.revocations).toHaveLength(1)
+  })
+
+  it('第一次失敗、重試成功時不提示', async () => {
+    const { client } = await signIn.token()
+    idp.state.revokeStatuses.push(503)
+
+    expect(await logout(client)).toEqual({ ok: true })
+    expect(idp.state.revocations).toHaveLength(2)
+  })
+
+  it('API 一直不回應時逾時放棄，不卡住登出', async () => {
+    const { client } = await signIn.token()
+    const timeout = AbortSignal.timeout.bind(AbortSignal)
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(50))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    idp.state.revokeStatuses.push('hang', 'hang')
+
+    expect(await logout(client)).toEqual({ ok: true, revoked: false })
+    expect(spy.mock.calls).toEqual([[5000], [5000]])
+    expect(client.jar.size).toBe(0)
+  })
+
+  it('連不上 API 仍完成登出', async () => {
+    const { client } = await signIn.token()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    config.apiBaseUrl = 'http://127.0.0.1:1'
+
+    expect(await logout(client)).toEqual({ ok: true, revoked: false })
+    expect(warn.mock.calls).toEqual([['[logout] revoke failed: unreachable']])
+    expect(client.jar.size).toBe(0)
+  })
+
+  it('沒有工作階段時不呼叫 API', async () => {
+    config.oidc.issuer = ''
+
+    expect(await logout(browser())).toEqual({ ok: true })
+    expect(idp.state.revocations).toEqual([])
+  })
+
+  it.each([
+    ['登入紀錄端點', null],
+    ['紀錄端點故障時的唯讀端點', 500],
+  ])('貼上已登出的 token：%s回 TOKEN_REVOKED，不建立工作階段', async (_, broken) => {
+    const { client, token } = await signIn.token()
+    await logout(client)
+    idp.state.brokenRecord = broken
+
+    const response = await paste(client, token)
+
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ data: { errorCode: 'TOKEN_REVOKED' } })
+    expect(client.jar.size).toBe(0)
   })
 })
 
