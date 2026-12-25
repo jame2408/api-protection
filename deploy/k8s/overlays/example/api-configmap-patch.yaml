@@ -5,6 +5,8 @@ metadata:
 data:
   ScopeRegistry__Scopes__0: "orders:read"
   ScopeRegistry__Scopes__1: "orders:write"
+  # 使用方呼叫業務 API 的對外主機名稱（只寫主機，非 443 才帶埠號）；沒有設，簽章請求不限主機，啟動時會警告。
+  # SignatureValidation__AllowedAuthorities__0: "api.example.com"
   # 稽核要記到真實來源位址時，填管理介面 Pod 與 Ingress 所在的網段（預設不信任任何代理）。
   # 填之前先讀 docs/operations.md「可信代理與反向代理」。
   # ForwardedHeaders__KnownNetworks__0: "10.244.0.0/16"

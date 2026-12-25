@@ -3,6 +3,8 @@ using System.Net;
 using System.Security.Cryptography;
 using ApiKeyManagement.Infrastructure.Observability;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.Signatures;
+using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 using StackExchange.Redis;
@@ -35,6 +37,9 @@ public static class RequiredConfiguration
 
     private const string KnownNetworksKey = "ForwardedHeaders:KnownNetworks";
 
+    private const string AllowedAuthoritiesKey =
+        $"{SignatureValidationOptions.SectionName}:{nameof(SignatureValidationOptions.AllowedAuthorities)}";
+
     private const string ForwardLimitKey = "ForwardedHeaders:ForwardLimit";
     private const int MaxForwardLimit = 5;
 
@@ -60,6 +65,7 @@ public static class RequiredConfiguration
             .Concat(ScopeProblems(configuration))
             .Concat(KnownNetworkProblems(configuration))
             .Concat(ForwardLimitProblems(configuration))
+            .Concat(AllowedAuthorityProblems(configuration))
             .Concat(PositiveNumberProblems(configuration))
             .Concat(PublishedSecretProblems(configuration, isDevelopment))
             .ToList();
@@ -94,6 +100,13 @@ public static class RequiredConfiguration
 
         if (!ManagementRateLimitEnabled(configuration))
             warnings.Add($"\"{ManagementRateLimitKey}\" is false: the management API accepts any request rate");
+
+        // 只用 Bearer 金鑰的部署用不到它，所以不列為必填。
+        if (!configuration.GetSection(AllowedAuthoritiesKey).GetChildren().Any())
+        {
+            warnings.Add($"\"{AllowedAuthoritiesKey}\" is empty: signed requests are accepted for "
+                         + "whatever host name the gateway reports");
+        }
 
         if (configuration["ConnectionStrings:Default"] is { } postgres
             && new NpgsqlConnectionStringBuilder(postgres).SslMode < SslMode.Require)
@@ -242,6 +255,21 @@ public static class RequiredConfiguration
         {
             if (!IPNetwork.TryParse(entry.Value, out _))
                 yield return $"\"{entry.Path}\" (expected a CIDR network such as 10.0.0.0/8)";
+        }
+    }
+
+    private static IEnumerable<string> AllowedAuthorityProblems(IConfiguration configuration)
+    {
+        var section = configuration.GetSection(AllowedAuthoritiesKey);
+
+        // 同 ScopeRegistry：漏寫索引的單一字串會被忽略，等於沒有限制。
+        if (!string.IsNullOrWhiteSpace(section.Value))
+            yield return $"\"{section.Path}\" (expected a list)";
+
+        foreach (var entry in section.GetChildren())
+        {
+            if (SignatureProfile.NormalizeAuthority(entry.Value ?? string.Empty) is null)
+                yield return $"\"{entry.Path}\" (expected a host name with an optional port, without a scheme or path)";
         }
     }
 

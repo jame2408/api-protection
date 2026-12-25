@@ -103,6 +103,41 @@ public class StartupConfigurationTests
         warnings.Any(w => w.Contains("ManagementRateLimit:Enabled", StringComparison.Ordinal)).Should().Be(warned);
     }
 
+    /// <summary>Bound as an empty list or as an entry nothing matches, each of these would go unnoticed.</summary>
+    [Theory]
+    [InlineData("SignatureValidation:AllowedAuthorities", "api.example.com")]
+    [InlineData("SignatureValidation:AllowedAuthorities:0", "")]
+    [InlineData("SignatureValidation:AllowedAuthorities:0", "https://api.example.com")]
+    [InlineData("SignatureValidation:AllowedAuthorities:0", "api.example.com/")]
+    public void AnUnusableAllowedAuthority_IsRejected(string key, string value)
+    {
+        var values = new Dictionary<string, string?>(Valid) { [key] = value };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should()
+            .Contain("\"SignatureValidation:AllowedAuthorities");
+    }
+
+    [Theory]
+    [InlineData(null, false, true)]
+    [InlineData(null, true, false)]
+    [InlineData("API.example.com:443", false, false)]
+    [InlineData("api.example.com:8443", false, false)]
+    public void AcceptingAnyAuthority_IsWarnedAboutOutsideDevelopment(string? value, bool development, bool warned)
+    {
+        var values = new Dictionary<string, string?>(Valid);
+        if (value is not null)
+            values["SignatureValidation:AllowedAuthorities:0"] = value;
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().NotThrow();
+        RequiredConfiguration.Warnings(Build(values), development)
+            .Any(w => w.Contains("SignatureValidation:AllowedAuthorities", StringComparison.Ordinal))
+            .Should().Be(warned);
+    }
+
     [Theory]
     [InlineData("Database:MaxPoolSize", "19")]
     [InlineData("Database:MaxPoolSize", "many")]

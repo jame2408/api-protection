@@ -131,7 +131,10 @@
      Jwt__AcceptLegacySystemRole: "false"
      ScopeRegistry__Scopes__0: "ops:canary"
      ScopeRegistry__Scopes__1: "<第一個業務 scope，例如 orders:read>"
+     SignatureValidation__AllowedAuthorities__0: "<使用方呼叫業務 API 的對外主機名稱，例如 api.example.com>"
    ```
+
+   `SignatureValidation__AllowedAuthorities` 列出 Gateway 對外的全部主機名稱，多個就用 `__1`、`__2` 往下加；不含 `https://` 與路徑。測試與正式環境各列自己的，測試環境的簽章才不能拿到正式環境重送。向 Gateway 團隊取得清單（[SOP-04](sop-04-gateway-integration.md) 步驟 7 的 `authority` 必須在清單內）。
 
    `Jwt__AcceptLegacySystemRole` 關閉舊版的全能角色 `System`；全新環境沒有人在用，一開始就關。scope 是「金鑰可以做什麼」的名稱。`ops:canary` 專給部署驗證與還原驗證用，不要給任何業務使用。IdP 的 claim 名稱不是 `role`、`tenantId`、`consumerId` 時，另加 `Jwt__Claims__Role`、`Jwt__Claims__TenantId`、`Jwt__Claims__ConsumerId`。指標匯出設定見 [SOP-07](sop-07-monitoring-and-notification.md)。
 
@@ -226,7 +229,7 @@
     kubectl -n apikeymgmt logs deployment/apikeymgmt-api | grep 'Configuration:'
     ```
 
-    成功：`Healthy 200`，第二個指令沒有輸出。有輸出時：「does not require TLS」或「does not use TLS」代表步驟 5 的連線字串沒有加密；「AcceptLegacySystemRole」代表步驟 7 漏了這個設定。改掉再部署。
+    成功：`Healthy 200`，第二個指令沒有輸出。有輸出時：「does not require TLS」或「does not use TLS」代表步驟 5 的連線字串沒有加密；「AcceptLegacySystemRole」或「AllowedAuthorities」代表步驟 7 漏了這個設定。改掉再部署。
 
 16. **登入管理介面。** 用瀏覽器開 `https://<管理介面網域>`，按「以公司帳號登入」，用平台管理員帳號登入。成功：右上角顯示「平台管理員」。失敗訊息「這個帳號沒有可使用管理介面的角色」代表 IdP 沒有指派角色（[SOP-02](sop-02-identity-provider.md)）。
 
