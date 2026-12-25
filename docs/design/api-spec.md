@@ -64,10 +64,15 @@ JWT Claims：
 | 模式 | 設定 | 驗證 |
 |:-----|:-----|:-----|
 | OIDC | `Jwt:Authority`、`Jwt:Audience` | 公鑰取自 discovery；issuer、audience、效期（`exp` 必填）、簽章全驗，只收 RS／PS／ES 演算法 |
-| 對稱金鑰 | `Jwt:SigningKey` | HMAC-SHA256 與效期；不驗 issuer／audience（ADR-024，供開發與測試） |
+| 對稱金鑰 | `Jwt:SigningKey`；選填 `Jwt:Audience` | 只收 HS256，驗簽章與效期；不驗 issuer，有設 `Jwt:Audience` 才驗 audience（ADR-024，供開發與測試；非 Development 使用時啟動記 Warning） |
 
-兩者同時設定或都沒設定，服務拒絕啟動。OIDC 模式另有：
+`Jwt:SigningKey` 與 `Jwt:Authority` 同時設定或都沒設定，服務拒絕啟動。
 
+兩種模式都檢查權杖標頭的 `typ`（不分大小寫）：只收沒有 `typ`、`JWT`、`at+jwt`、`application/at+jwt`，其他值與非字串回 401。`Jwt:RequireAccessTokenType` 設為 `true` 時只收 `at+jwt`、`application/at+jwt`（預設 `false`；非布林值拒絕啟動）。
+
+OIDC 模式另有：
+
+- discovery 文件的 `issuer` 必須等於 `Jwt:Authority`（只容許結尾斜線差異），否則不採用其金鑰：尚未就緒（readiness 與帶權杖的請求回 503），並記一筆 Error。
 - `Jwt:Claims:{Role,TenantId,ConsumerId}` 指定 IdP 使用的 claim 名稱（扁平名稱，不解析巢狀物件），預設同上；改名後原名稱的 claim 一律忽略。
 - 角色 claim 可為陣列；本系統認得的角色（`PlatformAdmin`、`SecurityAdmin`、`TenantAdmin`、`Consumer`，以及下述機器角色 `KeyValidator`、`LeakReporter`、`KeyLocker`、`System`，區分大小寫）必須恰好一個。
 - `sub` 必填；`tenantId`、`consumerId` 若出現必須是單一字串。
@@ -134,10 +139,10 @@ JWT Claims：
 | errorCode | HTTP Status | 說明 |
 |:----------|:------------|:-----|
 | VALIDATION_ERROR | 400 | 輸入驗證失敗（`errors` 陣列含各欄位錯誤）；查詢字串、游標或 request body 含 U+0000 亦同（所有端點一致） |
-| UNAUTHORIZED | 401 | 認證失敗或缺少 Token |
+| UNAUTHORIZED | 401 | 認證失敗或缺少 Token。沒帶 Bearer token 時附 `WWW-Authenticate: Bearer realm="apikeymgmt"`；token 無效時附 `Bearer realm="apikeymgmt", error="invalid_token"`，不附原因 |
 | TOKEN_REVOKED | 401 | 權杖已登出（§3.8.3）。附 `WWW-Authenticate: Bearer error="invalid_token"`，須取得新的權杖 |
 | SERVICE_UNAVAILABLE | 503 | OIDC 模式啟動後尚未取得 IdP 的簽章金鑰，無法驗證 Bearer token；或 validate-key 超過單一副本的同時處理上限（ADR-038 §3，請求未被處理、nonce 未消耗，可用原請求重送）；或資料庫暫時性錯誤（簽章請求重送後若回 `SIGNATURE_REPLAYED`，須重新簽章）。附 `Retry-After` |
-| FORBIDDEN | 403 | 無權限執行此操作 |
+| FORBIDDEN | 403 | 無權限執行此操作。附 `WWW-Authenticate: Bearer error="insufficient_scope"` |
 | RESUME_REQUIRES_SECURITY_ADMIN | 403 | 金鑰由資安層級（SecurityAdmin／PlatformAdmin）暫停，TenantAdmin 不能恢復（§3.2.6） |
 | NOT_FOUND | 404 | 資源不存在 |
 | CONFLICT | 409 | 業務規則衝突（名稱重複、狀態不允許等） |
@@ -184,6 +189,7 @@ JWT Claims：
 | `Content-Type` | Both | 是 | `application/json` |
 | `X-Request-Id` | Request | 否 | 客戶端請求追蹤 ID（未提供則伺服器自動產生） |
 | `X-Correlation-Id` | Both | 否 | 關聯 ID，追蹤同一業務流程；請求值為合法 UUID 時沿用，否則伺服器每請求產生一個，回應一律帶回 |
+| `Cache-Control` | Response | — | 所有回應（含錯誤與健康檢查）一律 `no-store` |
 
 ### 2.5 HTTP Status Code 慣例
 

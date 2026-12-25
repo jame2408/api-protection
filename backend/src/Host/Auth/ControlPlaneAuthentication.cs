@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using ApiKeyManagement.Api.Health;
+using ApiKeyManagement.Infrastructure;
 using ApiKeyManagement.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ApiKeyManagement.Api.Auth;
@@ -15,6 +17,11 @@ public static class ControlPlaneAuthentication
 {
     /// <summary>The subject names the actor in the audit trail, which holds this many characters.</summary>
     private const int MaxSubjectLength = 200;
+
+    private const string Challenge = "Bearer realm=\"apikeymgmt\"";
+
+    // RFC 9068 §2.1 的兩種寫法；"JWT" 是多數 IdP 的預設，只有要求 access token 型別時才拒收。
+    private static readonly string[] AccessTokenTypes = ["at+jwt", "application/at+jwt"];
 
     public static bool HasUsableSubject(ClaimsPrincipal principal)
         => principal.FindFirst("sub")?.Value is { Length: <= MaxSubjectLength } subject
@@ -40,14 +47,15 @@ public static class ControlPlaneAuthentication
                 // breaking Actor.FromClaims and the RoleClaimType below — keep raw JWT claim names.
                 options.MapInboundClaims = false;
 
-                if (oidc)
-                    UseIdentityProvider(options, configuration, environment, authority!);
-                else
-                    UseSigningKey(options, configuration["Jwt:SigningKey"]!);
+                var admit = oidc
+                    ? UseIdentityProvider(options, configuration, environment, authority!)
+                    : UseSigningKey(options, configuration);
+                UseEvents(options, RequiredConfiguration.RequiresAccessTokenType(configuration), admit);
             });
 
         if (oidc)
         {
+            IssuerCheckedMetadata.Use(services, authority!);
             services.AddSingleton<OidcSigningKeys>();
             services.AddHostedService(provider => provider.GetRequiredService<OidcSigningKeys>());
             services.AddHealthChecks()
@@ -69,34 +77,73 @@ public static class ControlPlaneAuthentication
             context.Fail("The System role is no longer accepted.");
     }
 
-    private static void UseSigningKey(JwtBearerOptions options, string signingKey)
+    private static void UseEvents(
+        JwtBearerOptions options, bool requireAccessTokenType, Action<TokenValidatedContext> admit)
     {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            // issuer / audience intentionally unvalidated (single symmetric signer; ADR-024).
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Convert.FromBase64String(signingKey)),
-            ValidateLifetime = true,
-            ValidateIssuer = false,
-            ValidateAudience = false,
-            NameClaimType = "sub",
-            RoleClaimType = "role"
-        };
+        options.Challenge = Challenge;
+        // 例外訊息可能引述權杖內容，不回給呼叫端。
+        options.IncludeErrorDetails = false;
         options.Events = new JwtBearerEvents
         {
             OnTokenValidated = context =>
             {
-                if (!HasUsableSubject(context.Principal!))
-                    context.Fail("The token does not carry a usable sub claim.");
+                if (HasAcceptableType((JsonWebToken)context.SecurityToken, requireAccessTokenType))
+                    admit(context);
                 else
-                    RefuseRetiredRole(context);
+                    context.Fail("The typ header names another kind of token.");
+
+                return Task.CompletedTask;
+            },
+            // 關掉錯誤細節後框架連 error 都不寫；沒帶權杖時本來就不該有。
+            OnChallenge = context =>
+            {
+                if (context.AuthenticateFailure is not null)
+                    context.Error = "invalid_token";
 
                 return Task.CompletedTask;
             }
         };
     }
 
-    private static void UseIdentityProvider(
+    // 別種用途的 JWT（例如 logout token）即使簽章與 audience 都對，也不是存取權杖。
+    private static bool HasAcceptableType(JsonWebToken token, bool requireAccessTokenType)
+    {
+        if (!token.TryGetHeaderValue<object>("typ", out var value))
+            return !requireAccessTokenType;
+
+        return value is string type
+               && (AccessTokenTypes.Contains(type, StringComparer.OrdinalIgnoreCase)
+                   || (!requireAccessTokenType && type.Equals("JWT", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static Action<TokenValidatedContext> UseSigningKey(JwtBearerOptions options, IConfiguration configuration)
+    {
+        var audience = configuration["Jwt:Audience"];
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            // issuer intentionally unvalidated (single symmetric signer; ADR-024).
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Convert.FromBase64String(configuration["Jwt:SigningKey"]!)),
+            // 金鑰較長時函式庫也會收 HS384／HS512；只收約定的那一種。
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            ValidateLifetime = true,
+            ValidateIssuer = false,
+            ValidateAudience = !string.IsNullOrWhiteSpace(audience),
+            ValidAudience = audience,
+            NameClaimType = "sub",
+            RoleClaimType = "role"
+        };
+
+        return context =>
+        {
+            if (!HasUsableSubject(context.Principal!))
+                context.Fail("The token does not carry a usable sub claim.");
+            else
+                RefuseRetiredRole(context);
+        };
+    }
+
+    private static Action<TokenValidatedContext> UseIdentityProvider(
         JwtBearerOptions options, IConfiguration configuration, IHostEnvironment environment, string authority)
     {
         options.Authority = authority;
@@ -120,21 +167,16 @@ public static class ControlPlaneAuthentication
         };
 
         var names = OidcClaimNames.From(configuration);
-        options.Events = new JwtBearerEvents
+        return context =>
         {
-            OnTokenValidated = context =>
+            if (OidcClaims.Normalize(context.Principal!, names) is { } principal)
             {
-                if (OidcClaims.Normalize(context.Principal!, names) is { } principal)
-                {
-                    context.Principal = principal;
-                    RefuseRetiredRole(context);
-                }
-                else
-                {
-                    context.Fail("The token does not carry a usable sub, role, tenantId or consumerId claim.");
-                }
-
-                return Task.CompletedTask;
+                context.Principal = principal;
+                RefuseRetiredRole(context);
+            }
+            else
+            {
+                context.Fail("The token does not carry a usable sub, role, tenantId or consumerId claim.");
             }
         };
     }

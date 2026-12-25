@@ -216,7 +216,6 @@ public class StartupConfigurationTests
     [InlineData(null, "idp.example.test", "api", false, "Jwt:Authority")]
     [InlineData(null, "ftp://idp.example.test", "api", true, "Jwt:Authority")]
     [InlineData(null, "http://idp.example.test", "api", false, "Jwt:Authority")]
-    [InlineData(Key32, null, "api", false, "Jwt:Audience")]
     public void UnusableJwtSettings_AreRejected(
         string? signingKey, string? authority, string? audience, bool development, string expected)
     {
@@ -298,6 +297,53 @@ public class StartupConfigurationTests
         RequiredConfiguration.Warnings(Build(values), isDevelopment: true).Should().BeEmpty();
     }
 
+    [Fact]
+    public void AnAudience_IsOptionalWithASigningKey()
+    {
+        var validate = () => RequiredConfiguration.Validate(Build(Jwt(Key32, null, "api")));
+
+        validate.Should().NotThrow();
+    }
+
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("1")]
+    public void AnUnusableTokenTypeSwitch_IsRejected(string value)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["Jwt:RequireAccessTokenType"] = value };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should()
+            .Contain("\"Jwt:RequireAccessTokenType\"");
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("false", false)]
+    [InlineData("TRUE", true)]
+    public void TheTokenType_IsRequiredOnlyWhenAsked(string? value, bool required)
+    {
+        var values = new Dictionary<string, string?>(Valid) { ["Jwt:RequireAccessTokenType"] = value };
+
+        RequiredConfiguration.RequiresAccessTokenType(Build(values)).Should().Be(required);
+    }
+
+    [Theory]
+    [InlineData(null, false, true)]
+    [InlineData(null, true, false)]
+    [InlineData("https://idp.example.test", false, false)]
+    public void TheSymmetricMode_IsWarnedAboutOutsideDevelopment(string? authority, bool development, bool warned)
+    {
+        var values = authority is null ? Valid : Jwt(null, authority, "api");
+
+        var warnings = RequiredConfiguration.Warnings(Build(values), development);
+
+        warnings.Where(w => w.StartsWith("\"Jwt:SigningKey\"", StringComparison.Ordinal))
+            .Should().HaveCount(warned ? 1 : 0);
+    }
+
     private static Dictionary<string, string?> Jwt(string? signingKey, string? authority, string? audience)
         => new(Valid)
         {
@@ -344,7 +390,9 @@ public class StartupConfigurationTests
     [Theory]
     [InlineData("ConnectionStrings:Default", "Host=db", true)]
     [InlineData("ConnectionStrings:Default", "Host=db;SSL Mode=Disable", true)]
-    [InlineData("ConnectionStrings:Default", "Host=db;SSL Mode=Require", false)]
+    [InlineData("ConnectionStrings:Default", "Host=db;SSL Mode=Prefer", true)]
+    [InlineData("ConnectionStrings:Default", "Host=db;SSL Mode=Require", true)]
+    [InlineData("ConnectionStrings:Default", "Host=db;SSL Mode=VerifyCA", false)]
     [InlineData("ConnectionStrings:Default", "Host=db;SSL Mode=VerifyFull", false)]
     [InlineData("Redis:ConnectionString", "redis:6379", true)]
     [InlineData("Redis:ConnectionString", "redis:6379,ssl=true", false)]

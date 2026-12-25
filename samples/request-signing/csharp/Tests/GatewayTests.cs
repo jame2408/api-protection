@@ -160,6 +160,7 @@ public sealed class GatewayTests : IAsyncLifetime
         facts.GetProperty("bodySha256").GetString().Should().Be(Sha256(tampered));
         facts.GetProperty("contentDigest").GetString().Should().Be($"sha-256=:{Sha256(Body)}:");
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.ToString().Should().Be("Signature realm=\"api.example.com\"");
         (await response.Content.ReadAsStringAsync()).Should().Contain("CONTENT_DIGEST_MISMATCH");
         _forwarded.Should().BeEmpty();
     }
@@ -194,6 +195,7 @@ public sealed class GatewayTests : IAsyncLifetime
         using var response = await _client.GetAsync("/orders/1");
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.ToString().Should().Be("Signature realm=\"api.example.com\"");
         _validations.Should().BeEmpty();
         _forwarded.Should().BeEmpty();
     }

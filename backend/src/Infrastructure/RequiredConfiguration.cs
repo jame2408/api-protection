@@ -32,8 +32,10 @@ public static class RequiredConfiguration
 
     private const string ManagementRateLimitKey = "ManagementRateLimit:Enabled";
 
-    // 選填的開關，未設定都是開。
-    private static readonly string[] Switches = [LegacySystemRoleKey, ManagementRateLimitKey];
+    private const string AccessTokenTypeKey = "Jwt:RequireAccessTokenType";
+
+    // 選填的開關。
+    private static readonly string[] Switches = [LegacySystemRoleKey, ManagementRateLimitKey, AccessTokenTypeKey];
 
     private const string KnownNetworksKey = "ForwardedHeaders:KnownNetworks";
 
@@ -98,6 +100,13 @@ public static class RequiredConfiguration
                          + "which may call every internal endpoint, are still accepted");
         }
 
+        // 能驗章的人也能簽出任何身分；正式環境應改接 IdP。
+        if (string.IsNullOrWhiteSpace(configuration["Jwt:Authority"]))
+        {
+            warnings.Add("\"Jwt:SigningKey\" is in use: whoever holds it can issue a token for any role; "
+                         + "set \"Jwt:Authority\" to use an identity provider");
+        }
+
         if (!ManagementRateLimitEnabled(configuration))
             warnings.Add($"\"{ManagementRateLimitKey}\" is false: the management API accepts any request rate");
 
@@ -109,9 +118,10 @@ public static class RequiredConfiguration
         }
 
         if (configuration["ConnectionStrings:Default"] is { } postgres
-            && new NpgsqlConnectionStringBuilder(postgres).SslMode < SslMode.Require)
+            && new NpgsqlConnectionStringBuilder(postgres).SslMode < SslMode.VerifyCA)
         {
-            warnings.Add("\"ConnectionStrings:Default\" does not require TLS (SSL Mode below Require)");
+            warnings.Add("\"ConnectionStrings:Default\" does not require TLS to a verified server "
+                         + "(SSL Mode below VerifyCA; Require encrypts but accepts any certificate)");
         }
 
         if (configuration["Redis:ConnectionString"] is { } redis && !ConfigurationOptions.Parse(redis).Ssl)
@@ -153,8 +163,6 @@ public static class RequiredConfiguration
             else if (!IsKey(signingKey))
                 yield return "\"Jwt:SigningKey\" (expected Base64 of at least 32 bytes)";
 
-            if (hasAudience)
-                yield return "\"Jwt:Audience\" (only used together with \"Jwt:Authority\")";
             yield break;
         }
 
@@ -178,6 +186,10 @@ public static class RequiredConfiguration
     /// <summary>Whether the management API is rate limited; unset means yes.</summary>
     public static bool ManagementRateLimitEnabled(IConfiguration configuration)
         => IsOn(configuration, ManagementRateLimitKey);
+
+    /// <summary>Whether only tokens typed as access tokens are accepted; unset means no.</summary>
+    public static bool RequiresAccessTokenType(IConfiguration configuration)
+        => configuration[AccessTokenTypeKey] is { Length: > 0 } value && bool.Parse(value);
 
     private static bool IsOn(IConfiguration configuration, string key)
         => configuration[key] is not { Length: > 0 } value || bool.Parse(value);

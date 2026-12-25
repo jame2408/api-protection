@@ -42,6 +42,10 @@ public static class ApiProblem
         var code = failure.Code;
         var (status, title) = Resolve(code, http.RequestServices.GetRequiredService<FailureStatusRegistry>());
 
+        // RFC 6750 §3.1。角色、租戶與擁有者的拒絕都用這個碼，在這裡加才不會漏掉任何一處。
+        if (code == ForbiddenCode)
+            http.Response.Headers.WWWAuthenticate = "Bearer error=\"insufficient_scope\"";
+
         var extensions = new Dictionary<string, object?>(details ?? new Dictionary<string, object?>())
         {
             ["errorCode"] = code,

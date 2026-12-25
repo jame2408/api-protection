@@ -77,6 +77,7 @@ public static class GatewayApp
         var signature = FieldValue(request, "Signature");
         if (signatureInput is null || signature is null)
         {
+            ChallengeSignature(context, options);
             await RejectAsync(context, 401, "SIGNATURE_MISSING");
             return;
         }
@@ -121,7 +122,13 @@ public static class GatewayApp
 
         if (!result.Valid)
         {
-            await RejectAsync(context, result.HttpStatusHint ?? 401, result.ErrorCode ?? "SIGNATURE_INVALID");
+            var status = result.HttpStatusHint ?? 401;
+            if (status == 401)
+            {
+                ChallengeSignature(context, options);
+            }
+
+            await RejectAsync(context, status, result.ErrorCode ?? "SIGNATURE_INVALID");
             return;
         }
 
@@ -281,6 +288,10 @@ public static class GatewayApp
         var address = context.Connection.RemoteIpAddress!;
         return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
     }
+
+    // RFC 9110 §15.5.2：401 必須帶 WWW-Authenticate。訊息簽章沒有註冊的 scheme，用描述性的名稱。
+    private static void ChallengeSignature(HttpContext context, GatewayOptions options) =>
+        context.Response.Headers.WWWAuthenticate = $"Signature realm=\"{options.PublicAuthority}\"";
 
     private static Task RejectAsync(HttpContext context, int status, string errorCode)
     {

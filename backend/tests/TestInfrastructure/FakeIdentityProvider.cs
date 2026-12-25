@@ -38,6 +38,9 @@ public sealed class FakeIdentityProvider : IAsyncDisposable
 
     public string Issuer { get; private set; } = string.Empty;
 
+    /// <summary>The issuer the discovery document claims, when it is not <see cref="Issuer"/>.</summary>
+    public string? MetadataIssuer { get; set; }
+
     public static async Task<FakeIdentityProvider> StartAsync()
     {
         var builder = WebApplication.CreateSlimBuilder();
@@ -51,7 +54,7 @@ public sealed class FakeIdentityProvider : IAsyncDisposable
 
         app.MapGet("/.well-known/openid-configuration", () => provider.Serve(new Dictionary<string, object>
         {
-            ["issuer"] = provider.Issuer,
+            ["issuer"] = provider.MetadataIssuer ?? provider.Issuer,
             ["jwks_uri"] = provider.Issuer + "/jwks",
         }));
         app.MapGet("/jwks", () => provider.Serve(new { keys = provider.PublishedKeys() }));

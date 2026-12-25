@@ -2,7 +2,7 @@ using ApiKeyManagement.Infrastructure.Events;
 
 namespace ApiKeyManagement.Api.Middleware;
 
-/// <summary>api-spec.md §2.4: every response carries X-Correlation-Id.</summary>
+/// <summary>api-spec.md §2.4: every response carries X-Correlation-Id and Cache-Control: no-store.</summary>
 public class CorrelationIdMiddleware(RequestDelegate next)
 {
     private const string HeaderName = "X-Correlation-Id";
@@ -19,6 +19,8 @@ public class CorrelationIdMiddleware(RequestDelegate next)
         context.Response.OnStarting(() =>
         {
             context.Response.Headers[HeaderName] = correlationId.ToString();
+            // api-spec.md §2.4：回應可能含金鑰或個資，任何快取都不得留存。
+            context.Response.Headers.CacheControl = "no-store";
             return Task.CompletedTask;
         });
 

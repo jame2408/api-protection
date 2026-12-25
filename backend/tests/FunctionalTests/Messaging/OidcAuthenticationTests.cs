@@ -3,13 +3,16 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
+using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.TestInfrastructure;
 using FluentAssertions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
@@ -112,6 +115,56 @@ public sealed class OidcAuthenticationTests(MessagingFixture fixture) : IAsyncLi
             SecurityAlgorithms.HmacSha256);
 
         (await StatusAsync(token)).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [InlineData("/realms/other")]
+    [InlineData("x")]
+    public async Task MetadataNamingAnotherIssuer_IsNotUsed(string suffix)
+    {
+        _idp.MetadataIssuer = _idp.Issuer + suffix;
+        var log = new CapturingLoggerProvider();
+        await using var factory = OidcHost(builder => builder.ConfigureLogging(logging => logging.AddProvider(log)));
+        var claims = _idp.Claims();
+        claims["iss"] = _idp.MetadataIssuer;
+
+        (await StatusAsync(_idp.Sign(claims), factory: factory)).Should().Be(HttpStatusCode.ServiceUnavailable);
+        using var client = factory.CreateClient();
+        using var ready = await client.GetAsync("/health/ready");
+        ready.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+
+        var error = log.Entries.Should().ContainSingle(
+            e => e.Level == LogLevel.Error && e.Message.Contains("Jwt:Authority", StringComparison.Ordinal)).Subject;
+        error.Message.Should().NotContain(_idp.Issuer);
+    }
+
+    [Theory]
+    [InlineData("", "/")]
+    [InlineData("/", "")]
+    public async Task ATrailingSlash_IsNotAnotherIssuer(string configured, string published)
+    {
+        _idp.MetadataIssuer = _idp.Issuer + published;
+        await using var factory = OidcHost(builder => builder.UseSetting("Jwt:Authority", _idp.Issuer + configured));
+        var claims = _idp.Claims();
+        claims["iss"] = _idp.MetadataIssuer;
+
+        (await StatusAsync(_idp.Sign(claims), factory: factory)).Should().Be(HttpStatusCode.OK);
+    }
+
+    [Theory]
+    [InlineData("logout+jwt", HttpStatusCode.Unauthorized)]
+    [InlineData("at+jwt", HttpStatusCode.OK)]
+    public async Task TheTypHeader_IsCheckedInThisModeToo(string typ, HttpStatusCode expected)
+    {
+        var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Claims = _idp.Claims(),
+            TokenType = typ,
+            SigningCredentials = new SigningCredentials(
+                new RsaSecurityKey(_idp.Key) { KeyId = FakeIdentityProvider.KeyId }, SecurityAlgorithms.RsaSha256),
+        });
+
+        (await StatusAsync(token)).Should().Be(expected);
     }
 
     private static readonly string[] TwoRoles = ["TenantAdmin", "PlatformAdmin"];
