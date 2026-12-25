@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Consumer, CredentialType, IssuedKey, PlatformSettings, ScopeOption } from '~/utils/models'
+import type { Consumer, CredentialType, IssuedKey, KeyPolicy, ScopeOption } from '~/utils/models'
 import { usableGrants } from '~~/shared/utils/grant'
 import { checkPublicKey, parsePublicKey } from '~~/shared/utils/signing-key'
 import { MAX_VALIDITY_DAYS, checkExpiresAt, checkName, checkScopes } from '~~/shared/utils/validation'
@@ -34,12 +34,10 @@ const draft = reactive({
   expiresAt: suggested,
 })
 
-// 只有平台角色讀得到設定；其他角色超過上限由 API 回錯誤碼。
-const settings = useResource(async () => (allows('viewSettings') ? api<PlatformSettings>('/admin/settings') : null))
-onMounted(settings.reload)
-const limit = computed(() => (draft.environment === 'Production'
-  ? settings.data.value?.maxKeyValidityDaysProduction
-  : settings.data.value?.maxKeyValidityDaysSandbox))
+// 讀不到不擋建立：超過上限時 API 仍會回錯誤碼。
+const policy = useResource(() => api<KeyPolicy>('/key-policy'))
+onMounted(policy.reload)
+const limit = computed(() => policy.data.value?.maxValidityDays[draft.environment === 'Production' ? 'production' : 'sandbox'])
 const expiresHelp = computed(() => limit.value
   ? `最長 ${limit.value} 天（平台設定）。`
   : `最長 ${MAX_VALIDITY_DAYS} 天；平台可能設定更短的上限。`)

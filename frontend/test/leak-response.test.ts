@@ -17,6 +17,13 @@ describe('強制登出', () => {
   })
 })
 
+describe('金鑰政策', () => {
+  it('只轉發 GET，不帶查詢參數', () => {
+    expect(resolveUpstream('GET', '/key-policy', new URLSearchParams('evil=1'))?.path).toBe('/api/v1/key-policy')
+    expect(resolveUpstream('PUT', '/key-policy', new URLSearchParams())).toBeNull()
+  })
+})
+
 describe('新事件與稽核的中文', () => {
   it('都有對照', () => {
     for (const reason of ['signed_out', 'audit', 'export', 'security_events']) {

@@ -14,7 +14,7 @@ const CALLBACK_PATH = '/api/auth/oidc/callback'
 const TRANSACTION: SealedCookie = { name: 'apikm_oidc', maxAge: 600, sameSite: 'lax', path: '/api/auth/oidc' }
 const LOGOUT: SealedCookie = { name: 'apikm_logout', maxAge: 300, sameSite: 'strict', path: '/api/auth/oidc' }
 
-export type LoginError = 'failed' | 'expired' | 'role' | 'size' | 'unavailable' | 'busy' | 'auth_time' | 'stale'
+export type LoginError = 'failed' | 'expired' | 'role' | 'size' | 'unavailable' | 'busy' | 'auth_time' | 'stale' | 'revoked'
 
 // IdP 與本機的時鐘容許差。
 const CLOCK_TOLERANCE_SECONDS = 60
@@ -180,7 +180,8 @@ export async function completeLogin(event: H3Event): Promise<string> {
   }
   try {
     // 讓 API 驗一次簽章、issuer 與 audience，並留下登入紀錄。
-    if (await verifyAndRecordLogin(event, tokens.access_token)) return failed('failed')
+    const refused = await verifyAndRecordLogin(event, tokens.access_token)
+    if (refused) return failed(refused === 'TOKEN_REVOKED' ? 'revoked' : 'failed')
   }
   catch (error) {
     log('API probe', error)

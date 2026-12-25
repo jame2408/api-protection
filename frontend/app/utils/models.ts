@@ -149,6 +149,11 @@ export interface PlatformSettings {
   updatedBy: string | null
 }
 
+/** 新建金鑰的效期上限（GET /key-policy）。 */
+export interface KeyPolicy {
+  maxValidityDays: { production: number, sandbox: number }
+}
+
 export interface SignedOutUser {
   subject: string
   revokedBefore: string

@@ -54,7 +54,7 @@ test('平台設定：金鑰效期與閒置金鑰，開啟自動暫停前講明�
   await putSettings(page, DEFAULTS)
 })
 
-test('建立金鑰：到期時間依環境上限，讀不到設定的角色由後端錯誤碼提示', async ({ page }) => {
+test('建立金鑰：到期時間依環境上限，每個角色都看得到；讀不到時由後端錯誤碼提示', async ({ page }) => {
   await login(page, { role: 'PlatformAdmin' })
   await putSettings(page, { maxKeyValidityDaysProduction: 30 })
   await menu(page).getByRole('link', { name: '租戶' }).click()
@@ -99,6 +99,15 @@ test('建立金鑰：到期時間依環境上限，讀不到設定的角色由�
   await menu(page).getByRole('link', { name: '金鑰', exact: true }).click()
   await open()
   await chooseProduction()
+  await expect(dialog).toContainText('最長 30 天')
+  await expires.fill(tooLate())
+  await dialog.getByRole('button', { name: '建立', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('到期時間最長為 30 天後')
+  await page.keyboard.press('Escape')
+
+  await page.route('**/api/bff/key-policy', route => route.fulfill({ status: 500, json: { errorCode: 'INTERNAL_ERROR' } }))
+  await open()
+  await chooseProduction()
   await expect(dialog).toContainText('平台可能設定更短的上限')
   await expires.fill(tooLate())
   await dialog.getByRole('button', { name: '建立', exact: true }).click()
@@ -108,6 +117,13 @@ test('建立金鑰：到期時間依環境上限，讀不到設定的角色由�
   await page.getByRole('button', { name: '登出' }).click()
   await login(page, { role: 'PlatformAdmin' })
   await putSettings(page, DEFAULTS)
+})
+
+test('OIDC 模式剛被強制登出時，登入頁說明要等一分鐘', async ({ page }) => {
+  await page.route('**/api/auth/session', route => route.fulfill({ json: { user: null, loginMode: 'oidc' } }))
+  await page.goto('/login?error=revoked')
+
+  await expect(page.getByText('這個帳號剛被強制登出。請等一分鐘再登入；仍無法登入時請聯絡管理員。')).toBeVisible()
 })
 
 test('輪替畫面註明新金鑰沿用原到期日', async ({ page }) => {

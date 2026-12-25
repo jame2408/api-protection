@@ -222,6 +222,16 @@ describe('授權碼＋PKCE', () => {
     expect((await user(client)).user).toBeNull()
   })
 
+  it('權杖已被強制登出時說明原因，不建立工作階段', async () => {
+    const client = browser()
+    const { url } = await start(client)
+    const granted = idp.authorize(url)
+    idp.state.revoked.add(granted.accessToken)
+
+    expect((await finish(client, granted.search)).location).toBe('/login?error=revoked')
+    expect((await user(client)).user).toBeNull()
+  })
+
   it('API 不接受 token 時不建立工作階段', async () => {
     idp.state.apiStatus = 401
     const { location, client } = await login()

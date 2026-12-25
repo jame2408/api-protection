@@ -386,6 +386,11 @@ createServer(async (request, response) => {
     response.writeHead(204)
     return response.end()
   }
+  if (path === '/key-policy' && method === 'GET') {
+    return send(response, 200, {
+      maxValidityDays: { production: settings.maxKeyValidityDaysProduction, sandbox: settings.maxKeyValidityDaysSandbox },
+    })
+  }
   if (path === '/scopes') {
     // 回帶收到的轉送鏈，讓 e2e 能檢查 BFF 送了什麼。
     response.setHeader('content-type', 'application/json')

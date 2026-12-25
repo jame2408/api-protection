@@ -52,6 +52,7 @@ export const ALLOWED_ROUTES: readonly Route[] = [
   post('/admin/security-alerts/:alertId/acknowledge'),
   post('/admin/security-alerts/:alertId/resolve'),
 
+  get('/key-policy'),
   get('/scopes'),
   get('/admin/scopes', ['status', 'owned', 'name', ...PAGING]),
   post('/admin/scopes/:scope/approve'),
