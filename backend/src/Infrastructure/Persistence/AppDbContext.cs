@@ -30,6 +30,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<ApiKeyUsage> ApiKeyUsage => Set<ApiKeyUsage>();
+    public DbSet<KeyNotice> KeyNotices => Set<KeyNotice>();
     public DbSet<AccessPolicy.Domain.AccessPolicy> AccessPolicies => Set<AccessPolicy.Domain.AccessPolicy>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Consumer> Consumers => Set<Consumer>();

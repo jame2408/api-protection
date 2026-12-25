@@ -594,6 +594,19 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("ApiKeyUsage", (string)null);
                 });
 
+            modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.KeyNotice", b =>
+                {
+                    b.Property<Guid>("KeyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ExpiryNoticeDays")
+                        .HasColumnType("integer");
+
+                    b.HasKey("KeyId");
+
+                    b.ToTable("KeyNotices", (string)null);
+                });
+
             modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.PlatformSettings", b =>
                 {
                     b.Property<string>("Id")

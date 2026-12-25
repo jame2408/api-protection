@@ -55,6 +55,18 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                 defaultValue: 90);
 
             migrationBuilder.CreateTable(
+                name: "KeyNotices",
+                columns: table => new
+                {
+                    KeyId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ExpiryNoticeDays = table.Column<int>(type: "integer", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_KeyNotices", x => x.KeyId);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "SignedOutUsers",
                 columns: table => new
                 {
@@ -82,6 +94,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                                FROM jsonb_array_elements("Rules") AS rule
                                WHERE rule ->> 'type' <> 'REVOKED_TOKEN_USED');
                 """);
+
+            migrationBuilder.DropTable(
+                name: "KeyNotices");
 
             migrationBuilder.DropTable(
                 name: "SignedOutUsers");

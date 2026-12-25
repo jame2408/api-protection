@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261225051637_AddLeakResponseAndKeyPolicies")]
+    [Migration("20261225052141_AddLeakResponseAndKeyPolicies")]
     partial class AddLeakResponseAndKeyPolicies
     {
         /// <inheritdoc />
@@ -595,6 +595,19 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.HasKey("KeyId");
 
                     b.ToTable("ApiKeyUsage", (string)null);
+                });
+
+            modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.KeyNotice", b =>
+                {
+                    b.Property<Guid>("KeyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ExpiryNoticeDays")
+                        .HasColumnType("integer");
+
+                    b.HasKey("KeyId");
+
+                    b.ToTable("KeyNotices", (string)null);
                 });
 
             modelBuilder.Entity("ApiKeyManagement.KeyLifecycle.Domain.PlatformSettings", b =>

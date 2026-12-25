@@ -1051,6 +1051,17 @@ JWT Claims：
             { "name": "pii:read", "requiresSignature": true } ] }
 ```
 
+#### 3.2.12 金鑰通知（背景工作）
+
+每小時一輪（`BackgroundJobs:KeyNoticeInterval`），同一時間只有一個副本執行。走既有通知管道；送出失敗的下一輪再試（可能重送，不會漏送），送達後記在資料庫，重啟或換副本不重送。通知只含金鑰名稱、`keyId`、Consumer 與日期，不含金鑰內容。
+
+**即將到期**（平台設定 `keyExpiryNoticeDays`＝N，0 關閉）
+
+- 對象：未終結（不是 `Revoked`、`Expired`）且沒有後繼金鑰、尚未過期的金鑰。
+- 到期前 N 天通知一次；N 大於 7 時，到期前 7 天再通知一次。第一次發現時已不足 7 天的只通知一次。
+- 每個租戶每輪合併成一則：`tenantId` 為該租戶，`data` 含 `type`＝`KEY_EXPIRING`、`severity`、`keyCount`、`recipientRole`＝`TenantAdmin`；內文列出最多 20 把（依到期日近者優先）。每輪全平台最多處理 1,000 把，其餘下一輪。
+- 快到期要建立新金鑰再換過去：**輪替沿用原到期日，不會延長效期**。
+
 ---
 
 ### 3.3 Access Policy
