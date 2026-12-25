@@ -779,6 +779,8 @@ OIDC 模式另有：
 
 新金鑰的 IP 白名單與速率限制複製自原金鑰。
 
+**新金鑰沿用原金鑰的 `expiresAt`，輪替不會延長效期。** 輪替用來更換憑證；快到期時要另外建立新金鑰（§3.2.1），換用後再撤銷舊的，步驟見 `docs/sop/sop-13-api-consumer-onboarding.md` 步驟 8。
+
 **Errors：**
 
 | errorCode | HTTP | 條件 |

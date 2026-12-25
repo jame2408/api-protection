@@ -5,6 +5,8 @@
 > **操作入口**：如何驅動整套多模型開發 loop（你要做什麼、說什麼、看什麼）見 [使用者操作手冊](./user-guide.md)；模型側協調規則見 [orchestration.md](./orchestration.md)。
 >
 > **維運**：照步驟執行看 [標準作業程序](./sop/README.md)；設定與背景說明看 [operations.md](./operations.md)。
+>
+> **規範與法規**：[規範符合性對照](./standards/README.md)、[個資清冊](./standards/personal-data.md)、[密碼學與金鑰清冊](./standards/cryptography.md)。
 
 ## 設計方法論
 
@@ -68,6 +70,12 @@ docs/
 │   ├── monitoring-detection.md
 │   ├── audit-compliance.md
 │   └── tenant-management.md
+├── standards/                 ← 規範符合性、個資與金鑰清冊
+│   ├── README.md
+│   ├── personal-data.md
+│   └── cryptography.md
+├── sop/                       ← 標準作業程序
+├── operations.md              ← 維運手冊
 └── adr/                       ← 架構決策紀錄
     ├── README.md              ← ADR 索引（一行一 ADR，lint 機械化維持）
     └── adr-*.md               ← 一檔一決策

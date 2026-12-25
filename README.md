@@ -65,6 +65,7 @@ flowchart TB
 | 申請並使用金鑰 | [SOP-13](docs/sop/sop-13-api-consumer-onboarding.md) |
 | 查 API 契約 | [API 規格](docs/design/api-spec.md) |
 | 了解設定與維運 | [維運手冊](docs/operations.md)、[效能與容量](docs/performance.md) |
+| 確認符合哪些資安規範、存了哪些個資 | [規範符合性對照](docs/standards/README.md)、[個資清冊](docs/standards/personal-data.md)、[密碼學清冊](docs/standards/cryptography.md) |
 | 了解設計與取捨 | [設計文件](docs/design/design-doc.md)、[架構決策紀錄](docs/adr/README.md) |
 | 了解開發流程 | [文件導覽](docs/README.md)、[`tasks/`](tasks/README.md)（開發過程紀錄，不是產品文件） |
 

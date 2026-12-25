@@ -47,14 +47,15 @@
    ```bash
    export PGHOST=<主機> PGUSER=apikeymgmt_owner
    read -rs PGPASSWORD && export PGPASSWORD
-   docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt -e PGSSLMODE=require \
+   docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt \
+     -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt -v "<資料庫 CA 檔的完整路徑>:/ca.crt:ro" \
      -v "$PWD/deploy/backup:/backup:ro" -v "<輸出目錄>:/out" \
      postgres:17-alpine sh /backup/backup.sh /out
    (cd <輸出目錄> && shasum -a 256 -c <產生的檔名>.sha256)
    unset PGPASSWORD
    ```
 
-   成功：第一個指令印出 `.dump` 檔路徑，第二個印出 `OK`。失敗就停止升版。`<輸出目錄>` 要加密且限制存取，容器要能寫入。
+   成功：第一個指令印出 `.dump` 檔路徑，第二個印出 `OK`。失敗就停止升版。CA 檔怎麼取得、憑證錯誤怎麼處理，見 [SOP-06](sop-06-backup-restore-drill.md)。`<輸出目錄>` 要加密且限制存取，容器要能寫入。
 
 5. **依版本注意事項做事前動作。** 例如暫停管理操作、通知 Gateway 團隊。含刪除欄位或改名的版本要先停 API：`kubectl -n apikeymgmt scale deployment/apikeymgmt-api --replicas=0`。**停止期間所有 API 請求都會被拒**，要先取得回滾決定人同意。
 

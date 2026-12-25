@@ -15,10 +15,12 @@
 
 - [ ] 叢集是 Kubernetes 1.30 以上，CNI（叢集的網路元件）會執行 NetworkPolicy。
 - [ ] 有 PostgreSQL 17、Redis、RabbitMQ 三個服務，叢集內連得到，且都能用加密連線。
+- [ ] 已決定叢集內怎麼加密（service mesh 或會加密的 CNI）。API 只提供 HTTP，沒有這一層時金鑰會以明文經過叢集網路，見[傳輸加密](../operations.md#傳輸加密)。
+- [ ] 所有節點以 NTP 校時。
 - [ ] 工作機有 `docker`、`kubectl`、`openssl`、`psql`、`python3`、`curl`，並已取得要部署版本的原始碼。
 - [ ] 要部署的版本，CI（自動檢查）是綠的。
 - [ ] IdP 管理員已依 [SOP-02](sop-02-identity-provider.md) 步驟 1 至 3 完成設定，你手上有：issuer 網址、audience、管理介面的 client id 與 secret、`KeyValidator` 的 client id 與 secret、一個指派了 `PlatformAdmin`（平台管理員）角色的帳號。
-- [ ] 管理介面的網域（例如 `admin.example.com`）與 TLS 憑證已備妥，叢集有 Ingress controller（本文件以 ingress-nginx 為例）。
+- [ ] 管理介面的網域（例如 `admin.example.com`）與 TLS 憑證已備妥，叢集有仍在維護的 Ingress controller。本文件以 ingress-nginx 的寫法為例，它已停止維護，新環境請選別的並換成對應的設定（[Ingress 需求](../operations.md#ingress-需求)）。
 - [ ] 已決定機密放在哪個機密管理工具，以及誰保管 pepper 的離線副本（[SOP-05](sop-05-secrets-and-pepper.md)）。
 
 ## 步驟
@@ -181,7 +183,9 @@
                      number: 3000
    ```
 
-   **`/api/internal/`、`/internal/`、`/health/` 三類 API 路徑絕不可經 Ingress 對外。** 只在外部系統需要直接呼叫管理 API 時，才另建一個指向 `apikeymgmt-api:8080` 的 Ingress，路徑只能是 `/api/v1/`，並在 Ingress controller 的 Pod 加 label `apikeymgmt/api-client: "true"`（否則 NetworkPolicy 會擋掉它到 API 的連線）。
+   **`/api/internal/`、`/internal/`、`/health/` 三類 API 路徑絕不可經 Ingress 對外。** 只在外部系統需要直接呼叫管理 API 時，才另建一個指向 `apikeymgmt-api:8080` 的 Ingress，路徑只能是 `/api/v1/`，並在 Ingress controller 的 Pod 加 label `apikeymgmt/api-client: "true"`（否則 NetworkPolicy 會擋掉它到 API 的連線）。這個網域**只開 https，http 直接拒絕、不轉址**。
+
+   依[TLS 版本與套件](../operations.md#tls-版本與套件)設定 controller，並限制管理介面只收公司網路或 VPN 的來源位址。
 
 10. **設定可信代理（讓稽核記到使用者的真實位址）。** 向叢集管理者取得管理介面 Pod 與 Ingress controller 所在的網段，加進 `api-configmap-patch.yaml`：
 
@@ -220,7 +224,7 @@
     kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
     ```
 
-    成功：兩個 `successfully rolled out`。失敗：`kubectl -n apikeymgmt logs deployment/apikeymgmt-api`。訊息 `Missing or invalid configuration: ...` 會列出錯的鍵名。API 一直未就緒，多半是連不到資料庫或 IdP。
+    成功：兩個 `successfully rolled out`。失敗：`kubectl -n apikeymgmt logs deployment/apikeymgmt-api`。訊息 `Missing or invalid configuration: ...` 會列出錯的鍵名。API 一直未就緒，多半是連不到資料庫或 IdP；日誌有 `The identity provider metadata names another issuer than "Jwt:Authority"` 時，把 `Jwt__Authority` 改成 IdP metadata 內的 `issuer` 值（Microsoft Entra ID 見[IdP 端](../operations.md#idp-端)第 7 點）。
 
 15. **檢查 API 健康狀態與警告。** 另開一個終端機執行 `kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080`（本步到步驟 20 都要開著），然後：
 
@@ -229,7 +233,7 @@
     kubectl -n apikeymgmt logs deployment/apikeymgmt-api | grep 'Configuration:'
     ```
 
-    成功：`Healthy 200`，第二個指令沒有輸出。有輸出時：「does not require TLS」或「does not use TLS」代表步驟 5 的連線字串沒有加密；「AcceptLegacySystemRole」或「AllowedAuthorities」代表步驟 7 漏了這個設定。改掉再部署。
+    成功：`Healthy 200`，第二個指令沒有輸出。有輸出時：「does not require TLS to a verified server」代表資料庫連線沒有驗證伺服器，步驟 5 要用 `VerifyFull`，`Require` 也會警告；「does not use TLS」代表 Redis 或 RabbitMQ 沒有加密；「`Jwt:SigningKey` is in use」代表還沒接 IdP；「AcceptLegacySystemRole」或「AllowedAuthorities」代表步驟 7 漏了這個設定。改掉再部署。
 
 16. **登入管理介面。** 用瀏覽器開 `https://<管理介面網域>`，按「以公司帳號登入」，用平台管理員帳號登入。成功：右上角顯示「平台管理員」。失敗訊息「這個帳號沒有可使用管理介面的角色」代表 IdP 沒有指派角色（[SOP-02](sop-02-identity-provider.md)）。
 
@@ -281,6 +285,8 @@
 - [ ] canary 金鑰驗證回 `"valid":true`；撤銷的試用金鑰回 `KEY_REVOKED`。
 - [ ] 稽核頁有建立與撤銷的紀錄。
 - [ ] 從叢集外呼叫 `https://<管理介面網域>/api/internal/v1/validate-key` 不會回驗證結果。
+- [ ] 每個對外網域都通過 TLS 檢查；API 網域的 http 被拒絕。
+- [ ] 管理介面與 Gateway 到 API 的連線已加密，或資安負責人已書面接受風險。
 - [ ] pepper 已雙重保存且指紋已核對（[SOP-05](sop-05-secrets-and-pepper.md)）。
 - [ ] SOP-06、07、11 已完成。
 

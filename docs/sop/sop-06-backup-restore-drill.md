@@ -16,7 +16,8 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
 - [ ] canary 金鑰在機密管理工具裡，且沒有過期。
 - [ ] pepper 有離線副本（[SOP-05](sop-05-secrets-and-pepper.md)），和資料庫備份放在不同地方。
 - [ ] 有一台能連到資料庫、裝有 Docker 的主機，上面有本專案的原始碼（取得正在執行的版本）。
-- [ ] 備份存放處（另一個帳號或區域）已加密並限制存取。備份檔含金鑰雜湊、使用者識別碼、聯絡人 email。
+- [ ] 有資料庫的 CA 憑證檔，向資料庫服務商或管理者取得。用它確認連到的是真的資料庫，才不會把密碼與整份資料送給假冒的主機。憑證由公開 CA 簽發時不必準備：把下面指令的 `PGSSLROOTCERT` 改成 `system`，並拿掉掛載 `/ca.crt` 的 `-v`。
+- [ ] 備份存放處（另一個帳號或區域）已加密並限制存取。備份檔含金鑰雜湊與個人資料（人員識別碼、姓名、IP）。
 - [ ] 資料庫服務的持續備份（可還原到任一時間點）已開啟；不提供這功能時，由資安負責人簽核可接受的資料遺失時間（最長一天）。
 
 ## 步驟
@@ -33,7 +34,8 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    PGHOST=<資料庫主機>
    PGUSER=apikeymgmt_owner
    PGPASSWORD='<密碼>'
-   PGSSLMODE=require
+   PGSSLMODE=verify-full
+   CA_FILE=<資料庫 CA 檔的完整路徑>
    PGDATABASE=apikeymgmt
    OUT_DIR=/var/backups/apikeymgmt
    REPO=<原始碼目錄>
@@ -63,6 +65,7 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
 
    file=$(docker run --rm ${DOCKER_NETWORK:+--network "$DOCKER_NETWORK"} \
        -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE \
+       -e PGSSLROOTCERT=/ca.crt -v "$CA_FILE:/ca.crt:ro" \
        -v "$REPO/deploy/backup:/backup:ro" -v "$OUT_DIR:/out" \
        postgres:17-alpine sh /backup/backup.sh /out 2>>"$log") || fail "匯出"
    name=$(basename "$file")
@@ -91,7 +94,7 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
 
    成功：隔天 `backup.log` 有新的 `OK`。**排程根本沒跑時不會有通知**，所以每日檢查要看檔案日期（[SOP-12](sop-12-routine-maintenance.md)）。
 
-7. **訂定保留期限並自動清理。** 由資安負責人決定本機與遠端各保留幾天，寫進紀錄表。遠端在儲存設定自動刪除；本機在 root 的 crontab 再加一行，否則磁碟會被備份塞滿：
+7. **訂定保留期限並自動清理。** 由資安負責人決定本機與遠端各保留幾天，寫進紀錄表。備份含個人資料，不要無限期保留（[個資清冊](../standards/personal-data.md#組織要決定的事)）。遠端在儲存設定自動刪除；本機在 root 的 crontab 再加一行，否則磁碟會被備份塞滿：
 
    ```text
    45 1 * * * find /var/backups/apikeymgmt -name 'apikeymgmt-*.dump*' -mtime +<本機保留天數> -delete
@@ -125,7 +128,7 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    ```bash
    read -rs PGPASSWORD; export PGPASSWORD
    docker run --rm -e PGHOST=<新資料庫主機> -e PGUSER=apikeymgmt_owner -e PGPASSWORD -e PGDATABASE=apikeymgmt \
-     -e PGSSLMODE=require -e APP_ROLE=apikeymgmt_app \
+     -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt -v "<資料庫 CA 檔的完整路徑>:/ca.crt:ro" -e APP_ROLE=apikeymgmt_app \
      -v "<原始碼目錄>/deploy/backup:/backup:ro" -v "<備份目錄>:/out" \
      postgres:17-alpine sh /backup/restore.sh /out/<檔名>.dump
    unset PGPASSWORD
@@ -143,10 +146,12 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
 
    ```bash
    read -rs PGPASSWORD; export PGPASSWORD
-   docker run --rm -e PGPASSWORD postgres:17-alpine \
+   docker run --rm -e PGPASSWORD -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt \
+     -v "<舊資料庫 CA 檔的完整路徑>:/ca.crt:ro" postgres:17-alpine \
      psql -X -h <舊資料庫主機> -U apikeymgmt_owner -d <步驟 2 記下的舊資料庫名稱> -Atc \
      "SELECT current_database(), to_char(max(\"OccurredAt\") AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') FROM \"AuditEntries\""
-   docker run --rm -e PGPASSWORD -v "<原始碼目錄>/deploy/backup:/backup:ro" postgres:17-alpine \
+   docker run --rm -e PGPASSWORD -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt \
+     -v "<舊資料庫 CA 檔的完整路徑>:/ca.crt:ro" -v "<原始碼目錄>/deploy/backup:/backup:ro" postgres:17-alpine \
      psql -X -h <舊資料庫主機> -U apikeymgmt_owner -d <步驟 2 記下的舊資料庫名稱> -v since='<data ends at>' --csv -f /backup/changes-since.sql > changes.csv
    unset PGPASSWORD
    ```
@@ -242,6 +247,7 @@ CI（自動檢查）每週跑的 `bash deploy/backup/drill.sh` 只用測試資�
 
 ## 出問題時
 
+- 訊息 `certificate verify failed`：CA 檔不對，或憑證已過期。`server certificate for … does not match host name`：`PGHOST` 要改成憑證上的主機名稱。找資料庫管理者，**不要改回 `require`**。
 - 還原失敗時資料庫維持空的（單一交易），可以直接重試。
 - B 段任何一步過不了：維持 API 停止或 Gateway 未放行，不要讓流量進來。請資安負責人決定下一步。
 - 新資料庫確認不可用而舊資料庫仍完好：把新資料庫改名移開、舊資料庫改回 `apikeymgmt`（換過主機時改回兩個 Secret 的連線字串），啟動 API，清快取後放行。

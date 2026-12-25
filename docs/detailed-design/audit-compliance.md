@@ -171,7 +171,7 @@ EventToAuditEntry(envelope: EventEnvelope):
 | AuditExportRequested | null | { timeFrom, timeTo, format } | — |
 | PlatformSettingsChanged | 三個設定值 | 三個設定值 | — |
 
-偵測規則、平台設定、停用或重新開放的無主 scope 不屬於任何租戶，歸 `platform`。快照採欄位白名單，聯絡人 email 不進快照。
+偵測規則、平台設定、停用或重新開放的無主 scope 不屬於任何租戶，歸 `platform`。快照採欄位白名單。快照可能含個人資料（例如團隊管理者的識別碼），清冊見 `docs/standards/personal-data.md`。
 
 ---
 
