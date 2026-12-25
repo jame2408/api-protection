@@ -60,6 +60,7 @@ builder.Services.AddSingleton<ValidationLoadShedding>();
 builder.Services.AddSingleton<ManagementRateLimitSettings>();
 builder.Services.AddSingleton<ManagementRateLimiting>();
 builder.Services.AddSingleton<RevokedTokenRejection>();
+builder.Services.AddSingleton(provider => new RefusedTokens(provider.GetRequiredService<TimeProvider>(), 10_000));
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
 
 // 綁定失敗一律丟例外，由 UnhandledExceptionMiddleware 輸出 400 信封（預設只有 Development 會丟）。

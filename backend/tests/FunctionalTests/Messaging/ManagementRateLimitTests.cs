@@ -267,7 +267,8 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
             "POST /api/v1/tenants/{tenantId}/consumers",
             "POST /api/v1/tenants/{tenantId}/teams",
             "POST /api/v1/tenants/{tenantId}/teams/{teamId:guid}/scopes",
-            "POST /api/v1/tenants/{tenantId}/teams/{teamId:guid}/access-requests");
+            "POST /api/v1/tenants/{tenantId}/teams/{teamId:guid}/access-requests",
+            "POST /api/v1/admin/users/sign-out");
         Of(RateLimitClass.SignOut).Should().Equal("DELETE /api/v1/console/sessions");
         Of(RateLimitClass.Exempt).Should().BeEquivalentTo(
             "GET /health/live",
@@ -524,6 +525,50 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
 
         values["kind=anonymous"].Should().BeInRange(2, 3);
         values["kind=user"].Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("signed out")]
+    [InlineData("forced")]
+    public async Task ARefusedToken_DoesNotUseUpItsOwnersAllowance(string how)
+    {
+        await using var host = Host(new FakeSettings(management: 60, heavy: 5, anonymous: 10));
+        using var client = host.CreateClient();
+        var user = $"rl-refused-{Guid.NewGuid():N}";
+        var stolen = TestTokenFactory.CreatePlatformAdminToken(sub: user, name: "stolen");
+        var other = TestTokenFactory.CreatePlatformAdminToken(sub: user + "-other");
+        DateTimeOffset revokedBefore = default;
+        if (how == "signed out")
+        {
+            using var logout = await SendAsync(client, Sessions, stolen, HttpMethod.Delete);
+            logout.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+        else
+        {
+            using var forced = await SendAsync(
+                client, "/api/v1/admin/users/sign-out",
+                TestTokenFactory.CreateSecurityAdminToken(sub: user + "-admin"), HttpMethod.Post,
+                body: new { subject = user, reason = "stolen" });
+            forced.StatusCode.Should().Be(HttpStatusCode.OK);
+            using var body = JsonDocument.Parse(await forced.Content.ReadAsStringAsync());
+            revokedBefore = body.RootElement.GetProperty("revokedBefore").GetDateTimeOffset();
+        }
+
+        var flood = await SendManyAsync(client, 100, Heavy, stolen, HttpMethod.Post, "192.0.2.70");
+        flood.AddRange(await SendManyAsync(client, 100, Read, stolen, peer: "192.0.2.70"));
+        var logouts = await SendManyAsync(client, 30, Sessions, stolen, HttpMethod.Delete, "192.0.2.70");
+
+        flood.Concat(logouts).Should().OnlyContain(
+            s => s == HttpStatusCode.Unauthorized || s == HttpStatusCode.TooManyRequests);
+        flood.Should().Contain(HttpStatusCode.TooManyRequests, "the source has an allowance of its own");
+        // 第一次拒絕查過資料庫才知道，那一次扣本人的；之後的都扣來源的。
+        var fresh = how == "signed out"
+            ? TestTokenFactory.CreatePlatformAdminToken(sub: user, name: "fresh")
+            : TestTokenFactory.CreateTokenIssuedAt(revokedBefore.AddSeconds(62), user);
+        (await SendManyAsync(client, 4, Heavy, fresh, HttpMethod.Post))
+            .Should().NotContain([HttpStatusCode.TooManyRequests, HttpStatusCode.Unauthorized]);
+        (await SendManyAsync(client, 50, Read, fresh)).Should().AllBeEquivalentTo(HttpStatusCode.OK);
+        (await SendAsync(client, Read, other, peer: "192.0.2.70")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     private WebApplicationFactory<Program> Host(FakeSettings? settings, TimeProvider? clock = null)

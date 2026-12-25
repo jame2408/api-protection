@@ -35,6 +35,7 @@ public static class RateLimitClasses
         [("POST", "/api/v1/tenants/{tenantId}/teams")] = RateLimitClass.Heavy,
         [("POST", "/api/v1/tenants/{tenantId}/teams/{teamId:guid}/scopes")] = RateLimitClass.Heavy,
         [("POST", "/api/v1/tenants/{tenantId}/teams/{teamId:guid}/access-requests")] = RateLimitClass.Heavy,
+        [("POST", "/api/v1/admin/users/sign-out")] = RateLimitClass.Heavy,
         [("DELETE", CreateConsoleSessionEndpoint.Route)] = RateLimitClass.SignOut,
         // 系統帳號端點：擋下鎖定或驗證的代價高於濫用。
         [("POST", ValidateKeyEndpoint.Route)] = RateLimitClass.Exempt,

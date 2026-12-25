@@ -30,6 +30,7 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
 
     private readonly ManagementRateLimitSettings _settings;
     private readonly ISecurityEventRecorder _events;
+    private readonly RefusedTokens _refusedTokens;
     private readonly PartitionedRateLimiter<Bucket> _limiter =
         PartitionedRateLimiter.Create<Bucket, Bucket>(
             bucket => RateLimitPartition.GetTokenBucketLimiter(bucket, Options));
@@ -37,10 +38,12 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
     private readonly long[] _refused = new long[Reasons.Length];
 
     public ManagementRateLimiting(
-        ManagementRateLimitSettings settings, ISecurityEventRecorder events, IMeterFactory meterFactory)
+        ManagementRateLimitSettings settings, ISecurityEventRecorder events, RefusedTokens refusedTokens,
+        IMeterFactory meterFactory)
     {
         _settings = settings;
         _events = events;
+        _refusedTokens = refusedTokens;
         meterFactory.Create(MeterName).CreateObservableCounter(
             "apikeymgmt.management.rate_limited",
             () => Reasons.Select((reason, kind) => new Measurement<long>(
@@ -57,24 +60,31 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
         }
 
         var limits = await _settings.CurrentAsync(context.RequestServices);
-        var signingOut = listed == RateLimitClass.SignOut ? await context.GetTokenAsync("access_token") : null;
-        if (Refusal(context, limits, listed == RateLimitClass.Heavy, signingOut) is not { } refusal)
+        // 只有兩種情況要看權杖本身：登出以權杖計；這個副本拒絕過的權杖不再算本人的。
+        var token = listed == RateLimitClass.SignOut || !_refusedTokens.IsEmpty
+            ? await context.GetTokenAsync("access_token")
+            : null;
+        var refusedAs = token is null ? null : _refusedTokens.Find(token);
+        var (heavy, signingOut) =
+            (listed == RateLimitClass.Heavy, listed == RateLimitClass.SignOut ? token : null);
+        if (Refusal(context, limits, heavy, signingOut, refusedAs is not null) is not { } refusal)
         {
             await next(context);
             return;
         }
 
-        await RefuseAsync(context, refusal.Kind, refusal.Wait);
+        await RefuseAsync(context, refusal.Kind, refusal.Wait, refusedAs);
     }
 
     public void Dispose() => _limiter.Dispose();
 
     /// <param name="signingOut">The token being signed out, if that is what the request does.</param>
+    /// <param name="signedOut">The token is one this replica has already refused.</param>
     /// <returns>Null when admitted.</returns>
     private (Kind Kind, TimeSpan Wait)? Refusal(
-        HttpContext context, PlatformSettingsSnapshot limits, bool heavy, string? signingOut)
+        HttpContext context, PlatformSettingsSnapshot limits, bool heavy, string? signingOut, bool signedOut)
     {
-        var subject = context.User.Identity?.IsAuthenticated == true
+        var subject = !signedOut && context.User.Identity?.IsAuthenticated == true
             ? context.User.FindFirst("sub")?.Value
             : null;
         if (subject is null)
@@ -106,7 +116,7 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
     }
 
     // 不寫一般日誌：被灌爆時每個請求一筆只會雪上加霜；安全事件會合併計數。
-    private async Task RefuseAsync(HttpContext context, Kind kind, TimeSpan wait)
+    private async Task RefuseAsync(HttpContext context, Kind kind, TimeSpan wait, string? refusedAs)
     {
         Interlocked.Increment(ref _refused[(int)kind]);
         var refused = HttpSecurityEvents.From(context, SecurityEventTypes.RateLimited, Reasons[(int)kind]);
@@ -118,9 +128,10 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
         // 「偽造登入權杖」告警。
         if (kind == Kind.Anonymous && context.Request.Headers.Authorization.Count > 0)
         {
+            // 已作廢的權杖照原因記：它的簽章是對的，不是偽造；「使用已登出的權杖」告警仍要算到。
             _events.Record(HttpSecurityEvents.From(
                 context, SecurityEventTypes.TokenRejected,
-                await ProblemAuthorizationResultHandler.RejectionReasonAsync(context)));
+                refusedAs ?? await ProblemAuthorizationResultHandler.RejectionReasonAsync(context)));
         }
 
         context.Response.Headers.RetryAfter =
