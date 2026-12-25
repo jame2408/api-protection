@@ -14,6 +14,8 @@ public sealed partial class MissingWebhookWarning(ILogger<MissingWebhookWarning>
     }
 
     [LoggerMessage(
-        LogLevel.Warning, "Notifications:WebhookUrl is not set; notifications are only written to the log")]
+        LogLevel.Warning,
+        "Notifications:WebhookUrl is not set; notifications are only written to the log. Key holders are not told "
+        + "about expiring or unused keys, and unused keys are not suspended")]
     private static partial void LogMissing(ILogger logger);
 }

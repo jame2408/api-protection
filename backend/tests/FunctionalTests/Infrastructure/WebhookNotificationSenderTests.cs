@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -119,6 +120,24 @@ public class WebhookNotificationSenderTests
         await services.GetRequiredService<INotificationSender>().SendAsync(Sample);
 
         log.Entries.Should().NotContain(e => e.Message.Contains("topsecret", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task WithoutAWebhook_TheStartupWarningSaysThatKeyNoticesAreOff()
+    {
+        var log = new CapturingLoggerProvider();
+        await using var services = new ServiceCollection()
+            .AddLogging(logging => logging.AddProvider(log))
+            .AddNotifications(new ConfigurationBuilder().Build())
+            .BuildServiceProvider();
+
+        var warning = services.GetServices<IHostedService>().OfType<BackgroundService>().Single();
+        await warning.StartAsync(CancellationToken.None);
+        // 啟動只是排進執行緒池，要等它跑完。
+        await warning.ExecuteTask!;
+
+        log.Entries.Should().ContainSingle(e => e.Level == LogLevel.Warning)
+            .Which.Message.Should().Contain("Notifications:WebhookUrl").And.Contain("unused keys are not suspended");
     }
 
     [Theory]

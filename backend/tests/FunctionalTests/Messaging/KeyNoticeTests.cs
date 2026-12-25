@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.BackgroundJobs;
 using ApiKeyManagement.Infrastructure.Messaging;
+using ApiKeyManagement.Infrastructure.Notifications;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.NotifyKeyHolders;
@@ -544,6 +545,37 @@ public sealed partial class KeyNoticeTests(MessagingFixture fixture) : IAsyncLif
         (result.UnusedKeysNotified, result.KeysSuspended).Should().Be((1, 0));
     }
 
+    // 只寫日誌等於沒有人收到：不能記成「已通知」，更不能據此暫停。
+    [Fact]
+    public async Task WithoutAChannelThatReachesAnyone_NothingIsMarkedOrSuspended_AndAllIsSaidOnceThereIsOne()
+    {
+        AtHostTime();
+        _settings = _settings with { SuspendUnusedKeys = true };
+        var unused = await SeedUnusedAsync("forgotten", age: TimeSpan.FromDays(100));
+        await SeedAsync("expiring", expiresIn: TimeSpan.FromDays(25));
+        var logOnly = new LogNotificationSender(NullLogger<LogNotificationSender>.Instance);
+
+        (await ScanAsync(logOnly)).Should().BeEquivalentTo(new KeyNoticeScanResponse(0, 0, 0));
+        _clock.Advance(TimeSpan.FromDays(15));
+        await HeartbeatAsync();
+        (await ScanAsync(logOnly)).KeysSuspended.Should().Be(0);
+
+        await WithDbAsync(async db =>
+        {
+            (await db.KeyNotices.CountAsync()).Should().Be(0);
+            (await db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == unused)).Status.Should().Be(ApiKeyStatus.Active);
+            (await db.KeyNoticeScanStates.AsNoTracking().SingleAsync()).LastRunAt
+                .Should().BeCloseTo(_clock.GetUtcNow(), TimeSpan.FromMilliseconds(1), "outages are still watched for");
+        });
+
+        var told = await ScanAsync();
+
+        (told.ExpiryKeysNotified, told.UnusedKeysNotified, told.KeysSuspended).Should().Be((1, 1, 0));
+        _clock.Advance(TimeSpan.FromDays(14));
+        await HeartbeatAsync();
+        (await ScanAsync()).KeysSuspended.Should().Be(1, "the 14 days start with the notice that reached someone");
+    }
+
     private void AtHostTime()
         => _clock.Advance(
             fixture.Factory.Services.GetRequiredService<TimeProvider>().GetUtcNow() - _clock.GetUtcNow());
@@ -580,12 +612,13 @@ public sealed partial class KeyNoticeTests(MessagingFixture fixture) : IAsyncLif
         return last;
     }
 
-    private async Task<KeyNoticeScanResponse> ScanAsync()
+    private async Task<KeyNoticeScanResponse> ScanAsync(INotificationSender? channel = null)
     {
         // 每一輪都是新的 scope 與 handler：去重只能靠資料庫，等同跨副本與重啟。
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var handler = ActivatorUtilities.CreateInstance<KeyNoticeScanHandler>(
-            scope.ServiceProvider, _clock, new FixedSettings(_settings));
+            scope.ServiceProvider, _clock, new FixedSettings(_settings),
+            channel ?? Sender);
 
         var result = await handler.HandleAsync();
 

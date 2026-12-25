@@ -22,7 +22,8 @@ public interface IKeyNoticeScanHandler
 /// <summary>
 /// One round of telling key holders what needs their attention, and of suspending keys left unused after
 /// they were told. What has been said is kept in the database and only after it got through, so that a
-/// message is repeated after a failure but not after a restart or on another replica.
+/// message is repeated after a failure but not after a restart or on another replica. Without a channel
+/// that reaches people, only the watch for telemetry outages runs.
 /// </summary>
 public class KeyNoticeScanHandler(
     IKeyNoticeRepository notices,
@@ -50,6 +51,10 @@ public class KeyNoticeScanHandler(
         var now = clock.GetUtcNow();
         // 每輪都記，與開關、有沒有待暫停的金鑰無關：之後才打開或才到期限的，也要知道中斷過。
         var distrust = await RecordRoundAsync(now, cancel);
+        // 沒有人會收到時什麼都不記：補設通道後照常通知，暫停的 14 天從那時起算。
+        if (!notificationSender.ReachesPeople)
+            return new KeyNoticeScanResponse(0, 0, 0);
+
         var expiring = await NotifyExpiringAsync(current.KeyExpiryNoticeDays, now, cancel);
 
         var unused = 0;
