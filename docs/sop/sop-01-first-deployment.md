@@ -134,7 +134,7 @@
      SignatureValidation__AllowedAuthorities__0: "<使用方呼叫業務 API 的對外主機名稱，例如 api.example.com>"
    ```
 
-   `SignatureValidation__AllowedAuthorities` 列出 Gateway 對外的全部主機名稱，多個就用 `__1`、`__2` 往下加；不含 `https://` 與路徑。測試與正式環境各列自己的，測試環境的簽章才不能拿到正式環境重送。向 Gateway 團隊取得清單（[SOP-04](sop-04-gateway-integration.md) 步驟 7 的 `authority` 必須在清單內）。
+   `SignatureValidation__AllowedAuthorities` 列出 Gateway 對外的全部主機名稱，多個就用 `__1`、`__2` 往下加；一項一個，不含 `https://` 與路徑，不支援萬用字元。這是第二道防線：萬一 Gateway 誤把使用方送來的 `Host` 當成主機名稱，不在清單內的會被擋下。向 Gateway 團隊取得清單；只用 Bearer 金鑰時也照填，步驟 15 才不會有警告。
 
    `Jwt__AcceptLegacySystemRole` 關閉舊版的全能角色 `System`；全新環境沒有人在用，一開始就關。scope 是「金鑰可以做什麼」的名稱。`ops:canary` 專給部署驗證與還原驗證用，不要給任何業務使用。IdP 的 claim 名稱不是 `role`、`tenantId`、`consumerId` 時，另加 `Jwt__Claims__Role`、`Jwt__Claims__TenantId`、`Jwt__Claims__ConsumerId`。指標匯出設定見 [SOP-07](sop-07-monitoring-and-notification.md)。
 

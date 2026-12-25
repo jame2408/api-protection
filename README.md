@@ -39,7 +39,7 @@ flowchart TB
     pg --> mq
 ```
 
-★ 不在本 repo，由你提供。金鑰驗證、管理 API 與背景工作是同一個 .NET 10 服務，可以多副本執行。
+★ 不在本 repo，由你提供（Gateway 只有[參考實作](samples/request-signing/README.md)）。金鑰驗證、管理 API 與背景工作是同一個 .NET 10 服務，可以多副本執行。
 撤銷、鎖定等事件經 RabbitMQ 送出，Gateway 訂閱後清除自己的快取；另以 Redis 累計用量供偵測使用，告警以 webhook 通知。
 
 ## 保護什麼，不保護什麼
@@ -94,7 +94,7 @@ docker compose up -d --wait
 
 ### 必要設定
 
-下表前五項缺漏或格式錯誤時服務拒絕啟動（`Jwt:SigningKey` 在接 IdP 時改為 `Jwt:Authority`＋`Jwt:Audience`，兩種互斥）。環境變數以 `__` 取代 `:`。
+下表前五項為必填；任何一項格式錯誤，或必填的缺漏，服務都拒絕啟動（`Jwt:SigningKey` 在接 IdP 時改為 `Jwt:Authority`＋`Jwt:Audience`，兩種互斥）。環境變數以 `__` 取代 `:`。
 
 | 鍵 | 格式 | 開發環境 |
 |:---|:-----|:---------|
@@ -200,15 +200,18 @@ npm run build && npm run test:e2e # e2e 用內建的假 API，不需要後端
 
 團隊登錄的 scope 為「待核可」，PlatformAdmin 在「Scope」頁核可後才能使用；同一頁可拒絕、指派無主 scope、轉移或收回擁有權（SecurityAdmin 唯讀）。轉移或收回會讓既有金鑰無法照原樣輪替時，畫面顯示受影響數量並要求再次確認；生效中授權包含該 scope 時則必須先修改或收回授權。
 
-對真的前後端跑一次完整流程。它會建立租戶、金鑰、團隊與 scope，而稽核與 scope 登錄都不能刪除，所以用一套獨立的環境跑，跑完連資料一起丟掉（埠與開發環境相同，先停掉開發用的那一套）：
+對真的前後端跑一次完整流程。它會建立租戶、金鑰、團隊與 scope，而稽核與 scope 登錄都不能刪除，所以用一套獨立的環境跑，跑完連資料一起丟掉。埠與開發環境不同，兩者可以同時開著，也不會打錯：
 
 ```bash
-docker compose -p apikeymgmt-e2e -f ../docker-compose.yml --profile app up -d --build --wait
-E2E_BASE_URL=http://localhost:3000 E2E_ADMIN_TOKEN="$(bash ../scripts/dev-jwt.sh PlatformAdmin)" npm run test:e2e:live
+export DEV_WEB_PORT=3100 DEV_API_PORT=8180 DEV_POSTGRES_PORT=15432 \
+  DEV_RABBITMQ_PORT=25672 DEV_RABBITMQ_UI_PORT=25673 DEV_REDIS_PORT=16379
+docker compose -p apikeymgmt-e2e -f ../docker-compose.yml --profile app up -d --build --wait &&
+  E2E_BASE_URL=http://localhost:3100 E2E_ADMIN_TOKEN="$(bash ../scripts/dev-jwt.sh PlatformAdmin)" npm run test:e2e:live
 docker compose -p apikeymgmt-e2e -f ../docker-compose.yml --profile app down -v
+unset DEV_WEB_PORT DEV_API_PORT DEV_POSTGRES_PORT DEV_RABBITMQ_PORT DEV_RABBITMQ_UI_PORT DEV_REDIS_PORT
 ```
 
-`E2E_BASE_URL` 不是本機時拒絕執行；確定要對共用的測試環境跑，加 `E2E_ALLOW_REMOTE=true`，**不要對正式環境跑**。成功跑完時，建立的 scope 會停用，不再出現在可選清單，但租戶等資料會留下。
+`E2E_BASE_URL` 不是本機時拒絕執行（只看網址，經 port-forward 或通道連到遠端時擋不到）；確定要對共用的測試環境跑，加 `E2E_ALLOW_REMOTE=true`，**不要對正式環境跑**。成功跑完時，建立的 scope 會停用，不再出現在可選清單，但租戶等資料會留下。
 
 只需要 PlatformAdmin token：依 `docs/design/api-spec.md` §3.6，它能執行團隊流程的每一步（兩隊的管理者名單都填它的 `sub`），不必另外準備 TenantAdmin token。
 

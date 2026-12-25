@@ -591,7 +591,7 @@ docker compose --profile oidc down -v
 ## 請求簽章（ADR-037）
 
 - `ScopeRegistry:RequireSignatureByDefault`（預設 `true`）：啟動時**新**寫入的設定檔 scope 是否需要簽章。既有列不受影響；開發用的 `appsettings.Development.json`、`docker-compose.yml` 與本機 overlay 設為 `false`。事後調整用 `PUT /api/v1/admin/scopes/{scope}/signature-requirement`。
-- `SignatureValidation:AllowedAuthorities`（字串陣列，每項是主機名稱，非 443 才帶埠號）：有值時只接受清單內的 `authority`。非開發環境沒有設定時啟動記一筆 Warning；格式錯誤（漏寫索引、帶 `https://` 或路徑）拒絕啟動。它是整個部署共用的全域清單，只能擋掉清單外的主機名稱，分不出清單內的哪一個服務在呼叫，因此擋不住簽章在清單內服務之間轉送。真正的防線是每個 Gateway 送固定的對外主機名稱（由自己的設定決定），不取使用方送來的 `Host`。
+- `SignatureValidation:AllowedAuthorities`（字串陣列，每項是主機名稱，非 443 才帶埠號）：有值時只接受清單內的 `authority`。非開發環境沒有設定時啟動記一筆 Warning；格式錯誤（漏寫索引、帶 `https://` 或路徑、萬用字元、一項寫多個）拒絕啟動。它是整個部署共用的全域清單，只能擋掉清單外的主機名稱，分不出清單內的哪一個服務在呼叫，因此擋不住簽章在清單內服務之間轉送。真正的防線是每個 Gateway 送固定的對外主機名稱（由自己的設定決定），不取使用方送來的 `Host`。
 - 時鐘：`created` 容許落後 300 秒、超前 60 秒；API 與 Gateway 主機需 NTP 校時。
 - nonce 存在 `SignatureNonces`，背景工作每分鐘刪除已不可能再被接受的列。`BackgroundJobs:Enabled=false` 的實例不清理；整個部署至少要有一個實例啟用。
 - 開啟某 scope 的簽章要求後，驗證端立即生效；Gateway 快取中的 `Bearer` 驗證結果到失效事件或快取到期才消失（ADR-029 §4）。Gateway 應訂閱領域事件（RabbitMQ 上的 `DomainEventEnvelope`），與撤銷、鎖定等主動失效事件（docs/design/context-integration-spec.md §4.7）一起處理：`eventType` 為 `ScopeSignatureRequirementChanged` 且 `payload.required` 為 `true` 時，清除快取回應 `scopes` 含 `payload.scope` 的所有 `Bearer` 結果。另外，`TenantSuspended` 要清除該租戶的所有結果，`PlatformSettingsChanged` 把 `suspendedTenantBlocksKeys` 由關改開時要清除全部。`ScopeSignatureRequirementChanged` 不要依 `tenantId` 過濾：它只是稽核歸屬（無擁有者的 scope 記為 `platform`），受影響的金鑰可能屬於任何租戶。

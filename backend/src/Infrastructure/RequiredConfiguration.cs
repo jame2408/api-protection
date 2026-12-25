@@ -268,8 +268,14 @@ public static class RequiredConfiguration
 
         foreach (var entry in section.GetChildren())
         {
-            if (SignatureProfile.NormalizeAuthority(entry.Value ?? string.Empty) is null)
-                yield return $"\"{entry.Path}\" (expected a host name with an optional port, without a scheme or path)";
+            // 萬用字元與逗號串接在語法上是合法的主機名稱，但比不中任何請求。
+            if (entry.Value is not { } value
+                || value.AsSpan().ContainsAny("*,;")
+                || SignatureProfile.NormalizeAuthority(value) is null)
+            {
+                yield return $"\"{entry.Path}\" (expected one host name with an optional port, "
+                             + "without a scheme, path or wildcard)";
+            }
         }
     }
 

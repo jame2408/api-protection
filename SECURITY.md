@@ -24,7 +24,7 @@ Do not open a public issue.
 
 | 算 | 不算 |
 |:--|:--|
-| 繞過金鑰驗證、權限範圍、IP 限制或請求簽章 | `appsettings.Development.json`、`docker-compose.yml`、測試內的機密：刻意公開的開發值，非開發環境預設拒絕使用 |
+| 繞過金鑰驗證、權限範圍、IP 限制或請求簽章 | repo 內的開發與測試用機密（`appsettings.Development.json`、各 compose 檔、`perf/`、測試）：刻意公開。其中權杖簽章金鑰、pepper 與管理介面的 session 密碼，非開發環境預設拒絕使用；資料庫、RabbitMQ、Keycloak 的開發密碼**沒有**這層防護，只能用在本機 |
 | 跨租戶讀寫，或以較低角色執行較高權限的操作 | 需要先取得資料庫擁有者、叢集管理者或 IdP 管理者權限的攻擊 |
 | 撤銷、鎖定、登出之後仍可使用 | 沒有依[部署文件](docs/operations.md)設定造成的問題，例如把內部端點對外開放 |
 | 機密出現在日誌、回應或稽核紀錄 | `samples/` 的參考 Gateway 沒有實作限流等產品功能 |

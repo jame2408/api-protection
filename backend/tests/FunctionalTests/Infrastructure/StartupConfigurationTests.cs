@@ -109,6 +109,8 @@ public class StartupConfigurationTests
     [InlineData("SignatureValidation:AllowedAuthorities:0", "")]
     [InlineData("SignatureValidation:AllowedAuthorities:0", "https://api.example.com")]
     [InlineData("SignatureValidation:AllowedAuthorities:0", "api.example.com/")]
+    [InlineData("SignatureValidation:AllowedAuthorities:0", "*.example.com")]
+    [InlineData("SignatureValidation:AllowedAuthorities:0", "a.example.com,b.example.com")]
     public void AnUnusableAllowedAuthority_IsRejected(string key, string value)
     {
         var values = new Dictionary<string, string?>(Valid) { [key] = value };

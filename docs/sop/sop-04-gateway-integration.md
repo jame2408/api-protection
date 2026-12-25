@@ -114,7 +114,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 
    逐項做到：
 
-   - `authority` 是使用方看到的對外主機名稱（小寫，非 443 才帶埠號），由 Gateway 自己的設定決定，不取自請求的 `Host` 或 `X-Forwarded-Host`。
+   - `authority` 是使用方看到的對外主機名稱（小寫，非 443 才帶埠號），由 Gateway 自己的設定決定，不取自請求的 `Host` 或 `X-Forwarded-Host`。它必須在 API 的 `SignatureValidation__AllowedAuthorities` 清單內（[SOP-01](sop-01-first-deployment.md) 步驟 7），否則一律回 `SIGNATURE_INVALID`；新增或更換主機名稱前，先請維運更新清單。
    - `path`、`query` 用收到的原始字串，不解碼、不重新編碼。`query` 含開頭的 `?`。
    - `bodySha256` 由 Gateway 對實際收到的內容計算（沒有內容就對空字串計算）。**不可抄 `Content-Digest` 標頭。**
    - 帶 `Content-Encoding` 的請求回 415，不呼叫驗證。
