@@ -1,5 +1,5 @@
 # 建置脈絡是 repo 根目錄（搭配 Dockerfile.dockerignore）。版本與 backend/Dockerfile 一致。
-FROM mcr.microsoft.com/dotnet/sdk:10.0.201 AS publish
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS publish
 WORKDIR /src
 COPY global.json ./
 COPY backend/ backend/
