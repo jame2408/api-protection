@@ -9,11 +9,12 @@
 | 需要的權限 | 資料庫擁有者帳號（`apikeymgmt_owner`）與管理帳號、`apikeymgmt` namespace 管理權限、機密管理工具中的 pepper 與 canary 金鑰 |
 | 需要誰配合 | 資安（保管地點、pepper、canary）、Gateway 團隊（B 段） |
 
-pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料庫備份和 pepper 少任何一個，已發出的金鑰全部失效，無法補救。** canary 金鑰是專門用來確認「資料庫與 pepper 是同一組」的測試金鑰：租戶 `ops-canary`、scope `ops:canary`，建立方式見 [SOP-01](sop-01-first-deployment.md) 步驟 17。設定原因見[備份與還原](../operations.md#備份與還原)。
+pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料庫備份和備份當時的 pepper 少任何一個，已發出的 Bearer 金鑰全部失效，無法補救。** pepper 可以更換（[SOP-05](sop-05-secrets-and-pepper.md)），所以舊的 pepper 要留到用它的備份都過期為止。 canary 金鑰是專門用來確認「資料庫與 pepper 是同一組」的測試金鑰：租戶 `ops-canary`、scope `ops:canary`，建立方式見 [SOP-01](sop-01-first-deployment.md) 步驟 17。設定原因見[備份與還原](../operations.md#備份與還原)。
 
 ## 開始前確認
 
 - [ ] canary 金鑰在機密管理工具裡，且沒有過期。
+- [ ] 知道要還原的備份當時用哪一個 pepper：對照 SOP-05 紀錄的更換日期。
 - [ ] pepper 有離線副本（[SOP-05](sop-05-secrets-and-pepper.md)），和資料庫備份放在不同地方。
 - [ ] 有一台能連到資料庫、裝有 Docker 的主機，上面有本專案的原始碼（取得正在執行的版本）。
 - [ ] 有資料庫的 CA 憑證檔，向資料庫服務商或管理者取得。用它確認連到的是真的資料庫，才不會把密碼與整份資料送給假冒的主機。憑證由公開 CA 簽發時不必準備：把下面指令的 `PGSSLROOTCERT` 改成 `system`，並拿掉掛載 `/ca.crt` 的 `-v`。
@@ -174,7 +175,10 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
       kubectl -n apikeymgmt rollout status deployment/apikeymgmt-api
       ```
 
-7. **用 canary 金鑰確認。** 照 [SOP-01](sop-01-first-deployment.md) 步驟 15 開 port-forward、步驟 18 呼叫（`requestedScope` 是 `ops:canary`）。成功：`"valid":true`。回 `KEY_NOT_FOUND` 代表 pepper 不對：**停在這裡**，換回正確的 pepper 再驗。
+7. **用 canary 金鑰確認。** 照 [SOP-01](sop-01-first-deployment.md) 步驟 15 開 port-forward、步驟 18 呼叫（`requestedScope` 是 `ops:canary`）。成功：`"valid":true`。回 `KEY_NOT_FOUND` 時**停在這裡**，依序檢查：
+   - canary 金鑰是不是備份之後才換的：改用備份當時的那一把。
+   - 備份是在更換 pepper 之前或期間做的：在 `apikeymgmt-api` Secret 把 `ApiKeyHashing__PreviousPepper` 設成當時的舊 pepper（`Pepper` 維持目前的），重啟 API 再驗。之後依 SOP-05「更換 pepper」步驟 4 起重做一次。
+   - 都不是：pepper 不對，換回正確的再驗。
 8. **補做標示 `1 開放流量前必須補做` 的項目。** 在管理介面逐筆撤銷、暫停金鑰、暫停租戶、停用 scope、收回授權。當時由系統鎖定的金鑰不能手動鎖定，改用「暫停」。成功：抽一把備份後才撤銷的金鑰，確認狀態是「已撤銷」。
 9. **清除 Gateway 快取**（Gateway 團隊執行）。
 10. **恢復流量。** 距步驟 1 停止 API 至少 6 分鐘後（讓停機前的請求簽章全部過期），請 Gateway 團隊加回 label。成功：Gateway 的驗證呼叫回 200。
@@ -192,7 +196,7 @@ CI（自動檢查）每週跑的 `bash deploy/backup/drill.sh` 只用測試資�
    export DRILL_WORK=$(mktemp -d); chmod 777 "$DRILL_WORK"
    # 把 .dump 與 .dump.sha256 放進 $DRILL_WORK
    export DRILL_DB_PASSWORD=$(openssl rand -hex 16) DRILL_PORT=18090
-   read -rs DRILL_PEPPER; export DRILL_PEPPER     # 貼上「離線副本」的 pepper
+   read -rs DRILL_PEPPER; export DRILL_PEPPER     # 貼上「離線副本」的 pepper；要是 canary 金鑰建立時用的那一個
    ```
 
 2. 起隔離環境並記開始時間（指令在原始碼根目錄執行）：

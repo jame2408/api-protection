@@ -5,8 +5,8 @@
 | 項目 | 內容 |
 |:-----|:-----|
 | 負責人 | 資安（事件指揮） |
-| 何時做 | 發現或被通報金鑰、系統帳號權杖或 client secret、管理者帳號外洩時，立即開始 |
-| 需要的權限 | 管理介面 `SecurityAdmin`（安全管理員）或 `PlatformAdmin`（平台管理員）；清查用資料庫唯讀查詢 |
+| 何時做 | 發現或被通報下表任何一種憑證外洩時，立即開始 |
+| 需要的權限 | 管理介面 `SecurityAdmin`（安全管理員）或 `PlatformAdmin`（平台管理員）；清查用資料庫唯讀查詢；保全證據與重啟需要 `apikeymgmt` namespace 的權限（由平台維運執行） |
 | 需要誰配合 | 租戶與使用方團隊、IdP 管理員、Gateway 團隊、平台維運 |
 
 先分類，再走對應段落：
@@ -17,7 +17,9 @@
 | Gateway 或其他系統帳號的 client secret 或權杖 | B |
 | 人員帳號（尤其管理者），或登入狀態被複製 | C |
 | IdP 用來簽發權杖的**簽章金鑰** | D |
-| pepper、資料庫帳號、其他伺服器機密 | 照 [SOP-05](sop-05-secrets-and-pepper.md)，同時用 C 段步驟 4 清查 |
+| pepper | [SOP-05](sop-05-secrets-and-pepper.md)「pepper 疑似外洩」 |
+| 資料庫帳號、其他伺服器機密 | 照 [SOP-05](sop-05-secrets-and-pepper.md) 更換，同時用 C 段步驟 4 清查 |
+| API 叢集內憑證的私鑰或 CA 私鑰 | 照[API 內建 HTTPS](../operations.md#api-內建-https) 更換。CA 私鑰外洩要整個 CA 換掉 |
 
 每一段都照這個順序：先止血，再[保全證據](#保全證據)，然後清查與善後。**通報的時限在你知悉時就開始計算**，不必等清查完，見[通報與通知時限](#通報與通知時限)。
 
@@ -36,20 +38,24 @@
 
      ```bash
      kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080 &
+     kubectl -n apikeymgmt get configmap apikeymgmt-api-ca -o jsonpath='{.data.ca\.crt}' > api-ca.crt
+     api() { local path=$1; shift; curl --cacert api-ca.crt --connect-to apikeymgmt-api:8080:127.0.0.1:18080 "$@" "https://apikeymgmt-api:8080$path"; }
      read -rs LEAKED_KEY
      read -rs TOKEN           # LeakReporter client 的 access token，取法見 SOP-04 步驟 2
-     curl -sS -X POST http://127.0.0.1:18080/internal/security/leaked-keys \
+     api /internal/security/leaked-keys -sS -X POST \
        -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
        --data "{\"apiKey\":\"$LEAKED_KEY\"}"; echo
      unset LEAKED_KEY TOKEN
      ```
 
-     成功：`{"revokedKeys":[{"keyId":"…","lifecycleStatus":"Revoked"}]}`。系統同時發出兩則 `API key leaked` 通知。空陣列代表沒有這把有效金鑰（可能已撤銷，或不是本環境）。
+     沒有啟用內建 HTTPS 時，第二、三行改用 `api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }`。
+
+     成功：`{"revokedKeys":[{"keyId":"…","lifecycleStatus":"Revoked"}]}`。系統同時發出兩則 `API key leaked` 通知。空陣列代表沒有這把有效金鑰（可能已撤銷、不是本環境，或是加長格式之前的舊金鑰，本來就不能用）。用完停掉 port-forward。
    - 只拿到前綴（`apk_…_…`）時改送 `{"prefix":"<前綴>"}`。**這會撤銷該前綴的所有有效金鑰**（同一租戶同一環境的全部），由資安負責人決定才做。回 409 `LEAKED_PREFIX_AMBIGUOUS` 代表前綴對到多個租戶，什麼都沒撤銷，改用完整金鑰。
 2. **處理輪替中的另一把。** 輪替中新舊兩把都能用。詳情頁有「後繼金鑰」或「前一把金鑰」時，判斷另一把是否也外洩（例如放在同一個設定檔），是就一併撤銷。
 3. **清 Gateway 快取。** 訂閱事件的 Gateway 會自動清除；沒訂閱的請 Gateway 團隊手動清。成功：用該金鑰的請求被拒（Gateway 日誌出現 `KEY_REVOKED`）。
 4. **清查。** 向 Gateway 團隊要最早可能外洩時間起、這個 `keyId` 的存取紀錄：來源 IP、呼叫路徑、時間。在「稽核」用「資源 ID」查這把金鑰有沒有被改過 IP 白名單或限流。
-5. **善後。** 通知使用方（依團隊聯絡人）：建立新金鑰（[SOP-13](sop-13-api-consumer-onboarding.md)），找出並移除外洩來源（版本庫要連歷史清除，清除不代表安全）。若異常使用碰到資料，立刻交資安負責人依[通報與通知時限](#通報與通知時限)判斷。
+5. **善後。** 通知使用方（依團隊聯絡人）：建立新金鑰（[SOP-13](sop-13-api-consumer-onboarding.md)），找出並移除外洩來源（版本庫要連歷史清除，清除不代表安全）。還沒有自動掃描時，照[平時準備](#平時準備掃描版本庫)設定。若異常使用碰到資料，立刻交資安負責人依[通報與通知時限](#通報與通知時限)判斷。
 
 ### B. 系統帳號（Gateway 等）外洩
 
@@ -130,7 +136,9 @@
    ```
 
    成功：只列出新的 `kid`。
-3. **重啟 API 與管理介面。** API 會保留先前抓到的公鑰，不重啟的話，無法確定它多久後才停止接受舊金鑰。
+3. **重啟 API 與管理介面。** 重啟前先做[保全證據](#保全證據)的步驟 1，容器日誌重啟後就沒了；一分鐘內做得完，不要為了它拖延重啟。
+
+   API 會保留先前抓到的公鑰，不重啟的話，無法確定它多久後才停止接受舊金鑰。
 
    ```bash
    kubectl -n apikeymgmt rollout restart deployment/apikeymgmt-api deployment/apikeymgmt-web
@@ -141,7 +149,7 @@
    成功：兩個 `successfully rolled out`。**沒有成功就代表舊 Pod 還在用舊金鑰**，多半是新 Pod 連不到 IdP。
 
    **舊權杖全部失效**：人員要重新登入；Gateway 換到新權杖之前，所有 API 請求都會被拒。先通知 Gateway 團隊準備立刻換權杖。
-4. **驗證。** 用換金鑰之前取得的權杖呼叫任一端點，成功：回 `401`。
+4. **驗證。** 用換金鑰之前取得、還沒到期的權杖呼叫任一端點（作法見[從工作機呼叫 API](../operations.md#從工作機呼叫-api)）。成功：回 `401`。
 5. **IdP 無法馬上換時**，先縮小入口：關閉對外開放的 `/api/v1/`，並確認只有預期的 Pod 帶 `apikeymgmt/api-client: "true"`。接了 IdP 的管理介面不接受貼上的權杖，偽造的權杖只能直接打 API。
 6. **清查。** 偽造的權杖可以冒用任何人，所以**不能只查某一個 `sub`，稽核裡的「執行者」也不可信**，要看來源 IP。把 C 段步驟 4 的 `actor.sql` 條件改成只看時間，並加上執行者：
 
@@ -154,6 +162,18 @@
 
    逐一確認陌生來源 IP 的操作，依 C 段步驟 5 復原。`KeyValidator` 等系統帳號也可能被冒用：把 `'User'` 換成 `'System'` 再查一次撤銷與鎖定。
 7. **善後。** 通知所有使用同一個 IdP 的其他系統，它們一樣受影響。
+
+## 平時準備：掃描版本庫
+
+金鑰有固定格式，可以讓掃描工具在外洩當下就發現。把這個正規式加進公司的 secret scanner（提交前檢查、版本庫掃描、聊天與工單系統）：
+
+```text
+apk_[a-z0-9]{0,12}_[a-z]{1,4}_[0-9a-f]{40}_[0-9a-f]{4}
+```
+
+掃描工具發現後，可以用 `LeakReporter` 帳號直接呼叫 A 段步驟 1 的洩漏通報端點，系統會立即撤銷並通知。簽章私鑰沒有專用格式，用掃描工具內建的 `BEGIN … PRIVATE KEY` 規則。
+
+成功：在測試版本庫放一把**已撤銷**的金鑰，掃描工具有報出來。
 
 ## 保全證據
 

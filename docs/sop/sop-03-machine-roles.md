@@ -47,19 +47,16 @@
 
 4. **另建 client。** 請 IdP 管理員依用途各建一個 client credentials client，audience `apikeymgmt-api`，各指派**一個**新角色（申請單格式見 [SOP-02](sop-02-identity-provider.md) 步驟 1 的 C 段）。用對稱金鑰自簽權杖的環境：請簽發者改簽 `role` 為新角色的權杖，`sub` 換成可辨識的新名稱。成功：依 SOP-02 步驟 2 解開權杖，`role` 只有該用途的新角色。
 
-5. **換用前先試新權杖。** 下列呼叫不會改動金鑰；validate-key 那一個會留下一筆「API 金鑰驗證失敗」的安全事件，只試一兩次，不要反覆執行。先另開終端機 `kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080`，把新權杖放進 `TOKEN`，執行自己角色的那一個：
+5. **換用前先試新權杖。** 下列呼叫不會改動金鑰；validate-key 那一個會留下一筆「API 金鑰驗證失敗」的安全事件，只試一兩次，不要反覆執行。先另開終端機 `kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080`，依[從工作機呼叫 API](../operations.md#從工作機呼叫-api) 定義 `api` 指令，把新權杖放進 `TOKEN`，執行自己角色的那一個：
 
    ```bash
-   B=http://127.0.0.1:18080
    # KeyValidator：預期 200，"valid":false、KEY_FORMAT_INVALID
-   curl -s -w ' %{http_code}\n' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-     -d '{"apiKey":"probe","sourceIp":"192.0.2.1","requestedScope":"probe:none"}' $B/api/internal/v1/validate-key
+   api /api/internal/v1/validate-key -s -w ' %{http_code}\n' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+     -d '{"apiKey":"probe","sourceIp":"192.0.2.1","requestedScope":"probe:none"}'
    # LeakReporter：預期 400 VALIDATION_ERROR
-   curl -s -w ' %{http_code}\n' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-     -d '{}' $B/internal/security/leaked-keys
+   api /internal/security/leaked-keys -s -w ' %{http_code}\n' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}'
    # KeyLocker：預期 400 VALIDATION_ERROR
-   curl -s -w ' %{http_code}\n' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-     -d '{}' $B/internal/keys/00000000-0000-0000-0000-000000000000/lock
+   api /internal/keys/00000000-0000-0000-0000-000000000000/lock -s -w ' %{http_code}\n' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}'
    ```
 
    成功：得到預期結果。`400` 代表角色通過、只是內容空白。`403` 代表角色不對；`401` 代表權杖本身不合（多半是兩個角色並存）。再拿同一張權杖打另外兩個端點，應回 `403`。

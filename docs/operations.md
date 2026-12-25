@@ -44,18 +44,20 @@ docker build -t <registry>/apikeymgmt/web:<版本> frontend
 | | `Redis__ConnectionString` | 含密碼 |
 | | `RabbitMq__Host` | 含密碼的 amqp URI |
 | | `ApiKeyHashing__Pepper` | `openssl rand -base64 32` |
+| | `ApiKeyHashing__PreviousPepper` | 只在更換 pepper 期間設定，換完移除；設著的時候啟動會警告 |
 | | `Jwt__SigningKey` | 與 token 簽發端一致；接 IdP（OIDC）時**不要建立**這個鍵 |
 | | `Notifications__WebhookUrl` | 選填 |
 | `apikeymgmt-migration` | `ConnectionStrings__Default` | 資料表擁有者帳號的連線字串 |
 | `apikeymgmt-web` | `NUXT_SESSION_PASSWORD` | 至少 32 字元，加密 session cookie |
 | | `NUXT_OIDC_CLIENT_SECRET` | 只在 OIDC 模式 |
+| `apikeymgmt-api-tls` | `tls.crt`、`tls.key` | API 在叢集內的憑證，啟用內建 HTTPS 時需要，見「API 內建 HTTPS」 |
 
 ```bash
 kubectl -n apikeymgmt create secret generic apikeymgmt-api --from-env-file=<不入版控的檔案>
 ```
 
-- **`ApiKeyHashing__Pepper` 不可更換**：更換後所有已發出的金鑰都驗證不過。要另外備份，而且不要和資料庫備份放在
-  一起：pepper 的作用就是讓只拿到資料庫的人無法驗證猜到的金鑰。
+- **`ApiKeyHashing__Pepper` 不能直接換掉**：直接換會讓所有已發出的 Bearer 金鑰立刻驗證不過。要換就依 [SOP-05](sop/sop-05-secrets-and-pepper.md)，更換期間同時設定
+  `ApiKeyHashing__PreviousPepper`。要另外備份，而且不要和資料庫備份放在一起：pepper 的作用就是讓只拿到資料庫的人無法驗證猜到的金鑰。簽章金鑰不使用 pepper。
 - `Jwt__SigningKey` 以 `openssl rand -base64 32` 產生。持有它的人可以簽出任何角色的 token，正式環境建議改接 IdP，
   API 就只需要 IdP 的公開金鑰。
 - 版本庫裡的開發用機密是公開的，非 Development 環境用到它們時，API 與管理介面都拒絕啟動。
@@ -99,8 +101,7 @@ kubectl -n apikeymgmt create secret generic apikeymgmt-api --from-env-file=<不�
   ```
 
 base 不限制誰能連管理介面。要只收 Ingress controller 的連線，在 overlay 加
-`components: [../../components/web-ingress]`。它預設只認 namespace `ingress-nginx`，用別的 controller 時**一定要改**，否則管理介面會連不上；
-patch 見「[Ingress 需求](#ingress-需求)」。以 `hostNetwork` 執行的 controller 不屬於任何 namespace selector，要改用 `ipBlock` 列節點網段。
+`components: [../../components/web-ingress]`，並**先**在 controller 所在的 namespace 加標籤（見「[NetworkPolicy](#networkpolicy)」），否則管理介面會連不上。以 `hostNetwork` 執行的 controller 不屬於任何 namespace selector，要改用 `ipBlock` 列節點網段。
 
 PodDisruptionBudget 保留至少一個就緒副本；未就緒的 Pod（例如資料庫停機時）仍可驅逐，節點維護不會卡住。
 
@@ -191,8 +192,8 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
     ```sql
     SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Active' AND "SuccessorKeyId" IS NOT NULL;
     ```
-  - 沿用版本庫開發用機密的環境會啟動失敗。換掉 pepper 會使已發出的金鑰全部失效。
-- 升到含 ADR-044、045、046 的版本：
+  - 沿用版本庫開發用機密的環境會啟動失敗，要換成自己產生的。開發用的 pepper 也不能設成 `PreviousPepper`，已發出的金鑰要重新建立。
+- 升到含 ADR-044 至 047 的版本：
 
   **升版前**
   - 接 IdP：`<Jwt__Authority>/.well-known/openid-configuration` 回應的 `issuer` 要與 `Jwt__Authority` 相同，只容許結尾斜線不同；否則新 Pod 不會
@@ -205,6 +206,9 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
   - 對稱金鑰模式：權杖要以 HS256 簽發，HS384、HS512 一律拒絕。設了 `Jwt__Audience` 就會檢查 `aud`；以前設了會拒絕啟動。
   - **超過 3 年的稽核會在新版 API 第一次啟動時就永久刪除**（預設 1095 天）。要留更久時：先備份，新版以 `BackgroundJobs__Enabled=false` 啟動，在
     「平台設定」調高「稽核紀錄保留天數」，再移除這個設定並重啟。關閉期間事件不會送出、告警不會成立，不要關太久。
+  - **已發出的 Bearer 金鑰全部失效**：金鑰格式加長，舊長度一律回 `KEY_FORMAT_INVALID`，也不能輪替補救，要先安排每個使用方重新建立。簽章金鑰不受影響。
+  - 使用 `web-ingress` component：先對 Ingress controller 的 namespace 加標籤 `apikeymgmt/ingress-controller=true`，並移除 overlay 裡對 `apikeymgmt-web-ingress` 的舊 patch，
+    再套用。順序顛倒會讓管理介面連不上。
   - 執行期帳號的授權要符合「資料庫帳號」一節。migration 靠既有授權判斷哪個帳號可以執行清除，認不出來時每天的清理會失敗。
   - `AddOutboxUnsentIndex` 與 `AddAuditRetention` 建索引期間，`OutboxMessages` 與 `AuditEntries` 會暫停寫入。資料量大時選低流量時段。
 
@@ -218,10 +222,14 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
   - 安全事件的保留天數由 90 改為 185。有人改過這個設定的環境維持原值，請自行確認是否足夠。
   - 日誌改為 JSON，依文字解析日誌的程式與告警要改，見「日誌」。
   - 已放棄的事件不再自動刪除，`Retention:AbandonedDays` 已移除。
+  - 叢集內仍是明文 HTTP 時，API 與管理介面啟動都會警告。啟用內建 HTTPS 會中斷既有呼叫端，另外安排時間做，見「API 內建 HTTPS」。
   - `SSL Mode=Require` 的 PostgreSQL 連線會有啟動警告，改成 `VerifyFull` 並提供 CA 檔。服務不受影響。
   - 401 回應的 `WWW-Authenticate` 不再有 `error_description`。
 
-  **退回舊版**：舊版不檢查強制登出，被強制登出的權杖在到期前會重新可用。退版前先確認相關帳號已在 IdP 停用。
+  **退回舊版**
+  - 新版建立的 Bearer 金鑰，舊版一律拒絕。開始發出新金鑰之後，不要退到 ADR-047 之前。
+  - 舊版不認得 `PreviousPepper`：更換 pepper 的期間退版，舊 pepper 的金鑰會全部失效。
+  - 舊版不檢查強制登出，被強制登出的權杖在到期前會重新可用。退版前先確認相關帳號已在 IdP 停用。
 - 升到含 ADR-042 的版本前，先確認有沒有自動化程式會密集呼叫管理 API（每分鐘 30 次以上建立或輪替金鑰，或 300 次以上任何操作）；
   有就先讓它依 `Retry-After` 等待，或升版後立刻調高額度。`PUT /api/v1/admin/settings` 新增三個必填欄位，呼叫它的程式要一起改；
   滾動更新完成前不要改平台設定。
@@ -299,7 +307,7 @@ docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt \
    - 等到滿再啟動；
    - 直接啟動並接受這段風險。
 6. 更新連線字串並啟動 API，但**先不要讓 Gateway 連進來**（例如暫時移除它的 `apikeymgmt/api-client` label）：
-   - 用 canary 金鑰呼叫 validate-key。回 `KEY_NOT_FOUND` 代表 pepper 不對，先解決再繼續。
+   - 用 canary 金鑰呼叫 validate-key。回 `KEY_NOT_FOUND` 代表 pepper 不是備份當時的那一個，先解決再繼續（[SOP-06](sop/sop-06-backup-restore-drill.md) B 段步驟 7）。
    - 補做清單中標示「1 開放流量前必須補做」的操作。當時由系統鎖定的金鑰無法手動鎖定，改為暫停。
    - 清除 Gateway 的驗證結果快取。
 7. 讓 Gateway 連回來，再處理標示 2 與 3 的項目：重做設定變更，並通知使用方重新申請遺失的金鑰。
@@ -426,18 +434,61 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://<API 網域>/
 
 ### 叢集內加密
 
-API 目前只提供 HTTP（8080）。登入權杖與**完整的 API 金鑰**會在 Pod 之間傳送，正式環境要用下列一種方式加密：
+登入權杖與**完整的 API 金鑰**會在管理介面、Gateway 與 API 的 Pod 之間傳送。正式環境至少要用下列一種方式加密：
 
-| 方式 | 要求 | 注意 |
+| 方式 | 要做什麼 | 注意 |
 |:-----|:-----|:-----|
-| Service mesh（例如 Istio、Linkerd） | 管理介面、Gateway、API 三者都加入，並設成**只接受加密連線** | 預設的相容模式仍接受明文，等於沒有保護。設定後重跑健康檢查與 SOP-04 的驗收 |
-| 會加密的 CNI（例如 Cilium、Calico 的 WireGuard） | 對節點之間的流量開啟加密 | 只保護跨節點的流量，同一節點內的仍是明文 |
+| **API 內建 HTTPS**（建議，不需要額外元件） | 啟用 `deploy/k8s/components/api-tls` | 所有呼叫端都要改用 https 並信任同一個 CA |
+| Service mesh（例如 Istio、Linkerd） | 管理介面、Gateway、API 三者都加入，並設成**只接受加密連線** | 預設的相容模式仍接受明文，等於沒有保護 |
+| 會加密的 CNI（例如 Cilium、Calico 的 WireGuard） | 對節點之間的流量開啟加密 | 只保護跨節點的流量，同一節點內仍是明文 |
 
-兩種都不能用時，由資安負責人書面接受風險，並寫進[上線檢查表](sop/README.md#上線檢查表)。`NetworkPolicy` 只決定誰能連線，不會加密。
+用後兩種時，應用程式看不出流量已加密，啟動會警告。**確認真的已加密之後**再關掉警告：API 設 `Security__InternalTrafficEncrypted: "true"`，管理介面設
+`NUXT_INTERNAL_TRAFFIC_ENCRYPTED: "true"`。這兩個設定只關警告，不會加密任何東西。
+
+都做不到時，由資安負責人書面接受風險，並寫進[上線檢查表](sop/README.md#上線檢查表)。`NetworkPolicy` 只決定誰能連線，不會加密。
 
 ### API 內建 HTTPS
 
-開發中。完成後在這裡補上啟用步驟，屆時不必再依賴上面兩種方式。
+首次部署時的建立步驟在 [SOP-01](sop/sop-01-first-deployment.md) 步驟 5、6。啟用後：
+
+- API 的 8080 埠改講 TLS 1.2 以上，**明文連線一律失敗**。Service 與 NetworkPolicy 不必改。
+- 呼叫端使用 `https://apikeymgmt-api:8080`、`https://apikeymgmt-api.<namespace>.svc:8080` 或 `….svc.cluster.local`，並信任 ConfigMap `apikeymgmt-api-ca` 內的 CA。
+  憑證的 SAN 只含這三個名稱，用 IP 或 `localhost` 連會驗不過。
+- 從工作機檢查時，依「從工作機呼叫 API」。
+
+**既有環境要啟用**：Gateway 與管理介面必須同時切換，期間會中斷。約好維護時段，依序：建立憑證與 ConfigMap（SOP-01 步驟 5）→ 請 Gateway 團隊準備好 https 與
+CA 的設定 → overlay 加入 component 並套用 → Gateway 立刻切換 → 依 SOP-04 驗收。
+
+**更新伺服器憑證**（每年，到期前 30 天）：用同一個 CA 重新簽發，更新 Secret 即可，不必重啟，一兩分鐘後生效。
+
+```bash
+kubectl -n apikeymgmt create secret tls apikeymgmt-api-tls --cert=tls.crt --key=tls.key \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+**更換 CA**（CA 到期或私鑰外洩）：呼叫端要先信任新的，才能換憑證。
+
+1. 產生新 CA。把新舊兩張憑證接在同一個 `ca.crt`（`cat ca-new.crt ca-old.crt > ca.crt`），更新 ConfigMap：
+   `kubectl -n apikeymgmt create configmap apikeymgmt-api-ca --from-file=ca.crt --dry-run=client -o yaml | kubectl apply -f -`
+2. 重啟管理介面（它只在啟動時讀 CA），並請 Gateway 與其他呼叫端也換成這份 `ca.crt`。
+3. 全部換好後，用新 CA 簽發伺服器憑證並更新 Secret。確認呼叫正常。
+4. 從 `ca.crt` 移除舊 CA，再重複步驟 1 的更新指令與步驟 2。私鑰外洩時，這一步要盡快完成。
+
+### 從工作機呼叫 API
+
+先另開終端機執行 `kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080`，再定義一個 `api` 指令，各 SOP 都用它：
+
+```bash
+kubectl -n apikeymgmt get configmap apikeymgmt-api-ca -o jsonpath='{.data.ca\.crt}' > api-ca.crt
+api() { local path=$1; shift; curl --cacert api-ca.crt --connect-to apikeymgmt-api:8080:127.0.0.1:18080 "$@" "https://apikeymgmt-api:8080$path"; }
+api /health/ready -s -w ' %{http_code}\n'
+```
+
+第一個參數是路徑，後面是一般的 curl 參數。沒有啟用內建 HTTPS 的環境，改用這個定義，不需要第一行：
+
+```bash
+api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
+```
 
 ## 平台設定
 
@@ -472,7 +523,7 @@ API 目前只提供 HTTP（8080）。登入權杖與**完整的 API 金鑰**會�
 ### 金鑰通知與自動暫停
 
 系統每小時檢查一次，每個租戶合併成一則，送到 `Notifications:WebhookUrl`。送失敗下一輪再試，成功後同一把金鑰不重複通知。
-**沒設 webhook 時只寫進日誌，並視為已通知**，之後補設 webhook 也不會重送，要照 [SOP-12](sop/sop-12-routine-maintenance.md) 自己查。
+**沒設 webhook 時整套不執行**：不通知，也不會自動暫停，要照 [SOP-12](sop/sop-12-routine-maintenance.md) 自己查。補設之後照常通知，自動暫停的 14 天從通知送達那天起算。
 
 | 通知（`data.type`） | 何時 | 嚴重度 |
 |:-----|:-----|:-----|
@@ -609,7 +660,7 @@ RabbitMQ 要啟用 `rabbitmq_prometheus` 外掛，Prometheus 要抓取 `<RabbitM
 kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep -E '"LogLevel":"(Error|Critical)"'
 ```
 
-**API 的日誌把雙引號寫成 `\u0022`、中文寫成 `\uXXXX`。** 直接搜尋中文，或搜尋帶引號的設定名稱都找不到；改搜尋英文片段，或先轉成可讀的文字：
+中文可以直接搜尋。訊息裡的雙引號會寫成 `\"`，所以搜尋設定名稱時不要連引號一起找（用 `Jwt:Authority`，不要用 `"Jwt:Authority"`）。只想看時間、等級與訊息時：
 
 ```bash
 kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | python3 -c '
@@ -699,18 +750,13 @@ global-config-snippet: |
 
 ### NetworkPolicy
 
-使用 `components/web-ingress` 時，把它放行的 namespace 改成 controller 所在的 namespace。在 overlay 的 `kustomization.yaml` 加：
+使用 `components/web-ingress` 時，管理介面只收帶標籤的 namespace。在 controller 所在的 namespace 加上：
 
-```yaml
-patches:
-  - target:
-      kind: NetworkPolicy
-      name: apikeymgmt-web-ingress
-    patch: |-
-      - op: replace
-        path: /spec/ingress/0/from/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name
-        value: <controller 的 namespace>
+```bash
+kubectl label namespace <controller 的 namespace> apikeymgmt/ingress-controller=true
 ```
+
+能修改 namespace 標籤的人就能放行連線，這個權限只給叢集管理者。
 
 IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面拒絕登入；應在 IdP 端減少放進 token 的宣告（群組、
 角色清單等）。

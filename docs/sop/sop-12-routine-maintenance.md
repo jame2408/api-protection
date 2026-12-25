@@ -4,7 +4,7 @@
 
 | 項目 | 內容 |
 |:-----|:-----|
-| 負責人 | 平台維運（A、B 表）、資安值班（告警與權限） |
+| 負責人 | 平台維運（系統、備份、佇列、憑證）、資安值班（告警與權限） |
 | 何時做 | 每日、每週、每月、每季，見下方各表 |
 | 需要的權限 | 管理介面 `PlatformAdmin`（平台管理員）或 `SecurityAdmin`（安全管理員）；備份主機；RabbitMQ 管理權限；資料庫唯讀查詢；版本庫的 Actions 頁 |
 | 需要誰配合 | 資安、IdP 管理員、各團隊 |
@@ -43,25 +43,37 @@
 
 | # | 檢查 | 怎麼做 | 正常 | 異常時 |
 |:--|:--|:--|:--|:--|
-| 10 | 30 天內到期的金鑰 | SQL 2，或各租戶「金鑰」頁「幾天內到期」填 30 | 每把都有負責團隊在處理，或確定不再使用 | 請團隊**建立新金鑰再換過去**（[SOP-13](sop-13-api-consumer-onboarding.md) 步驟 8）。**輪替不會延長效期**：新金鑰沿用原到期日，服務一樣會中斷。系統在到期前 30 天與 7 天會送通知（天數可在平台設定改）。這裡是防止沒設 webhook 或通知沒人看 |
+| 10 | 30 天內到期的金鑰 | SQL 2，或各租戶「金鑰」頁「幾天內到期」填 30 | 每把都有負責團隊在處理，或確定不再使用 | 請團隊**建立新金鑰再換過去**（[SOP-13](sop-13-api-consumer-onboarding.md) 步驟 8）。**輪替不會延長效期**：新金鑰沿用原到期日，服務一樣會中斷。系統在到期前 30 天與 7 天會送通知（天數可在平台設定改）。這裡是防止通知沒人看；沒設 webhook 時系統完全不通知，只能靠這一項 |
 | 11 | canary 金鑰到期日 | 「租戶」`ops-canary` 的「金鑰」 | 距到期超過 60 天 | 依 [SOP-01](sop-01-first-deployment.md) 步驟 17 建新的，更新機密管理工具 |
 | 12 | 90 天未使用的金鑰 | 「金鑰」頁「未使用天數」填 90（總覽頁也有「90 天未使用」） | 每把有保留理由 | 請團隊確認，沒人認領由資安決定暫停。平台設定開啟自動暫停時，先確認沒有一季或一年才跑一次的程式 |
 | 13 | 卡住的金鑰 | 「金鑰」頁狀態「已鎖定」「已暫停」 | 每把有進行中的工單 | 查明後解鎖、恢復或撤銷 |
 | 13a | 平台設定的保存天數 | 「平台設定」 | 安全事件 185 天以上、稽核符合公司規定 | 查「稽核」平台範圍的「修改平台設定」是誰改的 |
 | 13b | 中低風險與尚無修補的弱點 | 最近一次 `Security scan` 的 artifact：`image-report-api`、`image-report-migrations`、`image-report-web` 內的 `vulnerabilities-*.txt`（`gh run download <run id> -p 'image-report-*'`）。這些不會讓掃描變紅，不看就沒有人知道。同一份 artifact 有元件清單 `sbom-*.cdx.json`；保留 90 天，要留存請另外下載 | 每項都判斷過：會不會影響我們、何時處理 | 有修補就排入下次升版；沒有修補而且會影響我們，開工單找替代做法 |
+| 13c | 憑證到期日 | 下方「憑證到期日」 | API 叢集內憑證與對外憑證 30 天以上，叢集內 CA 一年以上 | 叢集內的依[API 內建 HTTPS](../operations.md#api-內建-https) 更新；對外的找平台。**叢集內憑證過期會讓 Gateway 的驗證全部失敗** |
 
 ### 每季
 
 | # | 檢查 | 怎麼做 | 正常 | 異常時 |
 |:--|:--|:--|:--|:--|
 | 14 | 真實備份還原演練 | [SOP-06](sop-06-backup-restore-drill.md) C 段 | canary `valid: true` | 開工單，期限一週 |
-| 15 | pepper 離線副本 | 依 [SOP-05](sop-05-secrets-and-pepper.md) 核對 | 指紋一致 | 依 SOP-05 |
+| 15 | pepper 離線副本 | 依 [SOP-05](sop-05-secrets-and-pepper.md) 核對 | 指紋一致；距上次更換不到兩年 | 依 SOP-05 |
+| 15a | 沒有做到一半的 pepper 更換 | `kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 \| grep 'PreviousPepper'` | 沒有輸出，或在約定期限內 | 依 SOP-05「更換 pepper」步驟 4、5 收尾 |
 | 16 | 人員權限 | 向 IdP 管理員要本系統四個角色的名單 | 每人仍在職且仍需要；平台與安全管理員名單由資安負責人簽核 | 移除角色；離職者照 SOP-05 |
 | 17 | 系統帳號 | 向 IdP 管理員要持有 `KeyValidator`、`LeakReporter`、`KeyLocker`、`System` 的 client | 每個有負責團隊與用途；沒有 client 持有 `System` | 停用無主的；還有 `System` 就做 [SOP-03](sop-03-machine-roles.md) |
 | 18 | 團隊管理者與授權 | 「團隊」各詳情的管理者名單；「存取授權」狀態「生效中」 | 名單與授權仍符合現況 | 「編輯管理者」或「收回授權」（**收回會撤銷該授權下的金鑰**，先通知使用方） |
 | 19 | 通知路徑 | [SOP-07](sop-07-monitoring-and-notification.md) 步驟 8、9 | 收到 | 修接收端 |
 | 20 | 登入政策與緊急管理帳號 | 請 IdP 管理員確認 MFA 仍套用到全部人員；試登入緊急帳號（[SOP-02](sop-02-identity-provider.md#緊急管理帳號)） | 沒有例外名單；登入成功且資安收到通知 | 當天補上 MFA；帳號或通知失效就重設 |
 | 21 | 對外 TLS | 依[TLS 版本與套件](../operations.md#tls-版本與套件)檢查每個網域 | 只有 TLS 1.2 與 1.3，套件符合 | 開工單給平台 |
+
+### 憑證到期日
+
+```bash
+# API 叢集內憑證與它的 CA；用 service mesh 加密時沒有這兩個物件，跳過
+kubectl -n apikeymgmt get secret apikeymgmt-api-tls -o jsonpath='{.data.tls\.crt}' | base64 -d | openssl x509 -noout -enddate
+kubectl -n apikeymgmt get configmap apikeymgmt-api-ca -o jsonpath='{.data.ca\.crt}' | openssl x509 -noout -enddate
+# 對外的每個網域
+openssl s_client -connect <網域>:443 -servername <網域> </dev/null 2>/dev/null | openssl x509 -noout -enddate
+```
 
 ### SQL
 

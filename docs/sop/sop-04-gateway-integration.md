@@ -18,14 +18,14 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 - [ ] Gateway 跑在同一個 Kubernetes 叢集。驗證端點不經 Ingress 對外。
 - [ ] Gateway 能取得使用方的真實來源 IP。
 - [ ] Gateway 對外只收 HTTPS，版本與套件依[傳輸加密](../operations.md#傳輸加密)；**http 直接拒絕，不轉址**。
-- [ ] Gateway 到 API 的連線已由 service mesh 或 CNI 加密。`<API 位址>` 是 `http://`，**使用方的完整金鑰會經過這一段**。
+- [ ] Gateway 到 API 的連線會加密，因為**使用方的完整金鑰會經過這一段**。向平台維運確認是哪一種：API 內建 HTTPS（取得 `ca.crt`），或 service mesh（Gateway 也要加入）。
 - [ ] 要接收撤銷通知（要做快取時必備）：平台維運已同意建立 RabbitMQ 帳號。
 
 ## 步驟
 
-以下 `<...>` 換成實際值。`<API 位址>` 在叢集內是 `http://apikeymgmt-api.apikeymgmt.svc:8080`（namespace 或服務名稱不同時以部署設定為準）。
+以下 `<...>` 換成實際值。`<API 位址>` 是 `https://apikeymgmt-api.apikeymgmt.svc:8080`；由 service mesh 加密時是 `http://` 開頭（namespace 不同時以部署設定為準）。**要用這個名稱，不要用 IP**，憑證上只有名稱。
 
-1. **開通網路。** 在 Gateway 的 Deployment 的 Pod template 加 label，重新部署：
+1. **開通網路並信任 API 的憑證。** 在 Gateway 的 Deployment 的 Pod template 加 label，重新部署：
 
    ```yaml
    spec:
@@ -35,7 +35,14 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
            apikeymgmt/api-client: "true"
    ```
 
-   成功：從 Gateway 的 Pod 執行 `curl -sS <API 位址>/health/ready` 回 `Healthy`。連線逾時代表 label 沒生效，或 Gateway 自己的對外網路規則擋住 8080。
+   使用內建 HTTPS 時，把 `ca.crt` 掛進 Gateway 的 Pod，並設定 Gateway 呼叫 API 時信任它。**不要用「略過憑證檢查」代替**，那樣假冒的 API 也會被接受。
+
+   成功：從 Gateway 的 Pod 執行 `curl -sS --cacert <ca.crt 路徑> <API 位址>/health/ready` 回 `Healthy`。
+   - 連線逾時：label 沒生效，或 Gateway 自己的對外網路規則擋住 8080。
+   - `certificate` 相關錯誤：CA 檔不對，或位址用了憑證上沒有的名稱。
+   - `wrong version number`：API 沒有啟用 HTTPS；反過來用 `http://` 連到已啟用的 API 會得到空的回應。
+
+   CA 會更換（[更換 CA](../operations.md#api-內建-https)）。先確認 Gateway 換這個檔案之後要不要重啟，寫進紀錄。
 
 2. **取得權杖。** secret 存在機密管理工具，不寫進映像檔或版本庫。下面指令中 `<secret 檔>` 是只含 secret、權限 `600` 的檔案。
 
@@ -53,7 +60,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 4. **呼叫驗證端點（Bearer 金鑰）。** 使用方以 `Authorization: Bearer <金鑰>` 帶金鑰。Gateway 取出金鑰後呼叫：
 
    ```bash
-   curl -sS -X POST <API 位址>/api/internal/v1/validate-key \
+   curl -sS --cacert <ca.crt 路徑> -X POST <API 位址>/api/internal/v1/validate-key \
      -H "Authorization: Bearer <access_token>" \
      -H 'Content-Type: application/json' \
      --data '{"apiKey":"<使用方的金鑰>","sourceIp":"<使用方 IP>","requestedScope":"<這個路徑需要的 scope>","requestId":"<追蹤編號>"}'
@@ -188,6 +195,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 - [ ] 不帶金鑰回 401，後端沒收到。
 - [ ] 擋掉 Gateway 到 API 的網路（或把驗證端點位址改成錯的）：回 503，後端沒收到。
 - [ ] 使用錯誤的 client secret：回 503，不是 401，有告警。
+- [ ] （內建 HTTPS）把 Gateway 信任的 CA 暫時換成別的：回 503，後端沒收到。這證明它真的有檢查憑證。
 - [ ] 快取後撤銷金鑰（管理介面「金鑰」→「撤銷」）：下一個請求被拒。
 - [ ] 暫停測試租戶（平台管理員在「租戶」→「暫停」）：下一個請求回 403。
 - [ ] 重啟 RabbitMQ 連線後，快取是空的。
@@ -201,7 +209,9 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 
 - 停止上線：把流量切回原本的路由。驗證端點不改任何資料，除了簽章請求的一次性編號，退回不需清理。
 - 大量 503：先看平台是否有 `apikeymgmt.validation.shed` 增加（超載，找平台維運加副本），再看網路與權杖。
-- 大量 `KEY_NOT_FOUND`：通知資安，可能有人在猜金鑰，也可能環境接錯。
+- 突然全部 503，Gateway 日誌是憑證錯誤：API 的憑證過期，或剛換了 CA。找平台維運。
+- 大量 `KEY_NOT_FOUND`：通知資安，可能有人在猜金鑰，也可能環境接錯。原本正常的金鑰同時全部變成這樣時，先問平台維運是不是剛換過 pepper。
+- 大量 `KEY_FORMAT_INVALID`：多半是帶了加長格式之前發出的舊金鑰，請使用方重新建立。
 - 懷疑 Gateway 的權杖或 client secret 外洩：照 [SOP-09](sop-09-credential-leak.md)。
 - 找誰：IdP 管理員（權杖）、平台維運（API、網路、RabbitMQ）、資安（快取時間、外洩）。
 
@@ -213,5 +223,6 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 | 執行人 | |
 | Gateway 版本 | |
 | 呼叫逾時（秒） | |
+| 到 API 的加密方式；換 CA 檔後是否要重啟 | |
 | 是否快取、快取秒數、核可人 | |
 | 驗收結果（未通過項目） | |

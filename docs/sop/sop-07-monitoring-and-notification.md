@@ -53,7 +53,7 @@
    kubectl -n apikeymgmt logs deployment/apikeymgmt-api | grep 'WebhookUrl'
    ```
 
-   成功：`successfully rolled out`，最後一行指令沒有輸出。有 `is not set` 代表沒吃到設定；有 `does not use TLS` 代表網址是 http，請改用 https。網址不是完整的 http(s) 時 API 啟動失敗。
+   成功：`successfully rolled out`，最後一行指令沒有輸出。有 `is not set` 代表沒吃到設定，這時金鑰到期通知與自動暫停也都不會執行；有 `does not use TLS` 代表網址是 http，請改用 https。網址不是完整的 http(s) 時 API 啟動失敗。
 
 4. **開啟指標匯出。** 在 overlay 的 `api-configmap-patch.yaml` 的 `data` 加（二擇一）：
 
@@ -95,16 +95,15 @@
 
    成功：收件人收到 `ApiKeyMgmtTest`。沒收到就查路由，不要往下做。
 
-8. **實際觸發一次資安通知。** 送 20 次假權杖，觸發「偽造登入權杖」告警。用下面的 port-forward 只打到一個 Pod，不影響使用者：
+8. **實際觸發一次資安通知。** 送 20 次假權杖，觸發「偽造登入權杖」告警。先依[從工作機呼叫 API](../operations.md#從工作機呼叫-api) 開 port-forward 並定義 `api` 指令（只打到一個 Pod，不影響使用者）：
 
    ```bash
-   kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080 &
-   for i in $(seq 1 20); do curl -sS -o /dev/null -w '%{http_code} ' -H 'Authorization: Bearer sop07-test' http://127.0.0.1:18080/api/v1/scopes; done; echo
+   for i in $(seq 1 20); do api /api/v1/scopes -sS -o /dev/null -w '%{http_code} ' -H 'Authorization: Bearer sop07-test'; done; echo
    ```
 
    成功：印出 20 個 `401`；約 1 分鐘內收件人收到 `安全事件告警：偽造登入權杖`。通知內的來源 IP 是 port-forward 的位址。沒收到時：
    - 管理介面「安全告警」有沒有這筆：沒有，檢查「平台設定」→「安全事件告警」是否停用或門檻改過。
-   - 有告警但沒通知：同一種告警兩則通知至少隔 5 分鐘，同一來源 60 分鐘內只通知一次。仍沒有就查 `kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep 'Webhook notification'`。訊息結尾的 `HTTP 302` 之類是接收端的回應；中文主旨會顯示成 `\uXXXX`。
+   - 有告警但沒通知：同一種告警兩則通知至少隔 5 分鐘，同一來源 60 分鐘內只通知一次。仍沒有就查 `kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep 'Webhook notification'`。訊息結尾的 `HTTP 302` 之類是接收端的回應。
 
 9. **結案測試告警。** 管理介面「安全告警」→ 該筆「結案」→ 結案說明填「SOP-07 通知測試」→「結案」。成功：它不再出現在「未結案」。停掉 port-forward。
 
