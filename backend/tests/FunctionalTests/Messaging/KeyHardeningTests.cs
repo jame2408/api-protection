@@ -9,7 +9,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.ExpireKey;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;

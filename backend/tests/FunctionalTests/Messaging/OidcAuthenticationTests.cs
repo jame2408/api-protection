@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;

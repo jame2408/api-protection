@@ -70,8 +70,6 @@ updates:
       # Not open source from these versions on (Directory.Packages.props, ADR-032).
       - dependency-name: MassTransit*
         versions: [">= 9"]
-      - dependency-name: FluentAssertions
-        versions: [">= 8"]
       # These majors move together with the .NET major.
       - dependency-name: Microsoft.AspNetCore.*
         update-types: ["version-update:semver-major"]

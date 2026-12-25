@@ -1,6 +1,6 @@
 using System.Text.Json;
 using ApiKeyManagement.Infrastructure.Persistence;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Testcontainers.PostgreSql;

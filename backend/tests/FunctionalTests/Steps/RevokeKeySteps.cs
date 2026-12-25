@@ -8,7 +8,7 @@ using ApiKeyManagement.KeyLifecycle.RevokeKey;
 using ApiKeyManagement.KeyLifecycle.RevokeLeakedKeys;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -165,7 +165,7 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
         _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
         _ctx.ResponseBody.Should().NotContain(_ctx.SeededRawKeys[keyAlias], "the raw key never leaves the request");
         Db.OutboxMessages.AsNoTracking().Select(m => m.Payload).AsEnumerable()
-            .Should().OnlyContain(payload => !payload.Contains(_ctx.SeededRawKeys[keyAlias]));
+            .Should().NotBeEmpty().And.OnlyContain(payload => !payload.Contains(_ctx.SeededRawKeys[keyAlias]));
     }
 
     [When(@"操作者撤銷 ""(.*)""，原因為「(.*)」")]

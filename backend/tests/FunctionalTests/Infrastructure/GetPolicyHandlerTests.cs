@@ -2,7 +2,7 @@ using ApiKeyManagement.AccessPolicy;
 using ApiKeyManagement.AccessPolicy.Domain;
 using ApiKeyManagement.AccessPolicy.GetPolicy;
 using ApiKeyManagement.SharedKernel.Contracts;
-using FluentAssertions;
+using AwesomeAssertions;
 using AccessPolicyEntity = ApiKeyManagement.AccessPolicy.Domain.AccessPolicy;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;

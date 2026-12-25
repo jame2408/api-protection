@@ -7,7 +7,7 @@ using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;

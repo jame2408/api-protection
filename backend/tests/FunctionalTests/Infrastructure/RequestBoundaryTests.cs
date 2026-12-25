@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using ApiKeyManagement.Api.Middleware;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;

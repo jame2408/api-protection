@@ -136,7 +136,7 @@ ORDER BY k."ExpiresAt";
 
 這些 Dependabot 不會提醒，要自己處理：
 
-- MassTransit 9 以上、FluentAssertions 8 以上：改為商業授權，刻意擋掉，**連安全更新也擋**。弱點警示仍會出現，屆時由負責人決定。
+- MassTransit 9 以上：改為商業授權，刻意擋掉，**連安全更新也擋**。弱點警示仍會出現，屆時由負責人決定。
 - .NET 與 Node 的大版本：牽涉的檔案多，另外排程。
 - 前端 image 換 Alpine 版本：tag 的 `-alpine3.25` 不會自動換，上游停止發佈這個組合後也不會通知。每季看一次有沒有新的 Alpine 版本。
 - 備份還原腳本、弱點掃描工具、`verify-local.sh` 與本機 compose 用的 image。

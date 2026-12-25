@@ -8,7 +8,7 @@ using ApiKeyManagement.TestInfrastructure;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.TenantManagement.Domain;
 
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;

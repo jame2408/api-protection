@@ -6,7 +6,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

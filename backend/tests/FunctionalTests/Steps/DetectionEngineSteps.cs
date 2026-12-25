@@ -6,7 +6,7 @@ using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.Monitoring.EvaluateDetectionRules;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -259,7 +259,7 @@ public class DetectionEngineSteps(FunctionalTestContext ctx)
     {
         (await Db.SecurityAlerts.AsNoTracking().AnyAsync()).Should().BeFalse();
         (await Db.ApiKeys.AsNoTracking().ToListAsync())
-            .Should().OnlyContain(k => k.Status == ApiKeyStatus.Active);
+            .Should().NotBeEmpty().And.OnlyContain(k => k.Status == ApiKeyStatus.Active);
     }
 
     [Then(@"不為 ""([^""]*)"" 建立新的 SecurityAlert（cooldown 期間內）")]

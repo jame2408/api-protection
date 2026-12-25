@@ -9,8 +9,8 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" />
-    <PackageReference Include="FluentAssertions" />
-    <!-- ADR-016 §3: bans xunit.Assert.* (BannedSymbols.txt), forcing FluentAssertions-only. -->
+    <PackageReference Include="AwesomeAssertions" />
+    <!-- ADR-016 §3: bans xunit.Assert.* (BannedSymbols.txt), forcing AwesomeAssertions-only. -->
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

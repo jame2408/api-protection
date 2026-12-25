@@ -7,7 +7,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Infrastructure.Security;
 using ApiKeyManagement.Monitoring.EvaluateSecurityAlerts;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

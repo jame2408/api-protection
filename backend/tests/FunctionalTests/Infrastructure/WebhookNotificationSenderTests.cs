@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 using System.Net;
 using ApiKeyManagement.Infrastructure.Notifications;
 using ApiKeyManagement.SharedKernel.Contracts;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;

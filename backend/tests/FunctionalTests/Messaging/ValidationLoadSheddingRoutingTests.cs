@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;

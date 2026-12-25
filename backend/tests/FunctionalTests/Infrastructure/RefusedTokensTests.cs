@@ -1,5 +1,5 @@
 using ApiKeyManagement.Api.Middleware;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace ApiKeyManagement.FunctionalTests.Infrastructure;
 

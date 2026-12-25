@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.TestInfrastructure;
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Logging;
