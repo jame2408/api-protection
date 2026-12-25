@@ -18,7 +18,7 @@
 | `SecurityEvents`（安全事件） | `Subject`、`SourceIp`、`UserAgent`、`Role`、`TenantId` | 發現攻擊與帳號被盜 | 「安全事件保留天數」：預設 185 天（7–365） | 每日自動 | 安全管理員、平台管理員 |
 | `SecurityEventAlerts`（安全告警） | `Target`（IP 或 `sub`）、`AcknowledgedBy`、`ResolvedBy`、`Resolution` | 追蹤告警處理 | 結案後與安全事件相同；7 天沒再發生會自動結案 | 每日自動 | 安全管理員、平台管理員 |
 | `SecurityAlerts`（偵測警報） | `AcknowledgedBy`、`ResolvedBy`、`Resolution` | 追蹤金鑰用量異常 | 結案後與安全事件相同；**沒結案的一直保留** | 每日自動 | 同稽核 |
-| `LockRequestDeadLetters` | `Evidence` 可能含使用方來源 IP | 自動鎖定失敗時補做 | 完成後仍保留，沒有期限 | 沒有 | 只有資料庫管理者 |
+| `LockRequestDeadLetters` | `Evidence` 可能含使用方來源 IP | 自動鎖定失敗時補做 | 完成後與安全事件相同；還沒鎖成的要求保留，但 `Evidence` 到期清空 | 每日自動 | 只有資料庫管理者 |
 | `OutboxMessages` 與 RabbitMQ 佇列 | 事件內的操作者 `sub`、姓名、IP、使用者代理字串 | 把事件送到稽核與偵測 | 送出後 30 天；**沒送出的一直保留**，要人工處理（[死信](../operations.md#死信)） | 每日自動；沒送出的與 `_error` 佇列由人處理 | 資料庫與 RabbitMQ 管理者；訂閱事件的 Gateway |
 | `Teams`（團隊） | `AdminSubjects`（管理者的 `sub`） | 判斷誰能管理團隊 | 到名單修改為止 | 在「團隊」頁編輯 | 該團隊管理者、租戶管理員、平台與安全管理員 |
 | `AuditExportJobs`、`AuditExportChunks` | `RequestedBy`；匯出檔含稽核全部欄位 | 匯出稽核 | 檔案 7 天；申請紀錄與安全事件相同 | 每日自動 | 同稽核 |

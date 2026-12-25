@@ -831,7 +831,7 @@ sequenceDiagram
 
 **雜湊驗證策略：**
 
-金鑰雜湊為 `Base64(HMACSHA256(pepper, UTF8(rawKey)))`，pepper 為全域單一秘密、取自組態並於啟動 fail-fast（見 `docs/adr/adr-017-key-hash-hmac-and-hotpath-contract.md` Implementation Rule 3）。**驗證漏斗五層全部在金鑰管理系統內執行**（見 `docs/adr/adr-029-validation-funnel-execution-side.md`）：
+金鑰雜湊為 `Base64(HMACSHA256(pepper, UTF8(rawKey)))`，pepper 為全域秘密、取自組態並於啟動 fail-fast（見 `docs/adr/adr-017-key-hash-hmac-and-hotpath-contract.md` Implementation Rule 3）；更換期間同時接受上一個（`docs/adr/adr-047-pepper-rotation-key-length-and-internal-tls.md`）。**驗證漏斗五層全部在金鑰管理系統內執行**（見 `docs/adr/adr-029-validation-funnel-execution-side.md`）：
 
 - **第 1~5 層檢查**：皆由系統側依內部的 KeyValidationView 完成，Gateway 不持有 `keyHash`、也不持有 pepper。
 - **第 4 層雜湊驗證**：系統以相同的 pepper 重算請求金鑰的 HMAC，並以 `CryptographicOperations.FixedTimeEquals` 恆定時間比對。雜湊具確定性，故可用 `KeyHash` 唯一索引直接命中，無須先以 `keyPrefix` 縮小候選集再逐筆重算。
