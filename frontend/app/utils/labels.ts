@@ -196,6 +196,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   SECURITY_ALERT_ACKNOWLEDGED: '確認安全告警',
   SECURITY_ALERT_RESOLVED: '結案安全告警',
   USER_SIGNED_OUT: '強制登出使用者',
+  AUDIT_PURGED: '清除到期稽核紀錄',
 }
 
 export const RESOURCE_TYPES: Record<string, string> = {
@@ -213,6 +214,7 @@ export const RESOURCE_TYPES: Record<string, string> = {
   SecurityEventAlert: '安全告警',
   SecurityAlertSettings: '安全告警設定',
   User: '使用者',
+  AuditEntry: '稽核紀錄',
 }
 
 export function options<T extends string>(map: Record<T, string | Label>): { label: string, value: T }[] {

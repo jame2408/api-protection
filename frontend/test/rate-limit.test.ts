@@ -31,7 +31,7 @@ describe('429 的訊息', () => {
 
 describe('管理 API 限速設定', () => {
   const valid = {
-    maxGracePeriodDays: 7, securityEventRetentionDays: 90,
+    maxGracePeriodDays: 7, securityEventRetentionDays: 90, auditRetentionDays: 1095,
     maxKeyValidityDaysProduction: 365, maxKeyValidityDaysSandbox: 365, keyExpiryNoticeDays: 30, unusedKeyNoticeDays: 90,
     managementRequestsPerMinute: 300, heavyOperationsPerMinute: 30, anonymousRequestsPerMinute: 60,
   }

@@ -128,6 +128,7 @@ export function checkSettings(
   input: {
     maxGracePeriodDays: number
     securityEventRetentionDays: number
+    auditRetentionDays: number
     maxKeyValidityDaysProduction: number
     maxKeyValidityDaysSandbox: number
     keyExpiryNoticeDays: number
@@ -136,6 +137,7 @@ export function checkSettings(
 ): string | null {
   if (!within(input.maxGracePeriodDays, 1, 365)) return '寬限期上限須為 1 到 365 之間的整數天。'
   if (!within(input.securityEventRetentionDays, 7, 365)) return '安全事件保留天數須為 7 到 365 之間的整數。'
+  if (!within(input.auditRetentionDays, 365, 3650)) return '稽核紀錄保留天數須為 365 到 3650 之間的整數。'
   if (!within(input.maxKeyValidityDaysProduction, 1, MAX_VALIDITY_DAYS)) return 'Production 金鑰最長效期須為 1 到 365 之間的整數天。'
   if (!within(input.maxKeyValidityDaysSandbox, 1, MAX_VALIDITY_DAYS)) return 'Sandbox 金鑰最長效期須為 1 到 365 之間的整數天。'
   if (!within(input.keyExpiryNoticeDays, 0, 90)) return '到期通知天數須為 0 到 90 之間的整數。'

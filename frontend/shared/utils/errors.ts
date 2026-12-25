@@ -90,6 +90,7 @@ const MESSAGES: Record<string, string> = {
   'INVALID_TOKEN': '這個 token 無法使用：格式不正確、已到期，或 API 不接受。',
   'UNSUPPORTED_ROLE': '這個角色不能使用管理介面。',
   'SESSION_TOO_LARGE': '登入資訊太大，無法建立工作階段。',
+  'AUDIT_RETENTION_SHORTENED': '縮短稽核紀錄保留天數需要再次確認。',
   'ORIGIN_REJECTED': '請求來源不符，已拒絕。請重新整理頁面。',
 }
 
@@ -99,6 +100,8 @@ export interface ApiError {
   traceId: string | null
   /** 只有 SCOPE_IN_USE 帶：受影響的數量。 */
   affected?: { keys: number, tenants: number }
+  /** 只有 AUDIT_RETENTION_SHORTENED 帶：會刪除的稽核筆數；capped 代表超過這個數。 */
+  auditDeletion?: { entries: number, capped: boolean }
   /** 只有 429 帶：幾秒後可以再試。 */
   retryAfter?: number
 }
@@ -137,6 +140,7 @@ export function toApiError(error: unknown): ApiError {
   const data = (typeof body.errorCode === 'string' ? body : (body.data ?? {})) as typeof body
 
   const { affectedKeys: keys, affectedTenants: tenants } = data
+  const { affectedAuditEntries: entries, affectedAuditEntriesCapped: capped } = data
   const retryAfter = status === 429 ? parseRetryAfter(source.response?.headers.get('retry-after')) : undefined
 
   return {
@@ -144,6 +148,7 @@ export function toApiError(error: unknown): ApiError {
     errorCode: typeof data.errorCode === 'string' ? data.errorCode : (FALLBACK_CODES[status] ?? 'INTERNAL_ERROR'),
     traceId: typeof data.traceId === 'string' ? data.traceId : null,
     ...(typeof keys === 'number' && typeof tenants === 'number' && { affected: { keys, tenants } }),
+    ...(typeof entries === 'number' && { auditDeletion: { entries, capped: capped === true } }),
     ...(retryAfter && { retryAfter }),
   }
 }

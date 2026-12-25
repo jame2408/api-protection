@@ -56,6 +56,31 @@ test('PlatformAdmin 修改平台設定：儲存前確認並講明後果，版本
   await putSettings(page, { maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 90 })
 })
 
+test('縮短稽核保留天數要看過刪除筆數再確認一次', async ({ page }) => {
+  await login(page, { role: 'PlatformAdmin' })
+  await menu(page).getByRole('link', { name: '平台設定' }).click()
+
+  const audit = page.getByRole('spinbutton', { name: '稽核紀錄保留天數' })
+  await expect(audit).toHaveValue('1095')
+  const save = page.getByRole('button', { name: '儲存', exact: true })
+  await audit.fill('364')
+  await save.click()
+  await expect(page.getByRole('alert')).toContainText('稽核紀錄保留天數須為 365 到 3650')
+
+  await audit.fill('365')
+  await save.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('稽核紀錄保留天數：1095 → 365')
+  await expect(dialog).toContainText('會永久刪除')
+  await dialog.getByRole('button', { name: '確認儲存' }).click()
+  await expect(dialog).toContainText('約 1,234 筆稽核紀錄')
+  await dialog.getByRole('button', { name: '永久刪除並儲存' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(audit).toHaveValue('365')
+
+  await putSettings(page, { auditRetentionDays: 1095 })
+})
+
 test('管理 API 限速：範圍檢查、確認視窗列出變更、儲存後帶回', async ({ page }) => {
   await login(page, { role: 'PlatformAdmin' })
   await menu(page).getByRole('link', { name: '平台設定' }).click()
