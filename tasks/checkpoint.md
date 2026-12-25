@@ -30,6 +30,7 @@
 - **Wave 28**（2026-12-24，ADR-042）：管理 API 限速（每個登入者每分鐘 300、較重操作 30、未登入來源 60；平台設定可調、各副本各自計數），系統帳號端點不限。API 金鑰的限流仍由 Gateway 執行。含 migration `AddManagementRateLimits`。
 - **Wave 29**（2026-12-25，ADR-043）：登出使權杖立即失效（API 端作廢名單，只存雜湊；人員的每個管理請求查一次、不快取，validate-key 不查）；每個租戶待核可的 scope 最多 50 個。獨立審查另修正：前端曾把任何 401 當成已作廢、還原手冊的等待步驟照做無效。含 migration `AddRevokedTokens`。
 - **Wave 32**（2026-12-25，ADR-044～047）：逐條對照 RFC、NIST、ASVS、台灣防護基準、個資法等（`docs/standards/`）並補上缺口。強制登出、已登出權杖告警、金鑰到期與閒置通知、效期上限；權杖與登入檢查收緊；稽核保存 3 年並由資料庫函式到期刪除；pepper 可更換（`deploy/k8s/rotate-pepper.sh`）、金鑰 160 bits（**舊金鑰全部失效**）、API 內建 HTTPS；outbox 告警、JSON 日誌、鎖定檔、SBOM。負載測試新舊版交錯，看不出變慢；過程另修正清理拖慢驗證與一處 LOH。兩位獨立審查員核准，另修 16 項。
+- **Wave 33**（2026-12-26，ADR-048、049）：Dependabot 上線（每週一開 PR、不自動合併，處理步驟在 SOP-12）；斷言套件換成 AwesomeAssertions；加入 CodeQL、Trivy 設定掃描、zizmor 與「機密不得寫進 ConfigMap」檢查；CI 拆成平行工作，整條 pipeline 由最長 443 秒降到 171 至 198 秒，檢查不變。`main` 禁止強制推送與刪除。
 - **公開 repo 整備**（2026-12-25）：Apache-2.0、SECURITY.md（GitHub 私下回報）、README 門面、`tasks/README.md`；`SignatureValidation:AllowedAuthorities` 寫錯拒絕啟動、未設定警告；live E2E 用獨立環境並停用自己建立的 scope。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
