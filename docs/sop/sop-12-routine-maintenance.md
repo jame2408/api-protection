@@ -29,8 +29,8 @@
 
 | # | 檢查 | 怎麼做 | 正常 | 異常時 |
 |:--|:--|:--|:--|:--|
-| 5 | 弱點掃描 | 版本庫 Actions 的 `Security scan`（或 `gh run list --workflow=security-scan.yml -L 1`） | `success` | 下方「掃描失敗」 |
-| 6 | 還原演練（自動） | `Restore drill`（`gh run list --workflow=restore-drill.yml -L 1`） | `success` | 下方「演練失敗」 |
+| 5 | 弱點掃描 | 版本庫 Actions 的 `Security scan`（或 `gh run list --workflow=security-scan.yml -L 1 --json createdAt,conclusion`） | `success`，**而且執行日期在 8 天內** | 失敗：下方「掃描失敗」。日期太舊：下方「排程停了」 |
+| 6 | 還原演練（自動） | `Restore drill`（`gh run list --workflow=restore-drill.yml -L 1 --json createdAt,conclusion`） | 同上 | 失敗：下方「演練失敗」。日期太舊：下方「排程停了」 |
 | 7 | 平台角色跨租戶存取 | 「安全事件」→ 類型「平台角色存取租戶資料」 | 每筆對得上一張工單或值班工作 | 詢問本人；對不上走 [SOP-09](sop-09-credential-leak.md) C 段 |
 | 7a | 管理 API 超限 | 「安全事件」→ 類型「請求遭限速」 | 沒有，或對得上已知的批次作業 | 問本人：程式寫錯就修正並依 `Retry-After` 等待；確實需要就由平台管理員調高額度；本人不知情走 [SOP-09](sop-09-credential-leak.md) C 段 |
 | 8 | 偵測警報 | 「警報」逐租戶看「未處理」 | 沒有超過一週的 | 「確認」並追查，處理完「解決」 |
@@ -40,10 +40,11 @@
 
 | # | 檢查 | 怎麼做 | 正常 | 異常時 |
 |:--|:--|:--|:--|:--|
-| 10 | 30 天內到期的金鑰 | SQL 2，或各租戶「金鑰」頁「幾天內到期」填 30 | 每把都已通知負責團隊 | 請團隊輪替（[SOP-13](sop-13-api-consumer-onboarding.md)）。系統不會自動通知到期 |
+| 10 | 30 天內到期的金鑰 | SQL 2，或各租戶「金鑰」頁「幾天內到期」填 30 | 每把都有負責團隊在處理，或確定不再使用 | 請團隊**建立新金鑰再換過去**（[SOP-13](sop-13-api-consumer-onboarding.md) 步驟 8）。**輪替不會延長效期**：新金鑰沿用原到期日，服務一樣會中斷。系統在到期前 30 天與 7 天會送通知（天數可在平台設定改），這裡是防止通知沒人看 |
 | 11 | canary 金鑰到期日 | 「租戶」`ops-canary` 的「金鑰」 | 距到期超過 60 天 | 依 [SOP-01](sop-01-first-deployment.md) 步驟 17 建新的，更新機密管理工具 |
-| 12 | 90 天未使用的金鑰 | 「金鑰」頁「未使用天數」填 90（總覽頁也有「90 天未使用」） | 每把有保留理由 | 請團隊確認，沒人認領由資安決定暫停 |
+| 12 | 90 天未使用的金鑰 | 「金鑰」頁「未使用天數」填 90（總覽頁也有「90 天未使用」） | 每把有保留理由 | 請團隊確認，沒人認領由資安決定暫停。平台設定開啟自動暫停時，先確認沒有一季或一年才跑一次的程式 |
 | 13 | 卡住的金鑰 | 「金鑰」頁狀態「已鎖定」「已暫停」 | 每把有進行中的工單 | 查明後解鎖、恢復或撤銷 |
+| 13a | 中低風險與尚無修補的弱點 | 最近一次 `Security scan` 附的清單。這些不會讓掃描變紅，不看就沒有人知道 | 每項都判斷過：會不會影響我們、何時處理 | 有修補就排入下次升版；沒有修補而且會影響我們，開工單找替代做法 |
 
 ### 每季
 
@@ -55,6 +56,8 @@
 | 17 | 系統帳號 | 向 IdP 管理員要持有 `KeyValidator`、`LeakReporter`、`KeyLocker`、`System` 的 client | 每個有負責團隊與用途；沒有 client 持有 `System` | 停用無主的；還有 `System` 就做 [SOP-03](sop-03-machine-roles.md) |
 | 18 | 團隊管理者與授權 | 「團隊」各詳情的管理者名單；「存取授權」狀態「生效中」 | 名單與授權仍符合現況 | 「編輯管理者」或「收回授權」（**收回會撤銷該授權下的金鑰**，先通知使用方） |
 | 19 | 通知路徑 | [SOP-07](sop-07-monitoring-and-notification.md) 步驟 8、9 | 收到 | 修接收端 |
+| 20 | 登入政策與緊急管理帳號 | 請 IdP 管理員確認 MFA 仍套用到全部人員；試登入緊急帳號（[SOP-02](sop-02-identity-provider.md#緊急管理帳號)） | 沒有例外名單；登入成功且資安收到通知 | 當天補上 MFA；帳號或通知失效就重設 |
+| 21 | 對外 TLS | 依[TLS 版本與套件](../operations.md#tls-版本與套件)檢查每個網域 | 只有 TLS 1.2 與 1.3，套件符合 | 開工單給平台 |
 
 ### SQL
 
@@ -97,6 +100,13 @@ ORDER BY k."ExpiresAt";
 1. 打開失敗的執行紀錄，記下套件或 image 名稱與弱點編號。
 2. 開工單給開發團隊：套件升版，或 image 改用新版 base image。期限：`CRITICAL` 由資安決定，最長 7 天；`HIGH` 最長 30 天。
 3. 修好合併後，在 Actions 手動執行 `Security scan`（`gh workflow run security-scan.yml`）。成功：`success`。然後依 [SOP-10](sop-10-upgrade-and-rollback.md) 部署。
+
+### 排程停了
+
+GitHub 會自動停用公開版本庫 60 天沒有活動的排程。停用後，最近一次的結果仍然是綠的，所以要看日期。
+
+1. 重新啟用：`gh workflow enable security-scan.yml`（或 `restore-drill.yml`），也可以在 Actions 頁按「Enable workflow」。
+2. 立刻手動跑一次：`gh workflow run <同一個檔名>`。成功：`success`，日期是今天。
 
 ### 演練失敗
 
