@@ -46,7 +46,7 @@
     <!-- Test -->
     <!-- ADR-016 §3: mechanizes AwesomeAssertions-only enforcement (bans xunit.Assert). -->
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
-    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <!-- ADR-048: the Apache-2.0 continuation of FluentAssertions, which is commercially licensed from 8.0.0 on. -->
     <PackageVersion Include="AwesomeAssertions" Version="9.6.0" />
     <!-- ADR-024 §5: TestTokenFactory signs test JWTs via JsonWebTokenHandler. -->
