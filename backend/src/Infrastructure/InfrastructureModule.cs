@@ -73,6 +73,8 @@ public static class InfrastructureModule
         services.AddScoped<IScopeRegistry, ScopeRegistryRepository>();
         services.AddScoped<IPlatformSettingsRepository, PlatformSettingsRepository>();
         services.AddScoped<IPlatformSettingsReader, PlatformSettingsRepository>();
+        services.AddScoped<RevokedTokenStore>();
+        services.AddScoped<IRevokedTokens>(sp => sp.GetRequiredService<RevokedTokenStore>());
         services.AddScoped<SignatureNonceStore>();
         services.AddScoped<ISignatureNonceStore>(sp => sp.GetRequiredService<SignatureNonceStore>());
         services.AddScoped<ITeamRepository, TeamRepository>();

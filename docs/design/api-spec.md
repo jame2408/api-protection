@@ -135,6 +135,7 @@ JWT Claims：
 |:----------|:------------|:-----|
 | VALIDATION_ERROR | 400 | 輸入驗證失敗（`errors` 陣列含各欄位錯誤）；查詢字串、游標或 request body 含 U+0000 亦同（所有端點一致） |
 | UNAUTHORIZED | 401 | 認證失敗或缺少 Token |
+| TOKEN_REVOKED | 401 | 權杖已登出（§3.8.3）。附 `WWW-Authenticate: Bearer error="invalid_token"`，須取得新的權杖 |
 | SERVICE_UNAVAILABLE | 503 | OIDC 模式啟動後尚未取得 IdP 的簽章金鑰，無法驗證 Bearer token；或 validate-key 超過單一副本的同時處理上限（ADR-038 §3，請求未被處理、nonce 未消耗，可用原請求重送）；或資料庫暫時性錯誤（簽章請求重送後若回 `SIGNATURE_REPLAYED`，須重新簽章）。附 `Retry-After` |
 | FORBIDDEN | 403 | 無權限執行此操作 |
 | RESUME_REQUIRES_SECURITY_ADMIN | 403 | 金鑰由資安層級（SecurityAdmin／PlatformAdmin）暫停，TenantAdmin 不能恢復（§3.2.6） |
@@ -224,6 +225,7 @@ JWT Claims：
 | `heavy` | 每個登入者的較重操作；同時計入上一項 | heavyOperationsPerMinute | 30 |
 | `anonymous` | 每個來源位址沒有權杖或權杖無效的請求 | anonymousRequestsPerMinute | 60 |
 
+- 登出（`DELETE /console/sessions`，§3.8.3）不計入 `user` 的額度，另有同樣大小、同樣以 `sub` 區分的一份，超過時 `reason` 仍記 `user`：持有權杖副本的人把一般額度打空，本人仍能登出。
 - token bucket：容量為每分鐘次數，依同一速率連續補充。超過回 429 `RATE_LIMITED` 與 `Retry-After`。被 `heavy` 擋下的請求不計入 `user`。
 - 較重操作：建立金鑰、輪替金鑰、申請稽核匯出、下載稽核匯出、註冊 Consumer、註冊團隊、登錄 scope、申請存取授權。
 - 不限速：`/api/internal/*`、`/internal/*`、`/health/*`。其他請求都計入，含對不到任何端點的路徑。
@@ -1796,13 +1798,14 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 
 | type | reason | 記錄時機 |
 |:-----|:-------|:---------|
-| `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject` |
+| `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2）、`revoked`（§3.8.3） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject`；`revoked` 的權杖驗證過，帶 `subject` |
 | `ROLE_DENIED` | — | 角色不足的 403。使用者帶 `tenantId` 而路由指向別的租戶時改記 `CROSS_TENANT_DENIED`（`tenant`），同一請求只記一筆 |
 | `CROSS_TENANT_DENIED` | `tenant`、`consumer` | 跨租戶或跨 consumer 的 403 |
 | `CROSS_TENANT_ACCESS` | — | PlatformAdmin、SecurityAdmin 存取 `/tenants/{tenantId}/…` |
 | `API_KEY_REJECTED` | validate-key 的 errorCode | 已識別的金鑰帶 `keyId`、`tenantId`；`sourceIp` 取請求內容，以標準寫法記錄（IPv4-mapped IPv6 轉 IPv4、去掉 zone），不是 IP 位址的記為空 |
 | `SIGNATURE_REJECTED` | `malformed`、`authority_not_allowed`、`unknown_key`、`outside_window`、`bad_signature` | 簽章驗過前的拒絕，不帶 `keyId` |
 | `CONSOLE_LOGIN_SUCCEEDED` | — | §3.8.2 |
+| `CONSOLE_LOGOUT` | — | §3.8.3 |
 | `RATE_LIMITED` | `user`、`heavy`、`anonymous` | 429（§2.8）。帶 `sourceIp`（`anonymous` 的 IPv6 為所屬 /64 的起始位址）、已驗證的 `subject`、`route`（對不到端點時為空） |
 
 同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。每個副本每分鐘每種 `type` 最多 500 個不同組合（已識別金鑰或已驗證使用者的事件另計 500），其餘併入 `reason`＝`overflow`、來源欄位為空的一列。`route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。保留天數由平台設定 `securityEventRetentionDays` 決定（預設 90）。
@@ -1814,6 +1817,17 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 | Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer（機器角色不可） |
 
 無 body，回 `204`。管理介面登入時以使用者的 token 呼叫：成功記 `CONSOLE_LOGIN_SUCCEEDED`；token 無效走一般 401，記 `TOKEN_REJECTED`，`route` 即可看出是登入。沒有 token 可送的登入失敗，呼叫時不帶 `Authorization`、改帶 `X-Console-Login-Failure`（`state`、`expired`、`idp`、`role`、`size`、`rejected`），記為 `login_<值>`；其他值忽略。兩者可並存：管理介面自己拒絕的 token 帶 `rejected`，即使本 API 接受它也記為 `TOKEN_REJECTED`，不記成登入成功。
+
+#### 3.8.3 DELETE /console/sessions — 登出
+
+| 項目 | 值 |
+|:-----|:---|
+| Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer（機器角色不可，403） |
+
+無 body，回 `204`，記 `CONSOLE_LOGOUT`。本次請求的權杖從此不能用於任何管理端點（含再次登出與 §3.8.2），所有副本立即生效：回 `401 TOKEN_REVOKED`，記 `TOKEN_REJECTED`／`revoked`（不計入 `TOKEN_FORGERY`）。同一使用者的其他權杖不受影響。並行的多次登出各回 `204` 或 `401 TOKEN_REVOKED`。
+
+- 只保存權杖 `header.payload` 的 SHA-256，不存權杖；簽章段改寫法不能繞過。保留到權杖的 `exp` 加時鐘容許值之後由背景工作刪除。
+- 人為角色打到管理端點的每個請求查一次資料庫，不快取；查不到資料庫時請求失敗（`503`），不放行。查詢在限速之後，被限速的請求不查。機器角色不查。
 
 ---
 
@@ -2098,6 +2112,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Q: ExportAuditLogs（下載） | GET | /tenants/{tenantId}/audit-logs/exports/{exportId} | ✅ |
 | Q: SearchSecurityEvents | GET | /admin/security-events | ✅ |
 | CreateConsoleSession | POST | /console/sessions | ✅（僅管理介面伺服器端呼叫） |
+| EndConsoleSession | DELETE | /console/sessions | ✅ |
 
 ### 5.7 Team Access
 
@@ -2131,7 +2146,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | Key Lifecycle | 12 |
 | Access Policy | 3 |
 | Monitoring & Detection | 12 |
-| Audit & Compliance | 5 |
+| Audit & Compliance | 6 |
 | Team Access | 19 |
 | Data Plane (Internal) | 1 |
-| **總計** | **61** |
+| **總計** | **62** |

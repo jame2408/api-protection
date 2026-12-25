@@ -30,6 +30,8 @@ public static class ApiProblem
 
     public const string RateLimitedCode = "RATE_LIMITED";
 
+    public const string TokenRevokedCode = "TOKEN_REVOKED";
+
     /// <summary>Builds the RFC 9457 response for a failure. <c>errorCode</c> carries the stable
     /// <see cref="Failure.Code"/>; <c>traceId</c> ties the response to server logs.</summary>
     /// <param name="details">Extra members the caller needs to act on the failure (ADR-004 §4 keeps

@@ -36,6 +36,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ScopeRegistryEntry> ScopeRegistryEntries => Set<ScopeRegistryEntry>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<SignatureNonce> SignatureNonces => Set<SignatureNonce>();
+    public DbSet<RevokedToken> RevokedTokens => Set<RevokedToken>();
     public DbSet<PlatformSettings> PlatformSettings => Set<PlatformSettings>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();

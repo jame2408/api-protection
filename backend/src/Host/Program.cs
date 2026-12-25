@@ -45,6 +45,7 @@ builder.Services.AddOptions<ValidationLoadOptions>()
 builder.Services.AddSingleton<ValidationLoadShedding>();
 builder.Services.AddSingleton<ManagementRateLimitSettings>();
 builder.Services.AddSingleton<ManagementRateLimiting>();
+builder.Services.AddSingleton<RevokedTokenRejection>();
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
 
 // 綁定失敗一律丟例外，由 UnhandledExceptionMiddleware 輸出 400 信封（預設只有 Development 會丟）。
@@ -90,6 +91,8 @@ if (RequiredConfiguration.ManagementRateLimitEnabled(builder.Configuration))
     app.UseMiddleware<ManagementRateLimiting>();
 }
 
+// 在限速之後、授權之前：被限速的請求不查資料庫，已登出的權杖一律 401 而不是 403。
+app.UseMiddleware<RevokedTokenRejection>();
 app.UseAuthorization();
 app.UseMiddleware<RequestBodyLimitMiddleware>();
 

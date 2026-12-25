@@ -24,6 +24,7 @@ public sealed class FailureStatusRegistry
         [ApiProblem.PayloadTooLargeCode] = new(StatusCodes.Status413PayloadTooLarge, "Payload Too Large"),
         [ApiProblem.ServiceUnavailableCode] = new(StatusCodes.Status503ServiceUnavailable, "Service Unavailable"),
         [ApiProblem.RateLimitedCode] = new(StatusCodes.Status429TooManyRequests, "Too Many Requests"),
+        [ApiProblem.TokenRevokedCode] = new(StatusCodes.Status401Unauthorized, "Unauthorized"),
         ["NOT_FOUND"] = new(StatusCodes.Status404NotFound, "Not Found"),
         ["CONFLICT"] = new(StatusCodes.Status409Conflict, "Conflict"),
         ["INVALID_STATE_TRANSITION"] = new(StatusCodes.Status409Conflict, "Invalid State Transition"),

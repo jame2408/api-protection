@@ -14,11 +14,12 @@ public static class SecurityEventTypes
     public const string SignatureRejected = "SIGNATURE_REJECTED";
     public const string ConsoleLoginSucceeded = "CONSOLE_LOGIN_SUCCEEDED";
     public const string RateLimited = "RATE_LIMITED";
+    public const string ConsoleLogout = "CONSOLE_LOGOUT";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         TokenRejected, RoleDenied, CrossTenantDenied, CrossTenantAccess, ApiKeyRejected, SignatureRejected,
-        ConsoleLoginSucceeded, RateLimited,
+        ConsoleLoginSucceeded, RateLimited, ConsoleLogout,
     };
 }
 

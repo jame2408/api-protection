@@ -1,4 +1,5 @@
 using ApiKeyManagement.Audit.CreateConsoleSession;
+using ApiKeyManagement.Audit.EndConsoleSession;
 using ApiKeyManagement.Audit.GetAuditExport;
 using ApiKeyManagement.Audit.ProcessAuditExports;
 using ApiKeyManagement.Audit.RecordAuditEntry;
@@ -41,6 +42,7 @@ public static class AuditModule
         GetAuditExportEndpoint.Map(app);
         SearchSecurityEventsEndpoint.Map(app);
         CreateConsoleSessionEndpoint.Map(app);
+        EndConsoleSessionEndpoint.Map(app);
         return app;
     }
 
