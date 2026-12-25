@@ -411,6 +411,21 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("ProcessedEvents", (string)null);
                 });
 
+            modelBuilder.Entity("ApiKeyManagement.Infrastructure.Persistence.RevokedToken", b =>
+                {
+                    b.Property<byte[]>("Hash")
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Hash");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.ToTable("RevokedTokens", (string)null);
+                });
+
             modelBuilder.Entity("ApiKeyManagement.Infrastructure.Persistence.SignatureNonce", b =>
                 {
                     b.Property<Guid>("KeyId")

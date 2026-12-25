@@ -13,4 +13,6 @@ public static class HostMiddlewareFailureCodes
     public const string ServiceUnavailable = ApiProblem.ServiceUnavailableCode;
 
     public const string RateLimited = ApiProblem.RateLimitedCode;
+
+    public const string TokenRevoked = ApiProblem.TokenRevokedCode;
 }

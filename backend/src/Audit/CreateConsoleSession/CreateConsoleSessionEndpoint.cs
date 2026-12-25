@@ -43,7 +43,6 @@ public static class CreateConsoleSessionEndpoint
 
                 return Results.NoContent();
             })
-            .RequireAuthorization(policy => policy.RequireRole(
-                "PlatformAdmin", "SecurityAdmin", "TenantAdmin", "Consumer"));
+            .RequireAuthorization(policy => policy.RequireRole(AuditRoles.ConsoleUsers));
     }
 }

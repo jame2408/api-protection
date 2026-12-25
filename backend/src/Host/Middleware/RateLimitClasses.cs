@@ -1,3 +1,4 @@
+using ApiKeyManagement.Audit.CreateConsoleSession;
 using ApiKeyManagement.KeyLifecycle.RotateKey;
 using ApiKeyManagement.KeyLifecycle.ValidateKey;
 
@@ -8,6 +9,12 @@ public enum RateLimitClass
 {
     /// <summary>Also counted against the smaller allowance for costly operations.</summary>
     Heavy,
+
+    /// <summary>
+    /// Counted in an allowance of its own, the size of the ordinary one: whoever holds a copy of the
+    /// user's session must not be able to use that up and keep the user from signing out.
+    /// </summary>
+    SignOut,
 
     /// <summary>Never limited.</summary>
     Exempt,
@@ -28,6 +35,7 @@ public static class RateLimitClasses
         [("POST", "/api/v1/tenants/{tenantId}/teams")] = RateLimitClass.Heavy,
         [("POST", "/api/v1/tenants/{tenantId}/teams/{teamId:guid}/scopes")] = RateLimitClass.Heavy,
         [("POST", "/api/v1/tenants/{tenantId}/teams/{teamId:guid}/access-requests")] = RateLimitClass.Heavy,
+        [("DELETE", CreateConsoleSessionEndpoint.Route)] = RateLimitClass.SignOut,
         // 系統帳號端點：擋下鎖定或驗證的代價高於濫用。
         [("POST", ValidateKeyEndpoint.Route)] = RateLimitClass.Exempt,
         [("POST", "/internal/security/leaked-keys")] = RateLimitClass.Exempt,

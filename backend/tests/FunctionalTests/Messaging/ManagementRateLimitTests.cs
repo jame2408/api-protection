@@ -33,6 +33,7 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
     private const string Read = "/api/v1/scopes";
     private const string Heavy = "/api/v1/tenants/tenant-rl/keys/11111111-1111-1111-1111-111111111111/rotate";
     private const string PeerHeader = "X-Test-Peer";
+    private const string Sessions = "/api/v1/console/sessions";
 
     // 允許量是「一分鐘的次數」，迴圈本身花的時間會補回少許。
     private const int Slack = 5;
@@ -67,6 +68,56 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
         var elsewhere = await SendManyAsync(client, Slack, Read, token, peer: "192.0.2.2");
 
         elsewhere.Should().Contain(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task SigningOut_StillWorks_WhenTheGeneralAllowanceIsUsedUp()
+    {
+        await using var host = Host(new FakeSettings(management: 60));
+        using var client = host.CreateClient();
+        var token = TestTokenFactory.CreatePlatformAdminToken(sub: "rl-drained", name: Guid.NewGuid().ToString());
+        (await SendManyAsync(client, 60 + Slack, Read, token)).Should().Contain(HttpStatusCode.TooManyRequests);
+
+        using var response = await SendAsync(client, Sessions, token, HttpMethod.Delete);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    // 登出的額度同樣大小，也不佔一般額度。
+    [Fact]
+    public async Task SigningOut_IsLimitedOnItsOwn()
+    {
+        await using var host = Host(new FakeSettings(management: 60));
+        using var client = host.CreateClient();
+        var statuses = new List<HttpStatusCode>();
+
+        for (var i = 0; i < 60 + Slack; i++)
+        {
+            using var response = await SendAsync(client, Sessions,
+                TestTokenFactory.CreatePlatformAdminToken(sub: "rl-leaving", name: Guid.NewGuid().ToString()),
+                HttpMethod.Delete);
+            statuses.Add(response.StatusCode);
+        }
+
+        statuses.Take(60).Should().AllBeEquivalentTo(HttpStatusCode.NoContent);
+        statuses.Should().Contain(HttpStatusCode.TooManyRequests);
+        (await SendManyAsync(client, 60, Read, TestTokenFactory.CreatePlatformAdminToken(sub: "rl-leaving")))
+            .Should().AllBeEquivalentTo(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task ALimitedRequest_DoesNotLookTheTokenUp()
+    {
+        var lookups = new ConsoleLogoutTests.Lookups();
+        await using var limited = Host(new FakeSettings(management: 60));
+        await using var host = lookups.On(limited);
+        using var client = host.CreateClient();
+        var token = TestTokenFactory.CreatePlatformAdminToken(sub: "rl-lookups");
+
+        var statuses = await SendManyAsync(client, 90, Read, token);
+
+        lookups.Count.Should().Be(statuses.Count(status => status != HttpStatusCode.TooManyRequests))
+            .And.BeLessThan(90);
     }
 
     [Fact]
@@ -212,6 +263,7 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
             "POST /api/v1/tenants/{tenantId}/teams",
             "POST /api/v1/tenants/{tenantId}/teams/{teamId:guid}/scopes",
             "POST /api/v1/tenants/{tenantId}/teams/{teamId:guid}/access-requests");
+        Of(RateLimitClass.SignOut).Should().Equal("DELETE /api/v1/console/sessions");
         Of(RateLimitClass.Exempt).Should().BeEquivalentTo(
             "GET /health/live",
             "GET /health/ready",

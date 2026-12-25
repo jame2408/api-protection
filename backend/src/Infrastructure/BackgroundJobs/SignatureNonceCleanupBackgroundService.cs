@@ -5,7 +5,9 @@ using Microsoft.Extensions.Options;
 
 namespace ApiKeyManagement.Infrastructure.BackgroundJobs;
 
-/// <summary>Every minute, on one instance at a time: forgets nonces that can no longer matter.</summary>
+/// <summary>
+/// Every minute, on one instance at a time: forgets nonces and signed-out tokens that can no longer matter.
+/// </summary>
 public sealed class SignatureNonceCleanupBackgroundService(
     IServiceScopeFactory scopeFactory,
     IOptions<BackgroundJobOptions> options,
@@ -13,8 +15,17 @@ public sealed class SignatureNonceCleanupBackgroundService(
     ILogger<SignatureNonceCleanupBackgroundService> logger)
     : PollingBackgroundService(scopeFactory, options.Value.SignatureNonceCleanupInterval, logger)
 {
-    protected override Task RunOnceAsync(CancellationToken cancel) => RunJobAsync(
-        "signature nonce cleanup",
-        services => services.GetRequiredService<SignatureNonceStore>().DeleteExpiredAsync(clock.GetUtcNow(), cancel),
-        cancel);
+    protected override async Task RunOnceAsync(CancellationToken cancel)
+    {
+        await RunJobAsync(
+            "signature nonce cleanup",
+            services => services.GetRequiredService<SignatureNonceStore>()
+                .DeleteExpiredAsync(clock.GetUtcNow(), cancel),
+            cancel);
+        await RunJobAsync(
+            "revoked token cleanup",
+            services => services.GetRequiredService<RevokedTokenStore>()
+                .DeleteExpiredAsync(clock.GetUtcNow(), cancel),
+            cancel);
+    }
 }
