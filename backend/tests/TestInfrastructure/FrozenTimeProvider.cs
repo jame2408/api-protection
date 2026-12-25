@@ -4,7 +4,11 @@ namespace ApiKeyManagement.TestInfrastructure;
 /// can hit exact guard equalities (frozen instant shared with the host via DI).</summary>
 public sealed class FrozenTimeProvider : TimeProvider
 {
-    private readonly DateTimeOffset _frozen = TruncateToMicroseconds(DateTimeOffset.UtcNow);
+    // Behind real time from the start, as the host is late in a slow run anyway: a test that mixes
+    // DateTimeOffset.UtcNow with the host's clock then fails on every machine, not only on slow ones.
+    private static readonly TimeSpan BehindRealTime = TimeSpan.FromMinutes(5);
+
+    private readonly DateTimeOffset _frozen = TruncateToMicroseconds(DateTimeOffset.UtcNow - BehindRealTime);
 
     public override DateTimeOffset GetUtcNow() => _frozen;
 

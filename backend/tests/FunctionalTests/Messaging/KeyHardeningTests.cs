@@ -584,7 +584,8 @@ public class KeyHardeningTests(MessagingFixture fixture)
             await ShouldSucceedAsync(platform.PostAsJsonAsync($"{seed.KeyUrl(key.Id)}/rotate", new { }));
         await ShouldSucceedAsync(platform.PostAsJsonAsync(
             $"{seed.KeyUrl(key.Id)}/suspend", new { reason = "leak suspected" }));
-        var past = DateTimeOffset.UtcNow.AddMinutes(-1);
+        // 主機的時鐘凍結在啟動那一刻：以真實時間倒推，啟動超過一分鐘後就不算過去。
+        var past = fixture.Factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().AddMinutes(-1);
         var row = (AppDbContext db) => db.ApiKeys.Where(k => k.Id == key.Id);
 
         using (var scope = fixture.Factory.Services.CreateScope())

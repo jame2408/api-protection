@@ -117,9 +117,10 @@ public class SuspendRotationPairTests(MessagingFixture fixture)
     public async Task AfterTheRotationHasEnded_TheSuccessorIsSuspendedAlone()
     {
         var pair = await RotatedPairAsync();
+        var past = fixture.Factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().AddMinutes(-1);
         // 只有舊金鑰到期這條路徑會讓新金鑰保留 predecessorKeyId。
         await WithDbAsync(db => db.ApiKeys.Where(k => k.Id == pair.Old.Id).ExecuteUpdateAsync(
-            set => set.SetProperty(k => k.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+            set => set.SetProperty(k => k.ExpiresAt, past)));
         using (var scope = fixture.Factory.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<IExpireKeyScanHandler>().HandleAsync();
 
