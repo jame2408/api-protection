@@ -27,11 +27,26 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                 name: "IX_SignedOutUsers_RevokedBefore",
                 table: "SignedOutUsers",
                 column: "RevokedBefore");
+
+            // 已儲存過告警設定的部署：新類型以預設值補上，否則永遠不會評估。
+            migrationBuilder.Sql(
+                """
+                UPDATE "SecurityAlertSettings"
+                SET "Rules" = "Rules"
+                    || '[{"type":"REVOKED_TOKEN_USED","enabled":true,"threshold":3,"windowMinutes":60}]'::jsonb;
+                """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql(
+                """
+                UPDATE "SecurityAlertSettings"
+                SET "Rules" = (SELECT coalesce(jsonb_agg(rule), '[]'::jsonb)
+                               FROM jsonb_array_elements("Rules") AS rule
+                               WHERE rule ->> 'type' <> 'REVOKED_TOKEN_USED');
+                """);
             migrationBuilder.DropTable(
                 name: "SignedOutUsers");
         }

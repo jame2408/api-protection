@@ -208,6 +208,30 @@ public sealed class DatabaseUpgradeTests : IAsyncLifetime
         saved.Should().Be("14,300,30,60");
     }
 
+    [Fact]
+    public async Task UpgradingAPopulatedDatabase_AddsTheSignedOutTokenAlertToSavedSettings()
+    {
+        await using var db = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(_postgres.GetConnectionString()).Options);
+        var migrator = db.GetService<IMigrator>();
+        var before = db.Database.GetMigrations()
+            .TakeWhile(id => !id.EndsWith("_AddLeakResponseAndKeyPolicies", StringComparison.Ordinal))
+            .Last();
+        await migrator.MigrateAsync(before);
+        var rules = """[{"type":"KEY_GUESSING","enabled":false,"threshold":9,"windowMinutes":5}]""";
+        await db.Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO "SecurityAlertSettings" ("Id", "CooldownMinutes", "Rules")
+             VALUES ('platform', 30, {rules}::jsonb);
+             """);
+
+        await migrator.MigrateAsync();
+
+        var saved = await db.SecurityAlertSettings.AsNoTracking().SingleAsync();
+        saved.Rules.Select(r => (r.Type, r.Enabled, r.Threshold, r.WindowMinutes)).Should().Equal(
+            ("KEY_GUESSING", false, 9, 5), ("REVOKED_TOKEN_USED", true, 3, 60));
+    }
+
     private static Task<int> SeedOldMessageAsync(AppDbContext db, string eventType, string aggregateId, string payload)
         => db.Database.ExecuteSqlAsync(
             $"""

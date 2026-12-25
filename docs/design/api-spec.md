@@ -1862,6 +1862,7 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 | `TOKEN_FORGERY` | 偽造登入權杖 | `TOKEN_REJECTED`，reason 為 `invalid_signature`、`invalid_claims`、`invalid`、`overflow` | `SourceIp` | High | 20／5 |
 | `CROSS_TENANT_ATTEMPT` | 嘗試跨租戶存取 | `CROSS_TENANT_DENIED`，reason 為 `tenant`、`overflow` | `Subject` | High | 1／5 |
 | `REVOKED_KEY_USED` | 使用已撤銷的金鑰 | `API_KEY_REJECTED`，reason 為 `KEY_REVOKED` | `Key` | Medium | 10／60 |
+| `REVOKED_TOKEN_USED` | 使用已登出的權杖 | `TOKEN_REJECTED`，reason 為 `revoked`、`signed_out` | `Subject` | High | 3／60 |
 
 #### 3.9.2 成立、累計與結案
 
@@ -1918,11 +1919,11 @@ Query：`status`（`Open`、`Acknowledged`、`Resolved`）、`type`、`pageSize`
 
 ```json
 { "cooldownMinutes": 60,
-  "rules": [ { "type": "KEY_GUESSING", "enabled": true, "threshold": 50, "windowMinutes": 5 }, "…其餘三條" ],
+  "rules": [ { "type": "KEY_GUESSING", "enabled": true, "threshold": 50, "windowMinutes": 5 }, "…其餘四條" ],
   "version": "0", "updatedAt": null, "updatedBy": null }
 ```
 
-PUT 整份取代，body 為 `cooldownMinutes`（5–1440）、`rules`（四種各恰好一條；`threshold` 1–100000、`windowMinutes` 1–1440）與 `version`。缺欄、超出範圍、類型重複或缺少回 `400 VALIDATION_ERROR:settings_invalid`；`version` 不符回 `409 CONFLICT`。值沒有改變時不寫入、不稽核。變更產生稽核動作 `SECURITY_ALERT_SETTINGS_CHANGED`（租戶 `platform`，before／after 為冷卻時間與規則）。
+PUT 整份取代，body 為 `cooldownMinutes`（5–1440）、`rules`（五種各恰好一條；`threshold` 1–100000、`windowMinutes` 1–1440）與 `version`。缺欄、超出範圍、類型重複或缺少回 `400 VALIDATION_ERROR:settings_invalid`；`version` 不符回 `409 CONFLICT`。值沒有改變時不寫入、不稽核。變更產生稽核動作 `SECURITY_ALERT_SETTINGS_CHANGED`（租戶 `platform`，before／after 為冷卻時間與規則）。
 
 ---
 

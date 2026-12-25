@@ -210,7 +210,8 @@ public sealed partial class ConsoleLogoutTests(MessagingFixture fixture)
             ]);
         (await scope.ServiceProvider.GetRequiredService<IEvaluateSecurityAlertsHandler>().HandleAsync())
             .IsSuccess.Should().BeTrue();
-        (await db.SecurityEventAlerts.CountAsync()).Should().Be(0);
+        (await db.SecurityEventAlerts.Select(a => new { a.Type, a.Target }).ToListAsync())
+            .Should().Equal(new { Type = "REVOKED_TOKEN_USED", Target = "signed-out-user" });
 
         using var listed = await SendAsync(
             client, HttpMethod.Get, "/api/v1/admin/security-events?type=CONSOLE_LOGOUT",
