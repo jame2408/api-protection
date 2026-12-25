@@ -30,6 +30,8 @@
    | ⚠ `Rotating key was not locked`、`Automatic key lock failed` | `SecurityAdmin` | | |
    | `Lock target not found` | `SecurityAdmin` | | |
    | `Anomaly detected: <規則名稱>` | `SecurityAdmin` | | |
+   | ⚠ `稽核紀錄被清除到超過保留期限`（`AUDIT_PURGE_OUTSIDE_RETENTION`） | `SecurityAdmin`，`tenantId` 是 `platform` | | |
+   | `稽核保存期限已縮短`（`AUDIT_RETENTION_SHORTENED`） | 同上。要在下一次清理前確認，一小時內要有人看 | | |
    | `Audit log export completed` | 無（看 `data.requestedBy`） | | |
    | `API 金鑰即將到期：…`、`API 金鑰久未使用：…`（`data.type` 是 `KEY_EXPIRING`、`KEY_UNUSED`） | `TenantAdmin`，依 `tenantId` 分給該租戶 | | |
    | `API 金鑰已因久未使用暫停：…`（`KEY_SUSPENDED_UNUSED`） | 同上。服務可能已中斷，要能當天處理 | | |

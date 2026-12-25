@@ -266,6 +266,8 @@
     ```
 
     成功：`job.batch/apikeymgmt-migration condition met`。失敗：`kubectl -n apikeymgmt logs job/apikeymgmt-migration` 看原因；修正後 `kubectl -n apikeymgmt delete job apikeymgmt-migration` 再重做本步。
+    - `AddAuditRetention 必須由資料表 AuditEntries 的擁有者…執行`：`migration.env` 沒有用 `apikeymgmt_owner`。
+    - 完成了，但日誌有「沒有找到可寫入 AuditEntries 的非擁有者帳號」：步驟 2 的授權沒做，依[資料庫帳號](../operations.md#資料庫帳號)補。
 
 14. **部署其餘資源。**
 
@@ -288,7 +290,7 @@
 
     ```bash
     api /health/ready -s -w ' %{http_code}\n'
-    kubectl -n apikeymgmt logs deployment/apikeymgmt-api | grep 'Configuration:'
+    kubectl -n apikeymgmt logs deployment/apikeymgmt-api | grep -E 'Configuration:|tamper protection'
     kubectl -n apikeymgmt logs deployment/apikeymgmt-web | grep -F '[config]'
     ```
 
@@ -301,6 +303,7 @@
     | `does not use TLS` | 訊息前面指出是 Redis、RabbitMQ 或通知網址沒有加密 |
     | `Jwt:SigningKey` | 還沒接 IdP |
     | `AcceptLegacySystemRole`、`AllowedAuthorities` | 步驟 7 漏了這個設定 |
+    | `tamper protection does not hold` | API 用資料表擁有者或 superuser 帳號連線，稽核擋不住竄改。步驟 5 的 `api.env` 要用 `apikeymgmt_app` |
     | `PreviousPepper` | 首次部署不該有這個鍵，從 Secret 移除 |
 
 16. **登入管理介面。** 用瀏覽器開 `https://<管理介面網域>`，按「以公司帳號登入」，用平台管理員帳號登入。成功：右上角顯示「平台管理員」。失敗訊息「這個帳號沒有可使用管理介面的角色」代表 IdP 沒有指派角色（[SOP-02](sop-02-identity-provider.md)）。

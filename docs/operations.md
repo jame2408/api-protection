@@ -25,8 +25,17 @@ docker build -t <registry>/apikeymgmt/web:<版本> frontend
 ```
 
 全部以非 root 執行、可用唯讀根檔案系統（需可寫的 `/tmp`）。API 聽 8080，管理介面聽 3000（健康檢查
-`/api/health`）。base image 版本寫死在各 Dockerfile，安全性更新要改版號重建。
-`.github/workflows/security-scan.yml` 每週檢查套件與三個 image 的已知弱點，失敗時升級對應的套件或 base image。
+`/api/health`）。
+
+base image 的版本與 digest 都固定在各 Dockerfile。**固定 digest 之後，安全更新不會自動進來**：同一個 tag 重新發佈了修正，重建也拿不到。
+`.github/workflows/security-scan.yml` 每週檢查套件與三個 image 的已知弱點，失敗時升級對應的套件或 base image，所以那個結果一定要有人看（[SOP-12](sop/sop-12-routine-maintenance.md) 第 5 項）。
+
+更新 base image：
+
+1. 選好新的 tag，查它的 digest：`docker buildx imagetools inspect <image>:<tag>`，取**最上面**的 `Digest`（多架構的索引），不是下面單一平台的。
+2. tag 與 digest 一起改。後端在 `backend/Dockerfile` 的 `SDK_IMAGE`、`RUNTIME_IMAGE`，SDK 要和 `global.json` 一致；前端在 `frontend/Dockerfile`，
+   **兩個 `FROM` 都要換**，並和 `.nvmrc` 一致。只改 tag 沒有作用，實際以 digest 為準。
+3. 重新建置三個 image，手動執行一次 `Security scan` 確認轉綠，再依 [SOP-10](sop/sop-10-upgrade-and-rollback.md) 部署。
 
 正式環境以 digest 指定 image（`deploy/k8s/overlays/example/kustomization.yaml` 有寫法）：tag 可以被改指到別的內容。
 
@@ -201,6 +210,8 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
   - 權杖標頭的 `typ` 要是 `JWT`、`at+jwt`、`application/at+jwt`，或沒有這一欄；否則一律 401。檢查方式見
     [SOP-02](sop/sop-02-identity-provider.md) 步驟 2。
   - IdP 的 ID token 要帶 `auth_time`；否則**沒有人能登入管理介面**。
+  - 人員的 access token 要帶 `iat`（簽發時間），而且簽發不超過 365 天；否則一律 401，**一樣登不進來**。多數 IdP 預設就有。自簽權杖的環境要請簽發端加上。
+    只有系統帳號角色的權杖不受限。
   - `NUXT_APP_ORIGIN` 是 `http://`（localhost 除外）而 cookie 為 secure 時，管理介面拒絕啟動。
   - 管理介面現在會抓 IdP 的公鑰（metadata 的 `jwks_uri`）。它和 token 端點不同主機、而你限制了 egress 時，要一併放行。
   - 對稱金鑰模式：權杖要以 HS256 簽發，HS384、HS512 一律拒絕。設了 `Jwt__Audience` 就會檢查 `aud`；以前設了會拒絕啟動。
@@ -210,6 +221,7 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
   - 使用 `web-ingress` component：先對 Ingress controller 的 namespace 加標籤 `apikeymgmt/ingress-controller=true`，並移除 overlay 裡對 `apikeymgmt-web-ingress` 的舊 patch，
     再套用。順序顛倒會讓管理介面連不上。
   - 執行期帳號的授權要符合「資料庫帳號」一節。migration 靠既有授權判斷哪個帳號可以執行清除，認不出來時每天的清理會失敗。
+  - `AddAuditRetention` 必須由資料表 `AuditEntries` 的**擁有者**執行，否則 migration 直接失敗，訊息會寫出正確的帳號。改用那個帳號重跑即可，資料沒有變動。
   - `AddOutboxUnsentIndex` 與 `AddAuditRetention` 建索引期間，`OutboxMessages` 與 `AuditEntries` 會暫停寫入。資料量大時選低流量時段。
 
   **升版時**
@@ -225,6 +237,7 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
   - 叢集內仍是明文 HTTP 時，API 與管理介面啟動都會警告。啟用內建 HTTPS 會中斷既有呼叫端，另外安排時間做，見「API 內建 HTTPS」。
   - `SSL Mode=Require` 的 PostgreSQL 連線會有啟動警告，改成 `VerifyFull` 並提供 CA 檔。服務不受影響。
   - 401 回應的 `WWW-Authenticate` 不再有 `error_description`。
+  - 啟動日誌出現 `tamper protection does not hold`：API 用資料表擁有者或 superuser 帳號連線，稽核的防竄改不成立。改用執行期帳號，見「資料庫帳號」。
 
   **退回舊版**
   - 新版建立的 Bearer 金鑰，舊版一律拒絕。開始發出新金鑰之後，不要退到 ADR-047 之前。
@@ -377,8 +390,8 @@ bash deploy/backup/drill.sh
   告警 `REVOKED_TOKEN_USED`。先比對同一使用者的「管理介面登出」與這筆事件的來源和瀏覽器：兩者相同，多半是本人重貼
   舊權杖；不同就是登入狀態被複製，依 [SOP-09](sop/sop-09-credential-leak.md) C 段處理。注意先按登出的也可能是對方，這時被拒的
   反而是本人。
-- 拿著已登出權杖的人，在它到期前仍能用掉本人的操作額度，讓本人操作收到 429，**登出後也可能無法重新登入**。安全事件「請求遭
-  限速」看得到來源，在 Ingress 封鎖該來源即可。
+- 拿著已登出權杖的人不能用它消耗本人的操作額度：每個 API 副本第一次拒絕那個權杖之後，後續請求改扣**對方來源位址**的額度，不影響本人重新登入。
+  來源位址要正確，須先設定「可信代理與反向代理」。安全事件「登入權杖遭拒」看得到來源，可以在 Ingress 封鎖。
 - 還原舊備份會失去備份之後的登出紀錄，處理方式見「還原」第 5 步。
 
 ## 傳輸加密
@@ -515,8 +528,10 @@ api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
 
 - **縮短期限會刪掉現有資料。** 畫面會先列出要刪除的筆數，按「永久刪除並儲存」才生效。用 API 時第一次回 409 `AUDIT_RETENTION_SHORTENED` 與筆數，
   確認後再送一次並加上 `"confirmAuditDeletion": true`。先確認法規與合約要求的年限。
+  縮短後會通知安全管理員（`AUDIT_RETENTION_SHORTENED`，High）。不是預期的變更要**立刻改回**：清理每天執行一次，API 重啟時也會執行。
 - 每次清除會留一筆稽核「清除到期稽核紀錄」（`AUDIT_PURGED`，範圍「平台」），記截止時間與筆數。截止時間應該是當天往前推設定的天數；
-  **對不上代表有人直接操作資料庫**，依 [SOP-09](sop/sop-09-credential-leak.md) 調查。
+  **刪到期限以內代表有人直接呼叫了清除函式**。系統每天檢查，發現時記一筆 Error 並通知一次（`AUDIT_PURGE_OUTSIDE_RETENTION`，Critical），
+  處理方式見 [SOP-08](sop/sop-08-security-alert-handling.md) D 段。
 - 處理資安事件期間，先調高期限，避免證據到期被刪。
 - 它擋不住的情況見「資料庫帳號」。
 
@@ -535,7 +550,8 @@ api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
 
 1. 確認使用紀錄正常：抽幾把常用的金鑰，「最後使用」是最近的時間。日誌反覆出現 `Dropped a batch of validation telemetry` 代表使用紀錄有遺失。
 2. 確認沒有一季或一年才跑一次的程式。
-3. 知道會發生什麼：之前已通知滿 14 天、仍未使用的金鑰，**開啟後一小時內就會暫停**。
+3. 確認租戶收得到通知，並知道會發生什麼：開啟後一小時內，每把閒置的金鑰會先收到一則**寫明將自動暫停**的通知；送達滿 14 天仍未使用才會暫停。
+   開啟之前收過的一般通知不算。
 
 暫停後，租戶管理員可以按「恢復」，恢復後重新起算。使用紀錄不可靠時系統不會暫停任何金鑰：過去 24 小時全平台沒有使用紀錄，或距最近一次中斷未滿
 14 天。這時日誌有 Warning `Unused key suspension held back`，後面寫明原因。先查 Gateway 是否真的在呼叫驗證，再查上面那則遙測警告。
@@ -547,8 +563,8 @@ api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
 | 設定 | 預設（每分鐘） | 範圍 | 對象 |
 |:-----|:---------------|:-----|:-----|
 | 每位登入者的請求上限 | 300 | 60–10000 | 每個登入者，所有操作 |
-| 每位登入者的較重操作上限 | 30 | 5–1000 | 建立與輪替金鑰、申請與下載稽核匯出、註冊 Consumer 與團隊、登錄 scope、申請存取授權 |
-| 每個未登入來源的請求上限 | 60 | 10–10000 | 每個來源 IP（IPv6 以 /64 為一組） |
+| 每位登入者的較重操作上限 | 30 | 5–1000 | 建立與輪替金鑰、申請與下載稽核匯出、註冊 Consumer 與團隊、登錄 scope、申請存取授權、強制登出 |
+| 每個未登入來源的請求上限 | 60 | 10–10000 | 每個來源 IP（IPv6 以 /64 為一組）。使用已登出權杖的請求也算在這裡 |
 
 - 超過回 429 `RATE_LIMITED`，`Retry-After` 是要等的秒數。寫自動化程式時要照它等待，不要立刻重試。
 - 查詢稽核匯出的狀態與下載是同一個端點，也計入較重的操作。匯出每 10 秒處理一次，程式每 10 秒查一次就夠。
@@ -771,7 +787,7 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 | `Redis:ConnectionString` | Redis 連線設定字串 |
 | `RabbitMq:Host` | amqp URI |
 | `ApiKeyHashing:Pepper` | Base64，解碼後至少 32 bytes |
-| `Jwt:SigningKey` | Base64，解碼後至少 32 bytes；與 `Jwt:Authority` 互斥。沒有 MFA、也無法停用個別人員，非 Development 使用時啟動記一筆 Warning。只收 HS256 簽的權杖。可另設 `Jwt:Audience`，有設就會檢查 `aud` |
+| `Jwt:SigningKey` | Base64，解碼後至少 32 bytes；與 `Jwt:Authority` 互斥。沒有 MFA、也無法停用個別人員，非 Development 使用時啟動記一筆 Warning。只收 HS256 簽的權杖。可另設 `Jwt:Audience`，有設就會檢查 `aud`。人員的權杖要帶 `sub`、`exp` 與 `iat`，簽發不得超過 365 天 |
 | `Jwt:Authority`＋`Jwt:Audience` | issuer URL（非 Development 必須 https）與本 API 的 audience，接 IdP 時兩個都必填，見「身分提供者（OIDC）」 |
 
 `Notifications:WebhookUrl` 與 `OTEL_EXPORTER_OTLP_ENDPOINT` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。webhook 用 `http://` 時啟動記一筆 Warning：通知含識別碼與 IP。沒設 webhook 時啟動記一筆 Warning，通知只寫日誌，Critical 以 Error、High 以 Warning 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
@@ -1030,6 +1046,8 @@ ConnectionStrings__Default="<擁有者連線字串>" \
 - 不應是任何資料表的擁有者。migration 用另一個擁有者帳號執行。
 - 不應具有 `TRUNCATE`、`TRIGGER` 權限，也不應是 superuser（superuser 可用 `session_replication_role` 繞過 trigger）。
 
+API 啟動時會檢查：用的是擁有者或 superuser 帳號時，日誌有 Warning `tamper protection does not hold`。
+
 PostgreSQL 15 起一般帳號不能在 `public` schema 建表，migration 帳號應是資料庫的擁有者（`CREATE DATABASE … OWNER`）。
 
 以擁有者帳號授權。**要在第一次 migration 之前執行**：之後新增的資料表會自動帶權限，migration 也靠它判斷誰可以執行清除：
@@ -1044,7 +1062,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE <擁有者> IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO <執行期帳號>;
 ```
 
-- **先跑了 migration 才授權**：每天的清理會失敗，日誌有 Error `Background job data retention failed`。以擁有者帳號補：
+- **先跑了 migration 才授權**：migration 會發出 NOTICE「沒有找到可寫入 AuditEntries 的非擁有者帳號」，之後每天的清理會失敗，日誌有 Error
+  `Background job data retention failed`。以擁有者帳號補：
 
   ```sql
   GRANT EXECUTE ON FUNCTION purge_audit_entries(timestamptz) TO <執行期帳號>;
@@ -1056,6 +1075,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE <擁有者> IN SCHEMA public
 擋不住的情況（ADR-046）：
 
 - 資料表擁有者、superuser，或能更改資料庫主機時間的人。這些帳號不給應用程式使用。
-- 拿到執行期帳號的人可以提早刪除**滿一年**的稽核，即使設定的期限更長。他會留下 `AUDIT_PURGED`，而且一年內刪不掉那一筆。
+- 拿到執行期帳號的人可以提早刪除**滿一年**的稽核，即使設定的期限更長。他會留下 `AUDIT_PURGED`，而且一年內刪不掉那一筆；系統每天檢查，發現超出設定期限的清除就通知。
 
 需要更強的保證時，定期把稽核匯出到另一個不可改寫的儲存。

@@ -37,7 +37,7 @@
 | 7a | 管理 API 超限 | 「安全事件」→ 類型「請求遭限速」 | 沒有，或對得上已知的批次作業 | 問本人：程式寫錯就修正並依 `Retry-After` 等待；確實需要就由平台管理員調高額度；本人不知情走 [SOP-09](sop-09-credential-leak.md) C 段 |
 | 8 | 偵測警報 | 「警報」逐租戶看「未處理」 | 沒有超過一週的 | 「確認」並追查，處理完「解決」 |
 | 9 | 發佈端死信 | 下方 SQL 1 | 0 列 | 下方「死信處理」 |
-| 9a | 每日清理有在跑 | `kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 \| grep 'data retention'` | 沒有輸出 | 多半是資料庫授權不對，見[資料庫帳號](../operations.md#資料庫帳號)。清理失敗時，到期的稽核與個資會一直留著 |
+| 9a | 每日清理有在跑 | `kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 \| grep -E 'data retention\|audit purge'` | 沒有輸出 | `data retention` 失敗：多半是資料庫授權不對，見[資料庫帳號](../operations.md#資料庫帳號)，到期的稽核與個資會一直留著。`audit purges went beyond`：[SOP-08](sop-08-security-alert-handling.md) D 段 |
 
 ### 每月
 
@@ -121,7 +121,7 @@ ORDER BY k."ExpiresAt";
 ### 掃描失敗
 
 1. 打開失敗的執行紀錄，記下套件或 image 名稱與弱點編號。
-2. 開工單給開發團隊：套件升版，或 image 改用新版 base image。期限：`CRITICAL` 由資安決定，最長 7 天；`HIGH` 最長 30 天。
+2. 開工單給開發團隊：套件升版，或更新 base image（tag 與 digest 要一起改，見 [Image](../operations.md#image)）。期限：`CRITICAL` 由資安決定，最長 7 天；`HIGH` 最長 30 天。
 3. 修好合併後，在 Actions 手動執行 `Security scan`（`gh workflow run security-scan.yml`）。成功：`success`。然後依 [SOP-10](sop-10-upgrade-and-rollback.md) 部署。
 
 ### 排程停了

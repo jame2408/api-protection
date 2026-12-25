@@ -80,6 +80,7 @@
    | `改回 Secret 失敗！` | **在改回之前不要重啟任何 API Pod。** 依「更新單一 Secret 鍵」把 `ApiKeyHashing__Pepper` 改回舊的值，但先不要做其中的重啟，核對指紋後再往下 |
    | `這個 Secret 由外部工具管理` | 到該工具設定兩個鍵：`Pepper` 放新的、`PreviousPepper` 放舊的。同步後再執行一次，它會接著驗證。這種情況驗證失敗時不會自動改回，要到工具裡改回來 |
    | `重啟沒有完成` | 兩個值都在，新舊金鑰都能用。**不要改 Secret**，查明新 Pod 起不來的原因後再重啟 |
+
 3. **換掉 canary 金鑰。** 依 SOP-01 步驟 17 第 4、5 項建一把新的（名稱要不同），驗證成功後存進機密管理工具，再撤銷舊的。**舊 canary 金鑰的原文不要刪**，和舊 pepper 一起保留：還原舊備份時，要靠它確認資料庫與 pepper 是同一組。
 4. **請各租戶換掉 Bearer 金鑰。** 離到期還久的用「輪替」，快到期的建立新金鑰，步驟都在 [SOP-13](sop-13-api-consumer-onboarding.md) 步驟 8。還剩幾把、是哪些租戶，看「平台設定」→「Pepper 更換進度」。管理介面不能用時，由資料庫管理者查：
 
@@ -100,7 +101,7 @@
    kubectl -n apikeymgmt rollout status deployment/apikeymgmt-api
    ```
 
-   成功：「Pepper 更換進度」顯示「目前沒有在更換」，新的 canary 金鑰回 `"valid":true`。發現還有服務在用舊金鑰時，把舊的 pepper 設回 `ApiKeyHashing__PreviousPepper` 並重啟，就會恢復。
+   成功：「Pepper 更換進度」顯示「目前沒有在更換」，新的 canary 金鑰回 `"valid":true`。畫面若以紅字顯示有金鑰「現在驗證不過」，或發現還有服務在用舊金鑰時，把舊的 pepper 設回 `ApiKeyHashing__PreviousPepper` 並重啟，就會恢復。
 6. **舊 pepper 與舊 canary 金鑰的原文先不要銷毀。** 還原更換之前或更換期間的備份時，兩個都要用（[SOP-06](sop-06-backup-restore-drill.md)）。等那些備份都過了保留期限，再一起銷毀並記錄日期。
 7. 重做「核對副本」，把新指紋寫進紀錄，並立刻做一次新的備份。
 

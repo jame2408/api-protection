@@ -92,8 +92,8 @@
 | 63B-4 §5.1 | 登入後不能退回不安全的傳輸 | 部分 | — | `transportCheck` | `NUXT_COOKIE_SECURE=false` 會關掉保護，啟動時警告但不禁止 |
 | 63B-4 §5.1 | 工作階段 cookie 不該在瀏覽器重開後還在 | 不符合 | 不照做 | `writeParts` | 時限由伺服器檢查 |
 | 63B-4 §5.1；ASVS 3.5.1、3.5.3 | 防跨站請求 | 部分 | 不照做 | `origin.ts` | 檢查 `Origin` 與 `Sec-Fetch-Site`，符合 ASVS；63B-4 要求在本文帶識別碼，做法不同 |
-| ASVS 7.4.1；63B-4 §5.1 | 登出後不能再用 | 符合 | — | `RevokedTokenRejection`；`ConsoleLogoutTests` | 所有副本立即生效（ADR-043） |
-| ASVS 7.4.2、7.4.5、8.3.2 | 帳號停用時結束所有登入；管理者能結束某人的登入 | 部分 | — | `SignOutUserHandler`；`RevokedTokenRejection` | 管理者能立即結束某人的所有登入（ADR-044）。在 IdP 停用帳號或改角色不會自動觸發，要由人員按下，步驟在 SOP-05、SOP-09 |
+| ASVS 7.4.1；63B-4 §5.1 | 登出後不能再用 | 符合 | — | `RevokedTokenRejection`、`RefusedTokens`；`ConsoleLogoutTests` | 所有副本立即生效（ADR-043）。已登出的權杖也不能用來耗掉本人的操作額度（ADR-044） |
+| ASVS 7.4.2、7.4.5、8.3.2 | 帳號停用時結束所有登入；管理者能結束某人的登入 | 部分 | — | `SignOutUserHandler`；`RevokedTokenRejection`、`SignOutPolicy` | 管理者能立即結束某人的所有登入（ADR-044）。人員權杖必須帶簽發時間且不超過 365 天，所以紀錄刪除後舊權杖也不會復活。在 IdP 停用帳號或改角色不會自動觸發，要由人員按下，步驟在 SOP-05、SOP-09 |
 | ASVS 7.5.2 | 使用者能看到並結束自己的登入 | 不符合 | 未排程 | — | |
 | ASVS 7.5.3 | 敏感操作前再驗證一次 | 不符合 | 未排程 | — | ASVS 列 L3 |
 | RP-Initiated Logout §2、§3 | 登出時一併結束 IdP 的登入 | 符合 | — | `endIdpSession` | |
@@ -119,7 +119,7 @@
 | API5；ASVS 8.1.1、8.2.1、8.3.1；AC-3、AC-6；附表十最小權限 | 預設拒絕，每個功能檢查角色 | 符合 | — | `EndpointAuthorizationTests`、`MachineRoleTests` | |
 | API1；ASVS 8.2.2、8.4.1 | 每筆資料檢查歸屬，隔離租戶 | 符合 | — | `TenantScopeFilter`；`Every_Tenant_Route_Is_Tenant_Scoped` | |
 | API3；ASVS 15.3.3 | 只收、只回必要欄位 | 符合 | — | `AuditEventRules` | |
-| API4、API6；ASVS 2.4.1；SC-5 | 限制大小、頻率與數量 | 符合 | — | `RequestBodyLimitMiddleware`、`ManagementRateLimiting`、`ValidationLoadShedding` | 限速是每個副本各自計數（ADR-042） |
+| API4、API6；ASVS 2.4.1；SC-5 | 限制大小、頻率與數量 | 符合 | — | `RequestBodyLimitMiddleware`、`ManagementRateLimiting`、`ValidationLoadShedding` | 限速是每個副本各自計數（ADR-042）；強制登出算較重的操作 |
 | API7、API10；ASVS 15.3.2 | 對外連線不任意跟隨轉址，而且要加密 | 部分 | — | `NotificationsModule` | 使用者不能指定網址，也不跟隨轉址。webhook 仍接受 http，啟動時警告 |
 | ASVS 1.2.4、1.2.10、2.2.1、2.3.3 | 防注入、防試算表公式、伺服器端驗證、交易 | 符合 | — | `Export_Csv_EscapesQuotesAndNeutralizesFormulas` | |
 | API8（傳輸以外）；ASVS 13.4.2、16.5.1 | 安全標頭、不洩漏錯誤細節 | 符合 | — | `security-headers.ts`、`UnhandledExceptionMiddleware` | |
@@ -159,7 +159,7 @@
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
 | ASVS 12.3.1、12.3.3；API8；SC-8；RFC 6750 §5.3；附表十（普）身分驗證管理；NCSC HTTP API §3 | 內部連線也要加密；“身分驗證相關資訊不以明文傳輸” | 部分 | — | `deploy/k8s/components/api-tls`；`ListensOnHttps`、`transportCheck` | API 可直接提供 HTTPS，SOP-01 預設啟用；也可以改用 service mesh。**兩者都不做時是明文，只警告、不禁止**（ADR-047）。附表十「高」的傳輸加密另有例外：“但傳輸過程中有替代之實體保護措施者，不在此限”，是否適用由機關認定 |
-| RFC 9325 §3.1.1、§4.1；RFC 10015；RFC 9421 §7.1.2 | TLS 1.2 以上，不用過時套件 | 符合（內建 HTTPS）／外部責任（對外入口） | — | `deploy/k8s/components/api-tls` 的 `Kestrel__Endpoints__Https__SslProtocols__0`；維運手冊「傳輸加密」 | API 內建 HTTPS 是本系統自己的端點，只開 TLS 1.2 與 1.3。對外入口由平台與 Gateway 團隊設定，手冊列出套件與檢查方式 |
+| RFC 9325 §3.1.1、§4.1；RFC 10015；RFC 9421 §7.1.2 | TLS 1.2 以上，不用過時套件 | 符合（內建 HTTPS）／外部責任（對外入口） | — | `TlsPolicy`、`TlsPolicyTests`；`verify-local.sh` 的 `check_api_tls`；維運手冊「傳輸加密」 | API 內建 HTTPS 只開 TLS 1.2 與 1.3；1.2 只收 ECDHE 加 AES-GCM 或 ChaCha20-Poly1305，叢集驗證腳本實際連線確認 TLS 1.1、CBC 與 RSA 金鑰交換都被拒。對外入口由平台與 Gateway 團隊設定，手冊列出套件與檢查方式 |
 | ASVS 4.1.2 | 只有給人用的網站才把 http 轉到 https | 外部責任 | — | 維運手冊「傳輸加密」 | API 網域直接拒絕 http |
 | ASVS 12.3.2 | 確認連到的是對的伺服器 | 部分 | — | `RequiredConfiguration` 的 `Warnings` | PostgreSQL 連線不驗憑證時警告，不禁止；手冊的資料庫指令都會驗證伺服器 |
 
@@ -188,7 +188,7 @@
 | PCI 10.2.1.3；個資法施行細則 §12 | 看過稽核也要留紀錄 | 符合 | — | `AuditAccessEvents`；`AuditAccessEventTests` | 記為安全事件 `AUDIT_ACCESSED`。這是**盡力而為**的紀錄：緩衝區滿或資料庫寫不進去時會丟棄（指標 `apikeymgmt.security_events.dropped` 會增加），不具稽核等級的保證 |
 | AU-5；附表十（高）日誌處理失效；PCI 10.7.2 | 稽核寫不進去時通知人 | 符合 | — | `OutboxStatistics`；`ApiKeyMgmtOutboxStuck`、`ApiKeyMgmtOutboxAbandoned`、`ApiKeyMgmtDeadLetterQueueNotEmpty` | 要依 SOP-07 匯入規則並抓取 RabbitMQ 指標才會通知 |
 | 附表十（普）記錄事件；PCI 10.5.1 | “保留日誌至少六個月” | 符合 | — | `PlatformSettings` | 稽核預設 1095 天、最短 365；安全事件預設 185 天，可調低到 7 天，調低就不符合 |
-| AU-9；附表十（中）日誌保護；ASVS 16.4.2 | 日誌不能被竄改 | 部分 | 未排程 | `purge_audit_entries`；`AuditStorageTests`、`AuditPurgeTests` | 稽核在期限內改不了也刪不掉，但資料庫擁有者可以停用保護而且不會告警；安全事件沒有保護（ADR-046） |
+| AU-9；附表十（中）日誌保護；ASVS 16.4.2 | 日誌不能被竄改 | 部分 | 未排程 | `purge_audit_entries`；`AuditStorageTests`、`AuditPurgeTests` | 執行期帳號改不了稽核，也刪不掉一年內的；刪到設定期限以內的滿一年紀錄會被發現並通知（`AuditPurgeReview`）。API 用擁有者帳號連線時啟動會警告。資料庫擁有者仍可停用保護而且不會告警；安全事件沒有保護（ADR-046） |
 | 附表十（普）日誌內容；ASVS 16.2.2、16.2.4、16.4.1 | 應用程式日誌格式一致、含 UTC 時間、防注入 | 符合 | — | `AddJsonConsole`、`jsonConsole`；`ConsoleLogFormatTests` | 正式環境一行一筆 JSON，時間為 UTC |
 | AU-8；附表十時戳及校時 | 使用 UTC，主機校時 | 符合 | — | `RecordAuditEntryHandler` | 主機校時是平台責任，已列入上線檢查表 |
 | AU-6；附表十（中）記錄事件 | 定期審查日誌 | 部分 | 未排程 | SOP-12 | 有定期看安全事件，沒有定期看稽核 |
@@ -216,7 +216,7 @@
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
 | ASVS 15.1.2；CM-8；SSDF PS.3.2；附表十（普）獲得程序 | 元件清單（SBOM） | 符合 | — | `security-scan.yml` | 每週產出三個 image 的 CycloneDX 清單。它描述的是當時的 `main`，不是你部署的版本 |
-| ASVS 15.2.4；SSDF PW.4 | 鎖定相依套件與工具 image | 符合 | — | `packages.lock.json`、`package-lock.json`、`backup.sh` | CI 與 image 建置只接受一致的鎖定檔。備份、還原與弱點掃描用的 image 固定 digest；建置用的 base image 固定版本號，部署時以 digest 指定建好的 image |
+| ASVS 15.2.4；SSDF PW.4 | 鎖定相依套件與工具 image | 符合 | — | `packages.lock.json`、`package-lock.json`、`SDK_IMAGE`、`RUNTIME_IMAGE`、`backup.sh` | CI 與 image 建置只接受一致的鎖定檔。建置用的 base image、備份還原與弱點掃描用的 image 都固定 digest；安全更新因此要靠每週掃描提醒，再手動更新。本機開發用的 compose 沒有固定 |
 | RA-5、SI-2；附表十漏洞修復；PCI 6.3.3 | 掃描並追蹤弱點 | 部分 | — | `security-scan.yml`；SOP-12 | 每週掃描，有修補的 HIGH 以上會失敗；其餘列在清單，每月看一次。只掃 `main`，不掃實際部署的版本 |
 | SR-4；SSDF PS.2.1；附表十（中）軟體完整性 | image 簽章與來源證明 | 不符合 | 未排程 | — | 部署時以 digest 指定，可防止內容被換掉 |
 | 附表十（高）開發階段 | 源碼掃描 | 部分 | 未排程 | `Directory.Build.props` | 只有一般品質分析 |
