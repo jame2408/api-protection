@@ -17,6 +17,7 @@ const config = {
   oidc: {
     issuer: '', clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, scope: 'openid profile',
     roleClaim: 'role', tenantIdClaim: 'tenantId', consumerIdClaim: 'consumerId',
+    maxAgeSeconds: 43200 as unknown,
   },
 }
 
@@ -47,6 +48,7 @@ beforeEach(() => {
   idp.state.sessionStatus = null
   idp.state.retryAfter = null
   idp.state.records.length = 0
+  Object.assign(idp.state, { authAge: 0, forgedSignature: false })
   idp.state.revokeStatuses.length = 0
   idp.state.revocations.length = 0
   idp.state.brokenRecord = null
@@ -273,6 +275,80 @@ describe('授權碼＋PKCE', () => {
     await login({}, big.client)
     expect([...big.client.jar.keys()]).toEqual(['apikm_session'])
     expect((await user(big.client)).user).not.toBeNull()
+  })
+})
+
+describe('ID token 與 client 認證', () => {
+  // metadata 只在探索時讀一次；換設定強迫重新探索。
+  const rediscover = async (authMethods: string[] | undefined) => {
+    idp.state.authMethods = authMethods
+    config.oidc.clientSecret = 'rediscover'
+    await browser().request('/api/auth/oidc/login')
+    config.oidc.clientSecret = CLIENT_SECRET
+  }
+
+  it('ID token 不是用 IdP 的金鑰簽的就拒絕', async () => {
+    idp.state.forgedSignature = true
+    const { location, client } = await login()
+
+    expect(location).toBe('/login?error=failed')
+    expect((await user(client)).user).toBeNull()
+  })
+
+  it('要求 IdP 依 max_age 重新驗證', async () => {
+    const { url } = await start(browser())
+
+    expect(url.searchParams.get('max_age')).toBe('43200')
+  })
+
+  it.each([
+    ['沒有 auth_time', null, 'auth_time'],
+    ['IdP 沒有照 max_age 重新驗證', 43200 + 120, 'stale'],
+  ])('%s 時拒絕登入並說明原因，仍可登出 IdP', async (_, authAge, error) => {
+    idp.state.authAge = authAge
+    const { location, client } = await login()
+
+    expect(location).toBe(`/login?error=${error}`)
+    expect((await user(client)).user).toBeNull()
+    expect([...client.jar.keys()]).toEqual(['apikm_logout'])
+    expect(idp.state.records).toEqual([{ token: null, failure: 'idp' }])
+  })
+
+  it('auth_time 在期限內就接受', async () => {
+    idp.state.authAge = 43000
+
+    expect((await login()).location).toBe('/')
+  })
+
+  it.each([
+    ['未宣告', undefined, 'client_secret_basic'],
+    ['兩者都支援', ['client_secret_post', 'client_secret_basic'], 'client_secret_basic'],
+    ['只支援 post', ['client_secret_post'], 'client_secret_post'],
+  ])('IdP %s（%j）時用 %s', async (_, methods, expected) => {
+    await rediscover(methods)
+    idp.state.clientAuth.length = 0
+
+    expect((await login()).location).toBe('/')
+    expect(idp.state.clientAuth).toEqual([expected])
+  })
+})
+
+describe('跨站發起的登入', () => {
+  const visit = (site?: string) => browser().request('/api/auth/oidc/login?returnTo=/keys', {
+    headers: site ? { 'sec-fetch-site': site } : {},
+  })
+
+  it('cross-site 不開始登入，導回登入頁', async () => {
+    const response = await visit('cross-site')
+
+    expect(response.headers.get('location')).toBe('/login')
+    expect(response.headers.getSetCookie()).toEqual([])
+  })
+
+  it.each(['same-origin', 'same-site', 'none', undefined])('Sec-Fetch-Site %s 照常開始', async (site) => {
+    const response = await visit(site)
+
+    expect(new URL(response.headers.get('location')!).origin).toBe(idp.state.issuer)
   })
 })
 
@@ -679,7 +755,7 @@ describe('啟動設定', () => {
   const valid = {
     cookieSecure: true,
     appOrigin: 'https://admin.example.test',
-    oidc: { issuer: 'https://idp.example.test/realms/x', clientId: 'web', clientSecret: 'fake-secret' },
+    oidc: { issuer: 'https://idp.example.test/realms/x', clientId: 'web', clientSecret: 'fake-secret', maxAgeSeconds: 43200 },
   }
   const problems = (change: Record<string, unknown> = {}, oidc: Record<string, unknown> = {}) =>
     oidcProblems({ ...valid, ...change, oidc: { ...valid.oidc, ...oidc } })
@@ -700,6 +776,14 @@ describe('啟動設定', () => {
   ])('指出 %s', (name, change, oidc) => {
     expect(problems(change, oidc).join()).toContain(name)
     expect(problems(change, oidc).join()).not.toContain('fake-secret')
+  })
+
+  it.each([899, 86401, 900.5, 'abc', ''])('NUXT_OIDC_MAX_AGE_SECONDS=%j 超出範圍', (maxAgeSeconds) => {
+    expect(problems({}, { maxAgeSeconds }).join()).toContain('NUXT_OIDC_MAX_AGE_SECONDS')
+  })
+
+  it.each([900, '86400'])('NUXT_OIDC_MAX_AGE_SECONDS=%j 可以', (maxAgeSeconds) => {
+    expect(problems({}, { maxAgeSeconds })).toEqual([])
   })
 
   it('純 HTTP 的本機測試（NUXT_COOKIE_SECURE=false）才接受 http issuer', () => {

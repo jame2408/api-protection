@@ -15,10 +15,18 @@ interface Grant {
 }
 
 export async function startFakeIdp() {
-  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const foreignKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
   const grants = new Map<string, Grant>()
   const state = {
     apiStatus: 200, tokenRequests: 0, issuer: '', nonceOverride: '',
+    /** metadata 的 token_endpoint_auth_methods_supported；undefined 代表不宣告。 */
+    authMethods: undefined as string[] | undefined,
+    clientAuth: [] as ('client_secret_basic' | 'client_secret_post')[],
+    /** 距離使用者上次在 IdP 輸入憑證幾秒；null 代表 ID token 不帶 auth_time。 */
+    authAge: 0 as number | null,
+    /** 用 JWKS 以外的金鑰簽 ID token。 */
+    forgedSignature: false,
     /** 登入紀錄端點：null 時跟著 apiStatus（200 視為 204）。 */
     sessionStatus: null as number | null,
     /** 只在 429 與 503 附上。 */
@@ -37,8 +45,9 @@ export async function startFakeIdp() {
     const now = Math.floor(Date.now() / 1000)
     const input = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({
       iss: state.issuer, aud: CLIENT_ID, sub: 'fake-user', nonce: state.nonceOverride || nonce, iat: now, exp: now + 300,
+      ...(state.authAge !== null && { auth_time: now - state.authAge }),
     })}`
-    return `${input}.${sign('sha256', Buffer.from(input), privateKey).toString('base64url')}`
+    return `${input}.${sign('sha256', Buffer.from(input), state.forgedSignature ? foreignKey : privateKey).toString('base64url')}`
   }
 
   const server = createServer((request, response) => {
@@ -61,7 +70,11 @@ export async function startFakeIdp() {
           response_types_supported: ['code'],
           id_token_signing_alg_values_supported: ['RS256'],
           code_challenge_methods_supported: ['S256'],
+          token_endpoint_auth_methods_supported: state.authMethods,
         })
+      }
+      if (request.url === '/jwks') {
+        return reply(200, { keys: [{ ...publicKey.export({ format: 'jwk' }), use: 'sig', alg: 'RS256' }] })
       }
       const bearer = request.headers.authorization?.replace('Bearer ', '') ?? null
       if (state.brokenRecord && request.url === '/api/v1/console/sessions' && request.method === 'POST') {
@@ -92,7 +105,12 @@ export async function startFakeIdp() {
       const grant = grants.get(form.get('code') ?? '')
       grants.delete(form.get('code') ?? '')
       const challenge = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')
-      if (form.get('client_id') !== CLIENT_ID || form.get('client_secret') !== CLIENT_SECRET
+      const basic = request.headers.authorization?.startsWith('Basic ')
+        ? Buffer.from(request.headers.authorization.slice(6), 'base64').toString().split(':').map(decodeURIComponent)
+        : null
+      const [clientId, clientSecret] = basic ?? [form.get('client_id'), form.get('client_secret')]
+      state.clientAuth.push(basic ? 'client_secret_basic' : 'client_secret_post')
+      if (clientId !== CLIENT_ID || clientSecret !== CLIENT_SECRET
         || !grant || grant.challenge !== challenge || grant.redirectUri !== form.get('redirect_uri')) {
         return reply(400, { error: 'invalid_grant' })
       }

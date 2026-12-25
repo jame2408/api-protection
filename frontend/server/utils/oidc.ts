@@ -14,7 +14,10 @@ const CALLBACK_PATH = '/api/auth/oidc/callback'
 const TRANSACTION: SealedCookie = { name: 'apikm_oidc', maxAge: 600, sameSite: 'lax', path: '/api/auth/oidc' }
 const LOGOUT: SealedCookie = { name: 'apikm_logout', maxAge: 300, sameSite: 'strict', path: '/api/auth/oidc' }
 
-export type LoginError = 'failed' | 'expired' | 'role' | 'size' | 'unavailable' | 'busy'
+export type LoginError = 'failed' | 'expired' | 'role' | 'size' | 'unavailable' | 'busy' | 'auth_time' | 'stale'
+
+// IdP 與本機的時鐘容許差。
+const CLOCK_TOLERANCE_SECONDS = 60
 
 const failed = (error: LoginError) => `/login?error=${error}`
 
@@ -32,14 +35,30 @@ export function requireOidc(event: H3Event) {
   return config
 }
 
+// 依 metadata 選 client 認證方式；沒宣告時規範的預設是 basic。
+function clientAuthentication(secret: string): client.ClientAuth {
+  const basic = client.ClientSecretBasic(secret)
+  const post = client.ClientSecretPost(secret)
+  return (idp, ...request) => {
+    const methods = idp.token_endpoint_auth_methods_supported
+    const usePost = methods?.includes('client_secret_post') && !methods.includes('client_secret_basic')
+    return (usePost ? post : basic)(idp, ...request)
+  }
+}
+
 function configuration(event: H3Event): Promise<client.Configuration> {
   const { oidc } = requireOidc(event)
   const issuer = String(oidc.issuer)
   const key = JSON.stringify([issuer, oidc.clientId, oidc.clientSecret])
   if (discovered?.key !== key) {
-    const pending = client.discovery(new URL(issuer), String(oidc.clientId), String(oidc.clientSecret), undefined, {
-      // http 只會在啟動檢查放行時出現（本機測試）。
-      execute: issuer.startsWith('http:') ? [client.allowInsecureRequests] : [],
+    const auth = clientAuthentication(String(oidc.clientSecret))
+    const pending = client.discovery(new URL(issuer), String(oidc.clientId), undefined, auth, {
+      execute: [
+        // ID token 也用 IdP 的公鑰驗簽，不只靠 TLS。
+        client.enableNonRepudiationChecks,
+        // http 只會在啟動檢查放行時出現（本機測試）。
+        ...(issuer.startsWith('http:') ? [client.allowInsecureRequests] : []),
+      ],
     })
     discovered = { key, configuration: pending }
     // 失敗不快取，下次登入重試。
@@ -87,9 +106,16 @@ export async function beginLogin(event: H3Event): Promise<string> {
     scope: String(oidc.scope),
     state,
     nonce,
+    max_age: String(oidc.maxAgeSeconds),
     code_challenge: await client.calculatePKCECodeChallenge(verifier),
     code_challenge_method: 'S256',
   }).href
+}
+
+/** 不能只送 max_age 就當 IdP 照做：沒有 auth_time 或太舊都不接受。 */
+function staleAuthentication(authTime: number | undefined, maxAge: number): LoginError | null {
+  if (authTime === undefined) return 'auth_time'
+  return authTime + maxAge + CLOCK_TOLERANCE_SECONDS < Date.now() / 1000 ? 'stale' : null
 }
 
 /** 回傳站內路徑。 */
@@ -104,7 +130,7 @@ export async function completeLogin(event: H3Event): Promise<string> {
     return failed('expired')
   }
 
-  let tokens: client.TokenEndpointResponse
+  let tokens: client.TokenEndpointResponse & client.TokenEndpointResponseHelpers
   try {
     const current = appUrl(event, CALLBACK_PATH)
     current.search = getRequestURL(event).search
@@ -119,6 +145,14 @@ export async function completeLogin(event: H3Event): Promise<string> {
     log('code exchange', error)
     await recordLoginFailure(event, getRequestURL(event).searchParams.get('state') === state ? 'idp' : 'state')
     return failed('failed')
+  }
+
+  const stale = staleAuthentication(tokens.claims()?.auth_time, Number(oidc.maxAgeSeconds))
+  if (stale) {
+    await endSession(event)
+    await writeLogoutHint(event, tokens.id_token)
+    await recordLoginFailure(event, 'idp')
+    return failed(stale)
   }
 
   const result = readToken(tokens.access_token, Date.now() / 1000, {

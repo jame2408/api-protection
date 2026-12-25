@@ -3,7 +3,7 @@
 interface RawConfig {
   cookieSecure: unknown
   appOrigin: unknown
-  oidc: { issuer: unknown, clientId: unknown, clientSecret: unknown }
+  oidc: { issuer: unknown, clientId: unknown, clientSecret: unknown, maxAgeSeconds: unknown }
 }
 
 /** 有設定 issuer 就是 OIDC 模式，貼 token 登入停用。 */
@@ -24,6 +24,11 @@ export function oidcProblems(config: RawConfig): string[] {
   if (!scheme.test(parse(issuer)?.protocol ?? '')) problems.push('NUXT_OIDC_ISSUER 必須是 https URL')
   if (!config.oidc.clientId) problems.push('NUXT_OIDC_CLIENT_ID 未設定')
   if (!config.oidc.clientSecret) problems.push('NUXT_OIDC_CLIENT_SECRET 未設定')
+
+  const maxAge = Number(config.oidc.maxAgeSeconds)
+  if (!Number.isInteger(maxAge) || maxAge < 900 || maxAge > 86_400) {
+    problems.push('NUXT_OIDC_MAX_AGE_SECONDS 必須是 900 到 86400 之間的整數秒')
+  }
 
   const origin = String(config.appOrigin ?? '')
   if (!/^https?:\/\//.test(origin) || parse(origin)?.origin !== origin) {

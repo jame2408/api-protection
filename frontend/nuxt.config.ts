@@ -35,6 +35,8 @@ export default defineNuxtConfig({
       roleClaim: 'role',
       tenantIdClaim: 'tenantId',
       consumerIdClaim: 'consumerId',
+      // 使用者上次在 IdP 輸入憑證超過這麼久，就要重新驗證。
+      maxAgeSeconds: 43_200,
     },
   },
 
