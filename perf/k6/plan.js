@@ -76,6 +76,8 @@ export function plan(scenario, env) {
       warmup(capacity * 0.4),
       phase('traced', capacity * 0.4, 90, { adminRate: num('ADMIN_RATE', 10), exportRate: num('EXPORT_RATE', 0.5) }),
     ],
+    // run.sh 先放入大量到期稽核；清理、到期與閒置掃描落在這段期間，切成 10 秒一段才看得出哪一段受影響。
+    maintenance: () => [warmup(capacity * 0.2), ...series('maintenance', 12, capacity * 0.5, 10)],
     console: () => [
       { name: 'warmup', exec: 'consoleTraffic', rate: 10, seconds: 10, judged: false },
       { name: 'console', exec: 'consoleTraffic', rate: num('CONSOLE_RATE', 50), seconds: 110, p99: 500 },

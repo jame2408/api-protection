@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ApiKeyManagement.Audit.Domain;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Monitoring.Domain;
@@ -26,6 +27,9 @@ public sealed class DataRetention(
     AppDbContext db, TimeProvider clock, IOptions<RetentionOptions> options, IPlatformSettingsReader settings)
 {
     private const int DeleteBatchSize = 5000;
+
+    /// <summary>The pause after a batch, as a multiple of the time the batch took.</summary>
+    private const int RestPerBatch = 3;
 
     // 早已超過任何權杖的效期。
     private static readonly TimeSpan SignOutRetention = TimeSpan.FromDays(365);
@@ -59,14 +63,13 @@ public sealed class DataRetention(
         var current = await settings.ReadAsync(cancel);
         var retentionDays = current.SecurityEventRetentionDays;
         var eventCutoff = clock.GetUtcNow().ToUniversalTime().AddDays(-retentionDays);
-        // 分批刪除：被灌爆後的一次清理不能鎖住整張表或撐爆單一交易。
-        while (await db.SecurityEvents
-            .Where(e => e.FirstSeenAt < eventCutoff)
-            .OrderBy(e => e.FirstSeenAt)
-            .Take(DeleteBatchSize)
-            .ExecuteDeleteAsync(cancel) == DeleteBatchSize)
-        {
-        }
+        await DeleteInBatchesAsync(
+            () => db.SecurityEvents
+                .Where(e => e.FirstSeenAt < eventCutoff)
+                .OrderBy(e => e.FirstSeenAt)
+                .Take(DeleteBatchSize)
+                .ExecuteDeleteAsync(cancel),
+            cancel);
 
         await db.LockRequestDeadLetters
             .Where(d => d.CompletedAt < eventCutoff)
@@ -90,21 +93,20 @@ public sealed class DataRetention(
                 cancel);
 
         // 未結案的告警不在此刪除。
-        while (await db.SecurityEventAlerts
-            .Where(a => a.Status == AlertStatus.Resolved && a.ResolvedAt < eventCutoff)
-            .OrderBy(a => a.ResolvedAt)
-            .Take(DeleteBatchSize)
-            .ExecuteDeleteAsync(cancel) == DeleteBatchSize)
-        {
-        }
-
-        while (await db.SecurityAlerts
-            .Where(a => a.Status == AlertStatus.Resolved && a.ResolvedAt < eventCutoff)
-            .OrderBy(a => a.ResolvedAt)
-            .Take(DeleteBatchSize)
-            .ExecuteDeleteAsync(cancel) == DeleteBatchSize)
-        {
-        }
+        await DeleteInBatchesAsync(
+            () => db.SecurityEventAlerts
+                .Where(a => a.Status == AlertStatus.Resolved && a.ResolvedAt < eventCutoff)
+                .OrderBy(a => a.ResolvedAt)
+                .Take(DeleteBatchSize)
+                .ExecuteDeleteAsync(cancel),
+            cancel);
+        await DeleteInBatchesAsync(
+            () => db.SecurityAlerts
+                .Where(a => a.Status == AlertStatus.Resolved && a.ResolvedAt < eventCutoff)
+                .OrderBy(a => a.ResolvedAt)
+                .Take(DeleteBatchSize)
+                .ExecuteDeleteAsync(cancel),
+            cancel);
 
         // 完成的工作要先在上面轉為過期（內容刪掉）才輪得到這裡。
         await db.AuditExportJobs
@@ -116,6 +118,23 @@ public sealed class DataRetention(
         await PurgeAuditEntriesAsync(current.AuditRetentionDays, cancel);
     }
 
+    /// <summary>
+    /// Deletes until a batch comes back empty. One statement for everything would lock the table and swell
+    /// one transaction; batches without a pause keep the database busy enough to slow validation down.
+    /// </summary>
+    private static async Task DeleteInBatchesAsync(Func<Task<int>> deleteBatch, CancellationToken cancel)
+    {
+        while (true)
+        {
+            var started = Stopwatch.GetTimestamp();
+            if (await deleteBatch() == 0)
+                return;
+
+            // 休息時間跟著每批的耗時走：資料庫越忙，讓得越多。
+            await Task.Delay(Stopwatch.GetElapsedTime(started) * RestPerBatch, cancel);
+        }
+    }
+
     // 稽核表只能經由資料庫函式刪除（migration AddAuditRetention）；它分批刪、自己留下 AUDIT_PURGED。
     private async Task PurgeAuditEntriesAsync(int retentionDays, CancellationToken cancel)
     {
@@ -124,14 +143,14 @@ public sealed class DataRetention(
             clock.GetUtcNow().UtcDateTime.Date.AddDays(-retentionDays), TimeSpan.Zero);
         var hours = retentionDays * 24;
         // 與資料庫時間取較早者：應用程式主機的時鐘跑快時，不會提早刪除。
-        while (await db.Database
-            .SqlQuery<long>(
-                $"""
-                 SELECT purge_audit_entries(LEAST(
-                     {cutoff}, date_trunc('day', now() - make_interval(hours => {hours}), 'UTC'))) AS "Value"
-                 """)
-            .SingleAsync(cancel) > 0)
-        {
-        }
+        await DeleteInBatchesAsync(
+            () => db.Database
+                .SqlQuery<int>(
+                    $"""
+                     SELECT purge_audit_entries(LEAST(
+                         {cutoff}, date_trunc('day', now() - make_interval(hours => {hours}), 'UTC')))::int AS "Value"
+                     """)
+                .SingleAsync(cancel),
+            cancel);
     }
 }

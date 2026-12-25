@@ -3,7 +3,7 @@
 #
 #   perf/run.sh <scenario[,scenario...]> [--replicas N] [--profile k8s|host] [--repeat N] [--label NAME] [--diagnose] [--short]
 #
-# scenario: smoke load breakpoint lb spike overload soak dependency control-plane console cost scale allocations
+# scenario: smoke load breakpoint lb spike overload soak dependency control-plane console cost scale allocations maintenance
 # 環境變數: CAPACITY（breakpoint 量到的上限）、MIX（mixed|bearer|signature）、START、FACTOR、STEPS、
 #   STEADY、ADMIN_RATE、EXPORT_RATE、CONSOLE_RATE、SOAK_SECONDS、KEEP=1（保留環境）、SKIP_BUILD=1、
 #   PERF_KEYS、PERF_TENANTS、PERF_AUDIT、PERF_LB_PORT、PERF_SIGNER_PORT
@@ -39,7 +39,7 @@ while [[ $# -gt 0 ]]; do
 done
 for scenario in "${scenarios[@]}"; do
     case "$scenario" in
-        smoke | load | breakpoint | lb | spike | overload | soak | dependency | control-plane | console | cost | scale | allocations) ;;
+        smoke | load | breakpoint | lb | spike | overload | soak | dependency | control-plane | console | cost | scale | allocations | maintenance) ;;
         *) usage ;;
     esac
 done
@@ -215,7 +215,16 @@ run_once() {
     fi
     [[ "$scenario" != allocations ]] || export PERF_DIAGNOSTICS=1
     export PERF_OUT_DIR="$out"
+    if [[ "$scenario" == maintenance ]]; then
+        # 一天與一小時一輪的工作改短，讓它們落在量測期間；沒有通知管道時金鑰掃描不執行。
+        printf '%s\n' 'BackgroundJobs__RetentionInterval=00:01:00' 'BackgroundJobs__KeyNoticeInterval=00:00:20' \
+            'Notifications__WebhookUrl=http://lb:8080/perf/lb-probe' >"$out/api.env"
+        export PERF_API_ENV_FILE="$out/api.env"
+    fi
     start_api "$n"
+    if [[ "$scenario" == maintenance ]]; then
+        compose exec -T postgres psql -U postgres -d apikeymgmt -v ON_ERROR_STOP=1 <"$root/lib/maintenance.sql"
+    fi
     python3 -I "$root/lib/perf.py" env "$out" "$profile" "$n" "$diagnose"
 
     if [[ "$scenario" == cost ]]; then
@@ -262,6 +271,15 @@ run_once() {
     # 讓遙測與 outbox 有時間落盤後再收尾。
     sleep 3
     stop_helpers
+    if [[ "$scenario" == maintenance ]]; then
+        # 證明清理真的在量測期間做完：remaining 要是 0，時間要落在 k6 執行期間。
+        compose exec -T postgres psql -U postgres -d apikeymgmt -c \
+            "SELECT \"OccurredAt\" AS purge_started, \"SnapshotAfter\" ->> 'count' AS purged,
+                (SELECT count(*) FROM \"AuditEntries\" WHERE \"OccurredAt\" < now() - interval '1096 days') AS remaining,
+                (SELECT count(*) FROM \"KeyNotices\") AS keys_notified
+             FROM \"AuditEntries\" WHERE \"Action\" = 'AUDIT_PURGED'" | tee "$out/maintenance.txt"
+        unset PERF_API_ENV_FILE
+    fi
     python3 -I "$root/lib/perf.py" api-log "$out" "$since"
     python3 -I "$root/lib/perf.py" pg-report "$out"
     python3 -I "$root/lib/perf.py" summarize "$out" "$exit_code"
