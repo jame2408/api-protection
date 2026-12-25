@@ -123,6 +123,13 @@ public static class RequiredConfiguration
             warnings.Add("\"RabbitMq:Host\" does not use TLS (amqps)");
         }
 
+        if (Uri.TryCreate(configuration["Notifications:WebhookUrl"], UriKind.Absolute, out var webhook)
+            && webhook.Scheme == Uri.UriSchemeHttp)
+        {
+            warnings.Add("\"Notifications:WebhookUrl\" does not use TLS (https): "
+                         + "notifications carry user identifiers and source addresses");
+        }
+
         return warnings;
     }
 

@@ -21,6 +21,16 @@ var builder = WebApplication.CreateBuilder(args);
 
 RequiredConfiguration.Validate(builder.Configuration, builder.Environment.IsDevelopment());
 
+// 收集端逐行解析：非開發環境一筆一行 JSON、時間用 UTC，內容裡的換行只會是跳脫字元。
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Logging.AddJsonConsole(json =>
+    {
+        json.UseUtcTimestamp = true;
+        json.TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss.fff'Z'";
+    });
+}
+
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddInfrastructure(builder.Configuration);
