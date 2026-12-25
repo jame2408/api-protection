@@ -76,6 +76,7 @@ public sealed class TokenValidationTests(MessagingFixture fixture)
     {
         ["sub"] = "typed-user",
         ["role"] = "PlatformAdmin",
+        ["iat"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         ["exp"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(),
     };
 

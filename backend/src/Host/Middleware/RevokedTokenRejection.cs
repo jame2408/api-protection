@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Security.Claims;
+using ApiKeyManagement.Api.Auth;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
@@ -68,13 +67,7 @@ public sealed class RevokedTokenRejection(ISecurityEventRecorder events, Refused
         var token = await context.GetTokenAsync("access_token");
 
         return await context.RequestServices.GetRequiredService<IRevokedTokens>().CheckAsync(
-            token!, context.User.FindFirst("sub")!.Value, IssuedAt(context.User), context.RequestAborted);
+            token!, context.User.FindFirst("sub")!.Value, ControlPlaneAuthentication.IssuedAt(context.User)!.Value,
+            context.RequestAborted);
     }
-
-    // 讀不懂的 iat 視同沒有：有登出紀錄時一律拒絕。
-    private static DateTimeOffset? IssuedAt(ClaimsPrincipal user)
-        => double.TryParse(user.FindFirst("iat")?.Value, CultureInfo.InvariantCulture, out var seconds)
-           && seconds is >= 0 and <= 253_402_300_799
-            ? DateTimeOffset.UnixEpoch.AddSeconds(seconds)
-            : null;
 }

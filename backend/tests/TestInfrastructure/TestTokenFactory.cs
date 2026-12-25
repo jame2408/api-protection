@@ -138,12 +138,13 @@ public static class TestTokenFactory
     }
 
     /// <summary>A token whose <c>iat</c> is exactly <paramref name="issuedAt"/>, or absent; it is valid for an hour from now.</summary>
-    public static string CreateTokenIssuedAt(DateTimeOffset? issuedAt, string sub)
+    public static string CreateTokenIssuedAt(
+        DateTimeOffset? issuedAt, string sub, string role = "PlatformAdmin")
     {
         var claims = new Dictionary<string, object>
         {
             ["sub"] = sub,
-            ["role"] = "PlatformAdmin",
+            ["role"] = role,
             ["name"] = Guid.NewGuid().ToString(),
             ["exp"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(),
         };

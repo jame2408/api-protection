@@ -31,11 +31,11 @@ public class RevokedTokenStore(AppDbContext db) : IRevokedTokens
     }
 
     public async Task<TokenRefusal> CheckAsync(
-        string token, string subject, DateTimeOffset? issuedAt, CancellationToken cancel = default)
+        string token, string subject, DateTimeOffset issuedAt, CancellationToken cancel = default)
     {
         var hash = Hash(token);
-        // 簽發時間不晚於「登出時刻＋容許值」即拒絕；沒有 iat 時只要有登出紀錄就拒絕。
-        var earliest = issuedAt is { } at ? at.ToUniversalTime() - IssuerClockLead : DateTimeOffset.MinValue;
+        // 簽發時間不晚於「登出時刻＋容許值」即拒絕。
+        var earliest = issuedAt.ToUniversalTime() - IssuerClockLead;
 
         var refusal = await db.Database
             .SqlQuery<int>(

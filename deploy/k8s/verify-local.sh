@@ -174,7 +174,7 @@ base64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 mint() {
     local claims header payload signature key_hex
     load_env secrets.env
-    claims="\"sub\":\"verify-$1\",\"role\":\"$1\",\"exp\":$(($(date +%s) + 3600))"
+    claims="\"sub\":\"verify-$1\",\"role\":\"$1\",\"iat\":$(date +%s),\"exp\":$(($(date +%s) + 3600))"
     [[ -z "${2:-}" ]] || claims="$claims,\"tenantId\":\"$2\""
     key_hex=$(printf '%s' "$SIGNING_KEY" | openssl base64 -d -A | od -An -v -tx1 | tr -d ' \n')
     header=$(printf '%s' '{"alg":"HS256","typ":"JWT"}' | base64url)

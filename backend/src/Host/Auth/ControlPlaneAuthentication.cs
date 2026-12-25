@@ -1,7 +1,10 @@
+using System.Globalization;
 using System.Security.Claims;
 using ApiKeyManagement.Api.Health;
 using ApiKeyManagement.Infrastructure;
 using ApiKeyManagement.Infrastructure.Security;
+using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedKernel.Domain;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -26,6 +29,26 @@ public static class ControlPlaneAuthentication
     public static bool HasUsableSubject(ClaimsPrincipal principal)
         => principal.FindFirst("sub")?.Value is { Length: <= MaxSubjectLength } subject
            && !string.IsNullOrWhiteSpace(subject);
+
+    /// <returns>The token's <c>iat</c>; null when it has none that reads as a time.</returns>
+    public static DateTimeOffset? IssuedAt(ClaimsPrincipal principal)
+        => double.TryParse(principal.FindFirst("iat")?.Value, CultureInfo.InvariantCulture, out var seconds)
+           && seconds is >= 0 and <= 253_402_300_799
+            ? DateTimeOffset.UnixEpoch.AddSeconds(seconds)
+            : null;
+
+    // 強制登出以簽發時間判定，紀錄只保存一段時間：人員權杖不能沒有 iat，也不能比紀錄活得久。
+    // 不查資料庫；機器帳號不能被強制登出，不受限。
+    private static bool IsAPersonsTokenOfUnknownOrTooGreatAge(TokenValidatedContext context)
+    {
+        var principal = context.Principal!;
+        if (principal.FindAll("role").All(role => MachineRoles.All.Contains(role.Value)))
+            return false;
+
+        var now = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+
+        return IssuedAt(principal) is not { } issuedAt || issuedAt < now - SignOutPolicy.MaxTokenAge;
+    }
 
     private static readonly string[] AsymmetricAlgorithms =
     [
@@ -87,10 +110,15 @@ public static class ControlPlaneAuthentication
         {
             OnTokenValidated = context =>
             {
-                if (HasAcceptableType((JsonWebToken)context.SecurityToken, requireAccessTokenType))
-                    admit(context);
-                else
+                if (!HasAcceptableType((JsonWebToken)context.SecurityToken, requireAccessTokenType))
+                {
                     context.Fail("The typ header names another kind of token.");
+                    return Task.CompletedTask;
+                }
+
+                admit(context);
+                if (context.Result is null && IsAPersonsTokenOfUnknownOrTooGreatAge(context))
+                    context.Fail("The token does not say when it was issued, or was issued too long ago.");
 
                 return Task.CompletedTask;
             },

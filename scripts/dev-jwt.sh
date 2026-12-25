@@ -38,7 +38,7 @@ base64url() {
 }
 
 # jti 讓同一秒簽出的兩個 token 不同：登出只作廢其中一個（ADR-043）。
-claims="\"jti\":\"$(openssl rand -hex 8)\",\"sub\":\"dev-$role\",\"role\":\"$role\",\"exp\":$(($(date +%s) + 3600))"
+claims="\"jti\":\"$(openssl rand -hex 8)\",\"sub\":\"dev-$role\",\"role\":\"$role\",\"iat\":$(date +%s),\"exp\":$(($(date +%s) + 3600))"
 [[ -z "$tenant_id" ]] || claims="$claims,\"tenantId\":\"$tenant_id\""
 [[ -z "$consumer_id" ]] || claims="$claims,\"consumerId\":\"$consumer_id\""
 

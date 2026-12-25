@@ -62,6 +62,7 @@ JWT Claims：
 - `role` — 角色
 - `consumerId` — 所屬 Consumer（僅 Consumer 角色）
 - `name` — 顯示名稱（選填；缺省以 `sub` 代，見 ADR-024）
+- `iat` — 簽發時間。**人員權杖必填**，且不得早於 365 天前，否則 401（在驗證階段判定，不查資料庫；兩種認證模式相同）。只帶機器角色的權杖不受此限
 
 **Token 驗證模式（二擇一，ADR-036）：**
 
@@ -1924,12 +1925,12 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 
 `subject` 是權杖的 `sub`（1–200 字元，區分大小寫，逐字比對），`reason` 必填（1–1000）。回 `200 { "subject", "revokedBefore" }`。缺欄或超長回 400 `VALIDATION_ERROR:subject_required`、`subject_too_long`、`reason_required`、`reason_too_long`。
 
-- 該 `subject` 的人員權杖只要 `iat` 不晚於 `revokedBefore` 加 60 秒（容許 IdP 時鐘較快），在所有副本立即失效：回 `401 TOKEN_REVOKED`，記 `TOKEN_REJECTED`／`signed_out`。沒有 `iat` 的權杖在該 `subject` 有紀錄時一律拒絕。
+- 該 `subject` 的人員權杖只要 `iat` 不晚於 `revokedBefore` 加 60 秒（容許 IdP 時鐘較快），在所有副本立即失效：回 `401 TOKEN_REVOKED`，記 `TOKEN_REJECTED`／`signed_out`。人員權杖一定要有 `iat`（§2.1），所以沒有無從判定的情形。
 - 因此強制登出後 **60 秒內重新登入仍會被拒**，請稍後再登入。
 - **對系統帳號無效**：機器角色的權杖不查這份紀錄（驗證熱路徑不增加查詢）。系統帳號外洩請在 IdP 停用或更換其憑證。
 - 只讓既有權杖失效，不停用帳號；帳號仍能向 IdP 取得新權杖，需要時在 IdP 停用。
 - 可重複呼叫；`revokedBefore` 只會往後。每次呼叫產生一筆稽核 `USER_SIGNED_OUT`（租戶 `platform`，resourceType `User`，resourceId 為 `subject`，after 為 `revokedBefore`，含原因）。
-- 紀錄在 `revokedBefore` 之後保留 365 天。與 §3.8.3 的名單在同一次資料庫往返查詢，不快取。
+- 紀錄在 `revokedBefore` 之後保留 365 天（另加 2 分鐘容許值）；簽發超過 365 天的人員權杖本來就不被接受（§2.1），紀錄刪除後不會復活。與 §3.8.3 的名單在同一次資料庫往返查詢，不快取。
 
 ---
 

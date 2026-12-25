@@ -76,6 +76,7 @@ public sealed class FakeIdentityProvider : IAsyncDisposable
         ["role"] = "TenantAdmin",
         ["tenantId"] = "tenant-1",
         ["nbf"] = DateTimeOffset.UtcNow.AddHours(-1).ToUnixTimeSeconds(),
+        ["iat"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
         ["exp"] = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds(),
     };
 
