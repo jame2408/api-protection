@@ -59,7 +59,9 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                 columns: table => new
                 {
                     KeyId = table.Column<Guid>(type: "uuid", nullable: false),
-                    ExpiryNoticeDays = table.Column<int>(type: "integer", nullable: true)
+                    ExpiryNoticeDays = table.Column<int>(type: "integer", nullable: true),
+                    UnusedNotifiedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    IdleSince = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>
                 {

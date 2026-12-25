@@ -16,6 +16,20 @@ internal static class KeyNotifications
             $"有 {keys.Count} 把金鑰即將到期。快到期要建立新金鑰並換過去，輪替不會延長效期。",
             keys, key => string.Create(CultureInfo.InvariantCulture, $"到期日 {key.ExpiresAt.UtcDateTime:yyyy-MM-dd} UTC"));
 
+    public static Notification Unused(
+        string tenantId, IReadOnlyList<NoticeKey> keys, int unusedDays, int? suspendAfterDays)
+    {
+        var summary = $"有 {keys.Count} 把金鑰超過 {unusedDays} 天沒有使用。不需要的請撤銷。";
+        if (suspendAfterDays is { } days)
+            summary += $"{days} 天後仍未使用會自動暫停，租戶管理員可以恢復。";
+
+        return Build(
+            tenantId, "KEY_UNUSED", $"API 金鑰久未使用：{keys.Count} 把", summary, keys,
+            key => key.LastUsedAt is { } used
+                ? string.Create(CultureInfo.InvariantCulture, $"最後使用 {used.UtcDateTime:yyyy-MM-dd} UTC")
+                : "從未使用");
+    }
+
     private static Notification Build(
         string tenantId, string type, string subject, string summary, IReadOnlyList<NoticeKey> keys,
         Func<NoticeKey, string> detail)

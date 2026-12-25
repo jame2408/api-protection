@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261225052141_AddLeakResponseAndKeyPolicies")]
+    [Migration("20261225053042_AddLeakResponseAndKeyPolicies")]
     partial class AddLeakResponseAndKeyPolicies
     {
         /// <inheritdoc />
@@ -604,6 +604,12 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("ExpiryNoticeDays")
                         .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("IdleSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("UnusedNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("KeyId");
 

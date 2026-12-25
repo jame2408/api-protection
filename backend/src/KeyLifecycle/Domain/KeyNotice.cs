@@ -11,6 +11,12 @@ public class KeyNotice
     /// <summary>The smallest "days before expiry" already announced.</summary>
     public int? ExpiryNoticeDays { get; private set; }
 
+    /// <summary>When the key was last announced as unused; older than its last use, it no longer counts.</summary>
+    public DateTimeOffset? UnusedNotifiedAt { get; private set; }
+
+    /// <summary>When the key was last restored: it has not been idle any longer than since then.</summary>
+    public DateTimeOffset? IdleSince { get; private set; }
+
     // EF Core
     private KeyNotice() { }
 }

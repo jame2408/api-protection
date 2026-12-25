@@ -1,10 +1,22 @@
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.TenantManagement.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace ApiKeyManagement.Infrastructure.Persistence.Repositories;
 
 public class KeyNoticeRepository(AppDbContext db) : IKeyNoticeRepository
 {
+    private sealed class Idle
+    {
+        public required ApiKey Key { get; init; }
+        public KeyNotice? Notice { get; init; }
+
+        /// <summary>The last use, or the creation of a key never used.</summary>
+        public DateTimeOffset LastActive { get; init; }
+
+        public DateTimeOffset? LastUsedAt { get; init; }
+    }
+
     public async Task<IReadOnlyList<NoticeKey>> ListExpiringAsync(
         DateTimeOffset now, int noticeDays, int? finalDays, int take, CancellationToken cancel = default)
     {
@@ -23,7 +35,7 @@ public class KeyNoticeRepository(AppDbContext db) : IKeyNoticeRepository
                 where notice == null || notice.ExpiryNoticeDays == null || notice.ExpiryNoticeDays > noticeDays
                     || (key.ExpiresAt <= finalUntil && notice.ExpiryNoticeDays > final)
                 orderby key.ExpiresAt, key.Id
-                select new NoticeKey(key.Id, key.TenantId, key.ConsumerId, key.Name, key.ExpiresAt))
+                select new NoticeKey(key.Id, key.TenantId, key.ConsumerId, key.Name, key.ExpiresAt, null))
             .Take(take)
             .ToListAsync(cancel);
     }
@@ -40,4 +52,91 @@ public class KeyNoticeRepository(AppDbContext db) : IKeyNoticeRepository
             """,
             cancel);
     }
+
+    public Task<IReadOnlyList<NoticeKey>> ListUnusedToAnnounceAsync(
+        DateTimeOffset idleBefore, int take, CancellationToken cancel = default)
+        => ListAsync(
+            Unused(idleBefore).Where(k => k.Notice == null
+                || k.Notice.UnusedNotifiedAt == null
+                || k.Notice.UnusedNotifiedAt < k.LastActive
+                || k.Notice.UnusedNotifiedAt < k.Notice.IdleSince),
+            take, cancel);
+
+    public async Task MarkUnusedNotifiedAsync(
+        IReadOnlyCollection<Guid> keyIds, DateTimeOffset at, CancellationToken cancel = default)
+    {
+        var ids = keyIds.ToArray();
+        var notifiedAt = at.ToUniversalTime();
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO "KeyNotices" ("KeyId", "UnusedNotifiedAt")
+            SELECT id, {notifiedAt} FROM unnest({ids}) AS id
+            ON CONFLICT ("KeyId") DO UPDATE SET "UnusedNotifiedAt" = EXCLUDED."UnusedNotifiedAt"
+            """,
+            cancel);
+    }
+
+    public Task<IReadOnlyList<NoticeKey>> ListUnusedToSuspendAsync(
+        DateTimeOffset idleBefore, DateTimeOffset notifiedBefore, int take, CancellationToken cancel = default)
+    {
+        var latest = notifiedBefore.ToUniversalTime();
+
+        return ListAsync(
+            Unused(idleBefore).Where(k => k.Notice != null
+                && k.Notice.UnusedNotifiedAt <= latest
+                && k.Notice.UnusedNotifiedAt >= k.LastActive
+                && (k.Notice.IdleSince == null || k.Notice.UnusedNotifiedAt >= k.Notice.IdleSince)),
+            take, cancel);
+    }
+
+    public Task<bool> AnyUsageSinceAsync(DateTimeOffset since, CancellationToken cancel = default)
+    {
+        var from = since.ToUniversalTime();
+
+        return db.ApiKeyUsage.AnyAsync(u => u.LastUsedAt >= from, cancel);
+    }
+
+    public async Task RestartIdlePeriodAsync(Guid keyId, DateTimeOffset now, CancellationToken cancel = default)
+    {
+        var since = now.ToUniversalTime();
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO "KeyNotices" ("KeyId", "IdleSince") VALUES ({keyId}, {since})
+            ON CONFLICT ("KeyId") DO UPDATE SET "IdleSince" = EXCLUDED."IdleSince"
+            """,
+            cancel);
+    }
+
+    // 暫停中租戶的金鑰驗證本來就失敗，沒有使用紀錄不代表沒人要用。
+    private IQueryable<Idle> Unused(DateTimeOffset idleBefore)
+    {
+        var cutoff = idleBefore.ToUniversalTime();
+
+        return from key in db.ApiKeys.AsNoTracking()
+               where key.Status == ApiKeyStatus.Active
+                   && !db.Tenants.Any(t => t.Id == key.TenantId && t.Status == TenantStatus.Suspended)
+               join usage in db.ApiKeyUsage on key.Id equals usage.KeyId into usages
+               from usage in usages.DefaultIfEmpty()
+               join notice in db.KeyNotices on key.Id equals notice.KeyId into found
+               from notice in found.DefaultIfEmpty()
+               let lastActive = (DateTimeOffset?)usage.LastUsedAt ?? key.CreatedAt
+               where lastActive <= cutoff
+                   && (notice == null || notice.IdleSince == null || notice.IdleSince <= cutoff)
+               select new Idle
+               {
+                   Key = key,
+                   Notice = notice,
+                   LastActive = lastActive,
+                   LastUsedAt = (DateTimeOffset?)usage.LastUsedAt,
+               };
+    }
+
+    private static async Task<IReadOnlyList<NoticeKey>> ListAsync(
+        IQueryable<Idle> keys, int take, CancellationToken cancel)
+        => await keys
+            .OrderBy(k => k.LastActive).ThenBy(k => k.Key.Id)
+            .Take(take)
+            .Select(k => new NoticeKey(
+                k.Key.Id, k.Key.TenantId, k.Key.ConsumerId, k.Key.Name, k.Key.ExpiresAt, k.LastUsedAt))
+            .ToListAsync(cancel);
 }

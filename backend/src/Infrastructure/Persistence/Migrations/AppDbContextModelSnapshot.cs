@@ -602,6 +602,12 @@ namespace ApiKeyManagement.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ExpiryNoticeDays")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("IdleSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("UnusedNotifiedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("KeyId");
 
                     b.ToTable("KeyNotices", (string)null);

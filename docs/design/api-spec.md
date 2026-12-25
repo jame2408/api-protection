@@ -1062,6 +1062,13 @@ JWT Claims：
 - 每個租戶每輪合併成一則：`tenantId` 為該租戶，`data` 含 `type`＝`KEY_EXPIRING`、`severity`、`keyCount`、`recipientRole`＝`TenantAdmin`；內文列出最多 20 把（依到期日近者優先）。每輪全平台最多處理 1,000 把，其餘下一輪。
 - 快到期要建立新金鑰再換過去：**輪替沿用原到期日，不會延長效期**。
 
+**久未使用**（`unusedKeyNoticeDays`＝D，0 關閉，同時也不自動暫停）
+
+- 對象：`Active` 且所屬租戶不是暫停中的金鑰。最後使用時間（從未用過算建立時間）與最近一次恢復（resume、unlock）都在 D 天以前。
+- 每次閒置只通知一次；之後有使用或被恢復，重新起算。`data.type`＝`KEY_UNUSED`，合併方式與清單上限同上。
+- `suspendUnusedKeys` 為 true 時，通知送達 14 天後仍未使用就由系統暫停：一般層級（`suspendedBySecurity`＝false，TenantAdmin 可恢復），稽核 `KEY_SUSPENDED` 的執行者為系統並附原因。打開開關時，已通知超過 14 天仍未使用的金鑰在下一輪即暫停。
+- 過去 24 小時全平台沒有任何使用紀錄更新時（多半是遙測中斷），該輪不暫停並記 Warning。
+
 ---
 
 ### 3.3 Access Policy

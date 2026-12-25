@@ -18,7 +18,15 @@ public sealed class KeyNoticeBackgroundService(
         {
             var result = await services.GetRequiredService<IKeyNoticeScanHandler>().HandleAsync(cancel);
             if (result.IsFailure)
+            {
                 logger.LogError("Key notice scan failed: {Code}", result.Error.Code);
+                return;
+            }
+
+            foreach (var warning in result.Value.Warnings)
+                logger.LogWarning("Unused key suspension held back: {Warning}", warning);
+            foreach (var keyId in result.Value.ConflictedKeyIds)
+                logger.LogWarning("Key notice scan left key {KeyId} for the next round: write conflict", keyId);
         },
         cancel);
 }

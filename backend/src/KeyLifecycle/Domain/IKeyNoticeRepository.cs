@@ -1,8 +1,14 @@
 namespace ApiKeyManagement.KeyLifecycle.Domain;
 
 /// <summary>A key something has to be said about.</summary>
-public record NoticeKey(Guid KeyId, string TenantId, string ConsumerId, string Name, DateTimeOffset ExpiresAt);
+public record NoticeKey(
+    Guid KeyId, string TenantId, string ConsumerId, string Name, DateTimeOffset ExpiresAt,
+    DateTimeOffset? LastUsedAt = null);
 
+/// <remarks>
+/// A key is unused when it is active, its tenant is not suspended, and neither its last use (or, never
+/// used, its creation) nor its last restoration is later than <c>idleBefore</c>.
+/// </remarks>
 public interface IKeyNoticeRepository
 {
     /// <summary>
@@ -15,4 +21,21 @@ public interface IKeyNoticeRepository
 
     Task MarkExpiryNotifiedAsync(
         IReadOnlyCollection<Guid> keyIds, int noticeDays, CancellationToken cancel = default);
+
+    /// <summary>Unused keys not yet announced in their current idle period.</summary>
+    Task<IReadOnlyList<NoticeKey>> ListUnusedToAnnounceAsync(
+        DateTimeOffset idleBefore, int take, CancellationToken cancel = default);
+
+    Task MarkUnusedNotifiedAsync(
+        IReadOnlyCollection<Guid> keyIds, DateTimeOffset at, CancellationToken cancel = default);
+
+    /// <summary>Unused keys announced, in their current idle period, no later than <paramref name="notifiedBefore"/>.</summary>
+    Task<IReadOnlyList<NoticeKey>> ListUnusedToSuspendAsync(
+        DateTimeOffset idleBefore, DateTimeOffset notifiedBefore, int take, CancellationToken cancel = default);
+
+    /// <summary>Whether any key at all has been recorded as used since then.</summary>
+    Task<bool> AnyUsageSinceAsync(DateTimeOffset since, CancellationToken cancel = default);
+
+    /// <summary>Takes effect at once, whether or not anything else is saved afterwards.</summary>
+    Task RestartIdlePeriodAsync(Guid keyId, DateTimeOffset now, CancellationToken cancel = default);
 }
