@@ -230,7 +230,7 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 | `ApiKeyHashing__Pepper` | 存在機密管理工具，另留一份離線副本。不要和資料庫備份放在一起 |
 
 其他 Secret 遺失可以重新產生，影響見「機密」。Redis 只有用量統計，RabbitMQ 只有傳送中的事件，不必備份；但 RabbitMQ 遺失時，
-還沒寫進稽核的事件會跟著遺失。備份檔含金鑰雜湊、使用者識別碼與聯絡人 email，存放處要加密並限制存取。
+還沒寫進稽核的事件會跟著遺失。備份檔含金鑰雜湊與個人資料（人員識別碼、姓名、IP，見[個資清冊](standards/personal-data.md)），存放處要加密並限制存取。
 
 準備一把 **canary 金鑰**：在專用租戶建立，使用專用 scope `ops:canary` 並取消該 scope 的簽章要求（正式環境預設需要簽章，
 Bearer 金鑰會被拒），完整金鑰存在機密管理工具。還原後拿它驗證，就知道資料庫與 pepper 是不是同一組。
@@ -300,17 +300,16 @@ bash deploy/backup/drill.sh
 
 ## 正式環境的安全設定
 
-**連線加密**。應用程式接受未加密的連線（本機開發需要），啟動時各記一筆 Warning。正式環境要在連線字串指定：
+**連線加密**：每一段連線的要求見「[傳輸加密](#傳輸加密)」。
 
-| 對象 | 設定 |
-|:-----|:-----|
-| PostgreSQL | `SSL Mode=VerifyFull;Root Certificate=<CA 路徑>`。`Require` 只加密、不驗證對方身分 |
-| Redis | `ssl=true` |
-| RabbitMQ | `amqps://` |
+**靜態加密**：資料庫磁碟、叢集的 Secret（etcd）與備份存放處，由平台開啟加密。本系統不會自己加密資料庫或備份檔。
+
+**主機時鐘**：所有節點以 NTP 校時。時鐘不準時，請求簽章會被拒，稽核時間也不可信。
 
 **對外入口**
 
-- Ingress 只收 HTTPS，HTTP 一律轉址。管理介面在 cookie 設為 secure 時會送 HSTS；TLS 在 Ingress 終止，憑證由它管理。
+- 管理介面只開放公司網路或 VPN 的來源位址，在 Ingress 或防火牆限制。
+- 管理介面在 cookie 設為 secure 時會送 HSTS；TLS 在 Ingress 終止，憑證由它管理。
 - `/api/internal/*`、`/internal/*`、`/health/*` 不對外。
 - `NetworkPolicy` 只決定連不連得到。能在叢集建立 Pod 的人都能加上 `apikeymgmt/api-client` label，所以系統帳號的
   權杖只發給對應的程式，每個用途一個（「系統帳號」）。
@@ -324,16 +323,89 @@ bash deploy/backup/drill.sh
 - 稽核紀錄擋得住執行期帳號的竄改，擋不住資料庫的擁有者與 superuser。需要更強的保證時，定期匯出到另一個不可改寫的儲存。
 
 **登入時間**。登出會讓這次登入的權杖立即失效，被複製走的登入狀態也不能再用（ADR-043）。沒有按登出、只是關掉瀏覽器的，
-要等 access token 到期。IdP 的 access token 效期建議 15 到 30 分鐘。
+要等 access token 到期。
 
-- 登入頁顯示「這個瀏覽器已登出，但伺服器沒有確認」：瀏覽器已登出，但 API 當時無法作廢權杖。懷疑登入狀態外流時，請 IdP 停用帳號並等權杖到期。
-- 安全事件「登入權杖遭拒」、原因為「權杖已登出」：有人在登出之後使用同一份登入狀態。這不會
-  觸發告警，要在「安全事件」頁查看。先比對同一使用者的「管理介面登出」與這筆事件的來源和瀏覽器：兩者相同，多半是本人重貼
+- IdP 的 access token 效期建議 15 到 30 分鐘，**最長不要超過 1 小時**。權杖效期就是閒置保護：系統沒有閒置計時器，效期 30 分鐘就保證
+  離開座位的登入狀態最多再活 30 分鐘。管理介面在 8 小時會強制結束，但那是程式的最後防線，不是建議值。
+- 權杖到期後，IdP 若還記得這個人，會直接換發新的，不再問密碼。`NUXT_OIDC_MAX_AGE_SECONDS`（預設 43200，即 12 小時；範圍
+  900–86400）規定多久內必須真的重新驗證過。IdP 沒有回 `auth_time` 時登入會失敗。
+- 同一人可以同時在多個瀏覽器登入，沒有數量限制。要結束某人的全部登入，用「[資安處置：強制登出](#資安處置強制登出)」。
+
+- 登入頁顯示「這個瀏覽器已登出，但伺服器沒有確認」：瀏覽器已登出，但 API 當時無法作廢權杖。懷疑登入狀態外流時，請資安人員強制登出。
+- 安全事件「登入權杖遭拒」、原因為「權杖已登出」（`revoked`）：有人在登出之後使用同一份登入狀態。同一人 60 分鐘內 3 次會觸發
+  告警 `REVOKED_TOKEN_USED`。先比對同一使用者的「管理介面登出」與這筆事件的來源和瀏覽器：兩者相同，多半是本人重貼
   舊權杖；不同就是登入狀態被複製，依 [SOP-09](sop/sop-09-credential-leak.md) C 段處理。注意先按登出的也可能是對方，這時被拒的
   反而是本人。
 - 拿著已登出權杖的人，在它到期前仍能用掉本人的操作額度，讓本人操作收到 429，**登出後也可能無法重新登入**。安全事件「請求遭
   限速」看得到來源，在 Ingress 封鎖該來源即可。
 - 還原舊備份會失去備份之後的登出紀錄，處理方式見「還原」第 5 步。
+
+## 傳輸加密
+
+金鑰與權杖只要經過一段沒加密的網路，就可能被讀走。每一段連線都要處理：
+
+| 連線 | 要做什麼 | 誰做 |
+|:-----|:---------|:-----|
+| 瀏覽器 → 管理介面 | 只收 HTTPS；http 轉到 https | 平台 |
+| 使用方 → API 網域（Gateway，以及對外開放的 `/api/v1/`） | 只收 HTTPS；**http 直接拒絕，不要轉址** | 平台、Gateway 團隊 |
+| 管理介面、Gateway → 本系統 API | 見「叢集內加密」 | 平台 |
+| API → PostgreSQL | `SSL Mode=VerifyFull;Root Certificate=<CA 路徑>`。`Require` 只加密，不確認對方是不是真的資料庫 | 維運 |
+| API → Redis | `ssl=true` | 維運 |
+| API → RabbitMQ | `amqps://` | 維運 |
+| API、管理介面 → IdP | https，非開發環境強制 | — |
+
+應用程式為了本機開發，接受未加密的連線。非開發環境啟動時會各記一筆 Warning，[SOP-01](sop/sop-01-first-deployment.md) 步驟 15 會檢查。
+
+### TLS 版本與套件
+
+所有對外入口：
+
+- 只開 TLS 1.2 與 1.3，優先 1.3。
+- TLS 1.2 只開 ECDHE 加 AEAD（GCM 或 ChaCha20-Poly1305）的套件。DHE 與 RSA 金鑰交換自 2026 年 7 月起禁止使用（RFC 10015），**沿用舊設定範本時要重新檢查**。
+
+nginx 系列的設定：
+
+```text
+ssl-protocols: "TLSv1.2 TLSv1.3"
+ssl-ciphers: "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305"
+```
+
+在 ingress-nginx，這兩項放在 controller 的 ConfigMap，會影響它服務的所有網站。設好後，從外部對每個網域檢查一次：
+
+```bash
+nmap --script ssl-enum-ciphers -p 443 <網域>
+```
+
+成功：只列出 TLSv1.2 與 TLSv1.3，而且 TLSv1.2 底下的每個套件都是 `TLS_ECDHE_` 開頭，名稱含 `GCM` 或 `CHACHA20`。
+
+### API 網域不要轉址
+
+程式把網址誤寫成 `http://` 時，金鑰在收到轉址之前就已經明文送出。轉址會讓程式看起來正常，之後每次請求都外洩一次。直接拒絕，
+使用方才會發現。
+
+做法：API 網域使用只開 443 的入口；和其他網站共用入口時，在 80 埠對這個網域回錯誤。只關掉「轉址」的設定還不夠，有些 controller 會因此
+改成直接服務 http。確認方式：
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' http://<API 網域>/
+```
+
+成功：連不上，或回 4xx。回 2xx 或 3xx 都不合格。曾經用 http 送出的金鑰視為外洩，依 [SOP-09](sop/sop-09-credential-leak.md) 處理。
+
+### 叢集內加密
+
+API 目前只提供 HTTP（8080）。登入權杖與**完整的 API 金鑰**會在 Pod 之間傳送，正式環境要用下列一種方式加密：
+
+| 方式 | 要求 | 注意 |
+|:-----|:-----|:-----|
+| Service mesh（例如 Istio、Linkerd） | 管理介面、Gateway、API 三者都加入，並設成**只接受加密連線** | 預設的相容模式仍接受明文，等於沒有保護。設定後重跑健康檢查與 SOP-04 的驗收 |
+| 會加密的 CNI（例如 Cilium、Calico 的 WireGuard） | 對節點之間的流量開啟加密 | 只保護跨節點的流量，同一節點內的仍是明文 |
+
+兩種都不能用時，由資安負責人書面接受風險，並寫進[上線檢查表](sop/README.md#上線檢查表)。`NetworkPolicy` 只決定誰能連線，不會加密。
+
+### API 內建 HTTPS
+
+尚未提供，排在下一批。完成後在這裡補上啟用步驟，屆時不必再依賴上面兩種方式。
 
 ## 平台設定
 
@@ -346,6 +418,12 @@ bash deploy/backup/drill.sh
 | 暫停租戶時停用其金鑰 | 是 | 關閉後，暫停的租戶不能建立金鑰，但既有金鑰照常可用 |
 | 安全事件保留天數 | 90 天 | 7–365，到期由背景工作刪除 |
 | 管理 API 限速（三項） | 300／30／60 | 見「管理 API 限速」 |
+| 金鑰效期上限（`maxKeyValidityDaysProduction`、`maxKeyValidityDaysSandbox`） | 各 365 天 | 新建金鑰最長能用多久（1–365），依環境分開設。只影響之後建立的金鑰；輪替沿用原到期日，不受影響 |
+| 到期通知（`keyExpiryNoticeDays`） | 30 天 | 到期前幾天通知（0–90，0 關閉），剩 7 天時再通知一次 |
+| 久未使用通知（`unusedKeyNoticeDays`） | 90 天 | 多久沒用就通知（7–365，0 關閉） |
+| 自動暫停久未使用的金鑰（`suspendUnusedKeys`） | 否 | 開啟後，通知 14 天仍沒用就暫停，租戶管理員可以恢復。**一年才跑一次的程式也會被暫停**，開啟前先確認 |
+
+到期與久未使用的通知送到 `Notifications:WebhookUrl`。沒設 webhook 時不會有人收到，要照 [SOP-12](sop/sop-12-routine-maintenance.md) 自己查。
 
 ## 管理 API 限速（ADR-042）
 
@@ -383,6 +461,7 @@ bash deploy/backup/drill.sh
 | `API_KEY_REJECTED` | API 金鑰驗證失敗 | 同一來源大量 `KEY_NOT_FOUND`、`KEY_FORMAT_INVALID`：有人在猜金鑰 |
 | `SIGNATURE_REJECTED` | 請求簽章未通過 | 新接入者多半是整合錯誤 |
 | `RATE_LIMITED` | 管理 API 超過限速 | 同一人反覆出現：程式寫錯，或帳號被盜用 |
+| `AUDIT_ACCESSED` | 有人查稽核、下載匯出檔或查安全事件 | 不是告警。清查帳號被盜或資料外流時，用來看對方看過什麼 |
 | `CONSOLE_LOGIN_SUCCEEDED` | 管理介面登入成功 | 不尋常的時間或來源 |
 
 - 同一分鐘內相同的事件合併成一列，看「次數」。每個副本每分鐘每種類型最多 500 種組合（已識別的金鑰與使用者另計），其餘併入 `overflow`；看到它代表
@@ -404,6 +483,7 @@ bash deploy/backup/drill.sh
 | 偽造登入權杖（`TOKEN_FORGERY`） | 同一來源 5 分鐘 20 次 | 同上。剛換過 IdP 金鑰時，先檢查 IdP 設定 |
 | 嘗試跨租戶存取（`CROSS_TENANT_ATTEMPT`） | 同一使用者 5 分鐘 1 次 | 找本人確認；帳號可能被盜用時，在 IdP 停用 |
 | 使用已撤銷的金鑰（`REVOKED_KEY_USED`） | 同一金鑰 60 分鐘 10 次 | 請使用方換掉舊金鑰；因外洩而撤銷的，代表有人正拿它嘗試 |
+| 使用已登出的權杖（`REVOKED_TOKEN_USED`） | 同一使用者 60 分鐘 3 次 | 請求已被擋下。問本人是不是自己用了舊的登入；不是就代表登入狀態被複製，做強制登出 |
 
 - **調整**：「平台設定」頁的「安全事件告警」，只有 PlatformAdmin 能改。每種可停用、改門檻與時間範圍，變更進稽核。
 - **通知頻率**：同一件事在冷卻時間內（預設 60 分鐘）只通知一次，仍在發生就在期滿後再通知並附累計次數。同一類的多個
@@ -447,6 +527,9 @@ OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
 
 Ingress 不在清單內，自行建立時要滿足（以 ingress-nginx 的 annotation 為例）：
 
+> **ingress-nginx 已在 2026 年 3 月停止維護**，之後發現的弱點不會有修補（[Kubernetes 公告](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)）。
+> 新環境請選仍在維護的 Ingress controller 或 Gateway API；已在使用的請排定更換。下表的需求對任何 controller 都適用，設定名稱要換成它自己的。
+
 | 項目 | 需求 |
 |:-----|:-----|
 | request body 上限 | API 收 1 MiB 以內（`proxy-body-size: 1m`，即 nginx 預設）；管理介面的登入與 BFF 為 64 KiB 以內 |
@@ -466,7 +549,7 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 | `Redis:ConnectionString` | Redis 連線設定字串 |
 | `RabbitMq:Host` | amqp URI |
 | `ApiKeyHashing:Pepper` | Base64，解碼後至少 32 bytes |
-| `Jwt:SigningKey` | Base64，解碼後至少 32 bytes；與 `Jwt:Authority` 互斥 |
+| `Jwt:SigningKey` | Base64，解碼後至少 32 bytes；與 `Jwt:Authority` 互斥。沒有 MFA、也無法停用個別人員，非 Development 使用時啟動記一筆 Warning。可另設 `Jwt:Audience`，有設就會檢查 |
 | `Jwt:Authority`＋`Jwt:Audience` | issuer URL（非 Development 必須 https）與本 API 的 audience，見「身分提供者（OIDC）」 |
 
 `Notifications:WebhookUrl` 與 `OTEL_EXPORTER_OTLP_ENDPOINT` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。沒設 webhook 時啟動記一筆 Warning，通知只寫日誌，Critical 以 Error、High 以 Warning 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
@@ -506,11 +589,13 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 ### IdP 端
 
 1. 註冊 API 的 audience（例如 `apikeymgmt-api`），讓 access token 是帶 `aud` 的 JWT。不透明（opaque）的 access token 不支援。
-2. 管理介面用 confidential client：授權碼＋PKCE（S256），redirect URI `<管理介面 origin>/api/auth/oidc/callback`，
+2. 管理介面用 confidential client：授權碼＋PKCE（S256），**關閉 implicit 與 password grant**，redirect URI `<管理介面 origin>/api/auth/oidc/callback`，
    post-logout redirect URI `<管理介面 origin>/login`。client id 不可與 API 的 audience 相同，否則 ID token 也會被 API 收下。
 3. access token 帶角色、`tenantId`、`consumerId` claim（名稱可對應）。這三者只能由管理者指派，使用者不得自行修改。
 4. Gateway 等系統呼叫者各建一個 client credentials 的 client，依用途指派一個角色（見「系統帳號」），audience 同上。
-5. access token 效期就是管理介面的登入時間（上限 8 小時，不使用 refresh token），建議 15 到 30 分鐘。
+5. access token 效期就是管理介面的登入時間（不使用 refresh token），建議 15 到 30 分鐘，最長 1 小時。
+6. 全部人員使用 MFA，並依 [SOP-02](sop/sop-02-identity-provider.md) 申請單 F 段設定密碼、連續失敗與登入紀錄。本系統不會檢查 IdP 有沒有做到。
+7. metadata 內的 `issuer` 要和 `Jwt__Authority` 相同，只容許結尾斜線不同。不同時 API 不會就緒。
 
 ### 設定
 
@@ -518,11 +603,13 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 |:-----|:---|:-----|
 | API | `Jwt__Authority`、`Jwt__Audience` | issuer URL、audience；移除 `Jwt__SigningKey` |
 | | `Jwt__Claims__Role`、`__TenantId`、`__ConsumerId` | 選填，預設 `role`、`tenantId`、`consumerId` |
+| | `Jwt__RequireAccessTokenType` | 選填，預設 `false`：接受沒有 `typ`，或 `typ` 為 `JWT`、`at+jwt` 的權杖。IdP 確定都發 `at+jwt` 時設 `true`，只收這一種 |
 | 管理介面 | `NUXT_OIDC_ISSUER` | 與 `Jwt__Authority` 相同 |
 | | `NUXT_OIDC_CLIENT_ID`、`NUXT_OIDC_CLIENT_SECRET` | secret 放 Secret |
 | | `NUXT_OIDC_SCOPE` | 選填，預設 `openid profile`；有些 IdP 要加 API 的 scope 才會發帶 audience 的 token |
 | | `NUXT_OIDC_ROLE_CLAIM`、`_TENANT_ID_CLAIM`、`_CONSUMER_ID_CLAIM` | 選填，需與 API 的 `Jwt__Claims__*` 一致 |
 | | `NUXT_APP_ORIGIN` | 使用者看到的 origin（不含路徑與結尾斜線）。redirect URI 只由它組出 |
+| | `NUXT_OIDC_MAX_AGE_SECONDS` | 選填，預設 43200（12 小時），範圍 900–86400。見「登入時間」 |
 
 管理介面設定了 issuer 就停用貼 token 登入；缺其他必填項目時拒絕啟動。
 
@@ -598,6 +685,17 @@ docker compose --profile oidc down -v
 - 驗簽通過前的拒絕不歸屬任何金鑰、不觸發自動鎖定；改看指標 `apikeymgmt.signature.rejected`（meter `ApiKeyManagement.Signatures`，只帶 `reason`）。
 
 常見失敗原因：`SIGNATURE_INVALID` 多半是 `authority` 用了改寫後的主機名稱、`path`／`query` 被解碼或重新編碼、漏簽必簽元件、簽章用了 DER 格式、時鐘偏差；`SIGNATURE_REPLAYED` 是逾時後照原樣重送。
+
+## 資安處置：強制登出
+
+讓某個人**已經拿到的所有登入權杖**立即失效。用在帳號被盜、人員離職，或懷疑登入狀態被複製。
+
+- 在「安全事件」或「安全告警」頁，對有使用者的列按「強制登出」；也可以直接輸入識別碼（`sub`）。原因必填。需要 PlatformAdmin 或
+  SecurityAdmin。API 是 `POST /api/v1/admin/users/sign-out`，body 為 `{"subject":"…","reason":"…"}`。
+- **先在 IdP 停用帳號，再強制登出。** 只做強制登出的話，對方可以重新登入。
+- 所有副本立即生效，操作會進稽核（「平台」範圍的 `USER_SIGNED_OUT`）。可以重複執行。
+- 按下後 60 秒內重新登入的權杖仍會被拒，這是為了容許 IdP 時鐘稍快。請本人等一分鐘再登入。
+- **對系統帳號無效。** 系統帳號走 [SOP-09](sop/sop-09-credential-leak.md) B 段。
 
 ## 資安處置：暫停金鑰
 
