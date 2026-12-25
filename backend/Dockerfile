@@ -4,10 +4,11 @@
 # 版本與內容都固定（tag 給人讀，實際以 digest 為準）；SDK 與 global.json 一起調整，runtime 跟著安全性更新調整。
 # 同一個 tag 重新發佈不會自動拿到。每週的 security-scan 轉紅，或發佈修正版時，改 tag 並換上多架構的 digest：
 #   docker buildx imagetools inspect <image>:<tag>     # 取最上面的 Digest（index），不是單一平台的
-ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0.201@sha256:127d7d4d601ae26b8e04c54efb37e9ce8766931bded0ee59fcd799afd21d6850
-ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra@sha256:d423e62cc92855b5bfcd0ddde7d03d11731d5e689ec82f7e93a1756302a400a8
+# 直接寫在 FROM，不要改成 ARG：Dependabot 不保證讀得到 ARG 裡的 image，讀不到就不會提醒升版。
+FROM mcr.microsoft.com/dotnet/sdk:10.0.201@sha256:127d7d4d601ae26b8e04c54efb37e9ce8766931bded0ee59fcd799afd21d6850 AS sdk
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra@sha256:d423e62cc92855b5bfcd0ddde7d03d11731d5e689ec82f7e93a1756302a400a8 AS runtime
 
-FROM ${SDK_IMAGE} AS restore
+FROM sdk AS restore
 WORKDIR /src
 COPY global.json ./
 COPY .config/ .config/
@@ -29,14 +30,14 @@ RUN dotnet tool restore \
         --project backend/src/Infrastructure --startup-project backend/src/Host \
         --configuration Release --output /out/efbundle
 
-FROM ${RUNTIME_IMAGE} AS migrations
+FROM runtime AS migrations
 WORKDIR /app
 COPY --from=bundle /out/efbundle ./
 ENV DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/bundle DOTNET_EnableDiagnostics=0 PGGSSENCMODE=disable
 USER $APP_UID
 ENTRYPOINT ["./efbundle"]
 
-FROM ${RUNTIME_IMAGE} AS api
+FROM runtime AS api
 WORKDIR /app
 COPY --from=publish /out ./
 # 唯讀根檔案系統：關掉診斷用的 socket 檔。

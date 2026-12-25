@@ -7,6 +7,20 @@ on:
   schedule:
     - cron: "17 1 * * 1"
   workflow_dispatch:
+  # ci.yml does not build the images, so an upgrade is built and scanned here before it is merged.
+  pull_request:
+    paths:
+      - .github/workflows/security-scan.yml
+      - .config/dotnet-tools.json
+      - .dockerignore
+      - frontend/.dockerignore
+      - global.json
+      - "**/Dockerfile"
+      - "**/Directory.Packages.props"
+      - backend/Directory.Build.props
+      - "**/packages.lock.json"
+      - frontend/package.json
+      - frontend/package-lock.json
 
 permissions:
   contents: read
@@ -67,7 +81,9 @@ jobs:
 
       # What is in the image, and every known finding including the ones that do not block
       # (low, medium, no fix yet). Written before the gate so that a red run still has them.
+      # Not for pull requests: these reports are read as the state of main.
       - name: SBOM and full vulnerability list
+        if: github.event_name != 'pull_request'
         run: |
           trivy() {
             docker run --rm -v "$RUNNER_TEMP/scan:/scan:ro" -v "$RUNNER_TEMP/report:/report" \
@@ -77,6 +93,7 @@ jobs:
           trivy --scanners vuln --format table --output /report/vulnerabilities-${{ matrix.name }}.txt
 
       - name: Upload the SBOM and the list
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: image-report-${{ matrix.name }}

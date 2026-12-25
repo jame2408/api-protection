@@ -215,9 +215,9 @@
 
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
-| ASVS 15.1.2；CM-8；SSDF PS.3.2；附表十（普）獲得程序 | 元件清單（SBOM） | 符合 | — | `security-scan.yml` | 每週產出三個 image 的 CycloneDX 清單。它描述的是當時的 `main`，不是你部署的版本 |
-| ASVS 15.2.4；SSDF PW.4 | 鎖定相依套件與工具 image | 符合 | — | `packages.lock.json`、`package-lock.json`、`SDK_IMAGE`、`RUNTIME_IMAGE`、`backup.sh` | CI 與 image 建置只接受一致的鎖定檔。建置用的 base image、備份還原與弱點掃描用的 image 都固定 digest；安全更新因此要靠每週掃描提醒，再手動更新。本機開發用的 compose 沒有固定 |
-| RA-5、SI-2；附表十漏洞修復；PCI 6.3.3 | 掃描並追蹤弱點 | 部分 | — | `security-scan.yml`；SOP-12 | 每週掃描，有修補的 HIGH 以上會失敗；其餘列在清單，每月看一次。只掃 `main`，不掃實際部署的版本 |
+| ASVS 15.1.2；CM-8；SSDF PS.3.2；附表十（普）獲得程序 | 元件清單（SBOM） | 符合 | — | `security-scan.yml` | 每週從 `main` 產出三個 image 的 CycloneDX 清單。它描述的是當時的 `main`，不是你部署的版本 |
+| ASVS 15.2.4；SSDF PW.4 | 鎖定相依套件與工具 image | 符合 | — | `packages.lock.json`、`package-lock.json`、兩個 `Dockerfile`、`dependabot.yml`、`backup.sh` | CI 與 image 建置只接受一致的鎖定檔。建置用的 base image、備份還原與弱點掃描用的 image 都固定 digest；安全更新因此靠 Dependabot 開 PR 與每週掃描提醒，由人合併；備份還原與弱點掃描用的 image 不在 Dependabot 範圍，要手動更新。本機開發用的 compose 沒有固定 |
+| RA-5、SI-2；附表十漏洞修復；PCI 6.3.3 | 掃描並追蹤弱點 | 部分 | — | `security-scan.yml`；SOP-12 | 每週掃描 `main`，有修補的 HIGH 以上會失敗；其餘列在清單，每月看一次。升版 PR 合併前也掃。不掃實際部署的版本 |
 | SR-4；SSDF PS.2.1；附表十（中）軟體完整性 | image 簽章與來源證明 | 不符合 | 未排程 | — | 部署時以 digest 指定，可防止內容被換掉 |
 | 附表十（高）開發階段 | 源碼掃描 | 部分 | 未排程 | `Directory.Build.props` | 只有一般品質分析 |
 | 附表十（高）測試階段 | 滲透測試 | 無法確認 | 未排程 | ADR-039 | 做過內部攻擊測試，沒有正式報告 |

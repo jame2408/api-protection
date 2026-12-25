@@ -5,7 +5,6 @@
 對照與判定見 `docs/standards/README.md`「還差什麼」。審查留下的小項：
 - 縮短稽核期限的通知改由 `PLATFORM_SETTINGS_CHANGED` 的消費端發送：可重試，也不需要 `CancellationToken.None`。
 - 啟動檢查資料庫帳號時，`pg_has_role` 改用 `MEMBER`：抓得到 NOINHERIT 但可 `SET ROLE` 成擁有者的帳號。
-- base image 固定 digest 後安全更新不會自動進來：是否啟用 Dependabot 待使用者決定。
 - SOP-08 D 段（稽核被提前清除）尚未演練。
 
 ## 角色型模型路由與 Codex Subagent Adapter — 開放（ADR-026）

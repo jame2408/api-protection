@@ -31,7 +31,8 @@
 
 | # | 檢查 | 怎麼做 | 正常 | 異常時 |
 |:--|:--|:--|:--|:--|
-| 5 | 弱點掃描 | 版本庫 Actions 的 `Security scan`（或 `gh run list --workflow=security-scan.yml -L 1 --json createdAt,conclusion`） | `success`，**而且執行日期在 8 天內** | 失敗：下方「掃描失敗」。日期太舊：下方「排程停了」 |
+| 5 | 弱點掃描 | 版本庫 Actions 的 `Security scan`，**Branch 篩 `main`**（或 `gh run list --workflow=security-scan.yml --branch main -L 5 --json createdAt,conclusion,event`）。看最新一筆 `event` 是 `schedule` 或 `workflow_dispatch` 的；PR 也會跑這個檢查，不能當成 `main` 的結果 | `success`，**而且執行日期在 8 天內** | 失敗：下方「掃描失敗」。日期太舊：下方「排程停了」 |
+| 5a | 升版 PR | 版本庫 Pull requests 中作者是 `dependabot` 的（或 `gh pr list --author app/dependabot`）；Security 頁的 Dependabot alerts（或 `gh api 'repos/{owner}/{repo}/dependabot/alerts?state=open' --jq length`，要有版本庫管理權限） | 沒有超過兩週的 PR；弱點警示為 0。出現 `alerts are disabled`：到版本庫 Settings 的安全性頁開啟 Dependabot alerts 與 security updates | 下方「處理升版 PR」 |
 | 6 | 還原演練（自動） | `Restore drill`（`gh run list --workflow=restore-drill.yml -L 1 --json createdAt,conclusion`） | 同上 | 失敗：下方「演練失敗」。日期太舊：下方「排程停了」 |
 | 7 | 平台角色跨租戶存取 | 「安全事件」→ 類型「平台角色存取租戶資料」 | 每筆對得上一張工單或值班工作 | 詢問本人；對不上走 [SOP-09](sop-09-credential-leak.md) C 段 |
 | 7a | 管理 API 超限 | 「安全事件」→ 類型「請求遭限速」 | 沒有，或對得上已知的批次作業 | 問本人：程式寫錯就修正並依 `Retry-After` 等待；確實需要就由平台管理員調高額度；本人不知情走 [SOP-09](sop-09-credential-leak.md) C 段 |
@@ -48,7 +49,7 @@
 | 12 | 90 天未使用的金鑰 | 「金鑰」頁「未使用天數」填 90（總覽頁也有「90 天未使用」） | 每把有保留理由 | 請團隊確認，沒人認領由資安決定暫停。平台設定開啟自動暫停時，先確認沒有一季或一年才跑一次的程式 |
 | 13 | 卡住的金鑰 | 「金鑰」頁狀態「已鎖定」「已暫停」 | 每把有進行中的工單 | 查明後解鎖、恢復或撤銷 |
 | 13a | 平台設定的保存天數 | 「平台設定」 | 安全事件 185 天以上、稽核符合公司規定 | 查「稽核」平台範圍的「修改平台設定」是誰改的 |
-| 13b | 中低風險與尚無修補的弱點 | 最近一次 `Security scan` 的 artifact：`image-report-api`、`image-report-migrations`、`image-report-web` 內的 `vulnerabilities-*.txt`（`gh run download <run id> -p 'image-report-*'`）。這些不會讓掃描變紅，不看就沒有人知道。同一份 artifact 有元件清單 `sbom-*.cdx.json`；保留 90 天，要留存請另外下載 | 每項都判斷過：會不會影響我們、何時處理 | 有修補就排入下次升版；沒有修補而且會影響我們，開工單找替代做法 |
+| 13b | 中低風險與尚無修補的弱點 | `main` 最近一次 `Security scan` 的 artifact：`image-report-api`、`image-report-migrations`、`image-report-web` 內的 `vulnerabilities-*.txt`（`gh run download <run id> -p 'image-report-*'`）。這些不會讓掃描變紅，不看就沒有人知道。同一份 artifact 有元件清單 `sbom-*.cdx.json`；保留 90 天，要留存請另外下載 | 每項都判斷過：會不會影響我們、何時處理 | 有修補就排入下次升版；沒有修補而且會影響我們，開工單找替代做法 |
 | 13c | 憑證到期日 | 下方「憑證到期日」 | API 叢集內憑證與對外憑證 30 天以上，叢集內 CA 一年以上 | 叢集內的依[API 內建 HTTPS](../operations.md#api-內建-https) 更新；對外的找平台。**叢集內憑證過期會讓 Gateway 的驗證全部失敗** |
 
 ### 每季
@@ -118,10 +119,33 @@ ORDER BY k."ExpiresAt";
 
   沒送出的事件**不會自動刪除**，告警會持續到處理完。永遠送不出去的，依[死信](../operations.md#發佈端outboxmessages-資料表)最後一段：先匯出留存、記錄稽核缺了哪一筆，再以擁有者帳號刪除。
 
+### 處理升版 PR
+
+由開發團隊處理。Dependabot 每週一開 PR：後端套件、前端套件的小版本各合成一個，大版本各自一個；GitHub Actions 全部一個；.NET SDK 與 image 一個；Node image 一個。有已知弱點的隨時會開。**它不會自動合併，沒有人處理就等於沒有更新。**
+
+1. 看檢查結果。`CI` 要通過；改到套件或 image 的 PR，`Security scan` 也要通過（它會實際建置三個 image 並掃描）。
+2. 全部通過：看過更新說明，沒有破壞性變更就合併。大版本先讀升級指引，並在本機跑過 `scripts/ci-checks.sh full`。
+3. 沒通過：
+   - 只有 `Security scan` 失敗：先看 `main` 最近一次是否也因同一個弱點失敗。是的話問題不在這個 PR，先做「掃描失敗」，修好後在 PR 留言 `@dependabot rebase`。
+   - 出現 `.NET SDK image differs from global.json`：PR 只升了其中一邊，在同一個 PR 把另一邊改成相同版本（列出的 `Dockerfile` 或 `global.json`）。改 `backend/Dockerfile` 時 tag 與 digest 要一起換，見 [Image](../operations.md#image)。
+   - 出現 `NU1004`（鎖定檔對不上）：在該分支執行 `dotnet restore backend/ApiKeyManagement.slnx --force-evaluate`，提交 `packages.lock.json`。
+   - 測試失敗：開工單修正，或在 PR 寫明原因後關閉。
+4. 合併後依 [SOP-10](sop-10-upgrade-and-rollback.md) 部署。
+
+期限：有弱點的照下方「掃描失敗」步驟 2；其餘兩週。
+
+這些 Dependabot 不會提醒，要自己處理：
+
+- MassTransit 9 以上、FluentAssertions 8 以上：改為商業授權，刻意擋掉，**連安全更新也擋**。弱點警示仍會出現，屆時由負責人決定。
+- .NET 與 Node 的大版本：牽涉的檔案多，另外排程。
+- 前端 image 換 Alpine 版本：tag 的 `-alpine3.25` 不會自動換，上游停止發佈這個組合後也不會通知。每季看一次有沒有新的 Alpine 版本。
+- 備份還原腳本、弱點掃描工具、`verify-local.sh` 與本機 compose 用的 image。
+- `samples/`、`perf/` 自己的套件：只有出現已知弱點時才會開 PR。
+
 ### 掃描失敗
 
 1. 打開失敗的執行紀錄，記下套件或 image 名稱與弱點編號。
-2. 開工單給開發團隊：套件升版，或更新 base image（tag 與 digest 要一起改，見 [Image](../operations.md#image)）。期限：`CRITICAL` 由資安決定，最長 7 天；`HIGH` 最長 30 天。
+2. 開工單給開發團隊：先找有沒有對應的 Dependabot PR；沒有就自行升版套件，或更新 base image（tag 與 digest 要一起改，見 [Image](../operations.md#image)）。期限：`CRITICAL` 由資安決定，最長 7 天；`HIGH` 最長 30 天。
 3. 修好合併後，在 Actions 手動執行 `Security scan`（`gh workflow run security-scan.yml`）。成功：`success`。然後依 [SOP-10](sop-10-upgrade-and-rollback.md) 部署。
 
 ### 排程停了

@@ -1,0 +1,123 @@
+# Weekly upgrade pull requests. Nothing is merged automatically; how to handle them:
+# docs/sop/sop-12-routine-maintenance.md.
+# Under `ignore`, `versions` also blocks security updates; `update-types` does not.
+version: 2
+
+multi-ecosystem-groups:
+  # global.json and the SDK images must name the same SDK (scripts/source-lint.sh), so they change in one
+  # pull request.
+  dotnet-platform:
+    commit-message:
+      prefix: build
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Taipei
+
+updates:
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    multi-ecosystem-group: dotnet-platform
+    patterns: ["*"]
+    # Shorter than elsewhere: .NET ships on Tuesdays, and the images below come from a registry without
+    # release dates, where no cooldown applies. With 7 days the two would split over two weeks.
+    cooldown:
+      default-days: 3
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directories: [/backend, /perf/tool, /perf/diag]
+    multi-ecosystem-group: dotnet-platform
+    patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Taipei
+    commit-message:
+      prefix: build
+    cooldown:
+      default-days: 7
+    ignore:
+      # A new Node major also changes .nvmrc and package.json.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: nuget
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Taipei
+    commit-message:
+      prefix: build
+    cooldown:
+      default-days: 7
+    groups:
+      nuget-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Not open source from these versions on (Directory.Packages.props, ADR-032).
+      - dependency-name: MassTransit*
+        versions: [">= 9"]
+      - dependency-name: FluentAssertions
+        versions: [">= 8"]
+      # These majors move together with the .NET major.
+      - dependency-name: Microsoft.AspNetCore.*
+        update-types: ["version-update:semver-major"]
+      - dependency-name: Microsoft.EntityFrameworkCore*
+        update-types: ["version-update:semver-major"]
+      - dependency-name: Microsoft.Extensions.*
+        update-types: ["version-update:semver-major"]
+      - dependency-name: Microsoft.Bcl.*
+        update-types: ["version-update:semver-major"]
+      - dependency-name: Microsoft.OpenApi
+        update-types: ["version-update:semver-major"]
+      - dependency-name: Npgsql.EntityFrameworkCore.PostgreSQL
+        update-types: ["version-update:semver-major"]
+      - dependency-name: dotnet-ef
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Taipei
+    commit-message:
+      prefix: build
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Follows the Node major in .nvmrc.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Taipei
+    commit-message:
+      prefix: build
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

@@ -28,12 +28,13 @@ docker build -t <registry>/apikeymgmt/web:<版本> frontend
 `/api/health`）。
 
 base image 的版本與 digest 都固定在各 Dockerfile。**固定 digest 之後，安全更新不會自動進來**：同一個 tag 重新發佈了修正，重建也拿不到。
+Dependabot（`.github/dependabot.yml`）每週一檢查 base image、.NET SDK、套件與 GitHub Actions，有新版就開 PR；**不會自動合併**，處理方式見 [SOP-12](sop/sop-12-routine-maintenance.md#處理升版-pr)。同一個 tag 只換了 digest 時不保證會開 PR，仍以每週掃描為準。
 `.github/workflows/security-scan.yml` 每週檢查套件與三個 image 的已知弱點，失敗時升級對應的套件或 base image，所以那個結果一定要有人看（[SOP-12](sop/sop-12-routine-maintenance.md) 第 5 項）。
 
-更新 base image：
+手動更新 base image（等不及 Dependabot，或要換大版本時）：
 
 1. 選好新的 tag，查它的 digest：`docker buildx imagetools inspect <image>:<tag>`，取**最上面**的 `Digest`（多架構的索引），不是下面單一平台的。
-2. tag 與 digest 一起改。後端在 `backend/Dockerfile` 的 `SDK_IMAGE`、`RUNTIME_IMAGE`，SDK 要和 `global.json` 一致；前端在 `frontend/Dockerfile`，
+2. tag 與 digest 一起改。後端在 `backend/Dockerfile` 最前面的兩個 `FROM`，SDK 要和 `global.json`、`perf/*/Dockerfile` 一致（不一致時 `scripts/ci-checks.sh` 會失敗）；前端在 `frontend/Dockerfile`，
    **兩個 `FROM` 都要換**，並和 `.nvmrc` 一致。只改 tag 沒有作用，實際以 digest 為準。
 3. 重新建置三個 image，手動執行一次 `Security scan` 確認轉綠，再依 [SOP-10](sop/sop-10-upgrade-and-rollback.md) 部署。
 

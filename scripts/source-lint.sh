@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # source-lint.sh — cheap, mechanically-checkable bans that reflection / NetArchTest /
 # the compiler cannot see on their own: C# syntax living in method bodies (constructor
-# calls, parameter names) rather than the type graph, plus two repo-hygiene checks
-# (MSBuild XML validity, this repo's scripts staying bash-3.2 compatible). Part of the
+# calls, parameter names) rather than the type graph, plus repo-hygiene checks (e.g. MSBuild
+# XML validity, scripts staying bash-3.2 compatible, one .NET SDK version). Part of the
 # ci-checks.sh gate (runs in both fast and full modes).
 set -euo pipefail
 
@@ -114,6 +114,17 @@ done < <(git -C "$REPO_ROOT" ls-files '*.editorconfig')
 if [[ -n "$bad_generated" ]]; then
     echo "[source-lint] 'generated_code = true' outside a Migrations section — whole-file analyzer exemption is reserved for tool artifacts, never hand-written files:" >&2
     echo "$bad_generated" | sed 's/^/  /' >&2
+    status=1
+fi
+
+# Rule (docs/operations.md「Image」): the SDK images and global.json name the same SDK. A newer image in the
+# same feature band still builds, so nothing else notices the difference.
+sdk_version=$(sed -nE 's/.*"version": *"([^"]+)".*/\1/p' "$REPO_ROOT/global.json")
+bad_sdk=$(git -C "$REPO_ROOT" grep -nE '^FROM .*dotnet/sdk:' -- '*Dockerfile' \
+    | grep -vF "dotnet/sdk:${sdk_version}@" | grep -vE "dotnet/sdk:${sdk_version//./\\.}( |$)" || true)
+if [[ -z "$sdk_version" || -n "$bad_sdk" ]]; then
+    echo "[source-lint] .NET SDK image differs from global.json (${sdk_version:-version not found}):" >&2
+    echo "$bad_sdk" | sed 's/^/  /' >&2
     status=1
 fi
 
