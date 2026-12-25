@@ -24,7 +24,7 @@
 
    | 通知（`subject`） | `data.recipientRole` | 收件人 | 代理人 |
    |:------------------|:---------------------|:-------|:-------|
-   | `安全事件告警：…`（四種） | `SecurityAdmin` | | |
+   | `安全事件告警：…`（五種） | `SecurityAdmin` | | |
    | `API key leaked` | `SecurityAdmin` 與 `Consumer` 各一則 | | |
    | ⚠ `Leaked key needs manual handling` | `SecurityAdmin` | | |
    | ⚠ `Rotating key was not locked`、`Automatic key lock failed` | `SecurityAdmin` | | |
@@ -77,13 +77,13 @@
 
    成功：`result` 不是空陣列，且 `job` 是 `apikeymgmt-api`。空的：看 API 日誌與 Prometheus 是否收得到；接收端連不上不影響服務，所以不會有其他徵兆。
 
-6. **匯入告警規則。** 規則檔是 `deploy/monitoring/prometheus-rules.yaml`，共七條。
+6. **匯入告警規則。** 規則檔是 `deploy/monitoring/prometheus-rules.yaml`。
 
    ```bash
    promtool check rules deploy/monitoring/prometheus-rules.yaml
    ```
 
-   成功：`SUCCESS: 7 rules found`。把檔案加入 Prometheus 的 `rule_files` 並重新載入。成功：Prometheus 的 Alerts 頁列出七條 `ApiKeyMgmt…`，狀態 `inactive`。`ApiKeyMgmtMetricsMissing` 是 `firing` 代表步驟 4、5 沒完成。
+   成功：`SUCCESS: <數量> rules found`。把檔案加入 Prometheus 的 `rule_files` 並重新載入。成功：Prometheus 的 Alerts 頁列出同樣數量的 `ApiKeyMgmt…`，狀態 `inactive`。`ApiKeyMgmtMetricsMissing` 是 `firing` 代表步驟 4、5 沒完成。
 
 7. **設定 Alertmanager 路由。** 由監控系統管理者把 `severity="critical"` 與 `severity="warning"` 送到步驟 1 的收件人，然後送一則測試告警：
 
@@ -113,7 +113,7 @@
 - [ ] 步驟 1 的表每列都有收件人與代理人。
 - [ ] 資安通知實際收到。
 - [ ] Alertmanager 測試告警實際收到。
-- [ ] 七條規則已載入，`ApiKeyMgmtMetricsMissing` 不是 `firing`。
+- [ ] 規則檔的每一條都已載入，`ApiKeyMgmtMetricsMissing` 不是 `firing`。
 - [ ] 通知失敗的告警測過（或資安負責人簽核不測）。
 - [ ] 測試告警已結案。
 
