@@ -71,6 +71,12 @@ public static class TestTokenFactory
         string sub = "monitoring-service", string? name = null) =>
         CreateToken(sub, role: "System", tenantId: null, consumerId: null, name);
 
+    /// <summary>A person's token that also carries a machine role, as only a careless issuer would sign.</summary>
+    public static string CreateMixedRoleToken(string machineRole)
+        => CreateToken(
+            "mixed-roles", role: new[] { "TenantAdmin", machineRole }, tenantId: "tenant-1", consumerId: null,
+            name: Guid.NewGuid().ToString());
+
     /// <summary>The caller <paramref name="url"/> accepts: an internal endpoint's machine role, else PlatformAdmin.</summary>
     public static string CreateTokenFor(string url) => url switch
     {
@@ -95,7 +101,7 @@ public static class TestTokenFactory
                 SecurityAlgorithms.HmacSha256));
 
     private static string CreateToken(
-        string sub, string role, string? tenantId, string? consumerId, string? name,
+        string sub, object role, string? tenantId, string? consumerId, string? name,
         DateTime? expires = null, SigningCredentials? credentials = null)
     {
         var claims = new Dictionary<string, object>

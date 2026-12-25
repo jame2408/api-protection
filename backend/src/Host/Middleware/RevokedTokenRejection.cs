@@ -28,12 +28,25 @@ public sealed class RevokedTokenRejection(ISecurityEventRecorder events) : IMidd
     }
 
     // 只有人會登出：系統帳號（含 validate-key 熱路徑）不多任何查詢。不限速的端點只給系統帳號，人的權杖
-    // 打上去由角色擋下，不能讓它在那裡不受限地查資料庫。
+    // 打上去由角色擋下，不能讓它在那裡不受限地查資料庫；兼有系統角色的擋不下，所以要查。
     private static bool MayBeSignedOut(HttpContext context)
-        => context.GetEndpoint() is RouteEndpoint endpoint
-           && endpoint.Metadata.GetMetadata<RateLimitMetadata>()?.Class != RateLimitClass.Exempt
-           && context.User.Identities.Any(identity => identity.FindAll(identity.RoleClaimType)
-               .Any(role => !MachineRoles.All.Contains(role.Value)));
+    {
+        if (context.GetEndpoint() is not RouteEndpoint endpoint)
+            return false;
+
+        var person = false;
+        var machine = false;
+        foreach (var role in context.User.FindAll("role"))
+        {
+            if (MachineRoles.All.Contains(role.Value))
+                machine = true;
+            else
+                person = true;
+        }
+
+        return person
+               && (machine || endpoint.Metadata.GetMetadata<RateLimitMetadata>()?.Class != RateLimitClass.Exempt);
+    }
 
     private static async Task<bool> IsRevokedAsync(HttpContext context)
     {

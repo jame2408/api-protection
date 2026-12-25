@@ -13,7 +13,7 @@ export type LoginFailure = 'state' | 'expired' | 'idp' | 'role' | 'size' | 'reje
 export type TokenRefusal = 'INVALID_TOKEN' | 'TOKEN_REVOKED'
 
 /** API 回 401 的原因。讀不到本文仍然是拒絕，不丟例外。 */
-async function refusal(response: Response): Promise<TokenRefusal> {
+export async function refusal(response: Response): Promise<TokenRefusal> {
   const body = await response.json().catch(() => null) as { errorCode?: unknown } | null
   return body?.errorCode === 'TOKEN_REVOKED' ? 'TOKEN_REVOKED' : 'INVALID_TOKEN'
 }

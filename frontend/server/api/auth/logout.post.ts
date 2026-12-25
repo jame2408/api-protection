@@ -1,10 +1,10 @@
 import { prepareLogout } from '../../utils/oidc'
 import { oidcEnabled } from '../../utils/oidc-config'
 import { revokeToken } from '../../utils/revoke'
-import { endSession, readSession } from '../../utils/session'
+import { endSession, storedSession } from '../../utils/session'
 
 export default defineEventHandler(async (event) => {
-  const session = await readSession(event)
+  const session = await storedSession(event)
   // 不論作廢結果如何都完成登出；沒確認到時讓介面提示使用者。
   const result = !session || await revokeToken(event, session.token)
     ? { ok: true }

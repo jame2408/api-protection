@@ -1,6 +1,6 @@
 // 登出時請 API 作廢權杖（DELETE /api/v1/console/sessions）：只清 cookie 擋不住已被複製走的那一份。
 import type { H3Event } from 'h3'
-import { CONSOLE_SESSIONS_PATH } from './login-record'
+import { CONSOLE_SESSIONS_PATH, refusal } from './login-record'
 import { callUpstream } from './upstream'
 
 // 使用者在等登出完成。
@@ -17,9 +17,10 @@ export async function revokeToken(event: H3Event, token: string): Promise<boolea
         token,
         signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
       })
-      // 401：已作廢或到期。狀態碼到手就算數，本文讀不讀得完不影響。
-      response.body?.cancel().catch(() => {})
-      if (response.status === 204 || response.status === 401) return true
+      if (response.status === 204) return true
+      // 只有明說已作廢的 401 才算：別的 401 可能只是這個副本暫時驗不過，權杖在別處仍有效。
+      if (response.status === 401 && await refusal(response) === 'TOKEN_REVOKED') return true
+      if (!response.bodyUsed) response.body?.cancel().catch(() => {})
       failure = String(response.status)
     }
     catch {

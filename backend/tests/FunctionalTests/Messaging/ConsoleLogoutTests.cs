@@ -168,6 +168,24 @@ public sealed partial class ConsoleLogoutTests(MessagingFixture fixture)
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    // 對稱金鑰模式不限制角色數：混有系統角色的權杖登出後，也不能再打只給系統帳號的端點。
+    [Theory]
+    [InlineData("LeakReporter", "/internal/security/leaked-keys")]
+    [InlineData("KeyLocker", "/internal/keys/11111111-1111-1111-1111-111111111111/lock")]
+    [InlineData("KeyValidator", "/api/internal/v1/validate-key")]
+    public async Task ATokenThatIsAlsoAMachines_IsRefusedThereToo(string machineRole, string url)
+    {
+        using var client = fixture.Factory.CreateClient();
+        var token = TestTokenFactory.CreateMixedRoleToken(machineRole);
+        using (var before = await SendAsync(client, HttpMethod.Post, url, token))
+            before.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized).And.NotBe(HttpStatusCode.Forbidden);
+
+        await LogoutAsync(client, token);
+
+        using var response = await SendAsync(client, HttpMethod.Post, url, token);
+        await ShouldBeRevokedAsync(response);
+    }
+
     [Fact]
     public async Task LogoutAndLaterUse_AreRecorded_WithoutRaisingTheForgeryAlert()
     {
@@ -258,9 +276,13 @@ public sealed partial class ConsoleLogoutTests(MessagingFixture fixture)
         var claims = idp.Claims();
         claims["exp"] = expiry.ToUnixTimeSeconds();
         var token = idp.Sign(claims);
-        host.Services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
-            .Get(JwtBearerDefaults.AuthenticationScheme).TokenValidationParameters.ClockSkew
-            .Should().BeLessThanOrEqualTo(TimeSpan.FromMinutes(5), "the cleanup counts on it");
+        foreach (var mode in new[] { host.Services, fixture.Factory.Services })
+        {
+            mode.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>()
+                .Get(JwtBearerDefaults.AuthenticationScheme).TokenValidationParameters.ClockSkew
+                .Should().BeLessThanOrEqualTo(TimeSpan.FromMinutes(5), "the cleanup counts on it");
+        }
+
         await LogoutAsync(client, token);
         await using var scope = host.Services.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<RevokedTokenStore>();

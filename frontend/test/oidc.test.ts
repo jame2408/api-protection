@@ -575,12 +575,38 @@ describe('登出作廢權杖', () => {
     })
   })
 
-  it('401 代表已不能用，視為成功且不重試', async () => {
-    const { client } = await signIn.token()
-    idp.state.revokeStatuses.push(401)
+  it('權杖先前已作廢，視為成功且不重試', async () => {
+    const { client, token } = await signIn.token()
+    idp.state.revoked.add(token)
 
     expect(await logout(client)).toEqual({ ok: true })
-    expect(idp.state.revocations).toHaveLength(1)
+  })
+
+  // 例如 IdP 剛換金鑰而這個副本還沒更新：權杖在別的副本仍然有效。
+  it('其他原因的 401 不算作廢：重試一次，仍不行就提示', async () => {
+    const { client, token } = await signIn.token()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    idp.state.revokeStatuses.push(401, 401)
+
+    expect(await logout(client)).toEqual({ ok: true, revoked: false })
+    expect(idp.state.revocations).toEqual([token, token])
+    expect(warn.mock.calls).toEqual([['[logout] revoke failed: 401']])
+    expect(client.jar.size).toBe(0)
+  })
+
+  it('本機時鐘認為剛到期的權杖也送去作廢：API 有容許值，可能還接受它', async () => {
+    config.oidc.issuer = ''
+    const client = browser()
+    const token = fakeToken({ exp: Math.floor(Date.now() / 1000) + 30 })
+    expect((await paste(client, token)).status).toBe(200)
+    vi.useFakeTimers({ now: Date.now() + 40_000, toFake: ['Date'] })
+    try {
+      expect(await logout(client)).toEqual({ ok: true })
+    }
+    finally {
+      vi.useRealTimers()
+    }
+    expect(idp.state.revocations).toEqual([token])
   })
 
   it('第一次失敗、重試成功時不提示', async () => {

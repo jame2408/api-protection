@@ -160,7 +160,8 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    1. 請 Gateway 團隊移除 Gateway Pod template 的 label `apikeymgmt/api-client` 並重新部署。
    2. 更新 `apikeymgmt-api` 與 `apikeymgmt-migration` 兩個 Secret 的 `ConnectionStrings__Default` 指向新資料庫（改單一鍵的做法見 [SOP-05](sop-05-secrets-and-pepper.md)）。主機沒換時不必改，資料庫名稱仍是 `apikeymgmt`。
    3. 目前程式版本的 migration（資料庫結構更新）比步驟 4 印出的 `last migration` 新時，先照[部署順序](../operations.md#部署順序)跑 migration Job。
-   4. 啟動 API：
+   4. **看時間。** 備份之後才登出的權杖，到期前會重新可用。距步驟 1 停止 API 已滿「權杖效期＋5 分鐘」就繼續；效期看 IdP 的實際設定，用對稱金鑰簽發的取簽發過的最長效期。未滿時由資安負責人二選一並寫進紀錄：等到滿，或先啟動並接受這段風險（金鑰驗證早點恢復）。
+   5. 啟動 API：
 
       ```bash
       kubectl -n apikeymgmt scale deployment/apikeymgmt-api --replicas=<原副本數>
@@ -170,7 +171,7 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
 7. **用 canary 金鑰確認。** 照 [SOP-01](sop-01-first-deployment.md) 步驟 15 開 port-forward、步驟 18 呼叫（`requestedScope` 是 `ops:canary`）。成功：`"valid":true`。回 `KEY_NOT_FOUND` 代表 pepper 不對：**停在這裡**，換回正確的 pepper 再驗。
 8. **補做標示 `1 開放流量前必須補做` 的項目。** 在管理介面逐筆撤銷、暫停金鑰、暫停租戶、停用 scope、收回授權。當時由系統鎖定的金鑰不能手動鎖定，改用「暫停」。成功：抽一把備份後才撤銷的金鑰，確認狀態是「已撤銷」。
 9. **清除 Gateway 快取**（Gateway 團隊執行）。
-10. **恢復流量。** 距步驟 1 停止 API 至少 6 分鐘後（讓停機前的請求簽章全部過期），請 Gateway 團隊加回 label。成功：Gateway 的驗證呼叫回 200。管理介面要滿一個權杖效期（通常 15 到 30 分鐘）後才開放給所有人：備份之後才登出的權杖，到期前會重新可用。
+10. **恢復流量。** 距步驟 1 停止 API 至少 6 分鐘後（讓停機前的請求簽章全部過期），請 Gateway 團隊加回 label。成功：Gateway 的驗證呼叫回 200。
 11. **補做其餘項目**：`2 盡快補做`（設定與規則變更）；`3 新金鑰已不存在，通知使用方重新申請`。
 12. **立刻做一次新備份**（A 段步驟 4），並確認排程設定檔的 `PGHOST` 與 `PGDATABASE` 都指向新資料庫。指到舊資料庫時備份仍會顯示 `OK`，但備的是停住的舊資料。
 13. **處理舊資料庫。** 補做全部完成並覆核後，由資安負責人決定保留多久再刪除。

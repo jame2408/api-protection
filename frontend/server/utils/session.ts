@@ -33,14 +33,18 @@ export async function endSession(event: H3Event): Promise<void> {
   clearSealed(event, cookie(MAX_SESSION_SECONDS))
 }
 
+/** cookie 內的工作階段，不看是否到期；只給登出用：API 有時鐘容許值，本站認為剛到期的權杖它可能還接受。 */
+export async function storedSession(event: H3Event): Promise<AdminSession | null> {
+  const session = await readSealed(event, cookie(MAX_SESSION_SECONDS)) as Partial<AdminSession> | null
+  return session?.token && session.user ? session as AdminSession : null
+}
+
 /** 沒有有效工作階段回 null；讀取不會發新 cookie。 */
 export async function readSession(event: H3Event): Promise<AdminSession | null> {
   if (!hasCookie(event, cookie(MAX_SESSION_SECONDS))) return null
 
-  const session = await readSealed(event, cookie(MAX_SESSION_SECONDS)) as Partial<AdminSession> | null
-  if (session?.token && session.user && session.user.exp > Date.now() / 1000) {
-    return session as AdminSession
-  }
+  const session = await storedSession(event)
+  if (session && session.user.exp > Date.now() / 1000) return session
   // 竄改或過期的 cookie 視同未登入。
   await endSession(event)
   return null
