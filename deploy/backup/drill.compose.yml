@@ -3,7 +3,8 @@ name: apikeymgmt-drill
 
 services:
   postgres:
-    image: postgres:17-alpine
+    # 容器內有擁有者密碼與整個資料庫：固定 digest（多架構 index）。升版時與手冊、SOP 的指令一起改。
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     # 複製再設執行權限：直接掛載的檔案在 macOS 的 Docker 上不能執行。
     entrypoint: ["sh", "-c", "install -m 755 /init/postgres-init.sh /docker-entrypoint-initdb.d/init.sh && exec docker-entrypoint.sh postgres"]
     environment:

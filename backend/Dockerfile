@@ -10,6 +10,8 @@ WORKDIR /src
 COPY global.json ./
 COPY .config/ .config/
 COPY backend/ backend/
+# 套件以版本庫的 packages.lock.json 為準，對不上就停止建置；後面各階段的隱含 restore 也一樣。
+ENV RestoreLockedMode=true
 RUN dotnet restore backend/src/Host/ApiKeyManagement.Api.csproj
 
 FROM restore AS publish

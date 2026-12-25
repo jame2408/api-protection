@@ -26,6 +26,7 @@ public static class MessagingModule
         params Action<IBusRegistrationConfigurator>[] consumerRegistrations)
     {
         services.AddScoped<OutboxRelay>();
+        services.AddSingleton<OutboxStatistics>();
         services.AddMassTransit(bus =>
         {
             bus.DisableUsageTelemetry();

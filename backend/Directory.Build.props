@@ -19,6 +19,14 @@
          caught by the compiler instead of resting on AI review attention. -->
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
+
+    <!-- 間接相依也固定版本與內容雜湊。CI、gate 與 image 建置用 locked mode：鎖定檔與專案對不上就失敗；
+         改了套件後對 solution 執行 dotnet restore 並加上 force-evaluate 選項更新。 -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- image 依架構 publish，參照到的專案也會帶 RID 還原；鎖定檔要先列出，locked mode 才過得了。 -->
+    <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
+    <!-- 沒有指定 RID 時不下載各架構的 runtime pack（每個約 200 MB）；publish 指定 RID 時照常下載。 -->
+    <EnableRuntimePackDownload Condition="'$(RuntimeIdentifier)' == ''">false</EnableRuntimePackDownload>
   </PropertyGroup>
 
 </Project>

@@ -1858,6 +1858,7 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 | `SIGNATURE_REJECTED` | `malformed`、`authority_not_allowed`、`unknown_key`、`outside_window`、`bad_signature` | 簽章驗過前的拒絕，不帶 `keyId` |
 | `CONSOLE_LOGIN_SUCCEEDED` | — | §3.8.2 |
 | `CONSOLE_LOGOUT` | — | §3.8.3 |
+| `AUDIT_ACCESSED` | `audit`、`export`、`security_events` | 成功讀取審計日誌（§3.5.1）、取得匯出檔（§3.5.3，只查進度不記）、讀取安全事件。帶 `subject`；讀的是別的租戶時帶 `targetTenantId`。不計入任何告警 |
 | `RATE_LIMITED` | `user`、`heavy`、`anonymous` | 429（§2.8）。帶 `sourceIp`（`anonymous` 的 IPv6 為所屬 /64 的起始位址）、已驗證的 `subject`、`route`（對不到端點時為空） |
 
 同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。每個副本每分鐘每種 `type` 最多 500 個不同組合（已識別金鑰或已驗證使用者的事件另計 500），其餘併入 `reason`＝`overflow`、來源欄位為空的一列。`route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。保留天數由平台設定 `securityEventRetentionDays` 決定（預設 185）。

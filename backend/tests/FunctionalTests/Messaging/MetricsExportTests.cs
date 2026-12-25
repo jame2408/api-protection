@@ -23,6 +23,7 @@ public class MetricsExportTests(MessagingFixture fixture)
     [
         "apikeymgmt.validation.shed", "apikeymgmt.security_events.dropped", "apikeymgmt.notifications.failed",
         "http.server.request.duration", "db.client.", "dotnet.gc.", "apikeymgmt.auth.legacy_system_role",
+        "apikeymgmt.outbox.oldest_unsent_age", "apikeymgmt.outbox.abandoned",
     ];
 
     [Fact]

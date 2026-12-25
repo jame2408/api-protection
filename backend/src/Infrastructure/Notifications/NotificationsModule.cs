@@ -24,7 +24,9 @@ public static class NotificationsModule
 
         // 內建的 HTTP 日誌會記下完整網址，而 webhook 網址常內含權杖。
         services.AddHttpClient(nameof(WebhookNotificationSender), client => client.Timeout = WebhookTimeout)
-            .RemoveAllLoggers();
+            .RemoveAllLoggers()
+            // 跟著轉址會把 POST 變成 GET，對方回 2xx 就誤以為通知到了；3xx 一律算失敗。
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
         return services.AddSingleton<INotificationSender>(sp => new WebhookNotificationSender(
             sp.GetRequiredService<IHttpClientFactory>(),
