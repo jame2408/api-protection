@@ -6,7 +6,7 @@
 |:-----|:-----|
 | 負責人 | 資安（保管）、平台維運（執行） |
 | 何時做 | 首次部署；每季核對；機密疑似外洩；有權讀取機密的人員離職或調職；依[密碼學與金鑰清冊](../standards/cryptography.md#金鑰與機密)的週期更換 |
-| 需要的權限 | 機密管理工具；`apikeymgmt` namespace 的 Secret 讀寫；要換的服務（資料庫、Redis、RabbitMQ、IdP）的管理權限 |
+| 需要的權限 | 機密管理工具；`apikeymgmt` namespace 的 Secret 讀寫，更換 pepper 時另需重啟 Deployment、建立與刪除 Pod、port-forward；要換的服務（資料庫、Redis、RabbitMQ、IdP）的管理權限 |
 | 需要誰配合 | IdP 管理員、資料庫管理者 |
 
 **pepper**（`ApiKeyHashing__Pepper`）是系統保存金鑰雜湊時混入的秘密值。它遺失，或沒有照「更換 pepper」就改掉，**所有已發出的 Bearer 金鑰立刻全部驗證失敗**。簽章金鑰不受影響。背景見[機密](../operations.md#機密)。
@@ -57,6 +57,7 @@
 - [ ] 沒有另一次更換正在進行：管理介面「平台設定」→「Pepper 更換進度」顯示「目前沒有在更換」。系統只能同時接受兩個。
 - [ ] 依「核對副本」確認三個指紋相同。
 - [ ] 已通知所有租戶管理員，並約定完成期限。
+- [ ] 確認這個 Secret 由誰寫入。由 GitOps 或外部機密工具同步時，要在那個工具裡設定兩個值；只改叢集會在下次同步時被蓋回去，腳本不一定偵測得到。
 
 1. **產生新的 pepper** 並完成雙重保存，照「產生 pepper」步驟 1 至 3。**舊的副本留著，不要覆蓋。**
 2. **同時設定新舊兩個，驗證後才重啟。** 用版本庫裡的 [`rotate-pepper.sh`](../../deploy/k8s/rotate-pepper.sh)，在版本庫根目錄執行。它會自己核對兩個值，寫入後先起一個**不收流量**的 Pod，確認舊的 canary 金鑰仍可用，才重啟正式的 Pod。重啟之前任何一步不對都會中止，並把 Secret 改回原狀。工作機需要 `kubectl`、`openssl`、`curl`、`python3`。
@@ -69,7 +70,7 @@
 
    腳本依序詢問新的 pepper、canary 金鑰與權杖，貼上時畫面不顯示；這些值不會出現在任何指令的參數上。
 
-   **執行期間，請大家不要建立或輪替金鑰**：還沒重啟的副本不認得用新 pepper 建立的金鑰。檢查用的 Pod 會多用一份資料庫連線，和滾動更新時一樣。
+   **執行期間，請大家不要建立或輪替金鑰**：還沒重啟的副本不認得用新 pepper 建立的金鑰。檢查用的 Pod 會多用一份資料庫連線，和滾動更新時一樣。它不在 API 的 NetworkPolicy 保護範圍內，存在的幾分鐘裡叢集內其他 Pod 連得到它（仍需有效權杖），腳本結束時會刪掉。
 
    成功：最後印出 `完成。`。再用舊的 canary 金鑰依 SOP-01 步驟 18 驗一次，仍是 `"valid":true`。
 
@@ -77,7 +78,7 @@
    |:-----|:-----|
    | `中止：…`，沒有提到改回 | 還沒有寫入任何東西。依訊息修正後重新執行 |
    | `已把 Secret 改回只有舊的 pepper` | 服務沒有受影響。依前面的 `中止` 訊息查原因，再重新執行 |
-   | `改回 Secret 失敗！` | **在改回之前不要重啟任何 API Pod。** 依「更新單一 Secret 鍵」把 `ApiKeyHashing__Pepper` 改回舊的值，但先不要做其中的重啟，核對指紋後再往下 |
+   | `改回 Secret 失敗！` | 現在 Secret 裡新舊兩個值都在，服務沒有受影響。**先不要重啟任何 API Pod，也不要只改其中一個鍵**（兩個鍵變成相同的值時，API 會拒絕啟動）。查明 kubectl 連不上的原因後，直接重新執行腳本：它會核對兩個指紋，接著驗證並完成更換。要放棄更換時，改用本節最後「中途要停下來」 |
    | `這個 Secret 由外部工具管理` | 到該工具設定兩個鍵：`Pepper` 放新的、`PreviousPepper` 放舊的。同步後再執行一次，它會接著驗證。這種情況驗證失敗時不會自動改回，要到工具裡改回來 |
    | `重啟沒有完成` | 兩個值都在，新舊金鑰都能用。**不要改 Secret**，查明新 Pod 起不來的原因後再重啟 |
 
@@ -111,8 +112,8 @@
 CUR=$(kubectl -n apikeymgmt get secret apikeymgmt-api -o jsonpath='{.data.ApiKeyHashing__Pepper}')
 PREV=$(kubectl -n apikeymgmt get secret apikeymgmt-api -o jsonpath='{.data.ApiKeyHashing__PreviousPepper}')
 if [ -n "$CUR" ] && [ -n "$PREV" ]; then
-  kubectl -n apikeymgmt patch secret apikeymgmt-api --type merge \
-    -p "{\"data\":{\"ApiKeyHashing__Pepper\":\"$PREV\",\"ApiKeyHashing__PreviousPepper\":\"$CUR\"}}" &&
+  printf '{"data":{"ApiKeyHashing__Pepper":"%s","ApiKeyHashing__PreviousPepper":"%s"}}' "$PREV" "$CUR" |
+    kubectl -n apikeymgmt patch secret apikeymgmt-api --type merge --patch-file /dev/stdin &&
   kubectl -n apikeymgmt rollout restart deployment/apikeymgmt-api
 else
   echo "少了一個值，沒有更動"
