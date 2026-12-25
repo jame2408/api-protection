@@ -1151,15 +1151,16 @@ flowchart TD
 
 **日誌保留策略：**
 
-- 熱資料（近 90 天）：保存在主資料庫，支援快速查詢。
-- 冷資料（90 天以上）：歸檔至冷儲存，保留至少 1 年（或依合規要求調整）。
+- 稽核：全部保存在主資料庫，沒有冷熱分層。已裁決保存期限可設定（預設 3 年、最短 1 年），到期整批刪除；**尚未實作，目前永久保存**。
+- 安全事件：依平台設定，到期自動刪除。
+- 各資料表的個資與期限見 `docs/standards/personal-data.md`。
 
-**合規對照：**
+**合規對照**（逐條判定與差距見 `docs/standards/README.md`）：
 
 | 規範 | 相關要求 | 系統對應 |
 |:---|:---|:---|
 | PCI-DSS | 金鑰儲存加密、存取控制、審計追蹤 | KeyHash、Scope、AuditEntry |
-| GDPR | 資料最小化、可刪除性 | 金鑰僅存雜湊，不存個人資料 |
+| 個資法、GDPR | 資料最小化、保存期限 | 金鑰僅存雜湊。**系統存有個人資料**：人員識別碼、姓名、IP；清冊見 `docs/standards/personal-data.md` |
 | SOC 2 | 變更管理、存取控制 | 狀態機、RBAC、Audit |
 
 ### 8.3 快取策略
@@ -1312,14 +1313,14 @@ Context 間的 Domain Event 發布必須保證「至少一次」語意，消費�
 | Q1 | 金鑰雜湊演算法的具體選擇（Argon2id vs PBKDF2-SHA256）及其參數調整（記憶體成本、迭代次數） | 儲存層、驗證效能 | 已裁決 — `docs/adr/adr-017-key-hash-hmac-and-hotpath-contract.md`（HMAC-SHA256 + pepper） |
 | Q2 | 寬限期的預設長度與最大上限應如何定義？是否依服務敏感等級分級？ | 輪替流程 | 與業務團隊討論 |
 | Q3 | 每個 Tenant 的金鑰數量上限及 Active 金鑰數量上限的具體數值 | Tenant 管理 | 與產品團隊討論 |
-| Q4 | 審計日誌的具體保留期限應依據哪些合規標準？ | Audit | 與法務 / 合規團隊確認 |
+| Q4 | 審計日誌的具體保留期限應依據哪些合規標準？ | Audit | 已裁決（2026-12-25）— 平台設定，預設 3 年、最短 1 年；依據見 `docs/standards/README.md`「稽核要留多久、能不能刪」 |
 || Q5 | Impossible Travel 偵測的地理距離與時間門檻應如何設定？ | Monitoring | 與安全團隊討論 |
 || Q6 | 三種外部角色（Consumer / Service Owner / Security Admin）與系統內部實體的對應關係為何？Consumer 是應用程式還是人？權限模型採用 RBAC 還是 Claim-based？ | 全系統 | 架構設計階段（已解：認證 ADR-024，團隊層授權 ADR-035） |
 || Q7 | 驗證路徑的目標 QPS 數量級？每個 Tenant 的金鑰數量級？撤銷事件從觸發到全部 Gateway 生效的 SLO？ | 效能、快取、技術選型 | 與產品 / SRE 團隊討論 |
 || Q8 | Consumer 被停權時是否應級聯撤銷其名下所有金鑰？目前狀態機以單一金鑰為粒度，缺少批次操作語意 | 狀態機、流程 | 與業務團隊討論 |
 || Q9 | 輪替期間若 Validation Model 的投影延遲，Key B 已建立但尚未被投影，是否會導致 Key B 驗證失敗？需要定義投影延遲的容忍上限嗎？ | 輪替流程、Validation Model | 架構設計階段 |
 ||| Q10 | Monitoring 的 Lock 權限是否需要防護機制（如同一金鑰的 Lock 次數上限、或鎖定前確認 baseline 資料的時效性）以避免誤鎖？ | Monitoring | 與安全團隊討論 |
-||| Q11 | 金鑰的最大有效期上限應如何定義？是否依環境區分（如 Production 最長 1 年、Sandbox 最長 90 天）？由系統全局設定或由 Tenant 自行配置？ | CreateApiKey Guard、Tenant 管理 | 與產品 / 安全團隊討論 |
+||| Q11 | 金鑰的最大有效期上限應如何定義？是否依環境區分（如 Production 最長 1 年、Sandbox 最長 90 天）？由系統全局設定或由 Tenant 自行配置？ | CreateApiKey Guard、Tenant 管理 | 已裁決（2026-12-25）— 平台全局設定，Production 與 Sandbox 分開，預設都是 365 天（PRD R-ROT-03） |
 
 ### 10.2 未來演進方向
 
