@@ -100,16 +100,17 @@ coverage_gate() {
 
 SHARDS=4
 
-# Groups of about equal duration. The last two are defined by exclusion, so a new test class always
-# lands in exactly one group.
+# Groups of about equal duration, by the first letters of the class name (AuditP: a new database per
+# test, the slowest by far). The last two are defined by exclusion, so a new test class always lands
+# in exactly one group.
 shard_filter() {
     local messaging="FunctionalTests.Messaging."
-    local groups=("O S" "K M T") filters=() rest="" group initial filter
+    local groups=("O S" "K M T AuditP") filters=() rest="" group prefix filter
     for group in "${groups[@]}"; do
         filter=""
-        for initial in $group; do
-            filter="${filter:+$filter|}FullyQualifiedName~${messaging}${initial}"
-            rest="${rest}&FullyQualifiedName!~${messaging}${initial}"
+        for prefix in $group; do
+            filter="${filter:+$filter|}FullyQualifiedName~${messaging}${prefix}"
+            rest="${rest}&FullyQualifiedName!~${messaging}${prefix}"
         done
         filters+=("$filter")
     done

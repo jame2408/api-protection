@@ -114,7 +114,7 @@ public class ScanConflictTests(MessagingFixture fixture)
         var keys = Enumerable.Range(0, 3).Select(_ => seed(ctx)).ToList();
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
 
-        return new Seeded([.. keys.Select(k => k.Id)], keys[0].KeyPrefix);
+        return new Seeded([.. keys.Select(k => k.Id)], keys[0].KeyPrefix!);
     }
 
     private ContendedRepository Contending(IServiceScope scope, Seeded seeded, int conflicts)
