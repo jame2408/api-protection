@@ -153,6 +153,8 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 - 只退程式：把版本號改回舊版，再執行 `kubectl apply -k <overlay> -l 'app.kubernetes.io/component!=migration'`。要跳過
   migration：既有的 Job 不能改 image，會報錯。不要用 `kubectl rollout undo`：改設定後重啟過的話，它退到的可能仍是新版。
   前提是舊版能在新 schema 上運作。
+- 退回沒有 ADR-043 的版本：已登出但還沒到期的權杖會重新可用。先等滿一個權杖效期，或接受這段風險。滾動升版期間也一樣，
+  全部換成新版後，登出才會在每個副本立即生效。
 - 退回沒有 ADR-042 的版本：只退程式不必處理，限速會停止作用。連資料表也退（`AddManagementRateLimits`）時，調過的限速數值會
   遺失，再升版後回到預設，先抄下來。
 - 退回沒有 ADR-039 的版本前，下列三個查詢都應為空，先處理再退：
@@ -259,6 +261,7 @@ docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt -e PG
    - 用 canary 金鑰呼叫 validate-key。回 `KEY_NOT_FOUND` 代表 pepper 不對，先解決再繼續。
    - 補做清單中標示「1 開放流量前必須補做」的操作。當時由系統鎖定的金鑰無法手動鎖定，改為暫停。
    - 清除 Gateway 的驗證結果快取。
+   - 備份之後登出的權杖，到期前又可使用。距停止 API 滿一個權杖效期（15 到 30 分鐘）後，才開放管理介面給所有人。
 6. 讓 Gateway 連回來，再處理標示 2 與 3 的項目：重做設定變更，並通知使用方重新申請遺失的金鑰。
 7. 立刻做一次新的備份。
 
@@ -313,8 +316,13 @@ bash deploy/backup/drill.sh
 - namespace 加上 Pod Security 標籤 `pod-security.kubernetes.io/enforce: restricted`，本專案的 Pod 都符合。
 - 稽核紀錄擋得住執行期帳號的竄改，擋不住資料庫的擁有者與 superuser。需要更強的保證時，定期匯出到另一個不可改寫的儲存。
 
-**登入時間**。登出會清掉瀏覽器的 cookie，但已被複製走的 cookie 在 access token 到期前仍可使用。IdP 的 access token
-效期建議 15 到 30 分鐘。
+**登入時間**。登出會讓這次登入的權杖立即失效，被複製走的登入狀態也不能再用（ADR-043）。沒有按登出、只是關掉瀏覽器的，
+要等 access token 到期。IdP 的 access token 效期建議 15 到 30 分鐘。
+
+- 登入頁顯示「伺服器沒有確認登出」：瀏覽器已登出，但 API 當時無法作廢權杖。懷疑登入狀態外流時，請 IdP 停用帳號並等權杖到期。
+- 安全事件「登入權杖遭拒」、原因為「已登出」：有人在登出之後使用同一份登入狀態。依
+  [SOP-09](sop/sop-09-credential-leak.md) C 段處理。
+- 還原舊備份會失去備份之後的登出紀錄，處理方式見「還原」第 5 步。
 
 ## 平台設定
 
@@ -562,6 +570,7 @@ docker compose --profile oidc down -v
 - 有設定項目時，資料庫須可連線且已套用 migration，否則啟動失敗。
 - 只新增不刪除：從設定移除不會影響資料表與既有金鑰。要停用某個 scope，用 `PUT /api/v1/admin/scopes/{scope}/owner` 帶
   `{"teamId": null}`，之後不能再用它建立或輪替金鑰，既有金鑰仍有效。同步不會把停用的 scope 改回可用。
+- 每個租戶最多同時有 50 個待核可的 scope，超過時註冊會回 409 `SCOPE_PENDING_LIMIT_EXCEEDED`。核可或拒絕後就能再註冊。
 - 設定檔的 scope 是平台核可、無擁有者的。團隊自行註冊的 scope 要經 PlatformAdmin 核可才能使用（ADR-035 §6）。
 - 設定檔的名稱已被團隊擁有或待核可時，啟動記一筆 Error 指出名稱，資料不變、服務照常啟動。處理方式：待核可者在
   管理介面（或 `POST /api/v1/admin/scopes/{scope}/reject`）拒絕；已擁有者確認是否誤註冊，要收回就用

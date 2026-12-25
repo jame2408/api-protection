@@ -48,3 +48,4 @@
 | [040](adr-040-security-alerts-metrics-export-and-suspension-level.md) | 2026-12-24 | 安全事件告警、指標匯出，以及暫停的權限分級 |
 | [041](adr-041-machine-roles.md) | 2026-12-24 | 系統帳號角色拆分：驗證、洩漏通報、鎖定各用各的 |
 | [042](adr-042-management-api-rate-limit.md) | 2026-12-24 | 管理 API 限速：依登入者與來源，在每個副本上執行 |
+| [043](adr-043-logout-revokes-the-token.md) | 2026-12-25 | 登出使權杖立即失效：API 端的作廢名單 |

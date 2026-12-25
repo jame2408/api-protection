@@ -83,26 +83,31 @@ public sealed class ManagementRateLimitTests(MessagingFixture fixture) : IAsyncL
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
-    // 登出的額度同樣大小，也不佔一般額度。
+    // 每個權杖一份：拿著已登出副本的人用不掉本人下一次登入的額度，也不佔一般額度。
     [Fact]
-    public async Task SigningOut_IsLimitedOnItsOwn()
+    public async Task SigningOut_IsLimitedPerToken()
     {
         await using var host = Host(new FakeSettings(management: 60));
         using var client = host.CreateClient();
-        var statuses = new List<HttpStatusCode>();
-
-        for (var i = 0; i < 60 + Slack; i++)
+        static string Token() => TestTokenFactory.CreatePlatformAdminToken(
+            sub: "rl-leaving", name: Guid.NewGuid().ToString());
+        async Task<HttpStatusCode> SignOutAsync(string token)
         {
-            using var response = await SendAsync(client, Sessions,
-                TestTokenFactory.CreatePlatformAdminToken(sub: "rl-leaving", name: Guid.NewGuid().ToString()),
-                HttpMethod.Delete);
-            statuses.Add(response.StatusCode);
+            using var response = await SendAsync(client, Sessions, token, HttpMethod.Delete);
+            return response.StatusCode;
         }
 
-        statuses.Take(60).Should().AllBeEquivalentTo(HttpStatusCode.NoContent);
+        var copied = Token();
+        var statuses = new List<HttpStatusCode>();
+        // 簽章後補「=」仍是同一個權杖，換寫法不會多拿一份。
+        for (var i = 0; i < 60 + Slack; i++)
+            statuses.Add(await SignOutAsync(i % 2 == 0 ? copied : copied + "="));
+
+        statuses[0].Should().Be(HttpStatusCode.NoContent);
+        statuses.Skip(1).Take(59).Should().AllBeEquivalentTo(HttpStatusCode.Unauthorized);
         statuses.Should().Contain(HttpStatusCode.TooManyRequests);
-        (await SendManyAsync(client, 60, Read, TestTokenFactory.CreatePlatformAdminToken(sub: "rl-leaving")))
-            .Should().AllBeEquivalentTo(HttpStatusCode.OK);
+        (await SignOutAsync(Token())).Should().Be(HttpStatusCode.NoContent);
+        (await SendManyAsync(client, 60, Read, Token())).Should().AllBeEquivalentTo(HttpStatusCode.OK);
     }
 
     [Fact]

@@ -66,6 +66,7 @@ bash scripts/dev-jwt.sh TenantAdmin <tenantId>
 bash scripts/dev-jwt.sh Consumer <tenantId> <consumerId>
 bash scripts/dev-jwt.sh KeyValidator    # validate-key 的呼叫端（Gateway）
 bash scripts/dev-jwt.sh SecurityAdmin
+# 在管理介面登出後，用過的 token 就不能再用，要重新產生。
 ```
 
 ### Scope 登錄

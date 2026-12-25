@@ -6,12 +6,14 @@ using System.Threading.RateLimiting;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
+using Microsoft.AspNetCore.Authentication;
 
 namespace ApiKeyManagement.Api.Middleware;
 
 /// <summary>
 /// Per-minute allowances of the management API (api-spec.md §2.8): one per signed-in caller, a smaller
-/// one for their costly operations, a separate one for signing out, and one per source address for requests without a usable token.
+/// one for their costly operations, a separate one per token for signing out, and one per source address
+/// for requests without a usable token.
 /// Runs between authentication and authorization, so that <c>sub</c> is only ever a verified one and a
 /// refused request reaches nothing further. Each replica counts for itself.
 /// </summary>
@@ -55,7 +57,8 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
         }
 
         var limits = await _settings.CurrentAsync(context.RequestServices);
-        if (Refusal(context, limits, listed) is not { } refusal)
+        var signingOut = listed == RateLimitClass.SignOut ? await context.GetTokenAsync("access_token") : null;
+        if (Refusal(context, limits, listed == RateLimitClass.Heavy, signingOut) is not { } refusal)
         {
             await next(context);
             return;
@@ -66,9 +69,10 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
 
     public void Dispose() => _limiter.Dispose();
 
+    /// <param name="signingOut">The token being signed out, if that is what the request does.</param>
     /// <returns>Null when admitted.</returns>
     private (Kind Kind, TimeSpan Wait)? Refusal(
-        HttpContext context, PlatformSettingsSnapshot limits, RateLimitClass? listed)
+        HttpContext context, PlatformSettingsSnapshot limits, bool heavy, string? signingOut)
     {
         var subject = context.User.Identity?.IsAuthenticated == true
             ? context.User.FindFirst("sub")?.Value
@@ -79,11 +83,16 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
                 Kind.Anonymous, Source(context.Connection.RemoteIpAddress), limits.AnonymousRequestsPerMinute);
         }
 
-        if (listed == RateLimitClass.SignOut)
-            return Take(Kind.User, subject, limits.ManagementRequestsPerMinute, signOut: true);
+        // 不含簽章段：它可以有不只一種寫法，每種寫法不該各拿一份額度。
+        if (signingOut is not null)
+        {
+            return Take(
+                Kind.User, signingOut[..signingOut.LastIndexOf('.')], limits.ManagementRequestsPerMinute,
+                signOut: true);
+        }
 
         // 重操作先查：被這一項擋下的請求不佔一般額度，查詢仍可使用。
-        return (listed == RateLimitClass.Heavy ? Take(Kind.Heavy, subject, limits.HeavyOperationsPerMinute) : null)
+        return (heavy ? Take(Kind.Heavy, subject, limits.HeavyOperationsPerMinute) : null)
                ?? Take(Kind.User, subject, limits.ManagementRequestsPerMinute);
     }
 

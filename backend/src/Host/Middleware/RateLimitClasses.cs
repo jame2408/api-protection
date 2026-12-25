@@ -11,8 +11,8 @@ public enum RateLimitClass
     Heavy,
 
     /// <summary>
-    /// Counted in an allowance of its own, the size of the ordinary one: whoever holds a copy of the
-    /// user's session must not be able to use that up and keep the user from signing out.
+    /// Counted per token, in an allowance the size of the ordinary one: whoever holds a copy of one session
+    /// must not be able to keep the user from signing out of it, or of a later one.
     /// </summary>
     SignOut,
 
