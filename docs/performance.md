@@ -136,7 +136,7 @@ breakpoint 不指定階梯時從 100 RPS 起跳、最高約 1,800，量不到混
 
 ## CI 門檻
 
-`.github/workflows/perf.yml` 在後端程式、套件、.NET 版本或 `perf/` 有改動時執行 `cost` 與 `gate`。容量不在 CI 量：共用機器的雜訊太大。
+`.github/workflows/perf.yml` 在後端程式、套件、.NET 版本或 `perf/` 有改動時執行 `cost` 與 `gate`（`docs/adr/adr-050-performance-gate-in-ci.md`）。容量不在 CI 量：共用機器的雜訊太大。
 
 每請求成本的上限：Bearer 1 次資料庫往返、52,000 bytes；簽章 2 次、73,000 bytes；兩者都不得有 Redis 指令。要放寬時先做
 A/B，再改 `COST_LIMITS`，並在 commit 寫明原因。
@@ -151,6 +151,9 @@ A/B，再改 `COST_LIMITS`，並在 commit 寫明原因。
 | 每請求多 60ms | 擋下 | 取樣時間不夠，量測作廢 | 64ms |
 
 前兩種退步從延遲看不出來，所以兩種門檻都要有。
+
+GitHub 上的正常版（同日）：`cost` 4 次，Bearer 配置 46,950–47,012 bytes；`gate` 在 5 台機器共 13 次，P99 2.8–19.6ms，全部通過。
+暖機要 30 秒：第一次只暖機 15 秒，P99 是 72ms。工作時間（含建置）`cost` 約 2 分 35 秒、`gate` 約 3 分 20 秒。
 
 ## 結果（2026-12-24）
 

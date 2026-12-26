@@ -1,6 +1,7 @@
 name: Performance gate
 
-# Keeps validate-key from getting slower unnoticed (docs/performance.md, CI 門檻). Counts per request (database round
+# Keeps validate-key from getting slower unnoticed
+# (docs/adr/adr-050-performance-gate-in-ci.md). Counts per request (database round
 # trips, allocated bytes) do not depend on the machine and are strict; the short load far below capacity only
 # catches something clearly slow or broken. Capacity is not measured here: a shared runner is too noisy.
 
@@ -29,21 +30,13 @@ permissions:
 
 jobs:
   gate:
-    name: perf (${{ matrix.scenario }}${{ matrix.sample }})
+    name: perf (${{ matrix.scenario }})
     runs-on: ubuntu-latest
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
         scenario: [cost, gate]
-        sample: [""]
-        # Temporary: how much the numbers vary between runners.
-        include:
-          - { scenario: gate, sample: " 2", repeat: 3 }
-          - { scenario: gate, sample: " 3", repeat: 3 }
-          - { scenario: gate, sample: " 4", repeat: 3 }
-          - { scenario: gate, sample: " 5", repeat: 3 }
-          - { scenario: cost, sample: " 2", repeat: 3 }
     env:
       # The defaults need 16 cores; the runner has 4, shared by everything.
       PERF_CPUSET_API: 0-3
@@ -66,9 +59,8 @@ jobs:
       - name: Measure
         env:
           SCENARIO: ${{ matrix.scenario }}
-          REPEAT: ${{ matrix.repeat || 1 }}
-        run: perf/run.sh "$SCENARIO" --label ci --repeat "$REPEAT"
+        run: perf/run.sh "$SCENARIO" --label ci
 
       - name: Summary
         if: always()
-        run: cat perf/results/ci/run-*/summary.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat perf/results/ci/run-1/summary.md >> "$GITHUB_STEP_SUMMARY"

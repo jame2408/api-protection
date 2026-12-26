@@ -55,3 +55,4 @@
 | [047](adr-047-pepper-rotation-key-length-and-internal-tls.md) | 2026-12-25 | pepper 可更換、金鑰加長、API 內建 HTTPS |
 | [048](adr-048-assertion-library-awesomeassertions.md) | 2026-12-25 | 測試斷言套件改用 AwesomeAssertions |
 | [049](adr-049-security-scanning-and-parallel-ci.md) | 2026-12-25 | 源碼與部署設定的資安掃描，CI 拆成平行工作 |
+| [050](adr-050-performance-gate-in-ci.md) | 2026-12-26 | 效能門檻進 CI：每請求成本嚴格把關，延遲只抓明顯變慢 |
