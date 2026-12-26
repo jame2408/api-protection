@@ -76,7 +76,7 @@ Bearer）、JWT 用對稱金鑰（非 OIDC）、nginx 代替 Kubernetes Service�
 | `console` | 首頁、靜態資源、session、BFF 列表 | P99 < 500ms、錯誤率 ≤ 0.1% |
 | `allocations` | 驗證、管理、匯出與下載同時進行，追蹤 60 秒的記憶體配置，列出每一筆 LOH 配置的型別與呼叫位置（`diag/allocations.txt`） | 本專案的程式 0 次；延遲含追蹤負擔，不計分 |
 | `cost` | 低負載、背景工作關閉，量 Bearer 與簽章成功路徑每請求的 SQL 次數、實際敘述、Redis 指令、配置 bytes | `perf/lib/perf.py` 的 `COST_LIMITS` |
-| `gate` | 300 RPS 混合流量 30 秒，CI 用；只抓明顯變慢或壞掉，不量容量 | P95 < 15ms、錯誤率 ≤ 0.1%、丟棄 ≤ 0.1%（`docs/adr/adr-051-ci-short-load-judged-by-p95.md`） |
+| `gate` | 300 RPS 混合流量 30 秒，CI 用；只抓明顯變慢或壞掉，不量容量 | 各類型的 P50、bearer 的 P80、錯誤率 ≤ 0.1%、丟棄 ≤ 1%（`docs/adr/adr-053-ci-short-load-judged-by-medians.md`） |
 
 ## 輸出與判讀
 

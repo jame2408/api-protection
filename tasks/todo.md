@@ -39,6 +39,7 @@
 - 稽核匯出內容存在資料庫（`AuditExportChunks`；每租戶同時 3 筆、每筆上限 10 萬列、保留 7 天）；量大時改外部物件儲存。
 - 稽核搜尋每次計算總數，成本隨租戶資料量線性成長（9.6 萬筆約 43ms）；變慢時改為估計值或只算到上限。
 - 驗章每次重建公鑰物件（約 88µs）；簽章容量不足時再評估快取，須處理物件不可跨執行緒共用。
+- CI 短負載滿 20 次、跨 2 天後收緊上限，並決定 signature 的 P80 與每請求 CPU 是否改為必過（`docs/adr/adr-053-ci-short-load-judged-by-medians.md` Rule 3）。資料在各次執行的 artifact，保留 30 天。
 - 偵測引擎每 10 秒對每把活躍金鑰送兩個 Redis 指令，該秒 CPU 明顯飆高；2 顆 CPU 有餘裕吸收，分批讓出時間的改法量不出差異而未採用（`docs/adr/adr-052-api-cpu-headroom.md`）。活躍金鑰大增時再處理。
 
 - Value-level secret redaction coverage could be extended for additional token shapes:

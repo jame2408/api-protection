@@ -58,3 +58,4 @@
 | [050](adr-050-performance-gate-in-ci.md) | 2026-12-26 | 效能門檻進 CI：每請求成本嚴格把關，延遲只抓明顯變慢 |
 | [051](adr-051-ci-short-load-judged-by-p95.md) | 2026-12-26 | CI 短負載改以 P95 判定 |
 | [052](adr-052-api-cpu-headroom.md) | 2026-12-26 | API 每副本給 2 顆 CPU |
+| [053](adr-053-ci-short-load-judged-by-medians.md) | 2026-12-26 | CI 短負載改以各類型的中位數判定 |

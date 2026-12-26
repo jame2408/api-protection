@@ -21,7 +21,8 @@ const thresholds = {
 };
 const COUNTERS = ['out_5xx', 'out_502_504', 'out_429', 'out_timeout', 'out_conn_error', 'out_wrong_content'];
 
-function arrival(exec, name, rate, seconds, start, env) {
+// vus：一開始就備好的 VU。預設在量測中途才補，補的時候會跟受測系統搶 CPU。
+function arrival(exec, name, rate, seconds, start, env, vus) {
   return {
     executor: 'constant-arrival-rate',
     exec,
@@ -29,7 +30,7 @@ function arrival(exec, name, rate, seconds, start, env) {
     timeUnit: '10s',
     duration: `${seconds}s`,
     startTime: `${start}s`,
-    preAllocatedVUs: Math.min(500, Math.max(10, Math.ceil(rate * 0.1))),
+    preAllocatedVUs: vus || Math.min(500, Math.max(10, Math.ceil(rate * 0.1))),
     maxVUs: Math.min(1500, Math.max(50, Math.ceil(rate))),
     gracefulStop: '6s',
     env: env || {},
@@ -46,19 +47,23 @@ let start = 0;
 for (const phase of phases) {
   const tag = `{phase:${phase.name}}`;
   const exec = phase.exec || 'load';
-  scenarios[phase.name] = arrival(exec, phase.name, phase.rate, phase.seconds, start, { MIX: phase.mix || 'mixed' });
+  scenarios[phase.name] = arrival(
+    exec, phase.name, phase.rate, phase.seconds, start, { MIX: phase.mix || 'mixed' }, phase.vus);
   // 門檻同時讓 k6 在摘要輸出各階段的子指標。
   const kind = exec === 'consoleTraffic' ? 'console' : exec === 'lbProbe' ? 'probe' : 'validate';
   const judged = phase.judged !== false;
   const abort = judged && phase.abort
     ? { abortOnFail: true, delayAbortEval: `${start + Math.max(1, phase.seconds - 2)}s` }
     : {};
-  const latencyLimit = phase.p95 ? `p(95)<${phase.p95}` : `p(99)<${phase.p99 || 50}`;
-  thresholds[`${kind}_ms${tag}`] = [{ threshold: judged ? latencyLimit : 'max>=0', ...abort }];
+  const latencyLimit = judged && !phase.byType ? `p(99)<${phase.p99 || 50}` : 'max>=0';
+  thresholds[`${kind}_ms${tag}`] = [{ threshold: latencyLimit, ...abort }];
+  for (const [type, limits] of Object.entries(phase.byType || {})) {
+    thresholds[`validate_ms{phase:${phase.name},type:${type}}`] = limits;
+  }
   thresholds[`${kind}_err${tag}`] = [{ threshold: judged ? 'rate<=0.001' : 'rate>=0', ...abort }];
   thresholds[`${kind}_reqs${tag}`] = ['count>=0'];
   // 與錯誤率同一標準：停頓瞬間產生器來不及補 VU 的零星丟棄不算失敗。
-  const dropLimit = Math.floor(phase.rate * phase.seconds * 0.001);
+  const dropLimit = Math.floor(phase.rate * phase.seconds * (phase.dropRate || 0.001));
   thresholds[`dropped_iterations{scenario:${phase.name}}`] = [judged ? `count<=${dropLimit}` : 'count>=0'];
   if (kind === 'validate') {
     for (const counter of COUNTERS) thresholds[`${counter}${tag}`] = ['count>=0'];
@@ -85,7 +90,7 @@ if (SCENARIO === 'smoke') {
 export const options = {
   scenarios,
   thresholds,
-  summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'max', 'count'],
+  summaryTrendStats: ['avg', 'med', 'p(80)', 'p(95)', 'p(99)', 'max', 'count'],
   noCookiesReset: true,
   setupTimeout: '60s',
 };

@@ -56,6 +56,25 @@ def read(path, default=None):
 
 # ---- env ----
 
+def cpu_model():
+    if os.path.exists("/proc/cpuinfo"):
+        with open("/proc/cpuinfo", encoding="utf-8") as handle:
+            return next((line.split(":", 1)[1].strip() for line in handle if line.startswith("model name")), "")
+    return sh("sysctl", "-n", "machdep.cpu.brand_string")
+
+
+def api_cpu_seconds():
+    """API 容器從啟動起累計的 CPU 秒數；讀不到時回 None。"""
+    total = 0
+    for container in containers("api"):
+        text = sh("curl", "-fsS", "-m", "5", "--unix-socket", "/var/run/docker.sock",
+                  f"http://localhost/containers/{container}/stats?stream=false&one-shot=true")
+        if not text:
+            return None
+        total += json.loads(text)["cpu_stats"]["cpu_usage"]["total_usage"] / 1e9
+    return total
+
+
 def capture_env(out, profile, replicas, diagnose):
     inspected = []
     for container in containers():
@@ -72,7 +91,7 @@ def capture_env(out, profile, replicas, diagnose):
     write(os.path.join(out, "env.json"), {
         "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "host": {"os": platform.platform(), "cpus": os.cpu_count(),
-                 "cpu": sh("sysctl", "-n", "machdep.cpu.brand_string"),
+                 "cpu": cpu_model(),
                  "memory": sh("sysctl", "-n", "hw.memsize")},
         "docker": json.loads(sh("docker", "info", "--format",
                                 '{"cpus":{{.NCPU}},"memory":{{.MemTotal}},"version":"{{.ServerVersion}}"}')),
@@ -118,6 +137,7 @@ def observe(out, interval):
                 sample["containers"] = [json.loads(line) for line in stats.splitlines()]
                 sample["restarts"] = sh("docker", "inspect", "--format",
                                         "{{.Name}} {{.RestartCount}} {{.State.OOMKilled}}", *ids).splitlines()
+                sample["api_cpu_seconds"] = api_cpu_seconds()
                 sample["db"] = json.loads(psql(DB_SAMPLE))
                 redis = containers("redis")
                 if redis:
@@ -502,6 +522,12 @@ def summarize(out, k6_exit):
                 "dropped": values("dropped_iterations{scenario:%s}" % phase["name"]).get("count", 0),
                 "outcomes": {n: values(n + tag).get("count", 0) for n in OUTCOMES if values(n + tag).get("count")},
             }
+            if phase.get("byType"):
+                entry["by_type"] = {}
+                for t in phase["byType"]:
+                    v = values("validate_ms{phase:%s,type:%s}" % (phase["name"], t))
+                    entry["by_type"][t] = {"requests": v.get("count"), "p50": v.get("med"), "p80": v.get("p(80)"),
+                                             "p95": v.get("p(95)"), "p99": v.get("p(99)")}
             if phase.get("adminRate"):
                 admin = values(f"admin_ms{tag}")
                 entry["admin"] = {"requests": values(f"admin_reqs{tag}").get("count", 0),
@@ -523,6 +549,12 @@ def summarize(out, k6_exit):
             summary["sustainable_rps"] = sustainable
         recorded = [values("validate_reqs{type:%s}" % t).get("count", 0) for t in ("bearer", "signature", "scope")]
         summary["telemetry_expected_min"] = sum(recorded)
+        spent = [s["api_cpu_seconds"] for s in samples if s.get("api_cpu_seconds")]
+        requests = sum(values("validate_reqs{type:%s}" % t).get("count", 0)
+                       for t in ("bearer", "signature", "scope", "invalid"))
+        # 含暖機與背景工作；只供觀察趨勢（ADR-053）。
+        summary["api_cpu_ms_per_request"] = (
+            (spent[-1] - spent[0]) * 1000 / requests if len(spent) > 1 and requests else None)
         summary["signature_broken"] = values("signature_broken").get("count", 0)
         summary["export_limit_rejected"] = values("export_limit_rejected").get("count", 0)
         summary["checks"] = values("checks")
@@ -544,6 +576,15 @@ def summarize(out, k6_exit):
                       f"{fmt(p['p50'])} | {fmt(p['p95'])} | {fmt(p['p99'])} | {fmt(p['error_rate'], 4)} | "
                       f"{p['dropped']} | {p['outcomes'] or ''} |" for p in summary["phases"]]
             lines += ["", "`*` 不套用通過門檻。"]
+            for p in [p for p in summary["phases"] if "by_type" in p]:
+                lines += ["", "| 類型 | 請求數 | P50 | P80 | P95 | P99 |", "|---" * 6 + "|"]
+                lines += [f"| {t} | {v['requests']} | {fmt(v['p50'], 2)} | {fmt(v['p80'], 2)} | {fmt(v['p95'])} | "
+                          f"{fmt(v['p99'])} |" for t, v in p["by_type"].items()]
+                lines += ["", f"API 每請求 CPU：{fmt(summary['api_cpu_ms_per_request'], 2)} ms"]
+                # 尾端不擋合併，但要有人看到。
+                if os.environ.get("GITHUB_ACTIONS") and p["p99"] is not None and (p["p95"] >= 15 or p["p99"] >= 50):
+                    print(f"::warning title=Slow tail::P95 {p['p95']:.1f} ms, P99 {p['p99']:.1f} ms. The runner may have "
+                          "stalled; if this change touches the validation path, measure before and after (ADR-038 Rule 8).")
             for p in summary["phases"]:
                 for extra in ("admin", "export"):
                     if extra in p:

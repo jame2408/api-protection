@@ -1,7 +1,7 @@
 name: Performance gate
 
 # Keeps validate-key from getting slower unnoticed
-# (docs/adr/adr-050-performance-gate-in-ci.md, adr-051-ci-short-load-judged-by-p95.md). Counts per request (database round
+# (docs/adr/adr-050-performance-gate-in-ci.md, adr-053-ci-short-load-judged-by-medians.md). Counts per request (database round
 # trips, allocated bytes) do not depend on the machine and are strict; the short load far below capacity only
 # catches something clearly slow or broken. Capacity is not measured here: a shared runner is too noisy.
 
@@ -64,3 +64,12 @@ jobs:
       - name: Summary
         if: always()
         run: cat perf/results/ci/run-1/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Without the raw data a failure cannot be explained afterwards.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: perf-${{ matrix.scenario }}
+          path: perf/results/ci/
+          if-no-files-found: error
+          retention-days: 30
