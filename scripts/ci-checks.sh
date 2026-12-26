@@ -9,7 +9,7 @@
 #         → `full` in pieces that CI runs side by side          (docs/adr/adr-049)
 #
 # Invariant: static + all shards + coverage run the same functions over the same tests as
-# `full`, so "passes pre-push" means "passes ci.yml". The security scans (code-scanning.yml) are not
+# `full`, so "passes pre-push" means "passes ci.yml and static.yml". The security scans (code-scanning.yml) are not
 # part of it; scripts/deploy-scan.sh can be run locally. `fast` is a quick pre-commit early-warning —
 # a strict subset of the same commands, not a separate gate.
 #
@@ -62,6 +62,7 @@ source_lint() {
 machinery_check() {
     echo "[ci-checks] machinery check (settings/hooks wiring + doc pointer integrity)"
     bash "$REPO_ROOT/scripts/machinery-check.sh"
+    bash "$REPO_ROOT/scripts/docs-only.sh" --check
 }
 
 bdd_lint() {

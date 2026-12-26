@@ -59,3 +59,4 @@
 | [051](adr-051-ci-short-load-judged-by-p95.md) | 2026-12-26 | CI 短負載改以 P95 判定 |
 | [052](adr-052-api-cpu-headroom.md) | 2026-12-26 | API 每副本給 2 顆 CPU |
 | [053](adr-053-ci-short-load-judged-by-medians.md) | 2026-12-26 | CI 短負載改以各類型的中位數判定 |
+| [054](adr-054-documents-skip-build-and-tests.md) | 2026-12-26 | 只改文件時不跑建置、測試與源碼掃描 |

@@ -6,31 +6,26 @@ name: CI
 # memory, in parallel pieces (docs/adr/adr-049-security-scanning-and-parallel-ci.md). main's required status check was deliberately removed (ADR-012, Alternative E rejected);
 # a red CI run on main means fix-forward immediately, not a blocked merge.
 
+# Documents only: just static.yml runs (docs/adr/adr-054-documents-skip-build-and-tests.md). The four lists here and
+# in code-scanning.yml must be equal; scripts/docs-only.sh --check compares them.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - docs/**
+      - tasks/**
+      - .claude/references/**
   pull_request:
+    paths-ignore:
+      - docs/**
+      - tasks/**
+      - .claude/references/**
 
 # Actions are pinned to commit SHAs: a moved tag must not change what runs here.
 permissions:
   contents: read
 
 jobs:
-  static:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      - name: Static checks (scripts/ci-checks.sh static)
-        run: bash scripts/ci-checks.sh static
-
   test:
     name: test (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest  # Docker is preinstalled — FunctionalTests use Testcontainers (Postgres).

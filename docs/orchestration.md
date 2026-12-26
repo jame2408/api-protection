@@ -113,6 +113,6 @@
 
 本 repo 採 Trunk-Based Development：所有階段完成後直接於 main 上 commit + push，不再開長命功能分支（既有 hardening 分支併入 main 後即退役）。防線分工：
 
-- 本機 pre-push full gate（`scripts/ci-checks.sh full`）是主防線，與 CI 執行同一支腳本。
+- 本機 pre-push full gate（`scripts/ci-checks.sh full`）是主防線，與 CI 執行同一支腳本；只改文件時兩邊都只跑靜態檢查（`docs/adr/adr-054-documents-skip-build-and-tests.md`）。
 - CI（push-to-main 後觸發）是驗證訊號，非首要防線；CI 紅視同 build 壞掉，最高優先修復。
 - main 的 required status check 已解除（阻擋直接 push 的機制與 trunk-based 策略衝突，故移除）；防線改由本機 gate + CI 訊號雙軌承擔。
