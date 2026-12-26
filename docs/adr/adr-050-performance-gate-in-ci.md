@@ -8,6 +8,7 @@
 
 Accepted (2026-12-26)
 
+- 部分修改：Decision §2 的延遲門檻改為 P95 < 15ms，見 `docs/adr/adr-051-ci-short-load-judged-by-p95.md`。
 - 補充：ADR-038 Implementation Rule 1 與 Rule 10 的往返次數改由 CI 檢查；Rule 8 的前後量測不變。ADR-017 Implementation Rule 6(c) 的 smoke 仍為手動。
 - 同步項目：`.github/workflows/perf.yml`、`perf/run.sh`、`perf/lib/perf.py`、`perf/k6/plan.js`、`perf/tool/Program.cs`、`perf/docker-compose.perf.yml`、`docs/performance.md`、`docs/verification-matrix.md`、`docs/sop/sop-11-capacity-check.md`、`docs/adr/README.md`、`docs/adr/adr-038-hotpath-capacity-and-overload.md`（Status 註記）。
 
