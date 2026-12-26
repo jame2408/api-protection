@@ -82,3 +82,5 @@ docs/
     ├── README.md              ← ADR 索引（一行一 ADR，lint 機械化維持）
     └── adr-*.md               ← 一檔一決策
 ```
+
+<!-- experiment, never merge -->
