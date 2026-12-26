@@ -108,7 +108,7 @@ docker compose up -d --wait
 | `ScopeRegistry:RequireSignatureByDefault` | 布林；新寫入的設定檔 scope 是否需要請求簽章，預設 `true` | 同上（`false`） |
 | `SignatureValidation:AllowedAuthorities` | 字串陣列；有值時簽章請求只接受這些主機名稱（不含 `https://` 與路徑）；選填，非開發環境未設定時啟動會警告 | 未設定 |
 
-`Notifications:WebhookUrl` 為選填，見 `docs/operations.md`。
+`Notifications:WebhookUrl` 為選填，見 `docs/operations.md`。更換 pepper 期間另設 `ApiKeyHashing:PreviousPepper`，新舊同時有效，既有金鑰不會一起失效；步驟見 `docs/sop/sop-05-secrets-and-pepper.md`。
 
 ### 套用 migration 並啟動
 
@@ -165,7 +165,7 @@ bash scripts/dev-jwt.sh SecurityAdmin
 
 `frontend/` 是 Nuxt 4 應用（docs/adr/adr-034-admin-console-and-deployment.md）。瀏覽器只與 Nuxt 伺服器溝通，由伺服器端依允許清單轉呼叫 API；JWT 放在加密的 httpOnly cookie，瀏覽器腳本讀不到。
 
-cookie 合計上限約 7,000 字元（常見代理的單行標頭上限為 8k）：超過時先捨棄 id_token，仍超過則拒絕登入，需請 IdP 管理員減少 token 內的宣告（例如群組清單）。Set-Cookie 也會接近這個大小，前面的反向代理要放得下這麼大的回應標頭（見 `docs/operations.md`「Ingress 需求」）。本站接收的請求本文上限 64 KiB。需要 Node 24（`frontend/.nvmrc`，26 也可執行）。
+cookie 合計上限約 7,000 字元（常見代理的單行標頭上限為 8k）：超過時先捨棄 id_token（登出仍有效，但 IdP 可能多問一次是否登出），仍超過則拒絕登入，需請 IdP 管理員減少 token 內的宣告（例如群組清單）。Set-Cookie 也會接近這個大小，前面的反向代理要放得下這麼大的回應標頭（見 `docs/operations.md`「Ingress 需求」）。本站接收的請求本文上限 64 KiB。需要 Node 24（`frontend/.nvmrc`，26 也可執行）。
 
 ```bash
 cd frontend

@@ -48,7 +48,7 @@ beforeEach(() => {
   idp.state.sessionStatus = null
   idp.state.retryAfter = null
   idp.state.records.length = 0
-  Object.assign(idp.state, { authAge: 0, forgedSignature: false })
+  Object.assign(idp.state, { authAge: 0, forgedSignature: false, idTokenPadding: 0 })
   idp.state.revokeStatuses.length = 0
   idp.state.revocations.length = 0
   idp.state.brokenRecord = null
@@ -407,6 +407,46 @@ describe('OIDC 模式的登入與登出', () => {
     expect(url.searchParams.get('id_token_hint')).toBeTruthy()
     expect(url.href).not.toContain(accessToken)
     expect(client.jar.size).toBe(0)
+  })
+
+  it('id_token 太大而沒存下時，仍作廢權杖並導向 end-session，改帶 client_id', async () => {
+    idp.state.idTokenPadding = 6000
+    const { client, accessToken } = await login()
+    expect((await user(client)).user).not.toBeNull()
+
+    await client.request('/api/auth/logout', { method: 'POST' })
+    expect(idp.state.revocations).toEqual([accessToken])
+
+    const url = new URL((await client.request('/api/auth/oidc/logout')).headers.get('location')!)
+    expect(url.pathname).toBe('/logout')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: CLIENT_ID, post_logout_redirect_uri: `${APP}/login`,
+    })
+    expect(client.jar.size).toBe(0)
+  })
+
+  it('IdP 沒有登出端點時，回登入頁並告知 IdP 可能還登入著', async () => {
+    const standard = idp
+    idp = await startFakeIdp({ endSession: false })
+    config.apiBaseUrl = config.oidc.issuer = idp.state.issuer
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { client } = await login()
+      await client.request('/api/auth/logout', { method: 'POST' })
+
+      const response = await client.request('/api/auth/oidc/logout')
+
+      expect(response.headers.get('location')).toBe('/login?error=idp_session')
+      expect((await user(client)).user).toBeNull()
+      expect(client.jar.size).toBe(0)
+      expect(warn).toHaveBeenCalledOnce()
+    }
+    finally {
+      warn.mockRestore()
+      await idp.close()
+      idp = standard
+      config.apiBaseUrl = config.oidc.issuer = idp.state.issuer
+    }
   })
 
   it('沒經過登出請求的 GET 不會結束 IdP 工作階段', async () => {

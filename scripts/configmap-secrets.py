@@ -1,4 +1,5 @@
-"""Fail when a secret setting is present in a ConfigMap: one that some container reads from a Secret, or a known one.
+"""Fail when a secret setting is present in a ConfigMap (one that some container reads from a Secret, or a known one),
+or when a manifest turns on development mode, which makes the services accept the published development secrets.
 
 Usage: configmap-secrets.py <rendered manifest>...
 
@@ -15,12 +16,20 @@ KNOWN = {
     "Redis__ConnectionString",
 }
 
+# Development mode skips the startup check that refuses the published values; the switches turn it off.
+DEVELOPMENT = re.compile(
+    r"(?:^  |^\s*- name: )((?:ASPNETCORE|DOTNET)_ENVIRONMENT|Security__AllowDevelopmentSecrets"
+    r"|NUXT_ALLOW_DEVELOPMENT_SECRETS)(?::|\n\s+value:) [\"']?(Development|true)\b", re.MULTILINE | re.IGNORECASE)
+
 secret_names = set()
 in_config = []
+development = []
 
 for path in sys.argv[1:]:
     with open(path, encoding="utf-8") as manifest:
-        documents = re.split(r"^---$", manifest.read(), flags=re.MULTILINE)
+        text = manifest.read()
+    development += [(path, name, value) for name, value in DEVELOPMENT.findall(text)]
+    documents = re.split(r"^---$", text, flags=re.MULTILINE)
     for document in documents:
         # A container setting is named by the variable; the key inside the Secret may differ, so both count.
         for name, key in re.findall(
@@ -37,5 +46,8 @@ secret_names |= KNOWN
 found = sorted({(path, key) for path, key in in_config if key in secret_names})
 for path, key in found:
     print(f"[configmap-secrets] {key} is a secret but is set in a ConfigMap ({path})", file=sys.stderr)
+for path, name, value in development:
+    print(f"[configmap-secrets] {name}={value} makes the service accept published development secrets ({path})",
+          file=sys.stderr)
 print(f"[configmap-secrets] {len(secret_names)} secret names checked against {len(in_config)} ConfigMap keys")
-sys.exit(1 if found else 0)
+sys.exit(1 if found or development else 0)

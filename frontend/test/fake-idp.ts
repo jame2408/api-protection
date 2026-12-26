@@ -14,7 +14,8 @@ interface Grant {
   redirectUri: string
 }
 
-export async function startFakeIdp() {
+/** endSession 為 false 時 metadata 不宣告登出端點。 */
+export async function startFakeIdp({ endSession = true } = {}) {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const foreignKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
   const grants = new Map<string, Grant>()
@@ -27,6 +28,8 @@ export async function startFakeIdp() {
     authAge: 0 as number | null,
     /** 用 JWKS 以外的金鑰簽 ID token。 */
     forgedSignature: false,
+    /** 加在 ID token 內的字元數，用來撐大它。 */
+    idTokenPadding: 0,
     /** 登入紀錄端點：null 時跟著 apiStatus（200 視為 204）。 */
     sessionStatus: null as number | null,
     /** 只在 429 與 503 附上。 */
@@ -46,6 +49,7 @@ export async function startFakeIdp() {
     const input = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({
       iss: state.issuer, aud: CLIENT_ID, sub: 'fake-user', nonce: state.nonceOverride || nonce, iat: now, exp: now + 300,
       ...(state.authAge !== null && { auth_time: now - state.authAge }),
+      ...(state.idTokenPadding > 0 && { groups: 'g'.repeat(state.idTokenPadding) }),
     })}`
     return `${input}.${sign('sha256', Buffer.from(input), state.forgedSignature ? foreignKey : privateKey).toString('base64url')}`
   }
@@ -65,7 +69,7 @@ export async function startFakeIdp() {
           issuer: state.issuer,
           authorization_endpoint: `${state.issuer}/authorize`,
           token_endpoint: `${state.issuer}/token`,
-          end_session_endpoint: `${state.issuer}/logout`,
+          end_session_endpoint: endSession ? `${state.issuer}/logout` : undefined,
           jwks_uri: `${state.issuer}/jwks`,
           response_types_supported: ['code'],
           id_token_signing_alg_values_supported: ['RS256'],

@@ -14,6 +14,18 @@ describe('公開的開發用機密', () => {
     expect(JSON.stringify(result)).not.toContain(published)
   })
 
+  // 照抄 README 的指令就會用到的值，跟 compose 的一樣是公開的。
+  it('也拒絕 README 範例的 session 密碼', () => {
+    const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8')
+    const examples = [...readme.matchAll(/NUXT_SESSION_PASSWORD=(\S+)/g)].map(match => match[1]!)
+
+    expect(examples.length).toBeGreaterThan(0)
+    for (const sessionPassword of examples) {
+      expect(developmentSecretCheck({ sessionPassword, allowDevelopmentSecrets: '' }).problems)
+        .toEqual([expect.stringContaining('NUXT_SESSION_PASSWORD')])
+    }
+  })
+
   it.each([true, 'true'])('明示放行 %j 時只警告', (allow) => {
     const result = developmentSecretCheck({ sessionPassword: published, allowDevelopmentSecrets: allow })
 
