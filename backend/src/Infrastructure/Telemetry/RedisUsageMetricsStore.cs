@@ -23,13 +23,28 @@ public sealed class RedisUsageMetricsStore(
     /// <summary>Two commands of about 120 bytes each per key: the send buffer stays well below the LOH limit.</summary>
     private const int KeysPerCount = 200;
 
+    /// <summary>Up to nine commands per attempt; the same limit on the send buffer.</summary>
+    private const int AttemptsPerWrite = 50;
+
     /// <param name="keepFor">Shortens the configured retention.</param>
     public async Task AppendAsync(
         IReadOnlyList<ValidationAttempt> attempts, TimeSpan? keepFor = null, CancellationToken cancel = default)
     {
         var retention = keepFor < options.Value.Retention ? keepFor.Value : options.Value.Retention;
         var expired = Score(clock.GetUtcNow() - retention);
-        var batch = redis.GetDatabase().CreateBatch();
+        var database = redis.GetDatabase();
+
+        foreach (var part in attempts.Chunk(AttemptsPerWrite))
+            await AppendAsync(database, part, retention, expired, cancel);
+
+        await database.SortedSetRemoveRangeByScoreAsync(ActiveKeys, double.NegativeInfinity, expired)
+            .WaitAsync(cancel);
+    }
+
+    private async Task AppendAsync(
+        IDatabase database, ValidationAttempt[] attempts, TimeSpan retention, double expired, CancellationToken cancel)
+    {
+        var batch = database.CreateBatch();
         var writes = new List<Task>();
 
         foreach (var group in attempts.GroupBy(a => a.KeyId))
@@ -41,7 +56,6 @@ public sealed class RedisUsageMetricsStore(
                 ActiveKeys, group.Key.ToString("N"), Score(group.Max(a => a.Timestamp)), SortedSetWhen.GreaterThan));
         }
 
-        writes.Add(batch.SortedSetRemoveRangeByScoreAsync(ActiveKeys, double.NegativeInfinity, expired));
         batch.Execute();
         await Task.WhenAll(writes).WaitAsync(cancel);
 

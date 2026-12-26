@@ -107,7 +107,7 @@ services:
       dockerfile: backend/Dockerfile
       target: api
     # 0 代表不限制（host profile）。
-    cpus: ${PERF_API_CPUS:-1}
+    cpus: ${PERF_API_CPUS:-2}
     mem_limit: ${PERF_API_MEM:-512m}
     memswap_limit: ${PERF_API_MEM:-512m}
     cpuset: ${PERF_CPUSET_API:-0-3}
