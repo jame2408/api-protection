@@ -3,7 +3,7 @@
 #
 #   perf/run.sh <scenario[,scenario...]> [--replicas N] [--profile k8s|host] [--repeat N] [--label NAME] [--diagnose] [--short]
 #
-# scenario: smoke load breakpoint lb spike overload soak dependency control-plane console cost scale allocations maintenance
+# scenario: smoke load breakpoint lb spike overload soak dependency control-plane console cost gate scale allocations maintenance
 # 環境變數: CAPACITY（breakpoint 量到的上限）、MIX（mixed|bearer|signature）、START、FACTOR、STEPS、
 #   STEADY、ADMIN_RATE、EXPORT_RATE、CONSOLE_RATE、SOAK_SECONDS、KEEP=1（保留環境）、SKIP_BUILD=1、
 #   PERF_KEYS、PERF_TENANTS、PERF_AUDIT、PERF_LB_PORT、PERF_SIGNER_PORT、PERF_PG_SHARED_BUFFERS、MAINTENANCE_CONTROL
@@ -39,7 +39,7 @@ while [[ $# -gt 0 ]]; do
 done
 for scenario in "${scenarios[@]}"; do
     case "$scenario" in
-        smoke | load | breakpoint | lb | spike | overload | soak | dependency | control-plane | console | cost | scale | allocations | maintenance) ;;
+        smoke | load | breakpoint | lb | spike | overload | soak | dependency | control-plane | console | cost | gate | scale | allocations | maintenance) ;;
         *) usage ;;
     esac
 done
@@ -236,7 +236,7 @@ run_once() {
     python3 -I "$root/lib/perf.py" env "$out" "$profile" "$n" "$diagnose"
 
     if [[ "$scenario" == cost ]]; then
-        python3 -I "$root/lib/perf.py" cost "$out" "${COST_REQUESTS:-2000}" "${COST_WINDOW:-40}"
+        python3 -I "$root/lib/perf.py" cost "$out" "${COST_REQUESTS:-2000}" "${COST_WINDOW:-40}" || failed=1
         python3 -I "$root/lib/perf.py" pg-report "$out"
         return 0
     fi
