@@ -21,10 +21,10 @@ export function plan(scenario, env) {
       phase('level_50', capacity * 0.5, 120),
       phase('level_75', capacity * 0.75, 120),
     ],
-    // CI 用：流量遠低於容量，只抓「明顯變慢或壞掉」，不量容量。
+    // CI 用：流量遠低於容量，只抓「明顯變慢或壞掉」，不量容量。看 P95：共用機器一次短暫停頓就會推高 P99（ADR-051）。
     gate: () => [
       { ...warmup(num('STEADY', 300)), seconds: 30 },
-      phase('steady', num('STEADY', 300), 30),
+      phase('steady', num('STEADY', 300), 30, { p95: 15 }),
     ],
     breakpoint: () => [
       warmup(num('START', 100)),

@@ -1,7 +1,7 @@
 name: Performance gate
 
 # Keeps validate-key from getting slower unnoticed
-# (docs/adr/adr-050-performance-gate-in-ci.md). Counts per request (database round
+# (docs/adr/adr-050-performance-gate-in-ci.md, adr-051-ci-short-load-judged-by-p95.md). Counts per request (database round
 # trips, allocated bytes) do not depend on the machine and are strict; the short load far below capacity only
 # catches something clearly slow or broken. Capacity is not measured here: a shared runner is too noisy.
 

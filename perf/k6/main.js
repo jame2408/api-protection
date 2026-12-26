@@ -53,7 +53,8 @@ for (const phase of phases) {
   const abort = judged && phase.abort
     ? { abortOnFail: true, delayAbortEval: `${start + Math.max(1, phase.seconds - 2)}s` }
     : {};
-  thresholds[`${kind}_ms${tag}`] = [{ threshold: judged ? `p(99)<${phase.p99 || 50}` : 'max>=0', ...abort }];
+  const latencyLimit = phase.p95 ? `p(95)<${phase.p95}` : `p(99)<${phase.p99 || 50}`;
+  thresholds[`${kind}_ms${tag}`] = [{ threshold: judged ? latencyLimit : 'max>=0', ...abort }];
   thresholds[`${kind}_err${tag}`] = [{ threshold: judged ? 'rate<=0.001' : 'rate>=0', ...abort }];
   thresholds[`${kind}_reqs${tag}`] = ['count>=0'];
   // 與錯誤率同一標準：停頓瞬間產生器來不及補 VU 的零星丟棄不算失敗。
