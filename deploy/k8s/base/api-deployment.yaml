@@ -100,10 +100,11 @@ spec:
             timeoutSeconds: 5
           resources:
             requests:
-              cpu: 100m
+              cpu: "1"
               memory: 256Mi
             limits:
-              cpu: "1"
+              # 1 顆時，剛啟動與背景工作會和驗證搶 CPU，請求排隊（docs/adr/adr-052-api-cpu-headroom.md）。
+              cpu: "2"
               memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false

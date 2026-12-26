@@ -805,7 +805,7 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 |:---|:-----|:-----|
 | `Database:MaxPoolSize` | 30 | 每個 API 副本的連線上限，至少 20；連線字串另設 `Maximum Pool Size` 時取較小者，同樣不要低於 20 |
 | `Database:MaxAutoPrepare` | 20 | 每條連線自動備妥的常用敘述數，省去資料庫每次重新規劃。`0` 停用 |
-| `ValidationLoad:MaxConcurrentRequests` | 512 | 每個副本同時處理的 validate-key；超出立即回 503。調高 CPU limit 時按比例調高 |
+| `ValidationLoad:MaxConcurrentRequests` | 512 | 每個副本同時處理的 validate-key；超出立即回 503。2 顆 CPU 時仍適用；CPU limit 再調高時重新量測 |
 | `Telemetry:Retention` | 24 小時 | 驗證明細保留時間的上限；實際保留到啟用中規則的最長窗口，至少 15 分鐘 |
 
 - **資料庫快取**：`shared_buffers` 設為資料庫主機記憶體的四分之一左右，不要用 128 MB 的預設值。太小時，背景清理會讓驗證

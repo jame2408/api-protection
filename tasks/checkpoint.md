@@ -31,6 +31,7 @@
 - **Wave 29**（2026-12-25，ADR-043）：登出使權杖立即失效（API 端作廢名單，只存雜湊；人員的每個管理請求查一次、不快取，validate-key 不查）；每個租戶待核可的 scope 最多 50 個。獨立審查另修正：前端曾把任何 401 當成已作廢、還原手冊的等待步驟照做無效。含 migration `AddRevokedTokens`。
 - **Wave 32**（2026-12-25，ADR-044～047）：逐條對照 RFC、NIST、ASVS、台灣防護基準、個資法等（`docs/standards/`）並補上缺口。強制登出、已登出權杖告警、金鑰到期與閒置通知、效期上限；權杖與登入檢查收緊；稽核保存 3 年並由資料庫函式到期刪除；pepper 可更換（`deploy/k8s/rotate-pepper.sh`）、金鑰 160 bits（**舊金鑰全部失效**）、API 內建 HTTPS；outbox 告警、JSON 日誌、鎖定檔、SBOM。負載測試新舊版交錯，看不出變慢；過程另修正清理拖慢驗證與一處 LOH。兩位獨立審查員核准，另修 16 項。
 - **Wave 33**（2026-12-26，ADR-048、049）：Dependabot 上線（每週一開 PR、不自動合併，處理步驟在 SOP-12）；斷言套件換成 AwesomeAssertions；加入 CodeQL、Trivy 設定掃描、zizmor 與「機密不得寫進 ConfigMap」檢查；CI 拆成平行工作，整條 pipeline 由最長 443 秒降到 171 至 198 秒，檢查不變。`main` 禁止強制推送與刪除。
+- **Wave 34**（2026-12-26，ADR-050～052）：效能門檻進 CI（每請求成本嚴格、短負載看 P95）；API 每副本改為 2 顆 CPU，單一副本可持續 約 3,125 → 9,537 RPS，規劃值 2,000 → 5,000；修正兩處 LOH 配置。外部審查四點：IdP 沒登出時告知使用者、README 範例密碼拒絕啟動、部署檔不得開啟開發模式、設計文件寫明驗證不寫 outbox。
 - **公開 repo 整備**（2026-12-25）：Apache-2.0、SECURITY.md（GitHub 私下回報）、README 門面、`tasks/README.md`；`SignatureValidation:AllowedAuthorities` 寫錯拒絕啟動、未設定警告；live E2E 用獨立環境並停用自己建立的 scope。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
@@ -66,7 +67,7 @@
 3. **正式 Gateway 配合請求簽章**：Gateway 不在本 repo，須依 `docs/design/api-spec.md` §4.1 的義務清單修改（自行計算內容雜湊、固定主機名稱、路徑解讀與上游一致、驗證通過才轉發），參考 `samples/request-signing/csharp/Gateway/`。
 4. **接上公司 IdP**：依 `docs/sop/sop-02-identity-provider.md`；不需改程式。
 5. **首次實際部署**：依 `docs/sop/sop-01-first-deployment.md`。
-6. **目標環境的容量驗證**：依 `docs/performance.md`「上線前仍須在目標環境驗證」；熱路徑或背景工作變更後重跑 `perf/run.sh`，含 `allocations`（不在 CI）。
+6. **目標環境的容量驗證**：依 `docs/performance.md`「上線前仍須在目標環境驗證」；CI 只擋每請求成本變高與明顯變慢，熱路徑或背景工作變更後仍要重跑 `perf/run.sh`，含 `allocations`。
 7. **Team Access 未做項**：申請與核准的通知（OQ3）、移除 scope、授權定期審查，皆待真實需求。
 8. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。
 9. **Agent Engineering Kit Phase 0（未排程，須使用者指示後開始）**：依 ADR-025 Decision §5 盤點現有 hooks／skills／rules／templates／gates，逐項分類 Core／Stack Profile／Project Overlay，並以反向搜尋列出 domain coupling；只產 inventory 與排除清單，不搬檔、不建 kit repo、不實作 installer。Codex adapter 部分須引用 ADR-026 capability audit，不重複判定。
