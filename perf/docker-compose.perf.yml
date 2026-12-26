@@ -57,8 +57,10 @@ services:
     logging: *logging
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
-      interval: 3s
-      retries: 40
+      # 每次檢查都啟動一個 Erlang VM；啟動完成後就不要再占用量測的 CPU。
+      start_period: 2m
+      start_interval: 3s
+      interval: 10m
 
   migrate:
     # 與 seed 同一個 image：另建正式用的 migration bundle 要多編譯一次，它由部署與還原演練驗證。

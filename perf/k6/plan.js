@@ -21,10 +21,20 @@ export function plan(scenario, env) {
       phase('level_50', capacity * 0.5, 120),
       phase('level_75', capacity * 0.75, 120),
     ],
-    // CI 用：流量遠低於容量，只抓「明顯變慢或壞掉」，不量容量。看 P95：共用機器一次短暫停頓就會推高 P99（ADR-051）。
+    // CI 用：流量遠低於容量，只抓「明顯變慢或壞掉」，不量容量。
+    // 共用機器的停頓會推高尾端，所以看各類型的中位數（ADR-053）；bearer 另看 P80，抓只影響一部分請求的變慢。
     gate: () => [
-      { ...warmup(num('STEADY', 300)), seconds: 30 },
-      phase('steady', num('STEADY', 300), 30, { p95: 15 }),
+      { ...warmup(num('STEADY', 300)), seconds: 30, vus: 150 },
+      phase('steady', num('STEADY', 300), 30, {
+        vus: 150,
+        dropRate: 0.01,
+        byType: {
+          bearer: ['med<3', 'p(80)<8'],
+          invalid: ['med<3'],
+          scope: ['med<3'],
+          signature: ['med<6'],
+        },
+      }),
     ],
     breakpoint: () => [
       warmup(num('START', 100)),

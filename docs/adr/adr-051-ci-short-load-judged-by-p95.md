@@ -8,6 +8,7 @@
 
 Accepted (2026-12-26)
 
+- Decision §1 與 Implementation Rule 1、2 已由 `docs/adr/adr-053-ci-short-load-judged-by-medians.md` 取代；該 ADR 也更正了本文 Context 對停頓的描述。
 - 修改：ADR-050 Decision §2 的門檻，由 P99 < 50ms 改為 P95 < 15ms。其餘不變，包括每請求成本、錯誤與丟棄 ≤ 0.1%。
 - 同步項目：`perf/k6/plan.js`、`perf/k6/main.js`、`.github/workflows/perf.yml`、`docs/performance.md`、`docs/adr/README.md`、`docs/adr/adr-050-performance-gate-in-ci.md`（Status 註記）。
 
