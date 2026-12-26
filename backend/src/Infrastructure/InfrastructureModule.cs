@@ -39,6 +39,8 @@ public static class InfrastructureModule
     private const string DeadPeerDetection =
         "-c tcp_keepalives_idle=15 -c tcp_keepalives_interval=5 -c tcp_keepalives_count=3 -c tcp_user_timeout=30000";
 
+    private const int MaxRowsPerCommand = 50;
+
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -47,7 +49,10 @@ public static class InfrastructureModule
             ?? throw new InvalidOperationException("ConnectionStrings:Default is required.");
 
         services.AddDbContextPool<AppDbContext>(options =>
-            options.UseNpgsql(WithConnectionDefaults(connectionString, configuration))
+            options.UseNpgsql(
+                    WithConnectionDefaults(connectionString, configuration),
+                    // 一次存檔的敘述會組成一個字串；筆數不設限時會長到進入 LOH（ADR-038 §6）。
+                    npgsql => npgsql.MaxBatchSize(MaxRowsPerCommand))
                 // 例外會往上拋並在邊界記錄一次；EF 自己再各記一份完整堆疊，資料庫停機時日誌會多出數倍。
                 .ConfigureWarnings(warnings => warnings.Log(
                     (CoreEventId.QueryIterationFailed, LogLevel.Debug),
