@@ -115,11 +115,13 @@ trap 'exit 130' INT TERM
 
 build() {
     [[ "${SKIP_BUILD:-0}" == 1 ]] && return 0
-    local services="migrate seed api"
+    local services="seed api" quiet=-q
+    # CI 上印出每一步的時間。
+    [[ -z "${CI:-}" ]] || quiet="--progress=plain"
     ! includes console || services="$services web"
     if [[ "$diagnose" == 1 ]] || includes cost || includes allocations; then services="$services diag"; fi
     # shellcheck disable=SC2086
-    compose build -q $services
+    compose build $quiet $services
 }
 
 start_stack() {

@@ -61,11 +61,9 @@ services:
       retries: 40
 
   migrate:
-    image: apikeymgmt-perf/migrations:local
-    build:
-      context: ..
-      dockerfile: backend/Dockerfile
-      target: migrations
+    # 與 seed 同一個 image：另建正式用的 migration bundle 要多編譯一次，它由部署與還原演練驗證。
+    image: apikeymgmt-perf/tool:local
+    command: ["migrate"]
     environment:
       ConnectionStrings__Default: *db
     depends_on:

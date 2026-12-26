@@ -153,6 +153,8 @@ def duration(seconds):
 
 def sidecar(name, target, out, tool, *args):
     sh("docker", "rm", "-f", name)
+    # sidecar 必須與 API 同一個帳號才碰得到診斷 socket；Linux 上它不是這個目錄的擁有者。
+    os.chmod(out, 0o777)
     sh("docker", "run", "-d", "--name", name, f"--pid=container:{target}", "--volumes-from", target,
        "--user", "1654", "-e", "HOME=/tmp", "--network", "none",
        "--cpuset-cpus", os.environ.get("PERF_CPUSET_LOAD", "12-15"),
@@ -163,8 +165,10 @@ def wait_sidecar(name):
     code = sh("docker", "wait", name)
     logs = subprocess.run(["docker", "logs", name], capture_output=True, text=True)
     sh("docker", "rm", "-f", name)
+    output = (logs.stdout + logs.stderr)[-800:]
     if code != "0":
-        print(f"{name} exited {code}: {(logs.stdout + logs.stderr)[-800:]}", file=sys.stderr)
+        print(f"{name} exited {code}: {output}", file=sys.stderr)
+    return output
 
 
 def counters_sidecar(name, target, out, filename, seconds):
@@ -374,7 +378,9 @@ def cost(out, count, window):
         for body in bodies:
             client.validate(body)
         elapsed = time.time() - started
-        wait_sidecar(name)
+        output = wait_sidecar(name)
+        if not os.path.exists(os.path.join(out, f"counters-{label}.json")):
+            sys.exit(f"cost: {label} 沒有取樣結果：{output}")
         if elapsed > window - 5:
             # 沒取樣到的請求會讓配置看起來變少：這次量測無效，不能當作通過。
             sys.exit(f"cost: {label} took {elapsed:.0f}s, window {window}s is too short")

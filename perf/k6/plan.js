@@ -23,7 +23,7 @@ export function plan(scenario, env) {
     ],
     // CI 用：流量遠低於容量，只抓「明顯變慢或壞掉」，不量容量。
     gate: () => [
-      { ...warmup(num('STEADY', 300)), seconds: 15 },
+      { ...warmup(num('STEADY', 300)), seconds: 30 },
       phase('steady', num('STEADY', 300), 30),
     ],
     breakpoint: () => [

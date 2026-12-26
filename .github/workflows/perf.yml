@@ -29,8 +29,21 @@ permissions:
 
 jobs:
   gate:
+    name: perf (${{ matrix.scenario }}${{ matrix.sample }})
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [cost, gate]
+        sample: [""]
+        # Temporary: how much the numbers vary between runners.
+        include:
+          - { scenario: gate, sample: " 2", repeat: 3 }
+          - { scenario: gate, sample: " 3", repeat: 3 }
+          - { scenario: gate, sample: " 4", repeat: 3 }
+          - { scenario: gate, sample: " 5", repeat: 3 }
+          - { scenario: cost, sample: " 2", repeat: 3 }
     env:
       # The defaults need 16 cores; the runner has 4, shared by everything.
       PERF_CPUSET_API: 0-3
@@ -50,9 +63,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Cost per request and a short load
-        run: perf/run.sh cost,gate --label ci
+      - name: Measure
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+          REPEAT: ${{ matrix.repeat || 1 }}
+        run: perf/run.sh "$SCENARIO" --label ci --repeat "$REPEAT"
 
       - name: Summary
         if: always()
-        run: cat perf/results/ci/*/run-1/summary.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat perf/results/ci/run-*/summary.md >> "$GITHUB_STEP_SUMMARY"
