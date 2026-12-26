@@ -3,10 +3,19 @@ name: Code scanning
 # Security analysis of what we write ourselves: source code, deployment manifests, workflows
 # (docs/adr/adr-049-security-scanning-and-parallel-ci.md). Packages and images: security-scan.yml.
 
+# The same list as in ci.yml (docs/adr/adr-054-documents-skip-build-and-tests.md).
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - docs/**
+      - tasks/**
+      - .claude/references/**
   pull_request:
+    paths-ignore:
+      - docs/**
+      - tasks/**
+      - .claude/references/**
   schedule:
     # New queries find problems in code that did not change.
     - cron: "31 1 * * 1"

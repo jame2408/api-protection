@@ -10,6 +10,7 @@ Accepted (2026-12-25)
 
 - 修改：ADR-012 (e)「CI 與本機執行同一支腳本」改為執行同一支腳本的各分段；ADR-014 Implementation Rule 2、6 的覆蓋率判定，CI 改由獨立工作合併各組報表後執行。門檻、判定方式與本機 full gate 不變。
 - 補充：ADR-039 Implementation Rule 10 的每週檢查。
+- 2026-12-26 註記：只改文件時略過，見 `docs/adr/adr-054-documents-skip-build-and-tests.md`。
 - 同步項目：`scripts/ci-checks.sh`、`scripts/git-hooks/pre-push`、`scripts/deploy-scan.sh`、`scripts/configmap-secrets.py`、`.github/dependabot.yml`、`.github/workflows/ci.yml`、`.github/workflows/code-scanning.yml`、`.github/codeql.yml`、`deploy/k8s/.trivyignore.yaml`、`docs/verification-matrix.md`、`docs/standards/README.md`、`docs/sop/sop-12-routine-maintenance.md`、`README.md`、`docs/user-guide.md`、`docs/adr/README.md`，以及 ADR-012、014、039 的 Status 註記。
 
 ---
