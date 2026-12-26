@@ -12,16 +12,7 @@
 
 > **2026-12-22～23：產品開發完成（後端、管理介面、單一登入、團隊存取、請求簽章、Kubernetes 部署）**。使用者以 /goal 指示「完成本專案開發，功能或需求問題依最佳實務自行處理，過程都自己決策」，據此 backlog 晉升與規格缺口裁決委派給協調者。範圍 `cbe1a91..HEAD`；`.feature` 260/260、無 `@ignore`。
 
-- **Wave 8–9**（`89fcd27`～）：validate-key 五層漏斗完成；Access Policy 完成。修掉既有缺陷：policy 的 `KeyId` 從未連到真正的金鑰，且與金鑰分兩次提交。
-- **Wave 10**：Tenant Management。
-- **Wave 11**：Outbox Relay（MassTransit 8.x／RabbitMQ，ADR-032）、背景排程、Audit（WORM、查詢、匯出）。
-- **Wave 12**：Monitoring（規則、警報、Redis 遙測、偵測引擎、自動鎖定、基線）。
-- **Wave 13**：租戶隔離與角色授權、並行衝突 409、八個查詢端點（ADR-033）；共用 HTTP 邊界 `SharedWeb`（ADR-031）。
-- **Wave 14**：獨立安全審查 16 項缺陷修復；scope 改由設定 `ScopeRegistry:Scopes` 於啟動時登錄；本機 compose 環境、`docs/operations.md`、效能 smoke。
-- **Wave 15**（`dc7ff97`～`a5dd21c`）：複審發現的 10 項收尾修正。
-- **Wave 16**（ADR-034）：`frontend/` Nuxt 4 管理介面（BFF，token 不進瀏覽器腳本）、三個補充查詢端點、SecurityAdmin 唯讀檢視、可信代理、健康檢查、容器 image、`deploy/k8s/`、compose `app` profile。
-- **Wave 17–19**：Team Access（ADR-035：團隊、申請與核准、scope 平台核可與轉移、收回即撤銷）與其介面；OIDC 單一登入（ADR-036）；kind 叢集實測（`deploy/k8s/verify-local.sh`）；第三輪獨立審查 8 項修正。
-- **Wave 20–21**：請求簽章（ADR-037，RFC 9421、P-256、只存公鑰），由 scope 的 `requiresSignature` 決定是否強制且預設需要；介面可在瀏覽器產生金鑰；`samples/request-signing/` 為獨立實作的用戶端、參考 Gateway 與端到端腳本；第四輪獨立審查 8 項修正。
+- **Wave 8–21**（2026-12-22～23，ADR-031～037）：後端六個 BC、管理介面、團隊存取、OIDC、請求簽章、Kubernetes 部署，與四輪獨立審查。細節見 git log 與各 ADR。
 - **Wave 22**（2026-12-24，ADR-038）：壓力與負載測試（`perf/`、`docs/performance.md`）並修正 13 項問題，第五輪獨立審查另修 14 項。單一副本（1 CPU）Bearer 可持續 1,037 → 4,578 RPS、簽章 816 → 1,953；超載快速回 503；另修正多副本遙測死結、稽核匯出耗盡記憶體、LOH 配置、停機日誌暴增。叢集實測另修正當機副本的連線與鎖約兩小時不釋放（`cf69061`）。含 migration `StoreAuditExportsInChunks`。
 - **Wave 24**（2026-12-24，ADR-039）：對自建環境實際攻擊後修正。輪替沿用 policy、寬限期上限 7 天、暫停租戶即停用金鑰、收回 scope 即停用；平台設定頁與安全事件頁（登入異常、錯誤金鑰、跨租戶嘗試，只記錄不告警）；管理操作補稽核；拒絕公開的開發用機密；管理介面移除可耗盡記憶體的圖示端點、下載流量控制、HSTS。CI 固定 action 版本，新增每週弱點掃描。第六輪獨立審查另修 13 項。含 migration `AddPlatformSettingsAndSuspension`、`AddSecurityEvents`。
 - **Wave 25**（2026-12-24，ADR-040）：安全事件告警（四種規則、門檻與冷卻可調、合併通知、確認與結案，介面 `/security-alerts`）；以 OTLP 匯出指標與 Prometheus 規則範例（`deploy/monitoring/`）；資安層級的暫停只有資安層級能解除。第七輪獨立審查與實機攻擊另修 10 項，含「填滿告警名額後新來源不再通知」與 webhook 沒有 `Content-Length`。含 migration `AddSecurityEventAlerts`、`AddKeySuspensionLevel`。
@@ -31,22 +22,30 @@
 - **Wave 29**（2026-12-25，ADR-043）：登出使權杖立即失效（API 端作廢名單，只存雜湊；人員的每個管理請求查一次、不快取，validate-key 不查）；每個租戶待核可的 scope 最多 50 個。獨立審查另修正：前端曾把任何 401 當成已作廢、還原手冊的等待步驟照做無效。含 migration `AddRevokedTokens`。
 - **Wave 32**（2026-12-25，ADR-044～047）：逐條對照 RFC、NIST、ASVS、台灣防護基準、個資法等（`docs/standards/`）並補上缺口。強制登出、已登出權杖告警、金鑰到期與閒置通知、效期上限；權杖與登入檢查收緊；稽核保存 3 年並由資料庫函式到期刪除；pepper 可更換（`deploy/k8s/rotate-pepper.sh`）、金鑰 160 bits（**舊金鑰全部失效**）、API 內建 HTTPS；outbox 告警、JSON 日誌、鎖定檔、SBOM。負載測試新舊版交錯，看不出變慢；過程另修正清理拖慢驗證與一處 LOH。兩位獨立審查員核准，另修 16 項。
 - **Wave 33**（2026-12-26，ADR-048、049）：Dependabot 上線（每週一開 PR、不自動合併，處理步驟在 SOP-12）；斷言套件換成 AwesomeAssertions；加入 CodeQL、Trivy 設定掃描、zizmor 與「機密不得寫進 ConfigMap」檢查；CI 拆成平行工作，整條 pipeline 由最長 443 秒降到 171 至 198 秒，檢查不變。`main` 禁止強制推送與刪除。
-- **Wave 34**（2026-12-26，ADR-050～052）：效能門檻進 CI（每請求成本嚴格、短負載看 P95）；API 每副本改為 2 顆 CPU，單一副本可持續 約 3,125 → 9,537 RPS，規劃值 2,000 → 5,000；修正兩處 LOH 配置。外部審查四點：IdP 沒登出時告知使用者、README 範例密碼拒絕啟動、部署檔不得開啟開發模式、設計文件寫明驗證不寫 outbox。
+- **Wave 34**（2026-12-26，PR #13～#16，ADR-050～053）：
+  - 效能門檻進 CI（`.github/workflows/perf.yml`）：每請求成本嚴格；短負載看各類型請求的中位數，P95／P99 只警告。先後試過 P99、P95，都會被共用機器的停頓誤報。GitHub 上正常版 10 次全過、三種故意變慢版 9 次全擋。
+  - API 每副本 1 → 2 顆 CPU（保留 100m → 1 顆）：單一副本可持續約 3,125 → 9,537 RPS，規劃值 2,000 → 5,000。
+  - 修正兩處 LOH 配置：EF 每個指令最多 50 筆、用量每 50 筆寫一次 Redis。
+  - 外部審查四點：IdP 沒登出時告知使用者、README 範例密碼拒絕啟動、部署檔不得開啟開發模式、設計文件寫明驗證不寫 outbox。
 - **公開 repo 整備**（2026-12-25）：Apache-2.0、SECURITY.md（GitHub 私下回報）、README 門面、`tasks/README.md`；`SignatureValidation:AllowedAuthorities` 寫錯拒絕啟動、未設定警告；live E2E 用獨立環境並停用自己建立的 scope。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
-**驗收證據**：full gate 綠（功能測試 1,464 passed，略過的 1 條是效能 smoke）；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
+**驗收證據**：full gate 綠（後端測試 1,465 passed，略過的 1 條是效能 smoke），`main` 在 `69be09b` 三個工作流程全綠；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
 
 ## 待驗證
 
 - 一般互動式 Codex session 首次載入或 hook definition 變更後，仍須由使用者在 Codex `/hooks` 檢視並 trust。
 - 尚未部署到使用者的實際環境：Ingress、憑證、真實 IdP、Gateway 整合、真實 webhook 與 GeoIP 資料未驗證。`deploy/k8s/components/web-ingress` 只驗過渲染。
+- API 的 CPU 保留量調為 1 顆後，尚未以 `deploy/k8s/verify-local.sh` 實測（2026-12-26 的機器沒有 `kind`）：預設兩個副本要 2 顆，滾動更新時再多一個。
+- 每副本 5,000 RPS 來自本機量測，正式環境依 SOP-11 驗證；資料庫會先成為瓶頸。
 
 ## 已嘗試且失敗的方法
 
 - 以「連續通過的最高階」比較容量：偶發停頓會讓單次結果差一倍。重複三次，並同時看固定流量下的 P99。
 - `until ! pgrep -f "<腳本>"` 等待背景指令：會比對到自己而永不結束。長指令在前景跑。
 - 多條 worktree 同時跑 `scripts/ci-checks.sh full`：共用 `$TMPDIR/ci-checks-coverage` 會互刪，每條線要設自己的 `TMPDIR`。
+- 偵測引擎分批讓出時間：各量三次，差異都在誤差內，已撤回（ADR-052）。
+- 經 nginx 量 13,000 RPS 的超載：量測用的 nginx 先撐不住，出現 502／504；直連 API 正常。
 
 ## 待裁決
 
@@ -68,19 +67,22 @@
 4. **接上公司 IdP**：依 `docs/sop/sop-02-identity-provider.md`；不需改程式。
 5. **首次實際部署**：依 `docs/sop/sop-01-first-deployment.md`。
 6. **目標環境的容量驗證**：依 `docs/performance.md`「上線前仍須在目標環境驗證」；CI 只擋每請求成本變高與明顯變慢，熱路徑或背景工作變更後仍要重跑 `perf/run.sh`，含 `allocations`。
-7. **Team Access 未做項**：申請與核准的通知（OQ3）、移除 scope、授權定期審查，皆待真實需求。
-8. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。
-9. **Agent Engineering Kit Phase 0（未排程，須使用者指示後開始）**：依 ADR-025 Decision §5 盤點現有 hooks／skills／rules／templates／gates，逐項分類 Core／Stack Profile／Project Overlay，並以反向搜尋列出 domain coupling；只產 inventory 與排除清單，不搬檔、不建 kit repo、不實作 installer。Codex adapter 部分須引用 ADR-026 capability audit，不重複判定。
-10. **資安低風險項（未做）**：見 `docs/standards/README.md`「還差什麼」與 `tasks/todo.md`「規範符合性改善」。
-11. **觸發制（勿提前實作）**：見 `tasks/todo.md`「觸發制擱置項」段；checkpoint 分流規格見 ADR-021 §2／§3。
+7. **收緊 CI 短負載的上限**：正常版滿 20 次、跨至少 2 天後，依 ADR-053 Rule 3 計算，並決定 signature 的 P80 與每請求 CPU 是否改為必過。2026-12-26 已有 12 次（含 PR 與 `main`），資料在各次執行的 artifact，保留 30 天。
+8. **Lessons triage**：active 21 條，已過 20 條門檻，2026-12-26 尚未盤點。
+9. **Team Access 未做項**：申請與核准的通知（OQ3）、移除 scope、授權定期審查，皆待真實需求。
+10. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。
+11. **Agent Engineering Kit Phase 0（未排程，須使用者指示後開始）**：依 ADR-025 Decision §5 盤點現有 hooks／skills／rules／templates／gates，逐項分類 Core／Stack Profile／Project Overlay，並以反向搜尋列出 domain coupling；只產 inventory 與排除清單，不搬檔、不建 kit repo、不實作 installer。Codex adapter 部分須引用 ADR-026 capability audit，不重複判定。
+12. **資安低風險項（未做）**：見 `docs/standards/README.md`「還差什麼」與 `tasks/todo.md`「規範符合性改善」。
+13. **觸發制（勿提前實作）**：見 `tasks/todo.md`「觸發制擱置項」段；checkpoint 分流規格見 ADR-021 §2／§3。
 
 ## 工作區狀態警告
 
 - `.agents/skills/tessl__*`、`.tessl/`、`tessl.json`、`.claude/parked/`：依 `tasks/archive/process-improvement-plan.md` §9.3 D-2 裁決維持 untracked，不要 `git add`。
 - GitHub Actions 的 checkout、setup-dotnet、setup-node 以 v4 的 commit SHA 固定，有 Node.js 20 淘汰警告，非阻塞；升版時連同註解的版本一起改。
-- 2026-12-23 failure triage：REPEAT 以 heredoc 被 hook 擋下最多（既有 lesson `20260705-heredoc-write-tool.md` 已覆蓋，防線有效，不另立案）；lessons active=19 < 20。
 - 2026-12-24 failure triage：無 REPEAT；lessons 達 20 條門檻，歸檔 1 條（JWT claim 改名，已由授權測試涵蓋），active=19。
 - 2026-12-24 failure triage（Wave 25）：無 REPEAT；lessons 22 條，歸檔 2 條（防線已在建置設定與共用測試元件），active=20，其餘皆為無法機械化的行為紀律。
+- 2026-12-26 failure triage（Wave 34）：REPEAT 為 heredoc、zsh `==` 展開等，都已有 hook 擋下，不另立案；lessons active=21，待盤點（見「下一步」）。
+- `perf/results/` 的原始量測只在本機（不進版控）：`w33-*`、`edge-*`、`cpu2-*` 是 Wave 34 的依據。
 
 ## 如何接上
 
