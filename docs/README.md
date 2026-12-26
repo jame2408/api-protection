@@ -6,6 +6,8 @@
 >
 > **維運**：照步驟執行看 [標準作業程序](./sop/README.md)；設定與背景說明看 [operations.md](./operations.md)。
 >
+> **效能**：寫程式前看[寫出撐得住流量的程式](./performance-patterns.md)；量測方法與結果見[壓力與負載測試](./performance.md)。
+>
 > **規範與法規**：[規範符合性對照](./standards/README.md)、[個資清冊](./standards/personal-data.md)、[密碼學與金鑰清冊](./standards/cryptography.md)。
 
 ## 設計方法論

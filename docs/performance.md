@@ -5,6 +5,8 @@
 回答四件事：單一副本的可持續容量與瓶頸、加副本是否線性擴充、超載時如何失敗與恢復、長時間運行是否退化。
 `validate-key` 的通過門檻沿用 ADR-017 Implementation Rule 6(c)：P99 < 50ms。
 
+寫程式時怎麼避開這裡找到的問題，見[寫出撐得住流量的程式](./performance-patterns.md)。
+
 ## 需求
 
 Docker（16 核、8 GB 以上分配給 VM；核數不同時以 `PERF_CPUSET_*` 覆寫）、bash、python3、curl、openssl。
