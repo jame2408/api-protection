@@ -68,12 +68,11 @@
 5. **首次實際部署**：依 `docs/sop/sop-01-first-deployment.md`。
 6. **目標環境的容量驗證**：依 `docs/performance.md`「上線前仍須在目標環境驗證」；CI 只擋每請求成本變高與明顯變慢，熱路徑或背景工作變更後仍要重跑 `perf/run.sh`，含 `allocations`。
 7. **收緊 CI 短負載的上限**：正常版滿 20 次、跨至少 2 天後，依 ADR-053 Rule 3 計算，並決定 signature 的 P80 與每請求 CPU 是否改為必過。2026-12-26 已有 12 次（含 PR 與 `main`），資料在各次執行的 artifact，保留 30 天。
-8. **Lessons triage**：active 21 條，已過 20 條門檻，2026-12-26 尚未盤點。
-9. **Team Access 未做項**：申請與核准的通知（OQ3）、移除 scope、授權定期審查，皆待真實需求。
-10. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。
-11. **Agent Engineering Kit Phase 0（未排程，須使用者指示後開始）**：依 ADR-025 Decision §5 盤點現有 hooks／skills／rules／templates／gates，逐項分類 Core／Stack Profile／Project Overlay，並以反向搜尋列出 domain coupling；只產 inventory 與排除清單，不搬檔、不建 kit repo、不實作 installer。Codex adapter 部分須引用 ADR-026 capability audit，不重複判定。
-12. **資安低風險項（未做）**：見 `docs/standards/README.md`「還差什麼」與 `tasks/todo.md`「規範符合性改善」。
-13. **觸發制（勿提前實作）**：見 `tasks/todo.md`「觸發制擱置項」段；checkpoint 分流規格見 ADR-021 §2／§3。
+8. **Team Access 未做項**：申請與核准的通知（OQ3）、移除 scope、授權定期審查，皆待真實需求。
+9. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。
+10. **Agent Engineering Kit Phase 0（未排程，須使用者指示後開始）**：依 ADR-025 Decision §5 盤點現有 hooks／skills／rules／templates／gates，逐項分類 Core／Stack Profile／Project Overlay，並以反向搜尋列出 domain coupling；只產 inventory 與排除清單，不搬檔、不建 kit repo、不實作 installer。Codex adapter 部分須引用 ADR-026 capability audit，不重複判定。
+11. **資安低風險項（未做）**：見 `docs/standards/README.md`「還差什麼」與 `tasks/todo.md`「規範符合性改善」。
+12. **觸發制（勿提前實作）**：見 `tasks/todo.md`「觸發制擱置項」段；checkpoint 分流規格見 ADR-021 §2／§3。
 
 ## 工作區狀態警告
 
@@ -81,7 +80,7 @@
 - GitHub Actions 的 checkout、setup-dotnet、setup-node 以 v4 的 commit SHA 固定，有 Node.js 20 淘汰警告，非阻塞；升版時連同註解的版本一起改。
 - 2026-12-24 failure triage：無 REPEAT；lessons 達 20 條門檻，歸檔 1 條（JWT claim 改名，已由授權測試涵蓋），active=19。
 - 2026-12-24 failure triage（Wave 25）：無 REPEAT；lessons 22 條，歸檔 2 條（防線已在建置設定與共用測試元件），active=20，其餘皆為無法機械化的行為紀律。
-- 2026-12-26 failure triage（Wave 34）：REPEAT 為 heredoc、zsh `==` 展開等，都已有 hook 擋下，不另立案；lessons active=21，待盤點（見「下一步」）。
+- 2026-12-26 failure triage（Wave 34）：REPEAT 為 heredoc、zsh `==` 展開等，都已有 hook 擋下，不另立案；lessons 21 條，歸檔 2 條（zsh `status`、管線右側的 `while`，後者新增 lint），active=19，其餘無法機械化或只落在派工範本，依 ADR-019 不歸檔。
 - `perf/results/` 的原始量測只在本機（不進版控）：`w33-*`、`edge-*`、`cpu2-*` 是 Wave 34 的依據。
 
 ## 如何接上

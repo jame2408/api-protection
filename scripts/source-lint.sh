@@ -80,6 +80,23 @@ if [[ -n "$bash_compat" ]]; then
     status=1
 fi
 
+# Rule (tasks/lessons/20260712-pipe-while-subshell-dead-lint.md): no `while` on the right of a pipe, on the
+# same line or the next one. It runs in a subshell, so a violation counted inside it is lost and the gate
+# passes. Use `while ...; done < <(cmd)`.
+pipe_while=$(git -C "$REPO_ROOT" ls-files -z --cached --others --exclude-standard -- '*.sh' 'scripts/git-hooks/*' \
+    | (cd "$REPO_ROOT" && xargs -0 awk '
+        FNR == 1 { piped = 0 }
+        /^[[:space:]]*#/ { next }
+        /[^|]\|[[:space:]]*while([[:space:]]|$)/ || (piped && /^[[:space:]]*while([[:space:]]|$)/) {
+            print FILENAME ":" FNR ": " $0
+        }
+        { piped = /[^|]\|[[:space:]]*\\?$/ }'))
+if [[ -n "$pipe_while" ]]; then
+    echo "[source-lint] 'while' on the right of a pipe loses its variables — use 'done < <(cmd)':" >&2
+    echo "$pipe_while" | sed 's/^/  /' >&2
+    status=1
+fi
+
 # Rule (.claude/references/dotnet/di.rule.md §C): Scoped services (Handler/Service/Repository)
 # must have dependencies injected directly, never build a child scope via
 # IServiceScopeFactory.CreateScope() — that pattern is reserved for Singleton Middleware
