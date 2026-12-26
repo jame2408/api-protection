@@ -1,0 +1,66 @@
+name: Performance gate
+
+# Keeps validate-key from getting slower unnoticed
+# (docs/adr/adr-050-performance-gate-in-ci.md). Counts per request (database round
+# trips, allocated bytes) do not depend on the machine and are strict; the short load far below capacity only
+# catches something clearly slow or broken. Capacity is not measured here: a shared runner is too noisy.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - backend/src/**
+      - backend/Dockerfile
+      - backend/Directory.*.props
+      - global.json
+      - perf/**
+      - .github/workflows/perf.yml
+  pull_request:
+    paths:
+      - backend/src/**
+      - backend/Dockerfile
+      - backend/Directory.*.props
+      - global.json
+      - perf/**
+      - .github/workflows/perf.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: perf (${{ matrix.scenario }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [cost, gate]
+    env:
+      # The defaults need 16 cores; the runner has 4, shared by everything.
+      PERF_CPUSET_API: 0-3
+      PERF_CPUSET_LB: 0-3
+      PERF_CPUSET_POSTGRES: 0-3
+      PERF_CPUSET_REDIS: 0-3
+      PERF_CPUSET_RABBIT: 0-3
+      PERF_CPUSET_LOAD: 0-3
+      # Enough rows for index lookups; the counts do not depend on the size.
+      PERF_KEYS: 5000
+      PERF_TENANTS: 100
+      PERF_AUDIT: 10000
+      COST_REQUESTS: 500
+      COST_WINDOW: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Measure
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: perf/run.sh "$SCENARIO" --label ci
+
+      - name: Summary
+        if: always()
+        run: cat perf/results/ci/run-1/summary.md >> "$GITHUB_STEP_SUMMARY"

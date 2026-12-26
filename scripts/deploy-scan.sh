@@ -37,7 +37,7 @@ done
 cp backend/Dockerfile "$work/scan/backend/"
 cp frontend/Dockerfile "$work/scan/frontend/"
 
-echo "[deploy-scan] secrets stay out of ConfigMaps"
+echo "[deploy-scan] secrets stay out of ConfigMaps, development mode stays off"
 python3 "$REPO_ROOT/scripts/configmap-secrets.py" "$work"/scan/k8s/*.yaml
 
 echo "[deploy-scan] manifests and Dockerfiles"

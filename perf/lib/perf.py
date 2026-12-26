@@ -153,6 +153,8 @@ def duration(seconds):
 
 def sidecar(name, target, out, tool, *args):
     sh("docker", "rm", "-f", name)
+    # sidecar 必須與 API 同一個帳號才碰得到診斷 socket；Linux 上它不是這個目錄的擁有者。
+    os.chmod(out, 0o777)
     sh("docker", "run", "-d", "--name", name, f"--pid=container:{target}", "--volumes-from", target,
        "--user", "1654", "-e", "HOME=/tmp", "--network", "none",
        "--cpuset-cpus", os.environ.get("PERF_CPUSET_LOAD", "12-15"),
@@ -163,8 +165,10 @@ def wait_sidecar(name):
     code = sh("docker", "wait", name)
     logs = subprocess.run(["docker", "logs", name], capture_output=True, text=True)
     sh("docker", "rm", "-f", name)
+    output = (logs.stdout + logs.stderr)[-800:]
     if code != "0":
-        print(f"{name} exited {code}: {(logs.stdout + logs.stderr)[-800:]}", file=sys.stderr)
+        print(f"{name} exited {code}: {output}", file=sys.stderr)
+    return output
 
 
 def counters_sidecar(name, target, out, filename, seconds):
@@ -331,6 +335,29 @@ def statements_for(client, body):
             if (match := re.search(r"LOG:\s+(?:statement|execute [^:]+): (.*)", line))]
 
 
+# 每請求成本的上限。往返次數是 ADR-038 Implementation Rule 1；配置比實測值多一成左右。
+# 變多不一定是錯，但要是刻意的：先量 A/B（docs/performance.md），再改這裡。
+COST_LIMITS = {
+    "bearer_success": {"db_round_trips": 1, "sql_per_request": 1, "redis_commands_per_request": 0,
+                       "allocated_bytes_per_request": 52_000},
+    "signature_success": {"db_round_trips": 2, "sql_per_request": 2, "redis_commands_per_request": 0,
+                          "allocated_bytes_per_request": 73_000},
+}
+
+
+def cost_problems(result):
+    problems = []
+    for path, limits in COST_LIMITS.items():
+        for name, limit in limits.items():
+            value = result[path][name]
+            # 取樣期間偶有別的查詢混入，次數容許 2%。
+            if value > limit * 1.02 + 0.02:
+                problems.append(f"{path}.{name} = {value:.2f}，上限 {limit}")
+        if result[path]["allocated_bytes_per_request"] <= 0:
+            problems.append(f"{path} 沒有量到配置，診斷沒有運作")
+    return problems
+
+
 def cost(out, count, window):
     count, window = int(count), int(window)
     bearer_path = os.path.join(os.path.dirname(__file__), "..", "results", "data", "bearer.txt")
@@ -351,9 +378,12 @@ def cost(out, count, window):
         for body in bodies:
             client.validate(body)
         elapsed = time.time() - started
-        wait_sidecar(name)
+        output = wait_sidecar(name)
+        if not os.path.exists(os.path.join(out, f"counters-{label}.json")):
+            sys.exit(f"cost: {label} 沒有取樣結果：{output}")
         if elapsed > window - 5:
-            print(f"cost: {label} took {elapsed:.0f}s, window {window}s is too short", file=sys.stderr)
+            # 沒取樣到的請求會讓配置看起來變少：這次量測無效，不能當作通過。
+            sys.exit(f"cost: {label} took {elapsed:.0f}s, window {window}s is too short")
         return allocated(os.path.join(out, f"counters-{label}.json"))
 
     idle = measure_window("idle", [])
@@ -394,6 +424,9 @@ def cost(out, count, window):
     with open(os.path.join(out, "summary.md"), "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
     print("\n".join(lines[:6]))
+    problems = cost_problems(result)
+    if problems:
+        sys.exit("cost: 每請求成本超過上限\n  " + "\n  ".join(problems))
 
 
 # ---- summarize ----

@@ -9,6 +9,7 @@
 Accepted (2026-12-24)
 
 - 同步項目（同 commit）：`docs/operations.md`「容量與超載」、`docs/design/api-spec.md` §2.2 `SERVICE_UNAVAILABLE`、`docs/detailed-design/monitoring-detection.md` §4.2、`docs/performance.md`。
+- 2026-12-26 註記：Implementation Rule 1 與 10 的往返次數由 CI 檢查，見 `docs/adr/adr-050-performance-gate-in-ci.md`。
 
 ---
 

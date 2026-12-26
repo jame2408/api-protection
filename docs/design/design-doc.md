@@ -842,7 +842,19 @@ sequenceDiagram
 - **被動過期**：快取設定 TTL（建議 5-15 分鐘），到期自動失效。
 - **主動失效**：金鑰被撤銷、鎖定、暫停或策略變更時，金鑰管理系統透過事件廣播立即清除各 Gateway 節點的對應快取。撤銷等安全事件不得依賴被動過期，必須走主動失效路徑。
 
-#### 6.2.3 錯誤回應設計
+#### 6.2.3 驗證時寫入什麼
+
+`validate-key` **不寫 outbox，也不寫稽核紀錄**。Transactional Outbox 只用於狀態變更（建立租戶、核可 scope、撤銷金鑰，以及偵測引擎的自動鎖定），寫入量與驗證流量無關。
+
+| 資料 | 寫入方式 | 滿載或失敗時 |
+|:---|:---|:---|
+| 用量與 `lastUsedAt` | 放進記憶體佇列即回應，背景批次寫入 Redis，並在 PostgreSQL 累加每分鐘次數 | 丟棄最舊的，不影響驗證 |
+| 被拒絕的請求（安全事件，`docs/adr/adr-039-security-hardening-and-platform-settings.md`） | 同上，批次寫入 PostgreSQL | 丟棄並累加 `apikeymgmt.security_events.dropped` |
+| 簽章的 nonce（`docs/adr/adr-037-http-message-signatures.md`） | **同步寫入一列**，寫入成功才算通過 | 拒絕：少了它就擋不住重放 |
+
+因此 Bearer 每個請求只有一次資料庫讀取，簽章另加一次寫入（`docs/adr/adr-038-hotpath-capacity-and-overload.md` Implementation Rule 1）。簽章的容量因此較低，量測見 `docs/performance.md`。
+
+#### 6.2.4 錯誤回應設計
 
 安全原則：不向攻擊者洩漏金鑰的存在性或狀態資訊。
 

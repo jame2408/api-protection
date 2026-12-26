@@ -16,6 +16,7 @@ const OIDC_ERRORS: Record<string, string> = {
   auth_time: '身分提供者沒有回報你的登入時間（auth_time），無法登入。請管理員調整身分提供者的設定。',
   revoked: '這個帳號剛被強制登出。請等一分鐘再登入；仍無法登入時請聯絡管理員。',
   stale: '身分提供者沒有要求你重新驗證身分。請先登出身分提供者，再登入一次。',
+  idp_session: '已登出管理介面，但無法登出身分提供者，別人可能不必輸入密碼就能再登入。使用共用電腦時，請到身分提供者登出，或關閉整個瀏覽器。',
 }
 const oidcError = computed(() => route.query.error === 'busy'
   ? errorMessage('RATE_LIMITED', 429, parseRetryAfter(route.query.retryAfter))

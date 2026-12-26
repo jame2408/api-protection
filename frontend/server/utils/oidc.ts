@@ -14,7 +14,7 @@ const CALLBACK_PATH = '/api/auth/oidc/callback'
 const TRANSACTION: SealedCookie = { name: 'apikm_oidc', maxAge: 600, sameSite: 'lax', path: '/api/auth/oidc' }
 const LOGOUT: SealedCookie = { name: 'apikm_logout', maxAge: 300, sameSite: 'strict', path: '/api/auth/oidc' }
 
-export type LoginError = 'failed' | 'expired' | 'role' | 'size' | 'unavailable' | 'busy' | 'auth_time' | 'stale' | 'revoked'
+export type LoginError = 'failed' | 'expired' | 'role' | 'size' | 'unavailable' | 'busy' | 'auth_time' | 'stale' | 'revoked' | 'idp_session'
 
 // IdP 與本機的時鐘容許差。
 const CLOCK_TOLERANCE_SECONDS = 60
@@ -219,7 +219,8 @@ export async function endIdpSession(event: H3Event): Promise<string> {
     }).href
   }
   catch (error) {
+    // 沒有登出端點或連不上 IdP：本站已登出，但要讓使用者知道 IdP 那邊沒有。
     log('end session', error)
-    return '/login'
+    return failed('idp_session')
   }
 }
