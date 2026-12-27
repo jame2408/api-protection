@@ -50,11 +50,14 @@ public static class ControlPlaneAuthentication
         return IssuedAt(principal) is not { } issuedAt || issuedAt < now - SignOutPolicy.MaxTokenAge;
     }
 
+    private const int MinSigningKeySize = 384;
+
+    // 不收 ES256（ADR-055：P-256 停用）。
     private static readonly string[] AsymmetricAlgorithms =
     [
         SecurityAlgorithms.RsaSha256, SecurityAlgorithms.RsaSha384, SecurityAlgorithms.RsaSha512,
         SecurityAlgorithms.RsaSsaPssSha256, SecurityAlgorithms.RsaSsaPssSha384, SecurityAlgorithms.RsaSsaPssSha512,
-        SecurityAlgorithms.EcdsaSha256, SecurityAlgorithms.EcdsaSha384, SecurityAlgorithms.EcdsaSha512,
+        SecurityAlgorithms.EcdsaSha384, SecurityAlgorithms.EcdsaSha512,
     ];
 
     public static IServiceCollection AddControlPlaneAuthentication(
@@ -185,6 +188,8 @@ public static class ControlPlaneAuthentication
             RequireSignedTokens = true,
             // 只收非對稱演算法：公鑰是公開的，不能讓它（或 IdP 誤發佈的對稱金鑰）當 HMAC 祕密。
             ValidAlgorithms = AsymmetricAlgorithms,
+            // 函式庫不核對曲線與演算法：P-256 金鑰簽的權杖，標頭寫 ES384 也會通過。RSA 金鑰都遠大於此。
+            IssuerSigningKeyValidator = (key, _, _) => key.KeySize >= MinSigningKeySize,
             // issuer 以 discovery 回報的值比對。
             ValidateIssuer = true,
             ValidateAudience = true,

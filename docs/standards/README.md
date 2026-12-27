@@ -51,7 +51,7 @@
 
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
-| RFC 7519 §6；RFC 8725 §3.1、§3.2；ASVS 9.1.1、9.1.2 | 只收有簽章的權杖，允許的演算法要列白名單 | 符合 | — | `ValidAlgorithms`；`AnUnsignedToken_IsRejected`、`HmacWithThePublicKeyAsSecret_IsRejected`、`OnlyHs256_IsAccepted` | 接 IdP 時只收 RS、PS、ES 系列；對稱金鑰模式只收 HS256 |
+| RFC 7519 §6；RFC 8725 §3.1、§3.2；ASVS 9.1.1、9.1.2 | 只收有簽章的權杖，允許的演算法要列白名單 | 符合 | — | `ValidAlgorithms`；`AnUnsignedToken_IsRejected`、`HmacWithThePublicKeyAsSecret_IsRejected`、`OnlyHs256_IsAccepted` | 接 IdP 時只收 RS、PS 系列與 ES384、ES512（不收 ES256，ADR-055）；對稱金鑰模式只收 HS256 |
 | RFC 7518 §3.2 | HS256 的金鑰至少 256 bits | 符合 | — | `RequiredConfiguration` 的 `IsKey` | 不足時拒絕啟動 |
 | RFC 7519 §4.1.4、§4.1.5 | 檢查到期與生效時間 | 符合 | — | `ValidateLifetime`；`AnExpiredToken_IsRejected` | 時鐘容許 5 分鐘 |
 | RFC 7519 §4.1.3；ASVS 9.2.3、10.3.1 | `aud` 不是自己就拒絕 | 部分 | — | `AWrongOrMissingClaim_IsRejected`、`TheAudience_IsCheckedOnlyWhenConfigured` | 接 IdP 時一定檢查。對稱金鑰模式要設 `Jwt:Audience` 才檢查；只有一把金鑰、一個簽發者，風險低 |

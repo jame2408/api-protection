@@ -17,7 +17,7 @@
 | API 金鑰（Bearer） | 使用方證明身分 | 隨機 160 bits；系統只存 HMAC-SHA256 | 使用方 | 最長 365 天，可在平台設定調短；輪替不延長 | 撤銷後立即失效；使用方從機密管理工具刪除 |
 | 簽章金鑰 | 使用方簽署請求 | ECDSA P-384 | 私鑰：使用方。公鑰：系統 | 同上；輪替要換新的一對 | 撤銷後，使用方刪除私鑰與所有副本 |
 | pepper（`ApiKeyHashing__Pepper`） | 計算 API 金鑰雜湊 | HMAC-SHA256，至少 256 bits | 兩位保管人 | 建議每兩年，照 SOP-05「更換 pepper」。直接換掉會讓所有 Bearer 金鑰失效 | 用它的備份都過期之後，銷毀所有副本 |
-| IdP 簽章金鑰 | 簽發登入權杖 | RSA 或 ECDSA（RS、PS、ES 系列） | IdP | 由 IdP 輪替，本系統自動取得新公鑰 | IdP |
+| IdP 簽章金鑰 | 簽發登入權杖 | RSA（RS、PS 系列）或 ECDSA（ES384、ES512）；不收 ES256。建議 ES384 或 PS256 | IdP | 由 IdP 輪替，本系統自動取得新公鑰 | IdP |
 | 對稱簽章金鑰（`Jwt__SigningKey`） | 沒有 IdP 時簽發權杖 | HMAC-SHA256，至少 256 bits | 維運 | 建議改接 IdP；沒改之前每年更換 | 從 Secret 與機密管理工具刪除 |
 | 管理介面 session 密碼 | 加密登入 cookie | AES-256-CBC 加 HMAC-SHA256 | 維運 | 建議每年，換了所有人要重新登入 | 同上 |
 | 管理介面與系統帳號的 client secret | 向 IdP 證明身分 | 由 IdP 產生 | 維運、各呼叫者 | 建議每年 | 在 IdP 刪除舊值 |

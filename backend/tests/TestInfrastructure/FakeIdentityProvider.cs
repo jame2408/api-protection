@@ -17,6 +17,8 @@ public sealed class FakeIdentityProvider : IAsyncDisposable
     public const string Audience = "fake-api-audience";
     public const string KeyId = "fake-key-1";
     public const string SymmetricKeyId = "fake-oct-key";
+    public const string Es256KeyId = "fake-es256-key";
+    public const string Es384KeyId = "fake-es384-key";
 
     private static readonly JsonWebTokenHandler Handler = new() { SetDefaultTimesOnTokenCreation = false };
 
@@ -29,6 +31,11 @@ public sealed class FakeIdentityProvider : IAsyncDisposable
     }
 
     public RSA Key { get; }
+
+    /// <summary>Published like the others: a token signed with it is refused for its algorithm only (ADR-055).</summary>
+    public ECDsa Es256Key { get; } = CreateEcKey(ECCurve.NamedCurves.nistP256);
+
+    public ECDsa Es384Key { get; } = CreateEcKey(ECCurve.NamedCurves.nistP384);
 
     /// <summary>False while the IdP is out of service: discovery and JWKS answer 503.</summary>
     public bool Available { get; set; } = true;
@@ -64,6 +71,14 @@ public sealed class FakeIdentityProvider : IAsyncDisposable
         return provider;
     }
 
+    // 與 RSA 相同的理由：先產生好再公布與簽發。
+    private static ECDsa CreateEcKey(ECCurve curve)
+    {
+        var key = ECDsa.Create(curve);
+        key.ExportParameters(includePrivateParameters: false);
+        return key;
+    }
+
     private IResult Serve(object document)
         => Available ? Results.Json(document) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
@@ -97,6 +112,8 @@ public sealed class FakeIdentityProvider : IAsyncDisposable
     {
         await _app.DisposeAsync();
         Key.Dispose();
+        Es256Key.Dispose();
+        Es384Key.Dispose();
     }
 
     private Dictionary<string, string>[] PublishedKeys()
@@ -116,6 +133,23 @@ public sealed class FakeIdentityProvider : IAsyncDisposable
                 ["kty"] = "oct", ["use"] = "sig", ["kid"] = SymmetricKeyId,
                 ["k"] = Base64UrlEncoder.Encode(PublishedSymmetricKey),
             },
+            EcJwk(Es256Key, Es256KeyId, "P-256"),
+            EcJwk(Es384Key, Es384KeyId, "P-384"),
         ];
+    }
+
+    private static Dictionary<string, string> EcJwk(ECDsa key, string keyId, string curve)
+    {
+        var point = key.ExportParameters(includePrivateParameters: false).Q;
+
+        return new()
+        {
+            ["kty"] = "EC",
+            ["use"] = "sig",
+            ["kid"] = keyId,
+            ["crv"] = curve,
+            ["x"] = Base64UrlEncoder.Encode(point.X!),
+            ["y"] = Base64UrlEncoder.Encode(point.Y!),
+        };
     }
 }

@@ -17,9 +17,9 @@
 
 **Commit 2：權杖不收 ES256**（Decision §7 第二組文件同 commit）
 
-- [ ] API：反例測試（ES256 被拒；ES384、RS256 通過）→ 移除 `EcdsaSha256`
-- [ ] 管理介面：ID token 為 ES256 時登入失敗，即使 IdP 宣告支援；`fake-idp.ts` 加上可選演算法
-- [ ] 真 Keycloak 改用 ES384 登入一次（`test:e2e:oidc`）
+- [x] API：反例測試（ES256 被拒；ES384、RS256 通過）→ 移除 `EcdsaSha256`，並拒絕以 P-256 金鑰簽章、標頭宣稱其他演算法的權杖
+- [x] 管理介面：ID token 為 ES256 時登入失敗，即使 IdP 宣告支援；`fake-idp.ts` 加上可選演算法
+- [x] 真 Keycloak 改用 ES384 登入一次（`test:e2e:oidc`）
 
 **完成條件**：full gate 綠、ADR-055 Rule 7 的指令 0 命中、壓測結果已附上、PR 檢查全綠。
 

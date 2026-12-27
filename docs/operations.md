@@ -866,6 +866,9 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
    - **Microsoft Entra ID**：用租戶專屬的 v2.0 網址 `https://login.microsoftonline.com/<tenant id>/v2.0`。`common` 與 `organizations` 的 metadata 寫的是範本
      `{tenantid}`，一定不符。API 的應用程式註冊還要在 manifest 把 `requestedAccessTokenVersion` 設為 `2`，預設會發 v1.0 權杖，issuer 不同而被拒
      （[Microsoft 文件](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens)）。
+8. 簽章演算法：建議 ES384 或 PS256。也收 RS256／384／512、PS384／512、ES512。**不收 ES256**（ADR-055），access token 與 ID token 都一樣。IdP 只會簽 ES256 時無法使用，現象如下：
+   - API 對帶這種 access token 的請求回 401。
+   - 管理介面登入失敗。ID token 是 ES256 時，日誌有 `[oidc] code exchange failed: ID_TOKEN_ES256_NOT_ACCEPTED`。只有 access token 是 ES256 時沒有這一行，是 API 拒絕了它。
 
 ### 設定
 
@@ -913,7 +916,7 @@ docker compose --profile oidc down -v
 
 管理介面在 `http://localhost:3000`，Keycloak 在 `http://idp.localhost:18081`（瀏覽器把 `*.localhost` 解析到本機）。
 假帳號 `platform-admin`、`security-admin`、`tenant-admin`、`consumer`，密碼與 Keycloak 管理員 `admin` 相同：
-`dev-only-password`。帳號、client 與 claim 對應定義在 `docker/keycloak/apikeymgmt-realm.json`。
+`dev-only-password`。帳號、client、claim 對應與簽章金鑰（ES384）定義在 `docker/keycloak/apikeymgmt-realm.json`。
 `tenant-admin` 與 `consumer` 的 `tenantId`／`consumerId` 是固定的假值；要操作實際資料時，在 Keycloak 管理介面改成
 建立出來的 ID。換埠時一併設定 `E2E_BASE_URL`、`E2E_API_URL`、`E2E_IDP_URL`。
 

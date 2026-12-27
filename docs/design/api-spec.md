@@ -68,7 +68,7 @@ JWT Claims：
 
 | 模式 | 設定 | 驗證 |
 |:-----|:-----|:-----|
-| OIDC | `Jwt:Authority`、`Jwt:Audience` | 公鑰取自 discovery；issuer、audience、效期（`exp` 必填）、簽章全驗，只收 RS／PS／ES 演算法 |
+| OIDC | `Jwt:Authority`、`Jwt:Audience` | 公鑰取自 discovery；issuer、audience、效期（`exp` 必填）、簽章全驗，只收 RS256／384／512、PS256／384／512、ES384、ES512，不收 ES256；以 P-256 金鑰簽章者，標頭寫什麼都不收 |
 | 對稱金鑰 | `Jwt:SigningKey`；選填 `Jwt:Audience` | 只收 HS256，驗簽章與效期；不驗 issuer，有設 `Jwt:Audience` 才驗 audience（ADR-024，供開發與測試；非 Development 使用時啟動記 Warning） |
 
 `Jwt:SigningKey` 與 `Jwt:Authority` 同時設定或都沒設定，服務拒絕啟動。

@@ -2,7 +2,7 @@ import { createApp, createRouter, eventHandler, toWebHandler, type EventHandler 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { oidcProblems } from '../server/utils/oidc-config'
 import { safeReturnPath } from '../server/utils/return-path'
-import { CLIENT_ID, CLIENT_SECRET, startFakeIdp } from './fake-idp'
+import { CLIENT_ID, CLIENT_SECRET, startFakeIdp, type SigningAlgorithm } from './fake-idp'
 import { fakeToken } from './fake-token'
 
 const APP = 'http://app.example.test'
@@ -340,6 +340,46 @@ describe('ID token 與 client 認證', () => {
 
     expect((await login()).location).toBe('/')
     expect(idp.state.clientAuth).toEqual([expected])
+  })
+})
+
+describe('ID token 的簽章演算法（ADR-055 §4）', () => {
+  async function loginAgainst(algorithm: SigningAlgorithm) {
+    const standard = idp
+    idp = await startFakeIdp({ algorithm })
+    config.apiBaseUrl = config.oidc.issuer = idp.state.issuer
+    try {
+      const { client, location } = await login()
+      return { client, location, user: (await user(client)).user, records: idp.state.records }
+    }
+    finally {
+      await idp.close()
+      idp = standard
+      config.apiBaseUrl = config.oidc.issuer = idp.state.issuer
+    }
+  }
+
+  it('IdP 宣告並使用 ES256 也拒絕，不建立工作階段，日誌只記原因', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const result = await loginAgainst('ES256')
+
+      expect(result.location).toBe('/login?error=failed')
+      expect(result.user).toBeNull()
+      expect(result.client.jar.size).toBe(0)
+      expect(result.records).toEqual([{ token: null, failure: 'idp' }])
+      expect(warn.mock.calls).toEqual([['[oidc] code exchange failed: ID_TOKEN_ES256_NOT_ACCEPTED']])
+    }
+    finally {
+      warn.mockRestore()
+    }
+  })
+
+  it.each(['RS256', 'ES384'] as const)('%s 可以登入', async (algorithm) => {
+    const result = await loginAgainst(algorithm)
+
+    expect(result.location).toBe('/')
+    expect(result.user).not.toBeNull()
   })
 })
 
