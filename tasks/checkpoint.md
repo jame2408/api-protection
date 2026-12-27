@@ -27,6 +27,7 @@
   - API 每副本 1 → 2 顆 CPU（保留 100m → 1 顆）：單一副本可持續約 3,125 → 9,537 RPS，規劃值 2,000 → 5,000。
   - 修正兩處 LOH 配置：EF 每個指令最多 50 筆、用量每 50 筆寫一次 Redis。
   - 外部審查四點：IdP 沒登出時告知使用者、README 範例密碼拒絕啟動、部署檔不得開啟開發模式、設計文件寫明驗證不寫 outbox。
+- **Wave 36**（2026-12-27～28，ADR-055，分支 `retire-p256`，未 push）：停用 P-256。請求簽章只收 P-384（`eb326be`），登入權杖不收 ES256，也拒絕以 P-256 金鑰簽章的權杖（`3d1dfb5`）。驗章變慢，單一副本混合流量上限 3,906 RPS，規劃值改為每副本 2,000。
 - **公開 repo 整備**（2026-12-25）：Apache-2.0、SECURITY.md（GitHub 私下回報）、README 門面、`tasks/README.md`；`SignatureValidation:AllowedAuthorities` 寫錯拒絕啟動、未設定警告；live E2E 用獨立環境並停用自己建立的 scope。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
