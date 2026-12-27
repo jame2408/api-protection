@@ -4,24 +4,27 @@ using System.Text;
 
 namespace ApiKeyManagement.KeyLifecycle.Signatures;
 
-/// <summary>ECDSA P-256 public keys, the only kind accepted (ADR-037 §3).</summary>
+/// <summary>ECDSA P-384 public keys, the only kind accepted (ADR-055).</summary>
 public static class SignaturePublicKey
 {
-    public const string Algorithm = "ecdsa-p256-sha256";
+    public const string Algorithm = "ecdsa-p384-sha384";
     public const int MaxPemLength = 1024;
 
-    private const int CoordinateLength = 32;
+    private const int CoordinateLength = 48;
 
-    // SPKI 的固定開頭：id-ecPublicKey、prime256v1、未壓縮點。只收這一種編碼，曲線與參數不需另外解析。
+    /// <summary>r ‖ s, each as long as a coordinate.</summary>
+    public const int SignatureLength = 2 * CoordinateLength;
+
+    // SPKI 的固定開頭：id-ecPublicKey、secp384r1、未壓縮點。只收這一種編碼，曲線與參數不需另外解析。
     private static readonly byte[] SpkiHeader =
-        Convert.FromHexString("3059301306072A8648CE3D020106082A8648CE3D03010703420004");
+        Convert.FromHexString("3076301006072A8648CE3D020106052B8104002203620004");
 
     /// <summary>
     /// Verified against when a keyid names no signature key, so that the answer costs what it costs for one
-    /// that does. It is the public test key of RFC 9421 §B.1.3; its result is never used.
+    /// that does. This project generated it and discarded the private key (ADR-055); its result is never used.
     /// </summary>
     public static readonly byte[] Decoy = Convert.FromBase64String(
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqIVYZVLCrPZHGHjP17CTW0/+D9Lfw0EkjqF7xB4FivAxzic30tMM4GF+hR6Dxh71Z50VGGdldkkDXZCnTNnoXQ==");
+        "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEHOaxqUFw0GnngqvI/vz0wTznoa58zLpcQmfuNsOMn7tlLaq+F4NwjAYCZ7Khvd/k7B5C1BHXptAxdhuCETfJYPk6AspapwDpAh0LGtMfCCixr9F/Y95wWCvrsP1ikiDa");
 
     public static bool TryParse(string? pem, out byte[] spki, out string thumbprint)
     {
@@ -53,7 +56,7 @@ public static class SignaturePublicKey
         return true;
     }
 
-    /// <param name="signature">r ‖ s, 64 bytes.</param>
+    /// <param name="signature">r ‖ s, <see cref="SignatureLength"/> bytes.</param>
     public static bool Verify(byte[] spki, byte[] data, byte[] signature)
     {
         try
@@ -62,7 +65,7 @@ public static class SignaturePublicKey
             key.ImportSubjectPublicKeyInfo(spki, out _);
 
             return key.VerifyData(
-                data, signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+                data, signature, HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         }
         catch (CryptographicException)
         {
@@ -89,7 +92,7 @@ public static class SignaturePublicKey
     {
         var x = Base64Url.EncodeToString(point[..CoordinateLength]);
         var y = Base64Url.EncodeToString(point[CoordinateLength..]);
-        var jwk = $$"""{"crv":"P-256","kty":"EC","x":"{{x}}","y":"{{y}}"}""";
+        var jwk = $$"""{"crv":"P-384","kty":"EC","x":"{{x}}","y":"{{y}}"}""";
 
         return Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(jwk)));
     }

@@ -132,10 +132,10 @@
 | 條號 | 要求 | 判定 | 後續 | 證據 | 說明 |
 |:--|:--|:--|:--|:--|:--|
 | RFC 9421 §1.4、§2、§2.5 | 定義要簽的內容並重建簽章基底 | 符合 | — | `SignatureProfile`、`SignatureBase`；`Rfc9421Vector_RebuildsTheSameBaseAndVerifies` | 用 RFC 的範例驗證 |
-| RFC 9421 §2.3、§3.2、§3.3.4 | 檢查參數、金鑰、演算法與簽章格式 | 符合 | — | `SignaturePublicKey`；`RejectsBadParameters`、`RejectsDerAndWronglySizedSignatures` | 只收 ECDSA P-256 |
+| RFC 9421 §2.3、§3.2、§3.3.4 | 檢查參數、金鑰、演算法與簽章格式 | 符合 | — | `SignaturePublicKey`；`RejectsBadParameters`、`RejectsDerAndWronglySizedSignatures` | 只收 ECDSA P-384 |
 | RFC 9421 §7.2.2 | 防重送 | 符合 | — | `SignatureNonceStore`；`ConcurrentReplays_AcceptExactlyOne` | 一次性編號加上 300 秒時限 |
 | RFC 9421 §7.2.8；RFC 9530 §2、§5 | 內容雜湊要和實際內容比對 | 符合 | — | `MatchesContentDigest` | Gateway 必須自己計算（SOP-04 步驟 7） |
-| RFC 9421 §7.3.6 | 防演算法降級 | 符合 | — | `RejectsAnythingButOneP256PublicKey` | |
+| RFC 9421 §7.3.6 | 防演算法降級 | 符合 | — | `RejectsAnythingButOneP384PublicKey` | |
 | RFC 9421 §7.4.3 | 主機名稱不能取自不可信來源 | 外部責任 | — | `AllowedAuthorities_RejectEveryOtherHost` | Gateway 送固定名稱；API 另有允許清單 |
 | RFC 9421 §4 | 標籤只在一邊出現就算錯 | 部分 | 不照做 | `StructuredFields` | 只檢查本系統自己的簽章 |
 | RFC 9651 §1.1、§3 | 解析行為與長度下限 | 部分 | 不照做 | `StructuredFields` | 只會多拒絕，不會多放行 |
@@ -287,11 +287,11 @@ SP 800-57 §5.3.6 建議認證金鑰使用 “no more than one or two years”�
 
 **本專案立場**：API 金鑰一定要有到期日，上限可由平台設定，預設 365 天，到期前通知（ADR-044）。PRD 原本的「每 90 天強制輪替」已取消：現行標準沒有這個要求，太常更換也會增加分送時外洩的機會。有外洩跡象時立即撤銷。
 
-### 7. P-256 現在核可，量子電腦卻能破解
+### 7. P-256 仍獲 FIPS 核可，OWASP 與瀏覽器已停止建議
 
-FIPS 186-5 核可 ECDSA P-256；NIST IR 8547（2026-10）則規劃 “Deprecated after 2030 Disallowed after 2035”。
+FIPS 186-5 核可 ECDSA P-256。OWASP Cheat Sheet 自 2026 年 12 月起不建議使用；Chrome、Edge 自 2027-03-15 起不信任使用 P-256 金鑰的 CA。P-256 已被破解沒有公開證明。
 
-**本專案立場**：現在不換。簽章只在 300 秒內有效，沒有「先收集、日後破解」的問題。時程見[密碼學清冊](cryptography.md#後量子時程)。
+**本專案立場**：停用 P-256，請求簽章改用 P-384，屬預防措施（[ADR-055](../adr/adr-055-retire-p256-use-p384.md)）。P-384 同樣擋不住量子電腦，時程見[密碼學清冊](cryptography.md#後量子時程)。
 
 ### 8. TLS 1.2 還能不能用
 
@@ -334,7 +334,7 @@ OIDC Core §3.1.3.7 允許直接向 IdP 取得時，以 TLS 驗證 “in place o
 | HTTP、簽章、TLS | RFC 6265、6585、6797、8941、9110、9111、9116、9325、9421、9457、9530、9651、9852（2026-07）、10015（2026-07） |
 | 尚未成為 RFC，只供參考 | `draft-ietf-httpbis-rfc6265bis-22`、`draft-ietf-oauth-rfc8725bis-10` |
 | NIST | FIPS 180-4、186-5、198-1、204；SP 800-53 r5（5.2.0）、57 Part 1 r5、63B-4 與 63C-4（2025-07）、90A r1、92、107 r1、131A r2、132、186、218（SSDF 1.1）；IR 8547（2026-10） |
-| OWASP | ASVS 5.0.0（2025-05-30）、API Security Top 10 2023 |
+| OWASP | ASVS 5.0.0（2025-05-30）、API Security Top 10 2023；Cheat Sheet Series 的 JSON Web Token、Post-Quantum Cryptography（2026-12） |
 | 台灣 | 資通安全管理法（2025-12-01 施行）與施行細則；責任等級分級辦法附表十（2026-01-07）；資通安全事件通報應變及演練辦法（2026-01-05），表中簡稱「通報辦法」；個人資料保護法現行條文與施行細則；數位經濟相關產業個人資料檔案安全維護管理辦法（2023-10-12） |
 | 歐盟 | GDPR、CRA（2024/2847）、NIS2（2022/2555） |
 | 其他 | 英國 NCSC 的密碼與 HTTP API 指引、日本總務省密碼指引、新加坡 CCoP 2026 |

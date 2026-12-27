@@ -175,7 +175,7 @@ public class SignatureApiTests(MessagingFixture fixture)
             var row = page.GetProperty("data").EnumerateArray().Should().ContainSingle().Subject;
             row.GetProperty("keyId").GetGuid().Should().Be(signature.GetProperty("keyId").GetGuid());
             row.GetProperty("credentialType").GetString().Should().Be("Signature");
-            row.GetProperty("algorithm").GetString().Should().Be("ecdsa-p256-sha256");
+            row.GetProperty("algorithm").GetString().Should().Be("ecdsa-p384-sha384");
             row.GetProperty("publicKeyThumbprint").GetString().Should().Be(signer.Thumbprint);
             row.GetProperty("keyPrefix").ValueKind.Should().Be(JsonValueKind.Null);
             row.GetProperty("truncatedKey").ValueKind.Should().Be(JsonValueKind.Null);
@@ -190,7 +190,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         var (_, detail) = await ReadAsync(admin.GetAsync($"{keys}/{signature.GetProperty("keyId").GetGuid()}"));
         detail.GetProperty("credentialType").GetString().Should().Be("Signature");
         detail.GetProperty("publicKeyThumbprint").GetString().Should().Be(signer.Thumbprint);
-        detail.GetProperty("algorithm").GetString().Should().Be("ecdsa-p256-sha256");
+        detail.GetProperty("algorithm").GetString().Should().Be("ecdsa-p384-sha384");
     }
 
     [Fact]

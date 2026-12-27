@@ -571,7 +571,7 @@ OIDC 模式另有：
 | `scopes` | String[] | 是 | 至少一個，須在 Scope Registry 中存在 |
 | `expiresAt` | Timestamp | 是 | 必須在未來且不超過最大允許有效期 |
 | `credentialType` | String | 否 | `Bearer` 或 `Signature`（ADR-037）。未給時：任一 scope 需要簽章則為 `Signature`，否則 `Bearer`。建立後不可變 |
-| `publicKey` | String | `Signature` 時必填 | P-256 的 SPKI PEM（`-----BEGIN PUBLIC KEY-----`，最長 1,024 字元）。只收未壓縮點的編碼（壓縮點、顯式參數一律拒絕）；私鑰、憑證、其他曲線一律拒絕；`Bearer` 帶此欄位也拒絕。thumbprint 由解析後的座標計算，與輸入文字無關 |
+| `publicKey` | String | `Signature` 時必填 | P-384 的 SPKI PEM（`-----BEGIN PUBLIC KEY-----`，最長 1,024 字元）。只收未壓縮點的編碼（壓縮點、顯式參數一律拒絕）；私鑰、憑證、其他曲線（含 P-256）一律拒絕；`Bearer` 帶此欄位也拒絕。thumbprint 由解析後的座標計算，與輸入文字無關 |
 
 **Response `201 Created`：**
 
@@ -595,7 +595,7 @@ OIDC 模式另有：
 
 > ⚠️ **Display Once**：`rawKey` 僅在此回應中出現一次，後續查詢不再回傳。客戶端必須立即安全儲存。
 
-回應另含 `credentialType`。`Signature` 金鑰沒有 `rawKey`，`keyPrefix`、`truncatedKey` 為 `null`，改含 `publicKeyThumbprint`（RFC 7638，base64url）與 `algorithm`（`ecdsa-p256-sha256`）。列表、搜尋與詳情同樣回 `credentialType`、`algorithm`、`publicKeyThumbprint`（`Bearer` 後兩者為 `null`）；列表與搜尋可用 `credentialType` 篩選。
+回應另含 `credentialType`。`Signature` 金鑰沒有 `rawKey`，`keyPrefix`、`truncatedKey` 為 `null`，改含 `publicKeyThumbprint`（RFC 7638，base64url）與 `algorithm`（`ecdsa-p384-sha384`）。列表、搜尋與詳情同樣回 `credentialType`、`algorithm`、`publicKeyThumbprint`（`Bearer` 後兩者為 `null`）；列表與搜尋可用 `credentialType` 篩選。
 
 輪替（§3.2.4）：`Signature` 金鑰的 body 必附新的 `publicKey`，不得沿用舊公鑰；`Bearer` 金鑰帶 `publicKey` 會被拒絕。持有需簽章 scope 的 `Bearer` 金鑰不能輪替（`SIGNATURE_REQUIRED_BY_SCOPE`），須另建 `Signature` 金鑰。送與舊金鑰相同的公鑰回 409 `PUBLIC_KEY_ALREADY_REGISTERED`。
 
@@ -613,7 +613,7 @@ OIDC 模式另有：
 | KEY_NAME_DUPLICATE | 409 | 同 Consumer + Environment 下名稱重複 |
 | SCOPE_NOT_FOUND | 422 | Scope 不存在於 Registry |
 | EXPIRES_AT_EXCEEDS_MAX | 422 | 超過該環境的最長效期（§3.7 `maxKeyValidityDays*`） |
-| VALIDATION_ERROR:public_key_invalid | 400 | `Signature` 未附公鑰，或不是 P-256 SPKI PEM（回應與日誌不含輸入內容） |
+| VALIDATION_ERROR:public_key_invalid | 400 | `Signature` 未附公鑰，或不是 P-384 SPKI PEM（回應與日誌不含輸入內容） |
 | VALIDATION_ERROR:public_key_unexpected | 400 | `Bearer` 金鑰帶了 `publicKey` |
 | SIGNATURE_REQUIRED_BY_SCOPE | 422 | 要求 `Bearer` 但 scope 需要簽章 |
 | PUBLIC_KEY_ALREADY_REGISTERED | 409 | 同一租戶已登記過此公鑰（含已撤銷的金鑰）。其他租戶的登記不影響，也不透露 |
@@ -2106,7 +2106,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 
 **Gateway 對 `requestedScope` 的義務**（系統無從查核它是否對應實際被呼叫的資源，`Bearer` 與簽章請求皆適用）：決定它所用的路徑解讀必須與上游相同。路徑含可省略的百分比編碼（unreserved 字元被編碼）、`;` 參數、`.`／`..` 片段、編碼斜線（`%2F`、`%5C`）者應拒絕，不呼叫驗證，也不由 Gateway 改寫後放行；路由規則比對採最長前綴，不依設定順序。
 
-簽章 profile：必簽 `@method`、`@authority`、`@path`、`@query`，有內容時加 `content-digest`、`content-type`（沒有內容時不強制，但列入簽章者仍須存在且正確）；不接受其他元件、重複元件或元件參數。參數必填 `created`、`nonce`（22–128 個 base64url 字元）、`keyid`（金鑰的 `keyId`）、`tag="apikeymgmt-v1"`；`expires`、`alg`（只能是 `ecdsa-p256-sha256`）可選；不接受其他參數。`@signature-params` 行由解析後的結構依 RFC 9421 §2.3 重新序列化，參數順序照送來的。簽章為 64 bytes 的 r‖s。`created` 可早於現在至多 300 秒、晚於現在至多 60 秒。帶本 tag 的簽章必須恰有一個。結構化欄位的重複鍵一律拒絕。
+簽章 profile：必簽 `@method`、`@authority`、`@path`、`@query`，有內容時加 `content-digest`、`content-type`（沒有內容時不強制，但列入簽章者仍須存在且正確）；不接受其他元件、重複元件或元件參數。參數必填 `created`、`nonce`（22–128 個 base64url 字元）、`keyid`（金鑰的 `keyId`）、`tag="apikeymgmt-v1"`；`expires`、`alg`（只能是 `ecdsa-p384-sha384`）可選；不接受其他參數。`@signature-params` 行由解析後的結構依 RFC 9421 §2.3 重新序列化，參數順序照送來的。簽章為 96 bytes 的 r‖s。`created` 可早於現在至多 300 秒、晚於現在至多 60 秒。帶本 tag 的簽章必須恰有一個。結構化欄位的重複鍵一律拒絕。
 
 驗證順序：解析 → keyid 找公鑰 → 驗簽 → 時間窗 → 內容摘要 → 寫入 nonce → 狀態與到期 → IP → scope。通過驗簽的請求不論結果只能送一次。成功回應的 `cacheable` 為 `false`，Gateway 不得快取；`Bearer` 為 `true`。
 

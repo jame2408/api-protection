@@ -24,7 +24,7 @@ const MESSAGES: Record<string, string> = {
   'VALIDATION_ERROR:page_size_too_small': '每頁筆數至少 1。',
   'VALIDATION_ERROR:quota_limit_not_positive': '配額必須大於 0。',
   'VALIDATION_ERROR:quota_period_invalid': '配額週期不在允許的選項內。',
-  'VALIDATION_ERROR:public_key_invalid': '公鑰必須是 P-256 的 SPKI PEM，最長 1,024 字元。',
+  'VALIDATION_ERROR:public_key_invalid': '公鑰必須是 P-384 的 SPKI PEM，最長 1,024 字元。',
   'VALIDATION_ERROR:rate_limit_not_positive': '速率上限必須大於 0。',
   'VALIDATION_ERROR:reason_empty': '請填寫原因。',
   'VALIDATION_ERROR:reason_too_long': '原因最多 1000 字元。',

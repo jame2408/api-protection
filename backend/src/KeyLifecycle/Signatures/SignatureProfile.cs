@@ -30,7 +30,6 @@ public static class SignatureProfile
 {
     public const string Tag = "apikeymgmt-v1";
 
-    private const int SignatureLength = 64;
     private const int MinNonceLength = 22;
     private const int MaxNonceLength = 128;
     private const int MaxMethodLength = 32;
@@ -61,8 +60,11 @@ public static class SignatureProfile
             return false;
         var (label, input) = ours[0];
 
-        if (signatures.FirstOrDefault(m => m.Key == label).Value?.Value is not byte[] { Length: SignatureLength } signature)
+        if (signatures.FirstOrDefault(m => m.Key == label).Value?.Value
+            is not byte[] { Length: SignaturePublicKey.SignatureLength } signature)
+        {
             return false;
+        }
 
         long? created = null, expires = null;
         string? nonce = null, keyId = null;

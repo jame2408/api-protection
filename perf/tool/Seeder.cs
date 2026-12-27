@@ -94,7 +94,7 @@ internal static class Seeder
             }
             else
             {
-                using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
                 if (!SignaturePublicKey.TryParse(ecdsa.ExportSubjectPublicKeyInfoPem(), out var spki, out var thumbprint))
                     throw new InvalidOperationException("Generated public key was rejected.");
                 signing = ecdsa.ExportParameters(true);

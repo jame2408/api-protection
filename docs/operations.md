@@ -436,6 +436,26 @@ nmap --script ssl-enum-ciphers -p 443 <網域>
 
 成功：只列出 TLSv1.2 與 TLSv1.3，而且 TLSv1.2 底下的每個套件都是 `TLS_ECDHE_` 開頭，名稱含 `GCM` 或 `CHACHA20`。
 
+### 憑證鏈的 CA 金鑰
+
+Chrome、Edge 自 2027-03-15 起不信任使用 P-256 金鑰的 CA。對每個對外網域列出憑證鏈的公鑰：
+
+```bash
+openssl s_client -connect <網域>:443 -servername <網域> </dev/null 2>/dev/null | grep -E '^ *([0-9]+ s:|i:|a:)'
+```
+
+需要 OpenSSL 3；沒有 `a:` 行代表版本不對（例如 macOS 內建的 LibreSSL）。每張憑證三行：`s:` 是主體，`i:` 是簽發者，`a:PKEY:` 是公鑰。`0` 是網站憑證，`1` 起是 CA。
+
+成功：`1` 起的 `a:PKEY:` 都不是 P-256（顯示為 `prime256v1`，舊版是 `id-ecPublicKey, 256 (bit)`）。
+
+伺服器通常不送根憑證。最後一張的 `i:` 就是根 CA，取得它的憑證檔後另外檢查：
+
+```bash
+openssl x509 -in <根憑證.pem> -noout -text | grep -E 'Public Key Algorithm|Public-Key|ASN1 OID'
+```
+
+不合格時，向憑證機構改申請非 P-256 的憑證鏈。
+
 ### API 網域不要轉址
 
 程式把網址誤寫成 `http://` 時，金鑰在收到轉址之前就已經明文送出。轉址會讓程式看起來正常，之後每次請求都外洩一次。直接拒絕，

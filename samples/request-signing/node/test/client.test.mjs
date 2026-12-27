@@ -11,12 +11,12 @@ const profile = load('profile.json');
 const rfc = load('rfc9421.json');
 
 const verifyP1363 = (publicKey, base, signature) =>
-  verify('sha256', Buffer.from(base), { key: publicKey, dsaEncoding: 'ieee-p1363' }, signature);
-const p256 = () => generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  verify('sha384', Buffer.from(base), { key: publicKey, dsaEncoding: 'ieee-p1363' }, signature);
+const p384 = () => generateKeyPairSync('ec', { namedCurve: 'P-384' });
 
 for (const vector of profile.cases) {
   test(`signature base 與共用向量逐字相同：${vector.name}`, async () => {
-    const { publicKey, privateKey } = p256();
+    const { publicKey, privateKey } = p384();
     const headers = vector.contentType ? { 'content-type': vector.contentType } : {};
 
     const signed = await signRequest(
@@ -27,7 +27,7 @@ for (const vector of profile.cases) {
     const expected = vector.signatureBase.join('\n');
     assert.equal(signed.signatureBase, expected);
     const signature = Buffer.from(/^sig1=:(.+):$/.exec(signed.headers.Signature)[1], 'base64');
-    assert.equal(signature.length, 64);
+    assert.equal(signature.length, 96);
     assert.ok(verifyP1363(publicKey, expected, signature));
     assert.equal(signed.headers['Signature-Input'], `sig1=${expected.split('"@signature-params": ')[1]}`);
   });
@@ -40,6 +40,16 @@ for (const vector of rfc.cases) {
     assert.ok(!verifyP1363(createPublicKey(rfc.publicKey), `${vector.signatureBase} `, signature));
   });
 }
+
+// .NET 簽、Node 驗。反方向（Node 簽、.NET 驗）由兩端共用的 rfc9421.json 涵蓋。
+test('驗得過 .NET 產生的簽章', () => {
+  const vector = load('dotnet-p384.json');
+  const signature = Buffer.from(vector.signature, 'base64');
+
+  assert.equal(signature.length, 96);
+  assert.ok(verifyP1363(createPublicKey(vector.publicKey), vector.signatureBase, signature));
+  assert.ok(!verifyP1363(createPublicKey(vector.publicKey), `${vector.signatureBase} `, signature));
+});
 
 // 上面只驗原文列出的字串；這裡讓套件從訊息本身推導，確認它對 RFC 的理解與向量一致。
 test('套件由 RFC 訊息推導出的 signature base 與原文一致', () => {
@@ -59,7 +69,7 @@ test('套件由 RFC 訊息推導出的 signature base 與原文一致', () => {
 });
 
 test('每次簽章使用新的 nonce，預設 nonce 至少 128 bit', async () => {
-  const { privateKey } = p256();
+  const { privateKey } = p384();
   const request = { method: 'GET', url: 'https://api.example.com/orders' };
   const nonceOf = async () =>
     /;nonce="([A-Za-z0-9_-]+)"/.exec(
@@ -72,14 +82,14 @@ test('每次簽章使用新的 nonce，預設 nonce 至少 128 bit', async () =>
   assert.notEqual(first, second);
 });
 
-test('拒絕非 P-256 私鑰', async () => {
-  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-384' });
+test('拒絕 P-256 私鑰', async () => {
+  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 
   await assert.rejects(signRequest({ method: 'GET', url: 'https://api.example.com/' }, { keyId: 'k', privateKey }));
 });
 
 test('signedFetch 送出的位元組與簽章一致，且不跟隨重新導向', async (t) => {
-  const { privateKey } = p256();
+  const { privateKey } = p384();
   const received = [];
   const server = createServer((req, res) => {
     const chunks = [];

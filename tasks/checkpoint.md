@@ -37,7 +37,7 @@
 - 一般互動式 Codex session 首次載入或 hook definition 變更後，仍須由使用者在 Codex `/hooks` 檢視並 trust。
 - 尚未部署到使用者的實際環境：Ingress、憑證、真實 IdP、Gateway 整合、真實 webhook 與 GeoIP 資料未驗證。`deploy/k8s/components/web-ingress` 只驗過渲染。
 - API 的 CPU 保留量調為 1 顆後，尚未以 `deploy/k8s/verify-local.sh` 實測（2026-12-26 的機器沒有 `kind`）：預設兩個副本要 2 顆，滾動更新時再多一個。
-- 每副本 5,000 RPS 來自本機量測，正式環境依 SOP-11 驗證；資料庫會先成為瓶頸。
+- 每副本 2,000 RPS（ADR-055）來自本機量測，正式環境依 SOP-11 驗證；資料庫會先成為瓶頸。
 
 ## 已嘗試且失敗的方法
 

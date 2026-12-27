@@ -21,7 +21,7 @@ public class ClientTests
     public async Task SignatureBase_MatchesSharedVector(int index)
     {
         var vector = Profile.GetProperty("cases")[index];
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var handler = new RequestSigningHandler(
             Profile.GetProperty("keyId").GetString()!,
             key,
@@ -43,7 +43,7 @@ public class ClientTests
         var header = request.Headers.GetValues("Signature").Single();
         header.Should().StartWith("sig1=:").And.EndWith(":");
         var signature = Convert.FromBase64String(header["sig1=:".Length..^1]);
-        signature.Should().HaveCount(64);
+        signature.Should().HaveCount(96);
         SignatureProfile.Verify(key, expected, signature).Should().BeTrue();
         request.Headers.GetValues("Signature-Input").Single()
             .Should().Be("sig1=" + expected[(expected.LastIndexOf("\"@signature-params\": ", StringComparison.Ordinal) + 21)..]);
@@ -93,7 +93,7 @@ public class ClientTests
     [Fact]
     public async Task ResigningSameRequest_UsesFreshNonceAndSingleHeaders()
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var handler = new RequestSigningHandler("k", key);
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.example.com/orders")
         {
@@ -110,9 +110,9 @@ public class ClientTests
     }
 
     [Fact]
-    public void Handler_RejectsNonP256Key()
+    public void Handler_RejectsP256Key()
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
         var act = () => new RequestSigningHandler("k", key);
 
@@ -122,7 +122,7 @@ public class ClientTests
     [Fact]
     public void SynchronousSend_IsRefusedInsteadOfGoingOutUnsigned()
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         using var client = new HttpClient(new RequestSigningHandler("k", key) { InnerHandler = new HttpClientHandler() });
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.invalid/");
 
