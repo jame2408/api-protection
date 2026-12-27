@@ -248,6 +248,14 @@ check_baseline() {
     kc get deployment apikeymgmt-api apikeymgmt-web
     [[ "$(kc get deployment apikeymgmt-api -o jsonpath='{.status.readyReplicas}')" == 2 ]] || die "API 未達 2 個就緒副本"
     [[ "$(ready_api_endpoints)" == 2 ]] || die "Service 端點數不是 2"
+    # 兩個空的 worker 上排程器應分開放；分散只是偏好，drain 過的叢集單獨重跑這一步可能不成立。
+    local component
+    kc get pods -o wide -l app.kubernetes.io/name=apikeymgmt
+    for component in api web; do
+        [[ "$(kc get pods -l "app.kubernetes.io/component=$component" \
+            -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u | grep -c .)" == 2 ]] \
+            || die "兩個 ${component} Pod 在同一個節點"
+    done
 }
 
 check_web() {

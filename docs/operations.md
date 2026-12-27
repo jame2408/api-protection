@@ -115,6 +115,13 @@ base 不限制誰能連管理介面。要只收 Ingress controller 的連線，�
 
 PodDisruptionBudget 保留至少一個就緒副本；未就緒的 Pod（例如資料庫停機時）仍可驅逐，節點維護不會卡住。
 
+兩個 Deployment 以 `topologySpreadConstraints` 把副本分到不同節點。這是盡量而非保證（`ScheduleAnyway`）：只有
+一個節點可用時仍會啟動，節點恢復後已經在跑的 Pod 不會自己搬回去，要 `kubectl rollout restart`。要保證分開，在
+overlay 把 `whenUnsatisfiable` 改成 `DoNotSchedule`，並加上 `minDomains: 2` 與 `nodeTaintsPolicy: Honor`（維護中的
+節點不算在內）；代價是可用節點少於兩個時，第二個副本停在 `Pending`。
+
+API 正常關閉時，會把記憶體中的用量紀錄寫完，時限 10 秒；寫不完的丟棄，日誌有 Warning `Out of time to stop`。
+
 API 行程或節點異常終止（沒有收尾）時，RabbitMQ 要等心跳逾時才會把它手上未確認的事件交給其他副本，預設心跳
 60 秒時實測要 2 到 4 分鐘（事件不遺失、不重複）。要縮短就在 `RabbitMq__Host` 加心跳秒數，例如
 `amqp://<帳號>:<密碼>@<主機>:5672/?heartbeat=10`。
@@ -147,7 +154,7 @@ kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
 KIND=/path/to/kind bash deploy/k8s/verify-local.sh
 ```
 
-檢查項目：migration Job 完成且副本就緒；管理介面能登入並呼叫 API；執行期帳號不能改寫稽核紀錄或資料表結構；
+檢查項目：migration Job 完成、副本就緒且分在不同節點；管理介面能登入並呼叫 API；執行期帳號不能改寫稽核紀錄或資料表結構；
 NetworkPolicy 放行與阻擋（含 OIDC component）；資料庫停機時 API 退出 Service、不重啟，恢復後回來；連續三次滾動更新期間請求零失敗；
 drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完成，稽核不重複。
 
