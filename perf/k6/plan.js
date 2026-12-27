@@ -29,10 +29,10 @@ export function plan(scenario, env) {
         vus: 150,
         dropRate: 0.01,
         byType: {
-          bearer: ['med<3', 'p(80)<8'],
+          bearer: ['med<3', 'p(80)<3.5'],
           invalid: ['med<3'],
           scope: ['med<3'],
-          signature: ['med<6'],
+          signature: ['med<4.4'],
         },
       }),
     ],
