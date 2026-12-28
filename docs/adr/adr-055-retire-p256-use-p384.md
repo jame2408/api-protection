@@ -145,7 +145,7 @@ OWASP 列為不建議，但沒有說它已被破解。它是 OIDC 最普遍的�
 ### Negative / Trade-offs
 
 - 驗章變慢，容量下降。在正式映像內，載入公鑰加驗章由約 129 µs 增為約 1,000 µs，其中載入公鑰約 600 µs。容量見 Decision §5。
-  - Mitigation: 調低規劃值並以副本數補足。產品標準 P99 < 50ms、≥ 100 RPS 不變；CI 門檻不放寬，300 RPS 時簽章 P50 由約 1.6ms 增為約 2.4ms，仍在上限內。
+  - Mitigation: 調低規劃值並以副本數補足。產品標準 P99 < 50ms、≥ 100 RPS 不變；300 RPS 時簽章 P50 在本機由約 1.6ms 增為約 2.4ms，在 GitHub 上最高 4.14ms，CI 上限另由 ADR-056 調整。
 - RFC 9421 附錄 B 沒有 P-384 的測試向量。
   - Mitigation: signature base 的組成與曲線無關，繼續用 RFC 向量驗證；簽章本身由 .NET 與 Node 兩個獨立實作互驗。
 - 開發與測試環境既有的 P-256 簽章金鑰立即失效。

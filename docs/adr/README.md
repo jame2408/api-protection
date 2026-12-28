@@ -61,3 +61,4 @@
 | [053](adr-053-ci-short-load-judged-by-medians.md) | 2026-12-26 | CI 短負載改以各類型的中位數判定 |
 | [054](adr-054-documents-skip-build-and-tests.md) | 2026-12-26 | 只改文件時不跑建置、測試與源碼掃描 |
 | [055](adr-055-retire-p256-use-p384.md) | 2026-12-27 | 停用 P-256：請求簽章改用 P-384，權杖不收 ES256 |
+| [056](adr-056-ci-signature-p50-limit-for-p384.md) | 2026-12-28 | CI 短負載的簽章 P50 上限改為 6ms |

@@ -32,7 +32,7 @@ export function plan(scenario, env) {
           bearer: ['med<3', 'p(80)<3.5'],
           invalid: ['med<3'],
           scope: ['med<3'],
-          signature: ['med<4.4'],
+          signature: ['med<6'],
         },
       }),
     ],
