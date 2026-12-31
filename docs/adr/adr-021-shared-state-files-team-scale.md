@@ -10,6 +10,7 @@ Accepted (2026-07-06)
 
 - 局部承接：`docs/adr/adr-013-content-tiering-and-injection-slimming.md` 決策 (b) 的 Active／Archived 分區**判準不變**，本 ADR 只更換其載體（單檔雙區 → 目錄 + frontmatter `status` 欄）。ADR-008 的「注入有界」原則同樣不變。
 - 同步項目（與本 ADR 同 commit）：見 Decision §5。
+- 部分取代：§3 對 `tasks/bdd-progress.md` 的規劃由 ADR-059 取代（`docs/adr/adr-059-vertical-slices-without-the-kanban.md`）。
 
 ---
 

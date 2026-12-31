@@ -64,3 +64,4 @@
 | [056](adr-056-ci-signature-p50-limit-for-p384.md) | 2026-12-28 | CI 短負載的簽章 P50 上限改為 6ms |
 | [057](adr-057-documents-kept-to-what-code-cannot-say.md) | 2027-01-01 | 文件只寫程式碼說不出來的事 |
 | [058](adr-058-validate-key-checks-the-environment.md) | 2027-01-01 | 驗證端點強制檢查金鑰的環境 |
+| [059](adr-059-vertical-slices-without-the-kanban.md) | 2027-01-01 | 以垂直切片開發，看板與上游設計技能退役 |

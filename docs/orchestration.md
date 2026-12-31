@@ -48,7 +48,7 @@
 
 任何模型以「執行者」角色進行任務時，無論其分級為何，皆受下列義務約束：
 
-1. **進度檔與實作同 commit**：追蹤進度的檔案（如 `tasks/bdd-progress.md`、`tasks/todo.md`）的更新，必須與對應的實作變更在同一個 commit 內一起提交，不得分開。
+1. **進度檔與實作同 commit**：追蹤進度的檔案（如 `tasks/todo.md`）的更新，必須與對應的實作變更在同一個 commit 內一起提交，不得分開。
 2. **Green before commit**：提交前，受影響範圍的測試套件（至少 `scripts/ci-checks.sh fast`；涉及 production 程式碼變更則需 `full`）必須通過。不得帶著已知失敗的測試提交。
 3. **誠實申報 blocker**：遇到規格模糊、能力不足、或發現任務超出原定範圍時，必須明確記錄為 blocker 並停止相關子任務，禁止用臆測填補、禁止悄悄擴大或縮小任務範圍後假裝完成。
 4. **結束必產出 checkpoint**：任務結束（無論完成、中斷、或因 blocker 停下）時，必須產出交接紀錄，欄位比照 `tasks/_templates/checkpoint.md`（見 §4）。不產出 checkpoint 的任務視為未完整結束。
@@ -67,7 +67,7 @@
 | 發現任務範圍超出原定規格邊界 | 停止該項擴大範圍的部分，回報範圍已超出，其餘不受影響的項目可繼續 |
 | Context（可用注入 / 對話長度）將耗盡 | 先依 §4 產出 checkpoint，再結束，不得在 checkpoint 產出前先耗盡 context |
 
-這四條是「局部停止規則」（如 BDD cycle 的「一次一個 @ignore」「Green before commit」）之外的全域規則，適用於所有任務類型，不因任務種類而豁免。
+這四條是「局部停止規則」（如 BDD cycle 的「Green before commit」）之外的全域規則，適用於所有任務類型，不因任務種類而豁免。
 
 ---
 
@@ -109,10 +109,18 @@
 
 ## 7. 分支與部署紀律
 
-> 治理：本節受 `docs/adr/adr-012-charter-amendments-external-adoption.md` 決策 (e) 管轄，修改文字須先開新 ADR。
+> 治理：本節受 `docs/adr/adr-012-charter-amendments-external-adoption.md` 決策 (e) 管轄，其中「直接於 main 上 commit」由 `docs/adr/adr-059-vertical-slices-without-the-kanban.md` Decision §6 取代；修改文字須先開新 ADR。
 
-本 repo 採 Trunk-Based Development：所有階段完成後直接於 main 上 commit + push，不再開長命功能分支（既有 hardening 分支併入 main 後即退役）。防線分工：
+變更一律經 PR 合併：
 
-- 本機 pre-push full gate（`scripts/ci-checks.sh full`）是主防線，與 CI 執行同一支腳本；只改文件時兩邊都只跑靜態檢查（`docs/adr/adr-054-documents-skip-build-and-tests.md`）。
-- CI（push-to-main 後觸發）是驗證訊號，非首要防線；CI 紅視同 build 壞掉，最高優先修復。
-- main 的 required status check 已解除（阻擋直接 push 的機制與 trunk-based 策略衝突，故移除）；防線改由本機 gate + CI 訊號雙軌承擔。
+1. 從 `main` 開短分支。
+2. 開 PR。
+3. 等檢查全綠。
+4. 由使用者決定是否合併。
+5. 合併後等 `main` 的檢查跑完，全綠才回報完成；失敗立即處理。
+
+防線分工：
+
+- 本機 pre-push full gate（`scripts/ci-checks.sh full`）與 CI 執行同一支腳本；只改文件時兩邊都只跑靜態檢查（`docs/adr/adr-054-documents-skip-build-and-tests.md`）。
+- CI 在 PR 與 push 到 `main` 時執行；CI 紅視同 build 壞掉，最高優先修復。
+- `main` 的 ruleset 只禁止強制推送與刪除分支，沒有 required status check；「檢查全綠才合併」靠紀律遵守。

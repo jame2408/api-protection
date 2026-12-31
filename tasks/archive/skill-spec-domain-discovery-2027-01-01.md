@@ -1,5 +1,7 @@
 # Skill Spec：domain-discovery（領域探索）
 
+> 2027-01-01 依 ADR-059 停用。
+
 > 上游地圖缺口 0 的實作規格（`tasks/upstream-map.md`）。目標讀者：後任協調者與 executor。本 spec 定義 skill 的邊界、流程、產出契約與驗證設計；SKILL.md 逐字內容由 executor 依此產生。
 
 ## 1. 定位與邊界

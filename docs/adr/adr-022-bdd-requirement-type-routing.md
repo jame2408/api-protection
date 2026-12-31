@@ -10,6 +10,7 @@ Accepted (2026-07-06)
 
 - 同步項目（與本 ADR 同 commit）：見 Decision §7。
 - 關聯：共享狀態檔的團隊尺度處置屬 `docs/adr/adr-021-shared-state-files-team-scale.md`，不在本 ADR。
+- 部分取代：§1 分流表的前兩列、Rule 2 與 Rule 5 的帳面更新由 ADR-059 取代（`docs/adr/adr-059-vertical-slices-without-the-kanban.md`）。
 
 ---
 

@@ -43,7 +43,7 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
     {
         // Split/trim/unquote the raw bracket contents rather than a fixed-arity Cucumber
         // Expression pattern (Reqnroll's own suggestion for the redA log was hardcoded to
-        // exactly 2 items): sibling @ignore'd scenarios in this same feature reuse this Given
+        // exactly 2 items): sibling scenarios in this same feature reuse this Given
         // with a 1-item list (line 25 "Rotating 金鑰在寬限期內仍可驗證") and a 2-item list
         // (line 17, this scenario) — a fixed {string},{string} pattern would only match the
         // latter.

@@ -81,13 +81,11 @@ Silently ask "is there a more elegant way?" before presenting a solution — sur
 
 ## BDD Scenario Development Cycle
 
-> Development phase only — `.feature` scenarios and API specs are already produced. 凍結的是 Discovery 新場景產出；範圍化解除逐案走 `docs/adr/adr-030-discovery-freeze-scoped-lift.md`（判準：API 契約已定案但場景從未產出；目前已解除 Data Plane）。既有場景修訂、缺陷再現、行為移除走 `docs/adr/adr-022-bdd-requirement-type-routing.md` 分流（§1 需求類型分流表）。
+一個場景 = 一個垂直切片。做法、排序與提交方式見 `/bdd-vertical-slice` 技能（`docs/adr/adr-059-vertical-slices-without-the-kanban.md`）。
 
-**Kanban**: `tasks/bdd-backlog.md` → `tasks/bdd-progress.md` → ✅ Done. Only the user promotes backlog → progress; Claude MUST NOT do this autonomously. `tasks/bdd-progress.md` is the queue SSOT; find the next scenario via `grep -rn "@ignore" backend/tests/FunctionalTests/Features/ | sort -t: -k1,1 -k2,2n | head -1`（行號需數值排序——純字典序會把同檔的 5 行排在 19 行後，曾致帳面勘誤 `843b9f3`）.
-
-**Execute via** the `/bdd-vertical-slice` skill (procedure, BC identification, patterns).
-
-**Constraints (always enforced, regardless of skill; mechanized items note their gate)**: never remove more than one `@ignore` at a time unless scenarios share identical new step definitions（pre-commit staged 檢查，豁免用 `ALLOW_MULTI_IGNORE=1`）; never mark done without test output showing it passing; `tasks/bdd-progress.md` update MUST land in the same commit as the implementation（pre-commit staged 檢查 + `scripts/bdd-lint.sh` 帳面一致性）; never commit red (exceptions: confirming a scenario/its steps are unimplemented, immediately before writing them); every `@ignore`-removal commit MUST carry a `Refactor-assessment:` trailer recording the step-9 refactor verdict for both production and test sides（commit-msg hook 機械化強制）; any non-`@ignore` `.feature` change (scenario amendment, defect-repro addition, scenario removal) MUST carry a `Spec-change:` trailer recording the decision basis（commit-msg hook 機械化強制，逃生口 `ALLOW_FEATURE_MAINTENANCE=1` 限機械性整理；見 `docs/adr/adr-022-bdd-requirement-type-routing.md`）.
+- 新行為、改既有行為與移除行為：場景文字先經使用者核准。
+- `.feature` 不用 `@ignore`（`scripts/bdd-lint.sh`）。
+- 動到 `.feature` 的 commit 要有 `Spec-change:` trailer（commit-msg hook；機械性整理用 `ALLOW_FEATURE_MAINTENANCE=1`）。
 
 **Refactor discipline**: production-only (`backend/src/`) or test-only (`backend/tests/`) passes — never mixed — except interface/DTO renames spanning both as the sole change in that commit.
 
@@ -107,5 +105,5 @@ These apply at all times regardless of other instructions:
 
 - CRITICAL: NEVER `throw` for business logic — use `Result<T, Failure>` throughout the service layer. (架構測試強制：`HandlerResultReturnTests.cs`)
 - CRITICAL: NEVER commit or complete a task with a failing test suite — Green before every commit and throughout refactoring; TDD's intentional Red (confirming a scenario/its steps are unimplemented) is the only exception. (`scripts/ci-checks.sh` 強制)
-- CRITICAL: NEVER remove more than one `@ignore` tag at a time. (pre-commit staged 檢查強制：`scripts/git-hooks/pre-commit`；「identical new step definitions」例外以 `ALLOW_MULTI_IGNORE=1` 明文豁免)
+- CRITICAL: NEVER use `@ignore` in a `.feature` file. (`scripts/bdd-lint.sh` 強制：commit 前、push 前、CI)
 - CRITICAL: NEVER add direct BC-to-BC references — only via SharedKernel interfaces. (架構測試強制：`BoundedContextIsolationTests.cs`)

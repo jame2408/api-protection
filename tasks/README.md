@@ -7,9 +7,7 @@
 | 路徑 | 內容 |
 |:--|:--|
 | `checkpoint.md` | 目前進度、待裁決事項與下一步 |
-| `todo.md` | 開放項登記 |
-| `bdd-backlog.md`、`bdd-progress.md` | BDD 場景的佇列與完成紀錄；`scripts/bdd-lint.sh` 檢查與 `.feature` 一致 |
+| `todo.md` | 進行中的計畫與開放項登記 |
 | `lessons/` | 開發中學到的教訓，一檔一則 |
-| `specs/`、`_templates/` | 派工規格與範本 |
-| `upstream-map.md` | 需求探索到場景的流程盤點 |
+| `_templates/` | 派工規格與交接範本 |
 | `archive/` | 已結案的紀錄，只進不改 |

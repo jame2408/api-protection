@@ -14,6 +14,8 @@ Accepted (2026-07-05)
 
 同步項目：`docs/orchestration.md`（新 §1.5 並行派工規則、§2 Executor Contract 追加第 5 條、新 §6 冷啟動標準 prompt、新 §7 分支與部署紀律）、`tasks/_templates/checkpoint.md`（「待驗證」之後加「已嘗試且失敗的方法」欄）、`docs/verification-matrix.md`（新增 P1 hook 行、`machinery-check.sh` 行，第 21 行補 unverified_success 指針）、`tasks/process-improvement-plan.md`（§8.2 增列 Phase I 行、§9.2 O-8 標 ✅、§8.5 更新）。全部於本 ADR 同一 commit 落地。
 
+- 部分取代：決策 (e) 的「直接於 main 上 commit」由 ADR-059 取代（`docs/adr/adr-059-vertical-slices-without-the-kanban.md`）。
+
 ---
 
 ## Context

@@ -1,5 +1,7 @@
 # Skill Spec：backlog-decomposition（場景 → wave 切分）
 
+> 2027-01-01 依 ADR-059 停用。
+
 > 上游地圖缺口 6 的實作規格（`tasks/upstream-map.md`）。目標讀者：後任協調者與 executor。可全 AFK 驗證（golden trace 俱在 repo），**建議作為首個實作對象**，先證明「spec→skill→回放驗證」路徑可行。
 
 ## 1. 定位與邊界

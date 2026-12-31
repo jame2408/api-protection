@@ -1,211 +1,121 @@
 ---
 name: bdd-vertical-slice
 description: >-
-  Guide implementing BDD scenarios as vertical slices across Bounded Contexts.
-  Use when: (1) starting a new BDD scenario implementation, (2) deciding which
-  BC code to write for a given feature step, (3) user says "implement scenario",
-  "make scenario pass", "next scenario", or "BDD slice".
+  以垂直切片開發：釐清需求、列出排好序的場景給使用者核准，再逐個場景從 API 打通到資料庫。
+  適用於新功能、改既有行為、修缺陷、移除行為與重構。使用時機：使用者提出新需求或模糊的想法，
+  或說「實作」「改成…」「修這個 bug」「拿掉這個功能」「重構」「拆場景」「下一個切片」，
+  或要決定某個行為該寫在哪個 Bounded Context。
 metadata:
-  trigger: '"/bdd-vertical-slice", "implement scenario", "make the scenario pass", or "next scenario"'
+  trigger: '"/bdd-vertical-slice", "實作", "下一個切片", "拆場景", "implement scenario", "vertical slice"'
 ---
 
-# BDD Vertical Slice Implementation Guide
+# 垂直切片開發
 
-本專案的 BDD 開發節奏是**以場景（scenario）為單位推進**，而非以 Bounded Context 為單位。
-
-## 核心原則
-
-> **一個場景 = 一個垂直切片 = 可交付的最小功能**
-
-一個 Gherkin scenario 可能橫跨多個 BC。實作時，每個 BC **只實作該場景需要的最小切片**，不預先建整個 BC 的完整功能。
-
-> **協作模式**：在多模型協調模式下，本流程由 orchestrator 以 `tasks/_templates/executor-spec.md` 派工、executor 依規格執行、orchestrator 驗證後放行 commit（詳見 `docs/orchestration.md`）。
-
----
-
-## 實作節奏（BDD Red-Green-Refactor 循環）
-
-> 前置：先判斷需求類型（新功能啟用／既有行為變更／缺陷修復／行為移除／純重構／非功能）— 分流表見 `docs/adr/adr-022-bdd-requirement-type-routing.md` §1；下方步驟 1–11 只覆蓋「新功能，場景已預產」路徑，其他類型走該 ADR 對應章節。
+> **一個場景 = 一個垂直切片 = 可交付的最小功能。**
 >
-> 前置：本 skill 只處理已在 `tasks/bdd-progress.md` 的場景；backlog → progress 的晉升是使用者專屬動作，不得自行執行（見 CLAUDE.md「BDD Scenario Development Cycle」段）。
+> 以場景為單位推進，不以 Bounded Context（BC）為單位。一個場景可能橫跨多個 BC，每個 BC 只做這個場景需要的部分，不預先建好整個 BC。每個切片從 API 打通到資料庫，完成就能單獨驗證與交付。
 
-```
-1. 讀取 tasks/bdd-progress.md，找到「下一個」欄位確認目標場景。
-   若需驗證與 .feature 檔一致，可執行：
-   grep -rn "@ignore" backend/tests/FunctionalTests/Features/ | sort | head -1
+流程：釐清 → 計畫 → **使用者核准** → 逐個切片（紅 → 實作 → 綠 → 重構）→ PR → **使用者決定合併**。
 
-2. 移除該場景的 @ignore tag（只移除一個；例外：多個 scenarios 共用完全相同的新
-   step definitions 時可一併移除 — 見 CLAUDE.md「BDD Scenario Development Cycle」段）
+## 1. 先判斷類型
 
-3. 執行 dotnet test → 確認 Red（場景 Pending）
-   → 若移除 @ignore 後直接 Green（啟用型場景），適用故意紅義務：不得視為完成，
-     依 tasks/_templates/executor-spec.md「故意紅」欄位補驗證，做法見對應 lesson
-     （tasks/lessons/，不在此重複其步驟）。
+| 類型 | 開工前要什麼 | 先讓什麼失敗 | `.feature` |
+|:--|:--|:--|:--|
+| 新行為 | 核准的計畫；架構取捨另寫 ADR | 新增的場景 | 新增 |
+| 改既有行為 | 核准修訂後的場景文字 | 修訂後的場景 | 修訂 |
+| 修缺陷 | 自行處理；修法牽涉業務取捨才停下問 | 重現缺陷的場景或測試 | 外部看得到的行為才新增 |
+| 移除行為 | 核准 | 不需要；刪除後全部仍通過 | 刪除 |
+| 純重構 | 不需要 | 不需要；前後都通過 | 不得改動 |
 
-4. Pre-implementation check — 對照 CLAUDE.md §4 Verification Standards 確認：
-   - Result pattern（Result<T, Failure>，禁止 throw 控制業務邏輯）
-   - cancel 命名，CancellationToken 傳遞至所有 I/O
-   - DI lifetime（Scoped 服務禁用 IServiceScopeFactory）
-   - 禁止在 Service/Domain 注入 ILogger
+判斷不出類型，或需求有兩種以上合理解讀：停下問，不要自己選。
 
-5. 識別場景涉及哪些 BC（分析 Given/When/Then 步驟）
+## 2. 需求還不清楚或範圍較大時
 
-6. 撰寫 step definitions → 執行 dotnet test 確認失敗為「not implemented」
+小而明確的變更跳過這一節。
 
-7. 先診斷失敗點：若 guard/slice 邏輯已存在、失敗純因 step 缺 seed 資料，走「純
-   test-side 修正」路徑（production 零異動，先例見 commit 9101bff、26a1160），
-   回到步驟 6 修正 step definitions 即可；只有切片邏輯真的缺少時才逐 BC 實作
-   （Domain → Repository 介面 → Handler → Repository 實作 → Endpoint → DI 註冊）
+**釐清。** 一次只問使用者一題，問業務事實與痛點。不替使用者作答，也不用「業界慣例」補空白；沒定案的列成待決事項。先查 `docs/adr/`，已有決定的直接告訴使用者。
 
-8. 執行 dotnet test → 場景 Green ✅（其他場景維持 pass/skip）
+**寫計畫。** 寫在 `tasks/todo.md`，不另開分析文件：
 
-9. Refactor（見 CLAUDE.md「Refactor discipline」段及下方 checklist）
-   → 執行 dotnet test → 確認仍 Green ✅
+- 業務事實與名詞，只記使用者確認過的
+- 影響哪些 BC。要新增 BC 或改變 BC 界線時先寫 ADR
+- 待決事項
+- 排好序的場景清單，每個一個勾選框，附場景文字
 
-10. 更新 tasks/bdd-progress.md：標記 ✅，遞增「已通過」數
-    （此更新須與本場景實作同一個 commit — 見 CLAUDE.md「BDD Scenario Development
-    Cycle」段）
+**排序：**
 
-11. Commit，回到步驟 1
-```
+1. 第一個切片是能從 API 打通到資料庫的正常流程。
+2. 產生事件的場景，排在使用該事件的場景之前。前置狀態能由測試直接建立時不受此限。
+3. 正常流程在前，拒絕的情況在後。
+4. 逐一檢查每個場景需要的基礎設施，排在第一個用到它的切片之前。**漏掉這項會做到一半卡住：**
 
-### Refactor Checklist（步驟 9）
+| 場景文字出現 | 需要 |
+|:--|:--|
+| 到期、寬限期、「N 小時後」 | 可控制的時鐘（`TimeProvider`） |
+| 不同身分、「權限不足」 | 各角色的權杖 |
+| 新欄位、新資料表 | migration |
+| 通知、掃描工具、IdP 等外部系統 | 測試替身 |
 
-隔離規則見 CLAUDE.md「Refactor discipline」段。兩種 Refactor 絕不混用，各自獨立執行後必須重新確認 Green：
+使用者核准計畫後才開工。
 
-> **留痕義務**：判斷結果必須留痕 — enablement commit 的 message 須含 `Refactor-assessment:` trailer（`scripts/git-hooks/commit-msg` 機械化強制，staged net `@ignore` 移除 ≥ 1 時觸發）；判斷「不重構」也要寫明理由，不得省略。以 spec 派工執行本流程時（見上方「協作模式」），spec 必須鏡射本步驟並要求 executor 回報，見 `tasks/_templates/executor-spec.md`「重構評估」欄。
+## 3. 動手前
 
-| 類型 | 允許修改 | 禁止碰觸 |
-|------|---------|---------|
-| **Production Refactor** | `backend/src/` | `backend/tests/` |
-| **Test Refactor** | `backend/tests/` | `backend/src/` |
+- 讀 `.claude/references/dotnet/*.rule.md`、`.claude/references/general/*.rule.md` 與相關 ADR（每個 session 一次）。
+- 動到 API 時，讀 `docs/design/api-spec.md` 對應章節。
+- 看場景的步驟會碰到哪些 BC。`backend/src/<BC>/` 內每個行為一個資料夾，例如 `KeyLifecycle/RotateKey/`。
 
-**Production Refactor 檢查項目：**
-- 對照 `.claude/references/dotnet/*.rule.md` 確認合規（Result pattern、`cancel` 命名、DI lifetime）
-- 消除本輪實作引入的重複邏輯
-- 命名規範（PascalCase 方法、`_camelCase` 欄位、`Async` suffix）
+## 4. 做一個切片
 
-**Test Refactor 檢查項目：**
-- Step definitions 可跨場景重用（避免 Given/When/Then body 複製貼上）
-- NEVER access DB directly in When steps — 動作必須透過 API 或 domain 邊界觸發
-- In Then steps, prefer API/observable state assertions. 只有在預期狀態為內部改變且未暴露於任何公開 API 時，才允許直接存取 DB 進行驗證
-- 每個 step 職責單一清晰
+一次只做一個，通過後才開始下一個。
 
----
+**先失敗**
 
-## 專案結構速查
+1. 只寫場景與步驟程式，執行測試，留下失敗訊息原文。編譯錯誤不算。
+2. 沒改程式就通過：
+   - 新行為或重現缺陷：暫時破壞要驗證的那道檢查，確認只有這個測試失敗，再還原，並用 `git diff` 確認沒有殘留。
+   - 改既有行為：代表修訂沒有改變任何行為，停下回報。
+3. 失敗的狀態只留在工作區，不提交。
 
-### BDD 測試位置
+**再實作**，只做這個場景需要的部分：
 
-```
-backend/tests/FunctionalTests/
-├── Features/KeyLifecycle/     ← .feature 檔（場景總數以 tasks/bdd-progress.md 帳面為準）
-├── Steps/                     ← Step Definitions（HTTP 呼叫）
-├── Infrastructure/
-│   ├── TestHooks.cs           ← Reqnroll hooks（容器生命週期）
-│   └── FunctionalTestContext.cs  ← 共用狀態（Client / Response / AuthToken）
-└── reqnroll.json
-```
+Domain → Repository 介面 → Handler → Repository 實作 → Endpoint → `{BC}Module.cs` 註冊
 
-### 來源 BC 位置
+- BC 之間不直接引用，只透過 `backend/src/SharedKernel/Contracts/` 的介面。
+- 場景只寫核准過的行為。發現規格缺口就停下問。
 
-```
-backend/src/
-├── KeyLifecycle/    ← Domain/ + CreateApiKey/ + RotateKey/ ...
-├── AccessPolicy/
-├── TenantManagement/
-├── Monitoring/
-├── Audit/
-├── SharedKernel/    ← BC 間介面契約（IConsumerValidator 等）
-└── Host/            ← Program.cs（純接線）
-```
+**通過之後**看一次要不要重構。production 與測試分開改，各自重跑測試。不需要也要寫一句理由。
 
----
+## 5. 測試怎麼寫
 
-## Step 1：識別場景涉及的 BC
+- 呼叫端看得到的業務行為寫 `.feature`，放在 `backend/tests/FunctionalTests/Features/`。訊息、並行、資料庫升級、基礎設施與純內部邏輯寫同專案的 xUnit 測試。
+- 每道檢查都要有通過與拒絕的例子。
+- 新增步驟前，先在 `Steps/` 逐字搜尋；相同文字重複宣告會造成 ambiguous binding。
+- When 只透過 API 觸發。Then 優先檢查 API 看得到的結果，看不到的內部狀態才查資料庫。
+- 狀態值以 JSON 原文比對，不要反序列化後才比（ADR-006）。
+- 多個 Given 描述同一個對象時，修改既有資料，不要再建一筆。
+- 不使用 `@ignore`；CI 會擋下。
 
-閱讀 scenario 的 Given/When/Then，對應到 BC：
+## 6. 提交與 PR
 
-| 步驟關鍵字 | 對應 BC |
-|-----------|---------|
-| 租戶 / Tenant / Consumer | TenantManagement |
-| 金鑰建立 / CreateApiKey | KeyLifecycle |
-| AccessPolicy / 預設 policy | AccessPolicy |
-| Active 金鑰數 / 上限 | KeyLifecycle（guard） |
-| Scope Registry | KeyLifecycle（ScopeRegistry） |
+- 場景、步驟與程式放在同一個 commit，不提交失敗的測試。
+- 動到 `.feature` 要有 `Spec-change:`，寫明依據，例如 `Spec-change: 新行為 — 環境不符時拒絕（ADR-058，使用者 2027-01-01 核准）`。重現缺陷寫 `Spec-change: defect-repro — <一句話>`。
+- 完整檢查：`scripts/ci-checks.sh full`。動到驗證熱路徑或背景工作，依 `docs/performance.md` 重跑 `perf/run.sh`。
+- API 有變就更新 `docs/design/api-spec.md`。設計理由寫 ADR。
+- PR 說明寫三件事：失敗訊息、通過的總結行、重構判斷。
+- 檢查全綠後由使用者決定合併。全部切片完成後，刪除 `tasks/todo.md` 的計畫。
 
----
+## 7. 停下回報
 
-## Step 2：BC 最小切片實作順序
+`docs/orchestration.md` §3 全部適用，另外：
 
-每個 BC 按以下順序實作（只做場景需要的部分）：
-
-```
-1. Domain（Aggregate / ValueObject / Domain Event）
-2. Repository 介面（IXxxRepository in Domain/）
-3. Handler（Application layer）
-4. Repository 實作（Infrastructure/）
-5. Endpoint（若場景是 HTTP 觸發）
-6. DI 註冊（{BC}Module.cs）
-```
-
----
-
-## Step 3：補齊 Step Definitions
-
-Step definitions 在 `tests/FunctionalTests/Steps/`。
-
-**Given steps**：透過 API 或直接在 DB 建立前置資料
-**When steps**：呼叫 `_ctx.Client.PostAsync(...)` 等 HTTP 方法，回應存入 `_ctx.Response`
-**Then steps**：斷言 `_ctx.Response.StatusCode`、反序列化 body 檢查欄位
-
-```csharp
-// When 步驟範例
-[When(@"""(.*)"" 在 Production 環境建立金鑰，...")]
-public async Task WhenCreateApiKey(...)
-{
-    var request = new CreateApiKeyRequest { ... };
-    _ctx.Response = await _ctx.Client.PostAsJsonAsync("/api/keys", request);
-    _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
-}
-
-// Then 步驟範例
-// 依 ADR-006：必須以 raw JSON literal 鎖定 wire format，
-// 不可只 deserialize 後比 enum value。
-[Then(@"金鑰狀態為 Active")]
-public Task ThenKeyStatusIsActive()
-{
-    _ctx.Response.StatusCode.Should().Be(HttpStatusCode.Created);
-    using var doc = JsonDocument.Parse(_ctx.ResponseBody!);
-    doc.RootElement.GetProperty("lifecycleStatus").GetString().Should().Be("Active");
-    return Task.CompletedTask;
-}
-```
-
----
-
-## BC 間介面（SharedKernel/Contracts/）
-
-BC 不直接參照彼此，透過 SharedKernel 定義介面，Host 負責接線：
-
-| 介面 | 定義者 | 實作者 | 使用者 |
-|------|--------|--------|--------|
-| `IConsumerValidator` | SharedKernel | TenantManagement | KeyLifecycle |
-| `IAccessPolicyService` | SharedKernel | AccessPolicy | KeyLifecycle |
-| `IKeyLockService` | SharedKernel | KeyLifecycle | Monitoring |
-
----
+- 要改未經核准的場景文字
+- 要刪除或略過既有場景才能通過
+- 工作超出核准的計畫
 
 ## 常用指令
 
 ```bash
-# 執行所有 BDD 場景
-dotnet test backend/tests/FunctionalTests/
-
-# 只執行指定 feature 的場景
-dotnet test backend/tests/FunctionalTests/ --filter "FullyQualifiedName~建立API金鑰"
-
-# 建置確認（0 error 才繼續）
-dotnet build backend/ApiKeyManagement.slnx
+dotnet test backend/tests/FunctionalTests/ --filter "FullyQualifiedName~<Feature 的中文名>"
+scripts/ci-checks.sh fast    # 不需 Docker
+scripts/ci-checks.sh full
 ```
-
