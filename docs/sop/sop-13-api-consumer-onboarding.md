@@ -77,6 +77,7 @@
    | `KEY_NOT_FOUND`、`KEY_FORMAT_INVALID` | 金鑰貼錯、環境不對，或是系統改格式之前發的舊金鑰 | 重新確認；找不回原文就建新的 |
    | `KEY_EXPIRED`、`KEY_REVOKED`、`KEY_INACTIVE` | 到期、撤銷、暫停或鎖定 | 看詳情頁狀態，找租戶管理員。很久才用一次的金鑰，可能是系統因久未使用而暫停的，租戶管理員可以按「恢復」 |
    | `EXPIRES_AT_EXCEEDS_MAX`（建立時） | 到期時間超過平台上限 | 改短。建立畫面會顯示上限 |
+   | `ENVIRONMENT_MISMATCH` | 用 `Sandbox` 金鑰呼叫正式環境，或相反 | 換成該環境的金鑰；沒有就建一把 |
    | `IP_NOT_ALLOWED` | 來源不在白名單 | 更新白名單 |
    | `SCOPE_INSUFFICIENT` | 金鑰沒有這個 scope | 建一把含該 scope 的金鑰 |
    | `SIGNATURE_REQUIRED` | 該 scope 只收簽章金鑰 | 建簽章金鑰 |

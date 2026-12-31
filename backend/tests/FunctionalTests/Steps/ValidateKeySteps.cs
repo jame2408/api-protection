@@ -30,6 +30,14 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
     // Given
     // -------------------------------------------------------------------------
 
+    [Given(@"(Sandbox|Production) 金鑰 ""(.*)"" 狀態為 Active")]
+    public async Task GivenActiveKeyOfEnvironment(string environment, string keyAlias)
+    {
+        _ctx.CurrentTenantId = "tenant-A";
+        _ctx.AddSeedKey(keyAlias, environment: environment);
+        await Db.SaveChangesAsync();
+    }
+
     [Given(@"""(.*)"" 的 scopes 為 \[(.*)\]")]
     public async Task GivenKeyHasScopes(string keyAlias, string scopesRaw)
     {
@@ -117,8 +125,18 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
         await WhenGatewayCallsValidateWithUnseededString(sourceIp, requestedScope);
     }
 
+    // 沒指定 Gateway 環境的步驟，視為與金鑰同一環境。
     [When(@"Gateway 以 ""(.*)"" 的完整金鑰、來源 IP ""(.*)""、requestedScope ""(.*)"" 呼叫驗證")]
     public async Task WhenGatewayCallsValidate(string keyAlias, string sourceIp, string requestedScope)
+    {
+        var environment = await Db.ApiKeys.AsNoTracking()
+            .Where(k => k.Id == _ctx.SeededKeys[keyAlias]).Select(k => k.Environment).SingleAsync();
+        await WhenGatewayOfEnvironmentCallsValidate(environment, keyAlias, sourceIp, requestedScope);
+    }
+
+    [When(@"(Sandbox|Production) 環境的 Gateway 以 ""(.*)"" 的完整金鑰、來源 IP ""(.*)""、requestedScope ""(.*)"" 呼叫驗證")]
+    public async Task WhenGatewayOfEnvironmentCallsValidate(
+        string environment, string keyAlias, string sourceIp, string requestedScope)
     {
         // Gateway-as-caller (Data Plane, api-spec.md §4) authenticates as the System role —
         // same token-issuance precedent as LockKeySteps.WhenSystemLocksKey.
@@ -132,6 +150,7 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
                 ApiKey: rawKey,
                 SourceIp: sourceIp,
                 RequestedScope: requestedScope,
+                Environment: environment,
                 RequestId: null));
 
         _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
@@ -150,6 +169,7 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
                 ApiKey: _unseededKeyString!,
                 SourceIp: sourceIp,
                 RequestedScope: requestedScope,
+                Environment: "Production",
                 RequestId: null));
 
         _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
@@ -167,6 +187,7 @@ public class ValidateKeySteps(FunctionalTestContext ctx)
                 ApiKey: _ctx.SeededRawKeys[keyAlias],
                 SourceIp: sourceIp,
                 RequestedScope: requestedScope,
+                Environment: "Production",
                 RequestId: null));
 
         _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();

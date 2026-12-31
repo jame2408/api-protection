@@ -10,4 +10,5 @@ public static class ValidateKeyRequestFailureCodes
     public const string ValidationErrorCredentialAmbiguous = "VALIDATION_ERROR:credential_ambiguous";
     public const string ValidationErrorBodyHashInvalid = "VALIDATION_ERROR:body_hash_invalid";
     public const string ValidationErrorQueryInvalid = "VALIDATION_ERROR:query_invalid";
+    public const string ValidationErrorEnvironmentInvalid = "VALIDATION_ERROR:environment_invalid";
 }

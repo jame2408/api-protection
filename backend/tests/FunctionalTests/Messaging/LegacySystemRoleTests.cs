@@ -83,7 +83,7 @@ public sealed class LegacySystemRoleTests(MessagingFixture fixture)
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/internal/v1/validate-key")
         {
             Content = JsonContent.Create(
-                new { apiKey = "NOTAREALKEY", sourceIp = "203.0.113.1", requestedScope = "orders:read" }),
+                new { apiKey = "NOTAREALKEY", sourceIp = "203.0.113.1", requestedScope = "orders:read", environment = "Production" }),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var response = await client.SendAsync(request);

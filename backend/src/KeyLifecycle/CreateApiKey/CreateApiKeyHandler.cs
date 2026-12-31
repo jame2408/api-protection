@@ -31,7 +31,7 @@ public class CreateApiKeyHandler(
         // 名稱長度上限與欄位定義一致；缺漏的欄位在這裡是 null。
         if (string.IsNullOrWhiteSpace(command.Name) || command.Name.Length > MaxNameLength)
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorNameInvalid);
-        if (command.Environment is not ("Sandbox" or "Production"))
+        if (!ApiKeyEnvironments.IsKnown(command.Environment))
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorEnvironmentInvalid);
 
         // 2 之後的「先查後寫」在同一 Consumer + Environment 下序列化。
@@ -74,7 +74,7 @@ public class CreateApiKeyHandler(
         var limits = await settings.ReadAsync(cancel);
         var expiry = ApiKey.RequireValidExpiry(
             command.ExpiresAt, clock.GetUtcNow(),
-            command.Environment == "Production"
+            command.Environment == ApiKeyEnvironments.Production
                 ? limits.MaxKeyValidityDaysProduction
                 : limits.MaxKeyValidityDaysSandbox);
         if (expiry.IsFailure)

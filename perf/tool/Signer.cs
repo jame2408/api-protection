@@ -86,6 +86,7 @@ internal static class Signer
         {
             sourceIp = "203.0.113.10",
             requestedScope = "orders:read",
+            environment = "Production",
             signature = new
             {
                 method = method.Method,

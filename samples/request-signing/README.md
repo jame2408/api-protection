@@ -96,6 +96,7 @@ Gateway 呼叫 `validate-key` 的權杖用 `KeyValidator` 角色（`Gateway:Serv
 | 義務 | 做法 |
 |:---|:---|
 | `authority` 是對外主機名稱 | 由設定 `Gateway:PublicAuthority` 指定，小寫、不含預設埠；不取自 `X-Forwarded-Host` |
+| `environment` 是自己服務的環境 | 必填設定 `Gateway:Environment`（`Sandbox` 或 `Production`），沒設或值不對就拒絕啟動；不取自使用方的請求。與金鑰的環境不同時回 403 `ENVIRONMENT_MISMATCH` |
 | `path`、`query` 是原始值 | 取 `RawTarget`，不用解碼後的 `Request.Path`；轉發時也停用 `Uri` 正規化 |
 | `bodySha256` 自己算 | 邊收邊算，超過 `Gateway:MaxBodyBytes`（預設 1 MiB）回 413 |
 | 通過前不轉發 | `validate-key` 逾時或非 200 一律 503 |

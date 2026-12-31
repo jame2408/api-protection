@@ -230,7 +230,7 @@ CI（自動檢查）每週跑的 `bash deploy/backup/drill.sh` 只用測試資�
    read -rs CANARY_KEY
    curl -sS -X POST http://127.0.0.1:18090/api/internal/v1/validate-key \
      -H "Authorization: Bearer $(bash scripts/dev-jwt.sh KeyValidator)" -H 'Content-Type: application/json' \
-     --data "{\"apiKey\":\"$CANARY_KEY\",\"sourceIp\":\"192.0.2.1\",\"requestedScope\":\"ops:canary\"}"; echo
+     --data "{\"apiKey\":\"$CANARY_KEY\",\"sourceIp\":\"192.0.2.1\",\"requestedScope\":\"ops:canary\",\"environment\":\"Production\"}"; echo
    date
    ```
 

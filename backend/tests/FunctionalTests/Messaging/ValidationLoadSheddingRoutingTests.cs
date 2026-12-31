@@ -25,7 +25,7 @@ public class ValidationLoadSheddingRoutingTests(MessagingFixture fixture)
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 50).Select(_ => client.PostAsJsonAsync(
             ValidateKeyEndpoint.Route + suffix,
-            new { apiKey = "unknown", sourceIp = "10.0.0.1", requestedScope = "orders:read" })));
+            new { apiKey = "unknown", sourceIp = "10.0.0.1", requestedScope = "orders:read", environment = "Production" })));
 
         responses.Select(r => r.StatusCode).Distinct()
             .Should().BeEquivalentTo([HttpStatusCode.OK, HttpStatusCode.ServiceUnavailable]);

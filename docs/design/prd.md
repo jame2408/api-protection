@@ -43,9 +43,9 @@
 | R-GOV-01 | 金鑰綁定精細的 scope，每次請求檢查 | 驗證時比對 `requestedScope`；由 Gateway 依路由決定傳哪個 scope |
 | R-GOV-02 | 每把金鑰有速率限制與配額 | 每把金鑰有設定並隨驗證結果回傳；執行限流由 Gateway 負責 |
 | R-GOV-03 | 最小權限：不預設全功能，強制選 scope，提示過度授權 | 建立金鑰至少選一個已登錄的 scope；管理介面提示只勾需要的權限 |
-| R-GOV-04 | Sandbox 與 Production 金鑰不可混用 | 驗證回應帶 `environment`，系統不比對呼叫的是哪個環境；要由 Gateway 負責 |
+| R-GOV-04 | Sandbox 與 Production 金鑰不可混用 | 驗證請求必填 `environment`，與金鑰的環境不同即拒絕（`ENVIRONMENT_MISMATCH`）；Gateway 要正確設定自己的環境 |
 | R-VAL-01 | 雜湊比對用恆定時間 | 同 R-SEC-06；查找走雜湊唯一索引 |
-| R-VAL-02 | 分層過濾，便宜的檢查先做 | 格式與校驗碼 → 雜湊查找 → 租戶狀態 → 金鑰狀態與到期 → IP → scope |
+| R-VAL-02 | 分層過濾，便宜的檢查先做 | 格式與校驗碼 → 雜湊查找 → 租戶狀態 → 金鑰狀態與到期 → 環境 → IP → scope |
 | R-VAL-03 | 快取驗證結果，撤銷時主動失效 | 本系統不快取，每次直接查資料庫。是否快取由 Gateway 決定，撤銷等事件經 RabbitMQ 發布供清除（[SOP-04](../sop/sop-04-gateway-integration.md)） |
 | R-ROT-01 | 零停機輪替，新舊並行 | 舊金鑰轉為 `Rotating`，新舊都通過驗證 |
 | R-ROT-02 | 寬限期可設定，期滿撤銷舊金鑰 | 預設 24 小時，上限為平台設定（[平台設定](../operations.md#平台設定)）；期滿即拒絕，背景工作轉為 `Revoked` |

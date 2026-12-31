@@ -38,7 +38,7 @@ public class NulCharacterTests(MessagingFixture fixture)
             $$"""{"tenantId":"t","ruleId":"r","severity":"High","reason":"x","detectedAt":"2026-01-01T00:00:00Z","evidence":{"k":"{{Nul}}"} }"""
         },
         { "POST", "/internal/security/leaked-keys", $$"""{"prefix":"{{Nul}}"}""" },
-        { "POST", "/api/internal/v1/validate-key", $$"""{"apiKey":"k","sourceIp":"1.2.3.4","requestedScope":"{{Nul}}"}""" },
+        { "POST", "/api/internal/v1/validate-key", $$"""{"apiKey":"k","sourceIp":"1.2.3.4","requestedScope":"{{Nul}}","environment":"Production"}""" },
     };
 
     [Theory]

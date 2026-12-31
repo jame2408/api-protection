@@ -131,6 +131,7 @@ Gateway__ValidateKeyUrl="$api/api/internal/v1/validate-key" \
 Gateway__ServiceToken="$gateway_token" \
 Gateway__PublicAuthority="127.0.0.1:$gateway_port" \
 Gateway__Upstream="http://127.0.0.1:$upstream_port" \
+Gateway__Environment=Sandbox \
 Gateway__Routes__0__Method=GET Gateway__Routes__0__PathPrefix=/orders Gateway__Routes__0__Scope=orders:read \
 Gateway__Routes__1__Method=POST Gateway__Routes__1__PathPrefix=/orders Gateway__Routes__1__Scope=orders:write \
     dotnet "$work/gateway/RequestSigning.Gateway.dll" >"$work/gateway.log" 2>&1 &

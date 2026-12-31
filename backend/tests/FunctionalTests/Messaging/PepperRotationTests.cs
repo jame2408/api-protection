@@ -212,7 +212,7 @@ public class PepperRotationTests(MessagingFixture fixture)
         using var client = Client(host, TestTokenFactory.CreateKeyValidatorToken("gateway"));
         using var response = await client.PostAsJsonAsync(
             "/api/internal/v1/validate-key",
-            new { apiKey = rawKey, sourceIp = "203.0.113.9", requestedScope = "seed:read" });
+            new { apiKey = rawKey, sourceIp = "203.0.113.9", requestedScope = "seed:read", environment = "Production" });
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);

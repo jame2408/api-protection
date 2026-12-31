@@ -72,7 +72,7 @@ test('client credentials 的 KeyValidator token 可呼叫 validate-key，但不�
 
   const response = await request.post(`${api}/api/internal/v1/validate-key`, {
     headers: { authorization: `Bearer ${access_token}` },
-    data: { apiKey: 'NOTAREALKEY', sourceIp: '203.0.113.1', requestedScope: 'orders:read' },
+    data: { apiKey: 'NOTAREALKEY', sourceIp: '203.0.113.1', requestedScope: 'orders:read', environment: 'Production' },
   })
   expect(response.status()).toBe(200)
   expect(await response.json()).toMatchObject({ valid: false, errorCode: 'KEY_FORMAT_INVALID' })

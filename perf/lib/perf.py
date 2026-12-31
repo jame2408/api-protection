@@ -384,7 +384,7 @@ def cost(out, count, window):
     with open(bearer_path, encoding="utf-8") as handle:
         keys = [line.strip() for _, line in zip(range(count), handle)]
     bearer = [json.dumps({"apiKey": keys[i % len(keys)], "sourceIp": "203.0.113.10",
-                          "requestedScope": "orders:read"}) for i in range(count)]
+                          "requestedScope": "orders:read", "environment": "Production"}) for i in range(count)]
     api = containers("api")[0]
     client = Client()
     for body in bearer[:200] + signed_bodies(200):

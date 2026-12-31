@@ -11,12 +11,19 @@ namespace ApiKeyManagement.FunctionalTests.Messaging;
 [Collection(MessagingTestGroup.Name)]
 public class ValidateKeyRequestTests(MessagingFixture fixture)
 {
+    private const string Missing = "VALIDATION_ERROR:required_field_missing";
+    private const string Invalid = "VALIDATION_ERROR:environment_invalid";
+
     [Theory]
-    [InlineData("""{"sourceIp":"203.0.113.9","requestedScope":"orders:read"}""")]
-    [InlineData("""{"apiKey":"apk_x","requestedScope":"orders:read"}""")]
-    [InlineData("""{"apiKey":"apk_x","sourceIp":"203.0.113.9"}""")]
-    [InlineData("""{"apiKey":"apk_x","sourceIp":" ","requestedScope":"orders:read"}""")]
-    public async Task MissingRequiredField_IsAValidationError(string body)
+    [InlineData("""{"sourceIp":"203.0.113.9","requestedScope":"orders:read","environment":"Production"}""", Missing)]
+    [InlineData("""{"apiKey":"apk_x","requestedScope":"orders:read","environment":"Production"}""", Missing)]
+    [InlineData("""{"apiKey":"apk_x","sourceIp":"203.0.113.9","environment":"Production"}""", Missing)]
+    [InlineData("""{"apiKey":"apk_x","sourceIp":" ","requestedScope":"orders:read","environment":"Production"}""", Missing)]
+    [InlineData("""{"apiKey":"apk_x","sourceIp":"203.0.113.9","requestedScope":"orders:read"}""", Missing)]
+    [InlineData("""{"apiKey":"apk_x","sourceIp":"203.0.113.9","requestedScope":"orders:read","environment":" "}""", Missing)]
+    [InlineData("""{"apiKey":"apk_x","sourceIp":"203.0.113.9","requestedScope":"orders:read","environment":"production"}""", Invalid)]
+    [InlineData("""{"apiKey":"apk_x","sourceIp":"203.0.113.9","requestedScope":"orders:read","environment":"Staging"}""", Invalid)]
+    public async Task AMalformedCall_IsAValidationError(string body, string errorCode)
     {
         using var client = fixture.Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
@@ -27,6 +34,6 @@ public class ValidateKeyRequestTests(MessagingFixture fixture)
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        problem.RootElement.GetProperty("errorCode").GetString().Should().Be("VALIDATION_ERROR:required_field_missing");
+        problem.RootElement.GetProperty("errorCode").GetString().Should().Be(errorCode);
     }
 }

@@ -119,7 +119,7 @@ public sealed class MachineRoleTests(MessagingFixture fixture)
     {
         object body = endpoint switch
         {
-            Validate => new { apiKey = "NOTAREALKEY", sourceIp = "203.0.113.1", requestedScope = "orders:read" },
+            Validate => new { apiKey = "NOTAREALKEY", sourceIp = "203.0.113.1", requestedScope = "orders:read", environment = "Production" },
             Leaked => new { prefix = "apk_nobody_prod" },
             _ => new
             {

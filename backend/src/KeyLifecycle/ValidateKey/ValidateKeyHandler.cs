@@ -61,18 +61,22 @@ public class ValidateKeyHandler(
         var result = ValidateIdentifiedKey(view, command, now);
 
         // 查無金鑰時沒有 keyId 可歸屬，因此只記錄已識別金鑰的嘗試。
-        // 簽章要求是政策變更而不是攻擊訊號：計入失敗率會讓開啟要求的瞬間自動鎖定仍在使用的金鑰。
-        if (!(result.IsFailure && result.Error.Code == ValidateKeyFailureCodes.SignatureRequired))
-            Record(apiKey, command, now, result);
+        Record(apiKey, command, now, result);
 
         return result.IsFailure ? Rejected(command, result.Error, apiKey) : result;
     }
 
-    // 租戶暫停是平台的決定，不是這把金鑰的異常：不能讓它觸發自動鎖定。
+    // 這些拒絕不代表金鑰有異常，計入失敗統計會自動鎖定仍在正常使用的金鑰：簽章要求是政策變更、
+    // 租戶暫停是平台的決定、環境不符是 Gateway 的設定（設錯時每一把正常金鑰都會不符）。
+    private static bool CountsAgainstTheKey(string failureCode) => failureCode is not (
+        ValidateKeyFailureCodes.SignatureRequired
+        or ValidateKeyFailureCodes.TenantSuspended
+        or ValidateKeyFailureCodes.EnvironmentMismatch);
+
     private void Record(
         ApiKey apiKey, ValidateKeyCommand command, DateTimeOffset now, Result<ValidateKeyResponse, Failure> result)
     {
-        if (result.IsFailure && result.Error.Code == ValidateKeyFailureCodes.TenantSuspended)
+        if (result.IsFailure && !CountsAgainstTheKey(result.Error.Code))
             return;
 
         telemetry.Record(new ValidationAttempt(
@@ -193,6 +197,12 @@ public class ValidateKeyHandler(
         if (apiKey.Status is not (ApiKeyStatus.Active or ApiKeyStatus.Rotating))
         {
             return FailureProvider.CreateFailure(ValidateKeyFailureCodes.KeyInactive);
+        }
+
+        // Gateway 只能放行自己那個環境的金鑰（ADR-058）。
+        if (!string.Equals(apiKey.Environment, command.Environment, StringComparison.Ordinal))
+        {
+            return FailureProvider.CreateFailure(ValidateKeyFailureCodes.EnvironmentMismatch);
         }
 
         // Layer 3（IP 白名單）。每把金鑰都應有 policy；查無屬資料異常，fail-closed 拒絕，

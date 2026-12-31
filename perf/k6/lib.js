@@ -79,7 +79,7 @@ export function nextSigned() {
 }
 
 function bearerBody(apiKey, scope) {
-  return JSON.stringify({ apiKey, sourceIp: '203.0.113.10', requestedScope: scope });
+  return JSON.stringify({ apiKey, sourceIp: '203.0.113.10', requestedScope: scope, environment: 'Production' });
 }
 
 // expect 為 null 表示應該通過驗證，否則是預期的錯誤碼。

@@ -126,7 +126,7 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
     {
         (await SendAsync(
             HttpMethod.Post, Validate, TestTokenFactory.CreateKeyValidatorToken(),
-            new { apiKey = "NOTAKEY", sourceIp = sent, requestedScope = "orders:read" }))
+            new { apiKey = "NOTAKEY", sourceIp = sent, requestedScope = "orders:read", environment = "Production" }))
             .StatusCode.Should().NotBe(HttpStatusCode.InternalServerError);
 
         var row = (await EventsAsync("?type=API_KEY_REJECTED")).Should().ContainSingle().Subject;
@@ -153,15 +153,16 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
         var gateway = TestTokenFactory.CreateKeyValidatorToken();
         Task<HttpResponseMessage> ValidateAsync(object body) => SendAsync(HttpMethod.Post, Validate, gateway, body);
 
-        await ValidateAsync(new { apiKey, sourceIp = "192.0.2.10", requestedScope = "orders:read" });
+        await ValidateAsync(new { apiKey, sourceIp = "192.0.2.10", requestedScope = "orders:read", environment = "Production" });
         (await EventsAsync("")).Should().BeEmpty("a successful validation is not an event");
 
-        await ValidateAsync(new { apiKey, sourceIp = "192.0.2.10", requestedScope = "other:scope" });
-        await ValidateAsync(new { apiKey = "NOTAKEY", sourceIp = "192.0.2.11", requestedScope = "orders:read" });
+        await ValidateAsync(new { apiKey, sourceIp = "192.0.2.10", requestedScope = "other:scope", environment = "Production" });
+        await ValidateAsync(new { apiKey = "NOTAKEY", sourceIp = "192.0.2.11", requestedScope = "orders:read", environment = "Production" });
         await ValidateAsync(new
         {
             sourceIp = "192.0.2.12",
             requestedScope = "orders:read",
+            environment = "Production",
             signature = new
             {
                 method = "GET",
@@ -182,6 +183,20 @@ public sealed class SecurityEventTests(MessagingFixture fixture) : IAsyncLifetim
         (Text(signed, "type"), Text(signed, "reason"), Text(signed, "keyId"))
             .Should().Be(("SIGNATURE_REJECTED", "malformed", (string?)null));
         rows.Should().NotContain(e => e.GetRawText().Contains(apiKey, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AWrongEnvironment_IsStillARejectedKeyEvent()
+    {
+        var (tenantId, keyId, apiKey) = await CreateKeyAsync();
+
+        await SendAsync(
+            HttpMethod.Post, Validate, TestTokenFactory.CreateKeyValidatorToken(),
+            new { apiKey, sourceIp = "192.0.2.10", requestedScope = "orders:read", environment = "Sandbox" });
+
+        var row = (await EventsAsync("")).Should().ContainSingle().Subject;
+        (Text(row, "type"), Text(row, "reason"), Text(row, "keyId"), Text(row, "tenantId"))
+            .Should().Be(("API_KEY_REJECTED", "ENVIRONMENT_MISMATCH", keyId, tenantId));
     }
 
     [Theory]

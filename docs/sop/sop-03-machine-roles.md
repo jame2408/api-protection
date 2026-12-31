@@ -52,7 +52,7 @@
    ```bash
    # KeyValidator：預期 200，"valid":false、KEY_FORMAT_INVALID
    api /api/internal/v1/validate-key -s -w ' %{http_code}\n' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-     -d '{"apiKey":"probe","sourceIp":"192.0.2.1","requestedScope":"probe:none"}'
+     -d '{"apiKey":"probe","sourceIp":"192.0.2.1","requestedScope":"probe:none","environment":"Production"}'
    # LeakReporter：預期 400 VALIDATION_ERROR
    api /internal/security/leaked-keys -s -w ' %{http_code}\n' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}'
    # KeyLocker：預期 400 VALIDATION_ERROR
