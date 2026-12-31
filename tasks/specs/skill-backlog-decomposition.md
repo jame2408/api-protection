@@ -12,7 +12,7 @@
 
 ## 2. 輸入／輸出契約
 
-**輸入**：一批場景（feature 檔或候選場景清單）＋`docs/design/context-integration-spec.md`＋`docs/detailed-design/` 對應 BC 檔。
+**輸入**：一批場景（feature 檔或候選場景清單）＋事件與跨 BC 契約（`backend/src/*/Domain/Events/`、`backend/src/SharedKernel/Contracts/`）＋`docs/design/api-spec.md`。
 
 **輸出**（單一提案文件）：
 1. **Wave 表**：欄位對齊 `tasks/bdd-progress.md` 現行格式——文件／Wave／Feature／場景數／涉及 BC／特殊需求。
@@ -22,7 +22,7 @@
 
 ## 3. 切分準則（從 golden trace 逆向提煉，寫進 SKILL.md）
 
-1. **BC 依賴與事件流排序**：被消費事件的生產者場景先行；跨 BC 消費場景排在生產者 wave 之後（依 `context-integration-spec.md` 的事件契約判定）。
+1. **BC 依賴與事件流排序**：被消費事件的生產者場景先行；跨 BC 消費場景排在生產者 wave 之後（依程式碼中的事件與消費者判定）。
 2. **基礎設施解鎖點前置識別**：橫切需求（migration、認證 token、時鐘控制、外部 fake）必須被識別並明列於**首個使用它的 wave 之前**——靜默吞掉＝本 skill 的頭號失敗模式。已知先例：Wave 1 前 EF Migration＋Respawn、Wave 3 前 AuthToken（ADR-024）、Wave 5 前 FakeClock（`ISystemClock`）。
 3. **同 feature 聚 wave、happy path 先於 guard 負場景**：首場景建立垂直切片骨架，負場景多為 test-only 啟用（先例：RevokeKey Wave 2 內部順序）。
 4. **wave 大小以「單場景單 session」為前提**：wave 是排序單位不是派工單位，切分不需顧慮 wave 內場景數上限。

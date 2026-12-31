@@ -1,27 +1,19 @@
 # Todo — 開放項登記簿
 
-## 停用 P-256 — 實作完成，待開 PR（ADR-055）
+## 文件精簡、OpenAPI 與串接指南 — 進行中（使用者 2027-01-01 核准）
 
-決策：`docs/adr/adr-055-retire-p256-use-p384.md`。從 `main` 開新分支，不接在 `perf-gate-tighten` 上。
+**PR 1：精簡文件**（ADR-057）
+- [x] 刪除開發前文件，改掉程式、測試、skill 與 `tasks/` 內的引用
+- [x] `prd.md` 改為需求編號與現況；`api-spec.md` 修正與程式不符處
+- [x] 還原步驟只留在 SOP-06；重複的數字與說明各留一處
 
-**Commit 1：請求簽章改用 P-384**（ADR-055 與其 Decision §7 第一組文件同 commit）
+**PR 2：OpenAPI**
+- [ ] 修正請求結構撞名（26 個端點共用 `Request`），補上回應、錯誤碼、認證與說明
+- [ ] 分成「串接用」與「平台管理用」兩份，檔案放進 repo，CI 比對與程式一致；正式環境不開網址
+- [ ] `api-spec.md` 只留 OpenAPI 表達不了的規則
 
-- [x] 場景：`28_SignatureKeys.feature` 把「P-384 公鑰」列為不合格，改成「P-256 公鑰」；commit 帶 `Spec-change:` trailer，依據為 ADR-055
-- [x] 先改測試並確認紅：`SignatureProfileTests`、`SignatureKeySteps`、`SignatureApiTests`、`TestSigner`
-- [x] 後端：`SignaturePublicKey`（曲線、SPKI 開頭、長度、SHA-384、指紋、假公鑰）；`SignatureProfile` 改用它的簽章長度
-- [x] RFC 9421 附錄 B 的向量保留，只驗 signature base；原本靠 P-256 向量驗章的測試改用固定的 P-384 簽章
-- [x] 前端：`signing-key.ts`（產生與檢查；私鑰偵測加上 P-384 的 PKCS#8、SEC1 開頭，P-256 的保留）、`PublicKeyField`、`SignatureNotes`、`errors.ts`、單元與 E2E 測試
-- [x] 範例與壓測工具：C#、Node 用戶端與測試、`perf/tool` 的 `Seeder` 與 `Signer`；C# 與 Node 互驗
-- [x] 故意紅：假公鑰換回 P-256，測試必須失敗
-- [x] 壓測：新舊版交錯，更新 `docs/performance.md`；容量下降以調低規劃值處理（使用者 2026-12-27 裁決）；CI 的簽章 P50 上限改為 6ms（ADR-056，使用者 2026-12-28 核准）
-
-**Commit 2：權杖不收 ES256**（Decision §7 第二組文件同 commit）
-
-- [x] API：反例測試（ES256 被拒；ES384、RS256 通過）→ 移除 `EcdsaSha256`，並拒絕以 P-256 金鑰簽章、標頭宣稱其他演算法的權杖
-- [x] 管理介面：ID token 為 ES256 時登入失敗，即使 IdP 宣告支援；`fake-idp.ts` 加上可選演算法
-- [x] 真 Keycloak 改用 ES384 登入一次（`test:e2e:oidc`）
-
-**完成條件**：full gate 綠、ADR-055 Rule 7 的指令 0 命中、壓測結果已附上、PR 檢查全綠。
+**PR 3：串接指南**
+- [ ] 取得金鑰、簽章呼叫、Gateway 驗證、輪替、撤銷五張循序圖，逐步對照程式
 
 ## 規範符合性改善 — 2026-12-25 完成（Wave 32），剩餘項未排程
 
@@ -85,12 +77,12 @@
 
 ## Multi-agent review (2026-04-30) — 開放項（原編號保留）
 
-A 4-agent parallel review (security / architecture / tests / `.claude` consistency) was run against `backend/`, `.claude/`, `docs/`. Findings cross-referenced against `docs/design/prd.md`, `docs/design/api-spec.md`, `docs/design/design-doc.md`, and current BDD scenarios. 標記：🐞 real drift、🏗️ scaffolding（spec/BDD 已規劃）、☁️ out-of-scope。已結案項（#1–3、5、6、9–13、19、20、35–37、39；2026-12-23 另結 #4、7、8、14–18、21–28，見 `tasks/archive/todo-closed-2026-12-23.md`）與歷史行動序列見 `tasks/archive/todo-closed-2026-07-10.md`。
+A 4-agent parallel review (security / architecture / tests / `.claude` consistency) was run against `backend/`, `.claude/`, `docs/`. Findings cross-referenced against `docs/design/prd.md`, `docs/design/api-spec.md`, the design documents of that time, and current BDD scenarios. 標記：🐞 real drift、🏗️ scaffolding（spec/BDD 已規劃）、☁️ out-of-scope。已結案項（#1–3、5、6、9–13、19、20、35–37、39；2026-12-23 另結 #4、7、8、14–18、21–28，見 `tasks/archive/todo-closed-2026-12-23.md`）與歷史行動序列見 `tasks/archive/todo-closed-2026-07-10.md`。
 
 ### F. Out of this service's scope ☁️
 
-29. **HTTPS redirect / HSTS** — `prd.md` R-SEC-04 mandates HTTPS but `design-doc.md` §6.1 places TLS termination at the API Gateway. This service runs behind it.
-30. **Per-tenant rate limiting and burst control** — `design-doc.md` §6.3 and §7.2.2 explicitly assign rate limiting / quota enforcement to the API Gateway. `RateLimitConfig` is part of `AccessPolicy` but enforcement happens at the Gateway. Do **not** enforce per-key or per-tenant limits in this service. (The management API's own limit per signed-in user is a different thing: `docs/adr/adr-042-management-api-rate-limit.md`.)
+29. **HTTPS redirect / HSTS** — `prd.md` R-SEC-04 mandates HTTPS; TLS for consumers terminates at the API Gateway (`docs/sop/sop-04-gateway-integration.md`). This service runs behind it.
+30. **Per-tenant rate limiting and burst control** — Rate limiting and quota enforcement on API keys belong to the API Gateway (`docs/sop/sop-04-gateway-integration.md` 步驟 9). `RateLimitConfig` is part of `AccessPolicy` but enforcement happens at the Gateway. Do **not** enforce per-key or per-tenant limits in this service. (The management API's own limit per signed-in user is a different thing: `docs/adr/adr-042-management-api-rate-limit.md`.)
 31. **CORS** — Gateway boundary concern; not configured here intentionally.
 
 ### G. Already logged elsewhere (kept here for cross-reference) ℹ️

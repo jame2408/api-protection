@@ -1,6 +1,6 @@
 namespace ApiKeyManagement.SharedKernel.Contracts;
 
-/// <summary>Usage telemetry of one validation of an identified key (context-integration-spec §5.1 I8).</summary>
+/// <summary>Usage telemetry of one validation of an identified key.</summary>
 public sealed record ValidationAttempt(
     Guid KeyId, string TenantId, string SourceIp, DateTimeOffset Timestamp, bool Success);
 

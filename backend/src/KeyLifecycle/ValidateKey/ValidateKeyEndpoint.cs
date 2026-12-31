@@ -10,10 +10,8 @@ namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
 
 /// <summary>
 /// Data Plane validation trigger — api-spec.md §4.1 <c>POST /api/internal/v1/validate-key</c>.
-/// Lives in KeyLifecycle (not a new Validation BC): 2026-07-26 題 3 裁決第一刀直查 KeyLifecycle
-/// 主表，即 context-integration-spec.md §4.7 I7 明文的 L3 回源路徑（「回源查詢 KL」「Fail-through
-/// to L3」）。一個獨立的 Validation BC 與 <c>KeyValidationView</c> 投影留待投影實作到位時再搬——
-/// 屆時再抽 endpoint／handler。I7 的事件投影至今未實作，本端點不是該投影的消費者。
+/// 本端點放在 KeyLifecycle，直接查金鑰主表；沒有另建投影或 Validation BC，漏斗在本系統側執行
+/// （ADR-029）。
 /// </summary>
 public static class ValidateKeyEndpoint
 {

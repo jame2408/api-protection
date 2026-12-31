@@ -178,9 +178,11 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
     |:------------|:---------|
     | `KeyRevoked`、`KeyLocked`、`KeySuspended`、`KeyGracePeriodExpired` | `payload.keyId` 的所有結果 |
     | `PolicyUpdated`（IP 白名單或限流變更） | `payload.keyId` 的所有結果 |
-    | `ScopeSignatureRequirementChanged` 且 `payload.required` 為 `true` | 回應的 `scopes` 含 `payload.scope` 的所有結果。**不要**用 `tenantId` 過濾 |
+    | `ScopeSignatureRequirementChanged` 且 `payload.required` 為 `true` | 回應的 `scopes` 含 `payload.scope` 的所有結果。**不要**用 `tenantId` 過濾：它只是稽核歸屬，受影響的金鑰可能屬於任何租戶 |
     | `TenantSuspended` | `tenantId` 的所有結果 |
     | `PlatformSettingsChanged` 且 `payload.before.suspendedTenantBlocksKeys` 為 `false`、`payload.after.suspendedTenantBlocksKeys` 為 `true` | 全部 |
+
+    事件的 `actor.type` 是整數（0 = 人員，1 = 系統）。
 
     另外兩條規則：佇列斷線或重新連上時，清除全部快取；斷線期間不使用快取。事件可能重複送達，重複清除沒有壞處。
 

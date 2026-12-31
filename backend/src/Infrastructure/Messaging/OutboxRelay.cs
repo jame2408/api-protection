@@ -73,7 +73,7 @@ public sealed class OutboxRelay(
             catch (Exception ex) when (!cancel.IsCancellationRequested)
             {
                 RecordFailure(message, ex);
-                // 停止整批以保序（integration spec §7.3）。
+                // 停止整批以保序：同一 aggregate 的事件要照順序發佈（ADR-032）。
                 break;
             }
 

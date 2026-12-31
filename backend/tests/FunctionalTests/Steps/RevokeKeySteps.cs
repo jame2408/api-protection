@@ -304,9 +304,9 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
         var successor = Db.ApiKeys.AsNoTracking().Single(k => k.Id == successorId);
 
         predecessor.SuccessorKeyId.Should().BeNull(
-            "design-doc.md T6 requires revoking a Rotating key to clear its own successorKeyId link");
+            "revoking a Rotating key must clear its own successorKeyId link");
         successor.PredecessorKeyId.Should().BeNull(
-            "design-doc.md T6 requires revoking a Rotating key to clear the successor's predecessorKeyId link");
+            "revoking a Rotating key must clear the successor's predecessorKeyId link");
     }
 
     [Then(@"系統產生 KeyRevoked 事件，previousStatus 為 (.*)")]
@@ -345,15 +345,13 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
         // scenario's immediately preceding Then step ("系統產生 KeyGracePeriodExpired/KeyRevoked
         // 事件...") is what locks that scenario's precise event and payload; this step only needs
         // to confirm the event that just landed belongs to the "triggers active cache
-        // invalidation" family. (b) "KeyGracePeriodExpired" is not listed in
-        // context-integration-spec.md §4.7's I7 projection table — that remains an open contract
-        // gap (tracked at orchestrator/checkpoint level), not resolved by this commit; it is
-        // included here only because design-doc.md's rotation sequence diagram treats it at the
-        // same level as KeyRevoked. "KeyRevoked" IS listed in I7 as "是". (c) This replaces the
+        // invalidation" family. (b) Both events mean the key stops working at once, so a gateway
+        // drops its cached results on either (docs/sop/sop-04-gateway-integration.md 步驟 13).
+        // (c) This replaces the
         // single-caller placeholder that used to hardcode "KeyGracePeriodExpired" and left a
-        // "future second caller needs a better discriminator" note — that second caller (C8) has
-        // now arrived, and this set is that discriminator. Respawn resets the DB every scenario
-        // (TestHooks.cs), so there is no cross-scenario false match.
+        // "future second caller needs a better discriminator" note — that second caller (the
+        // expiry scan) has now arrived, and this set is that discriminator. Respawn resets the DB
+        // every scenario (TestHooks.cs), so there is no cross-scenario false match.
         if (_ctx.Response is null)
         {
             Db.OutboxMessages.Any(m => NoWireCacheInvalidatingEventTypes.Contains(m.EventType))
@@ -361,9 +359,8 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
             return;
         }
 
-        // context-integration-spec.md §4.7 I7 projection table marks KeyRevoked as requiring
-        // active cache invalidation ("是"): the Gateway pub/sub broadcast is driven by the
-        // KeyRevoked domain event itself, so the event's presence in the outbox *is* the
+        // A gateway drops its cached results on KeyRevoked (sop-04 步驟 13): the broadcast is
+        // driven by the domain event itself, so the event's presence in the outbox *is* the
         // trigger being asserted here — not a response-body proxy for it.
         using var doc = JsonDocument.Parse(_ctx.ResponseBody!);
         var root = doc.RootElement;

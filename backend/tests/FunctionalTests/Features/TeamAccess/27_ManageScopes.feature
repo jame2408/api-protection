@@ -1,4 +1,4 @@
-# 場景來源：ADR-035 §6；docs/detailed-design/team-access.md §1
+# 場景來源：ADR-035 §6；docs/design/api-spec.md §3.6
 Feature: scope 核可與歸屬變更
 
   Background:

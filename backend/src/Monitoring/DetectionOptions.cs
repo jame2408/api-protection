@@ -1,6 +1,6 @@
 namespace ApiKeyManagement.Monitoring;
 
-/// <summary>Configuration section "Detection" (integration spec §4.6 retry strategy).</summary>
+/// <summary>Configuration section "Detection" (retry of automatic key locking).</summary>
 public sealed class DetectionOptions
 {
     public const string SectionName = "Detection";

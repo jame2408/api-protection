@@ -7,7 +7,7 @@ namespace ApiKeyManagement.TeamAccess.DecideAccessGrant;
 public record GrantCommand(
     string TenantId, Guid GrantId, Actor Actor, string? Reason = null, IReadOnlyList<string>? Scopes = null);
 
-/// <summary>The transitions a team administrator makes on an existing grant (detailed-design §2.1).</summary>
+/// <summary>The transitions a team administrator makes on an existing grant.</summary>
 public interface IAccessGrantWorkflowHandler
 {
     Task<Result<AccessGrantView, Failure>> ApproveAsync(GrantCommand command, CancellationToken cancel = default);

@@ -74,7 +74,7 @@ public class SecurityAlert : AggregateRoot<Guid>
         return alert;
     }
 
-    // api-spec 不開放輸入嚴重度，依 integration spec §4.6 由指標推導。
+    // api-spec 不開放輸入嚴重度，由指標推導。
     private static Severity SeverityOf(MetricType metric) => metric switch
     {
         MetricType.GeoDistance => Severity.Critical,

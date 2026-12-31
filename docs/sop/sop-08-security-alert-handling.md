@@ -9,15 +9,15 @@
 | 需要的權限 | 管理介面 `SecurityAdmin`（安全管理員） |
 | 需要誰配合 | Gateway 團隊（存取紀錄、封鎖來源）、IdP 管理員（停用帳號）、相關團隊 |
 
-五種告警與預設條件（`PlatformAdmin` 可在「平台設定」改）：
+五種告警。預設門檻見[安全事件告警](../operations.md#安全事件告警)，`PlatformAdmin` 可在「平台設定」改。
 
-| 告警 | 條件 | 目標 |
-|:-----|:-----|:-----|
-| 猜測金鑰（`KEY_GUESSING`） | 同一來源 IP，5 分鐘 50 次 | 來源 IP |
-| 偽造登入權杖（`TOKEN_FORGERY`） | 同一來源 IP，5 分鐘 20 次 | 來源 IP |
-| 嘗試跨租戶存取（`CROSS_TENANT_ATTEMPT`） | 同一使用者，5 分鐘 1 次 | 使用者 |
-| 使用已撤銷的金鑰（`REVOKED_KEY_USED`） | 同一金鑰，60 分鐘 10 次 | 金鑰 |
-| 使用已登出的權杖（`REVOKED_TOKEN_USED`） | 同一使用者，60 分鐘 3 次 | 使用者 |
+| 告警 | 目標 |
+|:-----|:-----|
+| 猜測金鑰（`KEY_GUESSING`） | 來源 IP |
+| 偽造登入權杖（`TOKEN_FORGERY`） | 來源 IP |
+| 嘗試跨租戶存取（`CROSS_TENANT_ATTEMPT`） | 使用者 |
+| 使用已撤銷的金鑰（`REVOKED_KEY_USED`） | 金鑰 |
+| 使用已登出的權杖（`REVOKED_TOKEN_USED`） | 使用者 |
 
 ## 開始前確認
 

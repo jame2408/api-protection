@@ -67,7 +67,7 @@ public class AuditSteps(FunctionalTestContext ctx)
         _envelope = await EnvelopeAsync("PolicyUpdated", policy.Id);
     }
 
-    // Monitoring 尚未存在，這一筆只能手工組信封；payload 依 integration spec §6.3。
+    // Monitoring 尚未存在，這一筆只能手工組信封；payload 比照 AnomalyDetected 事件。
     [Given(@"Monitoring 發布 AnomalyDetected 事件，keyId ""(.*)"", ruleId ""(.*)""")]
     public void GivenAnomalyDetectedPublished(string keyAlias, string ruleId)
     {

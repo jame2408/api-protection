@@ -1,4 +1,4 @@
-# 場景來源：role-management discovery R9／R11／R12／H1／H2／H4／H6；ADR-035 §1、§2；docs/detailed-design/team-access.md §2
+# 場景來源：ADR-035 §1、§2；docs/design/api-spec.md §3.6
 Feature: 跨團隊存取授權
 
   Background:

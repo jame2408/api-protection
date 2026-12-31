@@ -6,8 +6,8 @@ using ApiKeyManagement.SharedKernel.Domain;
 namespace ApiKeyManagement.AccessPolicy.Domain;
 
 /// <summary>
-/// A validated IPv4/IPv6 CIDR block in canonical text form. A bare address means that single host
-/// (PRD §4.2), normalised to /32 or /128.
+/// A validated IPv4/IPv6 CIDR block in canonical text form. A bare address means that single host,
+/// normalised to /32 or /128.
 /// </summary>
 public sealed record CidrRange
 {

@@ -63,7 +63,7 @@
 ## 下一步（每項獨立可中斷）
 
 1. **上線準備**：依 `docs/sop/README.md` 的上線檢查表逐項完成；「待負責人確認的預設值」要由使用者或負責人決定。多數項目需要 IdP、Gateway、維運與資安配合。
-2. **Gateway 處理租戶暫停**：訂閱 `TenantSuspended`、`PlatformSettingsChanged` 清除快取，並處理 `TENANT_SUSPENDED`（`docs/design/context-integration-spec.md`「主動快取失效規則」）。否則暫停租戶要等快取過期才生效。
+2. **Gateway 處理租戶暫停**：訂閱 `TenantSuspended`、`PlatformSettingsChanged` 清除快取，並處理 `TENANT_SUSPENDED`（`docs/sop/sop-04-gateway-integration.md` 步驟 13）。否則暫停租戶要等快取過期才生效。
 3. **正式 Gateway 配合請求簽章**：Gateway 不在本 repo，須依 `docs/design/api-spec.md` §4.1 的義務清單修改（自行計算內容雜湊、固定主機名稱、路徑解讀與上游一致、驗證通過才轉發），參考 `samples/request-signing/csharp/Gateway/`。
 4. **接上公司 IdP**：依 `docs/sop/sop-02-identity-provider.md`；不需改程式。
 5. **首次實際部署**：依 `docs/sop/sop-01-first-deployment.md`。

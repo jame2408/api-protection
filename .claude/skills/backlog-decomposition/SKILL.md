@@ -34,8 +34,8 @@ metadata:
 | 項目 | 說明 | 缺少時 |
 |------|------|--------|
 | 一批既存場景 | `.feature` 檔或候選場景清單（含 Given/When/Then 骨架） | 必要；無場景即無事可做 |
-| `docs/design/context-integration-spec.md` | BC 通訊矩陣與事件契約，判定生產者／消費者順序的依據 | 停下向使用者提問，不得腦補跨 BC 依賴 |
-| `docs/detailed-design/` 對應 BC 檔 | Command/Guard/State/Event 規格，判定場景落在哪個 Command | 停下向使用者提問，不得腦補 BC 歸屬 |
+| 事件與跨 BC 契約 | 事件：`backend/src/*/Domain/Events/` 與實作 `IConsumer<DomainEventEnvelope>` 的類別；跨 BC 呼叫：`backend/src/SharedKernel/Contracts/`。判定生產者／消費者順序的依據 | 停下向使用者提問，不得腦補跨 BC 依賴 |
+| Command 歸屬 | 各 BC 的 Handler 資料夾與 `docs/design/api-spec.md`，判定場景落在哪個 Command | 停下向使用者提問，不得腦補 BC 歸屬 |
 
 **輸入不足即停**：依賴判定缺乏文件根據時，輸出「待確認」清單並提問，不得以猜測補洞。
 
@@ -77,7 +77,7 @@ metadata:
 
 ### 準則 1：BC 依賴與事件流排序
 
-被消費事件的**生產者場景先行**；跨 BC 消費場景排在生產者 wave 之後。判定依據是 `context-integration-spec.md` 的事件契約（通訊矩陣＋Domain Event Payload 目錄），不是直覺。
+被消費事件的**生產者場景先行**；跨 BC 消費場景排在生產者 wave 之後。判定依據是程式碼中的事件契約（發布的 Domain Event、消費者、`SharedKernel/Contracts` 介面），不是直覺；尚未實作的事件以使用者確認為準。
 
 - 例外——**seed 可繞過的狀態依賴不構成 wave 依賴**：若場景的 Given 前置狀態可由測試直接 seed（不需經過生產者 command 的 API 路徑），該場景不必排在生產者之後，但必須把 seed 需求記入 wave 表「特殊需求」欄（先例：`02_RevokeKey` 的「從 Rotating 狀態撤銷」直接 seed Rotating 狀態，得以排在 RotateKey 之前）。
 - 建立整體 stack 的首個 happy path（第一次打通 API → Handler → DB → 事件全鏈）永遠是 Wave 1。
@@ -111,8 +111,8 @@ wave 是**排序單位不是派工單位**，切分不需顧慮 wave 內場景�
 ## 執行程序
 
 1. **盤點場景**：逐檔列出場景標題＋Given/When/Then 骨架（不需全文）。
-2. **對照 BC**：用 `docs/detailed-design/` 各 BC 檔的 Command 規格，標記每個場景落在哪個 BC 的哪個 command。
-3. **標記事件流**：用 `context-integration-spec.md` 通訊矩陣，標記各場景生產／消費的 Domain Event 與跨 BC 呼叫。
+2. **對照 BC**：用各 BC 的 Handler 資料夾與 `docs/design/api-spec.md`，標記每個場景落在哪個 BC 的哪個 command。
+3. **標記事件流**：用 `Domain/Events/`、`IConsumer<DomainEventEnvelope>` 實作與 `SharedKernel/Contracts/`，標記各場景生產／消費的 Domain Event 與跨 BC 呼叫。
 4. **掃描橫切信號**：依準則 2 的信號表逐場景掃描，累積解鎖點清單。
 5. **排 wave**：依準則 1 → 3 → 4 排序，準則 2 的解鎖點插入對應時機。
 6. **產出提案文件**：四項產出俱備，附每 wave 一行切分理由；結尾聲明「本文件為提案；升格與檔名調整由使用者執行」。

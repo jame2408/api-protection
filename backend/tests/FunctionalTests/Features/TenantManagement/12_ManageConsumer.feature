@@ -1,4 +1,4 @@
-# 場景來源：docs/bdd/tenant-management.md（逐字晉升，2026-12-23 依使用者委派）
+# 場景來源：docs/design/api-spec.md §3.1
 Feature: 管理 Consumer
 
   # === C4: RegisterConsumer ===

@@ -21,8 +21,8 @@ public class LockKeySteps(FunctionalTestContext ctx)
     private AppDbContext Db =>
         _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
 
-    // Fixed detection-rule evidence payload for this scenario (context-integration-spec.md
-    // §4.6 I6 evidence is free-shape) — round-tripped verbatim into the KeyLocked event.
+    // Fixed detection-rule evidence payload for this scenario (evidence is free-shape,
+    // api-spec.md §3.2.10) — round-tripped verbatim into the KeyLocked event.
     private static readonly JsonElement Evidence = JsonSerializer.SerializeToElement(new
     {
         sourceIps = new[] { "203.0.113.9", "198.51.100.7" },
@@ -228,7 +228,7 @@ public class LockKeySteps(FunctionalTestContext ctx)
 
         root.GetProperty("keyId").GetGuid().Should().Be(keyId);
 
-        // unlockedBy is a nested Actor object on the wire (integration spec §6.1 / §3 Actor
+        // unlockedBy is a nested Actor object on the wire (Actor
         // schema) — distinct from the response's flat `unlockedBy` string (api-spec.md §3.2.7).
         var unlockedBy = root.GetProperty("unlockedBy");
         unlockedBy.GetProperty("type").GetString().Should().Be("User");
