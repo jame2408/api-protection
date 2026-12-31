@@ -117,6 +117,37 @@ public sealed class OidcAuthenticationTests(MessagingFixture fixture) : IAsyncLi
         (await StatusAsync(token)).Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    // ADR-055 §4：同一個 IdP、同一份 JWKS，三張權杖只差簽章演算法。
+    [Theory]
+    [InlineData(SecurityAlgorithms.RsaSha256, HttpStatusCode.OK)]
+    [InlineData(SecurityAlgorithms.EcdsaSha384, HttpStatusCode.OK)]
+    [InlineData(SecurityAlgorithms.EcdsaSha256, HttpStatusCode.Unauthorized)]
+    public async Task OfThePublishedKeys_OnlyEs256IsRefused(string algorithm, HttpStatusCode expected)
+    {
+        SecurityKey key = algorithm switch
+        {
+            SecurityAlgorithms.EcdsaSha256 =>
+                new ECDsaSecurityKey(_idp.Es256Key) { KeyId = FakeIdentityProvider.Es256KeyId },
+            SecurityAlgorithms.EcdsaSha384 =>
+                new ECDsaSecurityKey(_idp.Es384Key) { KeyId = FakeIdentityProvider.Es384KeyId },
+            _ => new RsaSecurityKey(_idp.Key) { KeyId = FakeIdentityProvider.KeyId },
+        };
+
+        (await StatusAsync(FakeIdentityProvider.Sign(_idp.Claims(), key, algorithm))).Should().Be(expected);
+    }
+
+    // 白名單只看標頭：IdP 若仍公布 P-256 公鑰，拿到其私鑰的人可以把標頭寫成別的演算法。
+    [Theory]
+    [InlineData(SecurityAlgorithms.EcdsaSha384)]
+    [InlineData(SecurityAlgorithms.EcdsaSha512)]
+    public async Task APublishedP256Key_IsRefusedUnderAnyAlgorithm(string algorithm)
+    {
+        var key = new ECDsaSecurityKey(_idp.Es256Key) { KeyId = FakeIdentityProvider.Es256KeyId };
+
+        (await StatusAsync(FakeIdentityProvider.Sign(_idp.Claims(), key, algorithm)))
+            .Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     [Theory]
     [InlineData("/realms/other")]
     [InlineData("x")]
@@ -275,7 +306,8 @@ public sealed class OidcAuthenticationTests(MessagingFixture fixture) : IAsyncLi
             .Get(JwtBearerDefaults.AuthenticationScheme);
 
         options.TokenValidationParameters.ValidAlgorithms.Should().NotBeEmpty()
-            .And.OnlyContain(a => a[0] == 'R' || a[0] == 'P' || a[0] == 'E');
+            .And.OnlyContain(a => a[0] == 'R' || a[0] == 'P' || a[0] == 'E')
+            .And.NotContain(SecurityAlgorithms.EcdsaSha256);
     }
 
     private string WithRole(object? role)

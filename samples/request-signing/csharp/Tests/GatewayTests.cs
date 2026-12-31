@@ -19,7 +19,7 @@ public sealed class GatewayTests : IAsyncLifetime
     private const string PublicAuthority = "api.example.com";
     private const string Body = "{\"item\":\"book\",\"qty\":1}";
 
-    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
     private readonly ConcurrentQueue<JsonElement> _validations = new();
     private readonly ConcurrentQueue<Forwarded> _forwarded = new();
     private WebApplication _backend = null!;

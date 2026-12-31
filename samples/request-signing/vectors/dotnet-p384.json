@@ -1,0 +1,6 @@
+{
+  "source": "本專案以 .NET（ECDsa，nistP384、SHA-384、r‖s）產生，私鑰未落檔、已丟棄；Node 測試用它做跨實作驗章。signatureBase 是 profile.json 第 3 個案例。",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEfAd5XQO1fwa2n2XHmp/+QN65Gdy9MVvj\n3/yq824D6KW9vAO1o0v/x8YLe+4GoADHDZTtDt1Otmzsm+2iMntaOWHO9/Kx/CIs\nxbrO1chPYkWId7U6jNE3Tub4dU+ULl7z\n-----END PUBLIC KEY-----\n",
+  "signatureBase": "\"@method\": POST\n\"@authority\": api.example.com:8443\n\"@path\": /orders/a%20b\n\"@query\": ?q=%E8%A8%82+x&a=1&a=2\n\"content-type\": application/json\n\"content-digest\": sha-256=:SqTsJBvyNh+ArgZhJK4lNXo+XGqb5zDvy9gHJLvgICE=:\n\"@signature-params\": (\"@method\" \"@authority\" \"@path\" \"@query\" \"content-type\" \"content-digest\");created=1766480000;nonce=\"AAECAwQFBgcICQoLDA0ODw\";keyid=\"0f8fad5b-d9cb-469f-a165-70867728950e\";tag=\"apikeymgmt-v1\"",
+  "signature": "JS7NkjZdWwuparOj7xUkbzPTFIFVVbaFF1ADYLdtu02ccsoZBL1sEkvXaWjq1zs0N1qPE94KRmVh+2t9Cg/0vPTXslahBTGMOR+DGoAUT0flv+yp5GFCClU2wmpULFYm"
+}

@@ -28,6 +28,7 @@
   - 修正兩處 LOH 配置：EF 每個指令最多 50 筆、用量每 50 筆寫一次 Redis。
   - 外部審查四點：IdP 沒登出時告知使用者、README 範例密碼拒絕啟動、部署檔不得開啟開發模式、設計文件寫明驗證不寫 outbox。
 - **Wave 35**（2026-12-26～27，ADR-054）：效能寫法教學（`docs/performance-patterns.md`）與寫程式前的規則（`.claude/references/dotnet/performance.rule.md`）；只改 `docs/`、`tasks/`、`.claude/references/` 時，CI 與 pre-push 只跑靜態檢查。
+- **Wave 36**（2026-12-27～28，ADR-055，PR #22）：停用 P-256。請求簽章只收 P-384（`eb326be`），登入權杖不收 ES256，也拒絕以 P-256 金鑰簽章的權杖（`3d1dfb5`）。驗章變慢，單一副本混合流量上限 3,906 RPS，規劃值改為每副本 2,000；CI 的簽章 P50 上限改為 6ms（ADR-056，暫定）。關機前寫完用量遙測，API 與管理介面的 Pod 盡量分散到不同節點（`e7fc985`）；`deploy/k8s/verify-local.sh` 在真叢集全部通過，含 CPU 保留 1 顆後的滾動更新。
 - **公開 repo 整備**（2026-12-25）：Apache-2.0、SECURITY.md（GitHub 私下回報）、README 門面、`tasks/README.md`；`SignatureValidation:AllowedAuthorities` 寫錯拒絕啟動、未設定警告；live E2E 用獨立環境並停用自己建立的 scope。
 - **CI 修復**（`51d2c56`、`fe3f398`、`dd28d57`）：2026-07-26 起 CI 多數為紅而未被記錄，三層根因（弱點套件被本機 no-op restore 掩蓋、SDK 漂移、Linux 時鐘精度）皆已修正。
 
@@ -37,8 +38,7 @@
 
 - 一般互動式 Codex session 首次載入或 hook definition 變更後，仍須由使用者在 Codex `/hooks` 檢視並 trust。
 - 尚未部署到使用者的實際環境：Ingress、憑證、真實 IdP、Gateway 整合、真實 webhook 與 GeoIP 資料未驗證。`deploy/k8s/components/web-ingress` 只驗過渲染。
-- API 的 CPU 保留量調為 1 顆後，尚未以 `deploy/k8s/verify-local.sh` 實測（2026-12-26 的機器沒有 `kind`）：預設兩個副本要 2 顆，滾動更新時再多一個。
-- 每副本 5,000 RPS 來自本機量測，正式環境依 SOP-11 驗證；資料庫會先成為瓶頸。
+- 每副本 2,000 RPS（ADR-055）來自本機量測，正式環境依 SOP-11 驗證；資料庫會先成為瓶頸。
 
 ## 已嘗試且失敗的方法
 

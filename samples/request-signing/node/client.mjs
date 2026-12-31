@@ -5,10 +5,10 @@ import library from 'http-message-signatures';
 const { httpbis, createSigner } = library;
 const TAG = 'apikeymgmt-v1';
 
-function toP256Key(privateKey) {
+function toP384Key(privateKey) {
   const key = typeof privateKey === 'string' || Buffer.isBuffer(privateKey) ? createPrivateKey(privateKey) : privateKey;
-  if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails.namedCurve !== 'prime256v1') {
-    throw new TypeError('Only P-256 private keys are supported.');
+  if (key.asymmetricKeyType !== 'ec' || key.asymmetricKeyDetails.namedCurve !== 'secp384r1') {
+    throw new TypeError('Only P-384 private keys are supported.');
   }
   return key;
 }
@@ -34,7 +34,7 @@ export async function signRequest({ method, url, headers = {}, body }, { keyId, 
     fields.push('content-type', 'content-digest');
   }
 
-  const signer = createSigner(toP256Key(privateKey), 'ecdsa-p256-sha256');
+  const signer = createSigner(toP384Key(privateKey), 'ecdsa-p384-sha384');
   let signatureBase;
   const signed = await httpbis.signMessage(
     {

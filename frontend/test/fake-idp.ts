@@ -14,9 +14,19 @@ interface Grant {
   redirectUri: string
 }
 
-/** endSession 為 false 時 metadata 不宣告登出端點。 */
-export async function startFakeIdp({ endSession = true } = {}) {
-  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+export type SigningAlgorithm = 'RS256' | 'ES256' | 'ES384'
+
+function signingKeys(algorithm: SigningAlgorithm) {
+  return algorithm === 'RS256'
+    ? generateKeyPairSync('rsa', { modulusLength: 2048 })
+    : generateKeyPairSync('ec', { namedCurve: algorithm === 'ES256' ? 'P-256' : 'P-384' })
+}
+
+/** endSession 為 false 時 metadata 不宣告登出端點。algorithm 是 IdP 宣告並用來簽 ID token 的演算法。 */
+export async function startFakeIdp(
+  { endSession = true, algorithm = 'RS256' }: { endSession?: boolean, algorithm?: SigningAlgorithm } = {},
+) {
+  const { privateKey, publicKey } = signingKeys(algorithm)
   const foreignKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
   const grants = new Map<string, Grant>()
   const state = {
@@ -46,12 +56,16 @@ export async function startFakeIdp({ endSession = true } = {}) {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
   const idToken = (nonce: string) => {
     const now = Math.floor(Date.now() / 1000)
-    const input = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({
+    const input = `${encode({ alg: algorithm, typ: 'JWT' })}.${encode({
       iss: state.issuer, aud: CLIENT_ID, sub: 'fake-user', nonce: state.nonceOverride || nonce, iat: now, exp: now + 300,
       ...(state.authAge !== null && { auth_time: now - state.authAge }),
       ...(state.idTokenPadding > 0 && { groups: 'g'.repeat(state.idTokenPadding) }),
     })}`
-    return `${input}.${sign('sha256', Buffer.from(input), state.forgedSignature ? foreignKey : privateKey).toString('base64url')}`
+    // forgedSignature 只搭配 RS256。JWS 的 ECDSA 簽章是 r‖s，不是 DER。
+    const signature = sign(algorithm === 'ES384' ? 'sha384' : 'sha256', Buffer.from(input), {
+      key: state.forgedSignature ? foreignKey : privateKey, dsaEncoding: 'ieee-p1363',
+    })
+    return `${input}.${signature.toString('base64url')}`
   }
 
   const server = createServer((request, response) => {
@@ -72,13 +86,13 @@ export async function startFakeIdp({ endSession = true } = {}) {
           end_session_endpoint: endSession ? `${state.issuer}/logout` : undefined,
           jwks_uri: `${state.issuer}/jwks`,
           response_types_supported: ['code'],
-          id_token_signing_alg_values_supported: ['RS256'],
+          id_token_signing_alg_values_supported: [algorithm],
           code_challenge_methods_supported: ['S256'],
           token_endpoint_auth_methods_supported: state.authMethods,
         })
       }
       if (request.url === '/jwks') {
-        return reply(200, { keys: [{ ...publicKey.export({ format: 'jwk' }), use: 'sig', alg: 'RS256' }] })
+        return reply(200, { keys: [{ ...publicKey.export({ format: 'jwk' }), use: 'sig', alg: algorithm }] })
       }
       const bearer = request.headers.authorization?.replace('Bearer ', '') ?? null
       if (state.brokenRecord && request.url === '/api/v1/console/sessions' && request.method === 'POST') {
