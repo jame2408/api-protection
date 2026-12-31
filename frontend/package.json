@@ -40,6 +40,6 @@
     "readdir-glob": {
       "minimatch": "^11.0.8"
     },
-    "tar": "^8.2.0"
+    "tar": "^8.2.3"
   }
 }
