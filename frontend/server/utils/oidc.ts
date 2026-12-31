@@ -118,6 +118,12 @@ function staleAuthentication(authTime: number | undefined, maxAge: number): Logi
   return authTime + maxAge + CLOCK_TOLERANCE_SECONDS < Date.now() / 1000 ? 'stale' : null
 }
 
+// openid-client 收下 metadata 宣告的任何演算法，client 設定又只能指定一種，所以在這裡擋（ADR-055）。
+function refuseEs256(idToken: string) {
+  const header = JSON.parse(Buffer.from(idToken.split('.')[0]!, 'base64url').toString()) as { alg?: unknown }
+  if (header.alg === 'ES256') throw Object.assign(new Error(), { code: 'ID_TOKEN_ES256_NOT_ACCEPTED' })
+}
+
 /** 回傳站內路徑。 */
 export async function completeLogin(event: H3Event): Promise<string> {
   const { oidc } = requireOidc(event)
@@ -140,6 +146,7 @@ export async function completeLogin(event: H3Event): Promise<string> {
       pkceCodeVerifier: verifier,
       idTokenExpected: true,
     })
+    refuseEs256(tokens.id_token!)
   }
   catch (error) {
     log('code exchange', error)

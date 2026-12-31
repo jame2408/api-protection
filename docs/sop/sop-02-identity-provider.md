@@ -27,7 +27,7 @@
    >
    > **A. API（資源端）**
    > - 註冊 audience：`apikeymgmt-api`。
-   > - access token 為 JWT，簽章演算法是 RS、PS 或 ES 系列（不可用 HS）。
+   > - access token 為 JWT。簽章演算法建議 ES384 或 PS256；也收 RS 系列、其他 PS 系列與 ES512。**不收 ES256**，也不可用 HS。
    > - 有效期 15 到 30 分鐘，**最長 1 小時**。這也是管理介面的登入時間，不使用 refresh token。
    > - 標頭的 `typ` 是 `at+jwt` 或 `JWT`，也可以沒有；其他值會被拒絕。
    > - 單一權杖不超過約 4,900 字元；不要放入大量群組清單。
@@ -38,6 +38,7 @@
    > - redirect URI：`https://<管理介面網域>/api/auth/oidc/callback`
    > - post-logout redirect URI：`https://<管理介面網域>/login`
    > - 這個 client 發的 access token 要帶 audience `apikeymgmt-api`。
+   > - ID token 的簽章演算法要求和 access token 相同，**不收 ES256**。
    > - 支援登入請求的 `max_age` 參數，並在 ID token 回 `auth_time`。沒有回的話，人員無法登入。
    >
    > **C. 系統帳號（程式呼叫用）**：三個各自獨立的 client credentials client，audience 都是 `apikeymgmt-api`，每個只指派一個角色。
@@ -105,7 +106,7 @@
    printf '%s' "$TOKEN" | python3 -c 'import sys,json,base64;h=sys.stdin.read().split(".")[0];print(json.loads(base64.urlsafe_b64decode(h+"==")))'
    ```
 
-   成功：`typ` 是 `JWT`、`at+jwt`、`application/at+jwt`，或沒有這一欄；`alg` 是 RS、PS 或 ES 開頭。任一不符，把輸出（不含權杖本身）回給 IdP 管理員。
+   成功：`typ` 是 `JWT`、`at+jwt`、`application/at+jwt`，或沒有這一欄；`alg` 是 RS 或 PS 開頭，或是 `ES384`、`ES512`（`ES256` 不收）。任一不符，把輸出（不含權杖本身）回給 IdP 管理員。
 
 3. **其他 client 照步驟 2 各查一次。** 完成後 `unset CLIENT_SECRET TOKEN`。
 

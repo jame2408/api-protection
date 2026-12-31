@@ -8,6 +8,7 @@
 
 Accepted (2026-12-26)
 
+- 部分取代：Decision §2 的每副本 5,000 RPS 由 `docs/adr/adr-055-retire-p256-use-p384.md` 改為 2,000，因為改用 P-384 後驗章變慢。CPU 設定不變。
 - 補充：ADR-038 Decision §6，寫入 Redis 的用量與 EF 存檔也分批，不進 LOH。ADR-038 Alternative C（只加大連線池與 CPU）的拒絕理由仍成立：當時每請求成本與超載行為未處理，現在兩者都已處理。
 - 同步項目：`deploy/k8s/base/api-deployment.yaml`、`perf/docker-compose.perf.yml`、`backend/src/Infrastructure/InfrastructureModule.cs`、`backend/src/Infrastructure/Telemetry/RedisUsageMetricsStore.cs`、`docs/performance.md`、`docs/operations.md`、`docs/sop/sop-11-capacity-check.md`、`docs/adr/README.md`、`tasks/todo.md`、`tasks/checkpoint.md`。
 

@@ -10,6 +10,7 @@ Accepted (2026-12-26)
 
 - 取代：ADR-051 Decision §1（P95 < 15ms）、Implementation Rule 1 與 2。產品標準 P99 < 50ms 不變。
 - 2026-12-27 依 Implementation Rule 3 收緊（20 次、跨 2 天）：signature 的 P50 由 6ms 改為 4.4ms，bearer 的 P80 由 8ms 改為 3.5ms；其餘依公式比現值寬，維持不變。Decision §1 的表格是初值，現值見 `perf/k6/plan.js`，數據見 `docs/performance.md`「CI 門檻」。signature 的 P80 與每請求 CPU 維持只列出。
+- 部分取代：signature 的 P50 上限由 `docs/adr/adr-056-ci-signature-p50-limit-for-p384.md` 改為 6ms，因為改用 P-384 後驗章變慢。
 - 更正：ADR-051 Context 把失敗歸因於「一次約 0.3 秒的停頓」；紀錄顯示停頓在 60 秒內反覆發生，暖機段也一樣。
 - 同步項目：`perf/k6/plan.js`、`perf/k6/main.js`、`perf/lib/perf.py`、`perf/docker-compose.perf.yml`、`.github/workflows/perf.yml`、`docs/performance.md`、`docs/adr/README.md`、`docs/adr/adr-051-ci-short-load-judged-by-p95.md`（Status 註記）。
 

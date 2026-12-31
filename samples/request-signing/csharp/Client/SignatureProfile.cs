@@ -56,16 +56,16 @@ public static class SignatureProfile
     public static string ContentDigest(ReadOnlySpan<byte> content) =>
         $"sha-256=:{Convert.ToBase64String(SHA256.HashData(content))}:";
 
-    /// <summary>RFC 9421 §3.3.4：簽章是固定 64 bytes 的 r‖s，不是 DER。</summary>
+    /// <summary>RFC 9421 §3.3.5：簽章是固定 96 bytes 的 r‖s，不是 DER。</summary>
     public static byte[] Sign(ECDsa key, string signatureBase) => key.SignData(
         Encoding.ASCII.GetBytes(signatureBase),
-        HashAlgorithmName.SHA256,
+        HashAlgorithmName.SHA384,
         DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
 
     public static bool Verify(ECDsa key, string signatureBase, ReadOnlySpan<byte> signature) => key.VerifyData(
         Encoding.ASCII.GetBytes(signatureBase),
         signature,
-        HashAlgorithmName.SHA256,
+        HashAlgorithmName.SHA384,
         DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
 
     private static string Authority(Uri uri, string? hostHeader)

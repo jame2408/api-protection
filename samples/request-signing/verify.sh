@@ -146,7 +146,7 @@ printf '%s' '{"item":"book","qty":9}' >"$work/tampered.json"
 expires_at=$(node -p 'new Date(Date.now() + 86400000).toISOString()')
 
 for client in csharp node; do
-    openssl ecparam -name prime256v1 -genkey -noout -out "$work/$client.pem"
+    openssl ecparam -name secp384r1 -genkey -noout -out "$work/$client.pem"
     public_key=$(openssl ec -in "$work/$client.pem" -pubout 2>/dev/null \
         | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.stringify(d)))')
     key_id=$(admin_api POST "/api/v1/tenants/$tenant_id/consumers/$consumer_id/keys" \

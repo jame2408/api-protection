@@ -12,7 +12,7 @@ public sealed class TestSigner : IDisposable
 {
     public const string Tag = "apikeymgmt-v1";
 
-    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
 
     public string PublicKeyPem => _key.ExportSubjectPublicKeyInfoPem();
 
@@ -26,7 +26,7 @@ public sealed class TestSigner : IDisposable
         get
         {
             var point = _key.ExportParameters(false).Q;
-            var jwk = $$"""{"crv":"P-256","kty":"EC","x":"{{Base64Url.EncodeToString(point.X)}}","y":"{{Base64Url.EncodeToString(point.Y)}}"}""";
+            var jwk = $$"""{"crv":"P-384","kty":"EC","x":"{{Base64Url.EncodeToString(point.X)}}","y":"{{Base64Url.EncodeToString(point.Y)}}"}""";
             return Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(jwk)));
         }
     }
@@ -38,7 +38,7 @@ public sealed class TestSigner : IDisposable
             var point = _key.ExportParameters(false).Q;
             byte[] der =
             [
-                .. Convert.FromHexString("3039301306072A8648CE3D020106082A8648CE3D030107032200"),
+                .. Convert.FromHexString("3046301006072A8648CE3D020106052B81040022033200"),
                 (byte)(2 + (point.Y![^1] & 1)), .. point.X!,
             ];
             return new string(PemEncoding.Write("PUBLIC KEY", der));
@@ -62,7 +62,7 @@ public sealed class TestSigner : IDisposable
         var covered = "(" + string.Join(' ', components.Select(c => $"\"{c.Name}\"")) + ")" + parameters;
         var signatureBase = string.Concat(components.Select(c => $"\"{c.Name}\": {c.Value}\n"))
             + "\"@signature-params\": " + covered;
-        var signature = _key.SignData(Encoding.ASCII.GetBytes(signatureBase), HashAlgorithmName.SHA256, format);
+        var signature = _key.SignData(Encoding.ASCII.GetBytes(signatureBase), HashAlgorithmName.SHA384, format);
 
         return ($"{label}={covered}", $"{label}=:{Convert.ToBase64String(signature)}:");
     }
