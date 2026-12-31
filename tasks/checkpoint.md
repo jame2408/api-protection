@@ -6,7 +6,7 @@
 
 ## 分支
 
-`main` only（分支紀律見 `docs/adr/adr-012-charter-amendments-external-adoption.md` 決策 (e)）。
+從 `main` 開短分支，經 PR 合併（`docs/orchestration.md` §7）。
 
 ## 已完成（含 commit hash）
 
@@ -34,6 +34,8 @@
 
 **驗收證據**：full gate 綠（後端測試 1,465 passed，略過的 1 條是效能 smoke），`main` 在 `69be09b` 三個工作流程全綠；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
 
+- **2027-01-01**（PR #24～#26、#28、#29，ADR-057～059）：修正前端套件弱點；刪除開發前文件；`validate-key` 必填 `environment` 並強制檢查；看板與六個技能退役，改以計畫、垂直切片與 PR 開發。下一步是 OpenAPI 與串接指南，見 `tasks/todo.md`。
+
 ## 待驗證
 
 - 一般互動式 Codex session 首次載入或 hook definition 變更後，仍須由使用者在 Codex `/hooks` 檢視並 trust。
@@ -58,7 +60,6 @@
 - **團隊註冊的 scope 須經平台核可**（ADR-035 §6）：名稱全域唯一，未核可等同可跨租戶搶註。
 - **只有要求到別的團隊擁有的 scope 才需要授權**（ADR-035 §3）：調整了 ADR-027 Rule 4「所有新建金鑰必帶 GrantId」。
 - **持有任一需簽章 scope 的 Bearer 金鑰整把拒絕**（ADR-037 §2）：事後開啟要求時影響範圍大於該 scope，介面會先顯示受影響數量。
-- **`CLAUDE.md` 凍結句**只指向 ADR-030，未列 ADR-033；該檔僅能由使用者發起修改。
 
 ## 下一步（每項獨立可中斷）
 
@@ -72,7 +73,7 @@
 8. **ADR-026 Phase 2 Codex custom agents（Phase 0＋1 已於 2026-07-11 完成）**：在 **Codex session** 新增 `.codex/agents/{explorer,executor,reviewer}.toml`（必填三欄；Explorer／Reviewer 綁 read-only `sandbox_mode`）；model／reasoning 綁定須先過 capability-class eval（ADR-026 Rule 6），eval 前省略即繼承 parent＝誠實 role-only。exit gate 活體驗證：三角色 discovery、錯誤 role name fail-loud、read-only 角色故意寫入被拒、capability mode 明確輸出——此驗證只能在 Codex surface 執行，Claude Code session 勿代跑勿宣稱。Phase 3 routing replay 須等 Phase 2。
 9. **Agent Engineering Kit Phase 0（未排程，須使用者指示後開始）**：依 ADR-025 Decision §5 盤點現有 hooks／skills／rules／templates／gates，逐項分類 Core／Stack Profile／Project Overlay，並以反向搜尋列出 domain coupling；只產 inventory 與排除清單，不搬檔、不建 kit repo、不實作 installer。Codex adapter 部分須引用 ADR-026 capability audit，不重複判定。
 10. **資安低風險項（未做）**：見 `docs/standards/README.md`「還差什麼」與 `tasks/todo.md`「規範符合性改善」。
-11. **觸發制（勿提前實作）**：見 `tasks/todo.md`「觸發制擱置項」段；checkpoint 分流規格見 ADR-021 §2／§3。
+11. **觸發制（勿提前實作）**：見 `tasks/todo.md`「觸發制擱置項」段；checkpoint 分流規格見 ADR-021 §2。
 
 ## 工作區狀態警告
 
@@ -87,4 +88,4 @@
 
 > 2026-07-12 起協調者由其他具備 Orchestrator 角色能力的常設模型接任（Fable 5 退場）——憲章 §1 明文規則 (ii) 保證本節流程不因模型更替而變；使用者側的操作方式見 `docs/user-guide.md`（被問「怎麼用」時指過去，勿臨場重寫）。
 
-新 session 直接在 `main` 上工作：讀本檔即知全貌；`docs/orchestration.md` 是協調憲章，ADR 總覽見 `docs/adr/README.md` 索引，`tasks/archive/process-improvement-plan.md` §1–§9 是歷史盤點紀錄（非必讀）。Claude Code／Codex 由各自 config 呼叫 `scripts/agent/hook.py` `session-context`，自動注入 must-read 與 `tasks/lessons/` active 教訓；Codex hook hash 變更後先在 `/hooks` trust。每條新檢驗記得「綠＋故意紅」；phase 收尾更新本檔前先跑 `scripts/failure-triage.sh` 並處置 REPEAT，**同一時機巡活帳面（`tasks/todo.md` 為主）把已結案項移至 `tasks/archive/`（ADR-028 決策 §2）**；報表末行同時判定 lessons triage 門檻（active ≥ 20 即依 `tasks/todo.md` 常設觸發條款執行 lessons triage）。取證輸出衛生（2026-07-12 token 分析裁決）：review／診斷用 `git show --format=` 或 `git diff` 避免重印 commit message；`failure-triage.sh` 每輪只跑一次並以 grep 直取 REPEAT 與 lessons 判定行；本檔「已完成」欄維持最近 ~10 項、triage 紀錄維持最近 3 輪，落帳時同步汰舊。
+新 session 讀本檔即知全貌，改動從 `main` 開短分支；`docs/orchestration.md` 是協調憲章，ADR 總覽見 `docs/adr/README.md` 索引，`tasks/archive/process-improvement-plan.md` §1–§9 是歷史盤點紀錄（非必讀）。Claude Code／Codex 由各自 config 呼叫 `scripts/agent/hook.py` `session-context`，自動注入 must-read 與 `tasks/lessons/` active 教訓；Codex hook hash 變更後先在 `/hooks` trust。每條新檢驗記得「綠＋故意紅」；phase 收尾更新本檔前先跑 `scripts/failure-triage.sh` 並處置 REPEAT，**同一時機巡活帳面（`tasks/todo.md` 為主）把已結案項移至 `tasks/archive/`（ADR-028 決策 §2）**；報表末行同時判定 lessons triage 門檻（active ≥ 20 即依 `tasks/todo.md` 常設觸發條款執行 lessons triage）。取證輸出衛生（2026-07-12 token 分析裁決）：review／診斷用 `git show --format=` 或 `git diff` 避免重印 commit message；`failure-triage.sh` 每輪只跑一次並以 grep 直取 REPEAT 與 lessons 判定行；本檔「已完成」欄維持最近 ~10 項、triage 紀錄維持最近 3 輪，落帳時同步汰舊。

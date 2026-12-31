@@ -65,8 +65,7 @@ public class CompleteGracePeriodSteps(FunctionalTestContext ctx)
 
     // Shared by the two Given steps above (extracted at their second occurrence in this file —
     // identical body except the offset sign, no differing seed/register semantics to justify
-    // keeping them separate, unlike the Rotating-status CurrentValue seed pattern noted in
-    // CompleteGracePeriodHandler-round 40/48's Refactor-assessment).
+    // keeping them separate).
     private async Task SetGraceDeadlineRelativeToNowAsync(string keyAlias, TimeSpan offsetFromNow)
     {
         var now = _ctx.ServiceScope!.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();

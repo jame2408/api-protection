@@ -208,8 +208,7 @@ public class ExpireKeySteps(FunctionalTestContext ctx)
 
     // This scenario's sole Then assertion on the KeyRevoked payload — only the event's presence
     // and reason-contains-ruleId, per the step text. previousStatus / revokedBy are not asserted
-    // here on purpose; they are outside this step's stated semantics (see Refactor-assessment
-    // trailer for whether a follow-up assertion step is worth adding).
+    // here on purpose; they are outside this step's stated semantics.
     [Then(@"系統產生 KeyRevoked 事件，reason 包含原始鎖定 ruleId")]
     public void ThenKeyRevokedEventReasonContainsLockRuleId()
     {

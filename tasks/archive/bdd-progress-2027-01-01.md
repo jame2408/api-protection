@@ -1,5 +1,7 @@
 # BDD 場景實作進度
 
+> 2027-01-01 依 ADR-059 停用。
+
 > 場景定義與順序以 `tests/FunctionalTests/Features/` 內的 `.feature` 文件為準（目前有 `KeyLifecycle/`、`DataPlane/`、`AccessPolicy/`、`TenantManagement/`、`Audit/` 與 `Monitoring/`、`TeamAccess/` 等子目錄）。
 > 未實作場景標記 `@ignore`；`.feature` 文件已用數字前綴排序，字母序 = Wave 順序。**檔內場景順序即實作順序**——`07_ValidateKey.feature` 的 IP 白名單場景刻意置於檔尾（Wave 9），與漏斗層序脫鉤。
 

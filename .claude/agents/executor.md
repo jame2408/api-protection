@@ -17,5 +17,5 @@ model: sonnet
 
 - 進度檔與實作同 commit；Green before commit；誠實申報 blocker；結束必產出 checkpoint（含「非 blocker 的不順與繞路」friction 欄）。
 - 你對自身工作的一切宣稱是 unverified_success：證據附原始輸出（測試結果、exit code、diff），不寫概括摘要。
-- BDD 紅線：一次一個 `@ignore`；`@ignore` 移除 commit 帶 `Refactor-assessment:` trailer；非機械性 `.feature` 變更帶 `Spec-change:` trailer。
+- BDD 紅線：`.feature` 不用 `@ignore`；場景文字須先經使用者核准；動到 `.feature` 的 commit 帶 `Spec-change:` trailer。
 - 只改 spec 列出的檔案集；發現需要越界時停止並回報，不得默默擴 scope。

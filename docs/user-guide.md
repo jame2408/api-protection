@@ -18,26 +18,26 @@ Session 紀律（token 經濟，憲章 §5）：一個 session 做一個 phase �
 
 | 事項 | 規則出處 |
 |------|---------|
-| BDD backlog → progress 升格、插入位置、`.feature` 前綴調整 | `tasks/bdd-backlog.md` 檔頭（模型不得自主升格） |
-| Feature 任務的計畫核准（`tasks/todo.md` 先寫計畫，你點頭才動工） | CLAUDE.md Autonomy Scope |
+| 核准計畫與場景清單（寫在 `tasks/todo.md`，你點頭才動工） | CLAUDE.md Autonomy Scope、ADR-059 |
+| 核准新增、修訂或刪除的場景文字 | ADR-059 |
 | 業務邏輯與 domain 裁決（模型必停必問） | CLAUDE.md Autonomy Scope |
+| 決定是否合併 PR | `docs/orchestration.md` §7 |
 | ADR 接受與 review（7 項判斷型 checklist） | `docs/adr/_template.md` 內建註解區 |
 | 制度修訂裁決（事故驅動才立法；重提被拒案需新事證） | lessons：governance-freeze、ADR 反查 |
-| 逃生口授權：`ALLOW_MULTI_IGNORE=1`（相同新 step 定義的多 `@ignore`）、`ALLOW_FEATURE_MAINTENANCE=1`（限機械性整理） | CLAUDE.md BDD Constraints、ADR-022 |
-| Discovery 解凍：首個「真新需求」出現時，指示模型開解凍 ADR | `tasks/todo.md` 觸發制擱置項 |
+| 授權逃生口 `ALLOW_FEATURE_MAINTENANCE=1`（限機械性整理） | CLAUDE.md、ADR-059 |
 
-Bug 回報不在此列——模型全自主（分析、修復、驗證），你只看結果。
+修 bug 時模型自己分析、修復、驗證。修法牽涉業務取捨才會停下問你。
 
 ## 4. 日常驅動語彙（你說什麼 → 模型做什麼）
 
 | 你說 | 發生什麼 |
 |------|---------|
-| 「下一個場景」 | 依 `tasks/bdd-progress.md` 佇列（`grep @ignore` 取字典序第一個）走 `/bdd-vertical-slice`：Red→Green→重構評估→trailer→帳面同 commit |
-| 回報一個 bug | 模型自主追根因、修、驗證、附測試輸出 |
-| 丟一個新想法／新需求 | `/domain-discovery` 開場（它會先做事實蒐集——題目若已被既有 ADR 裁決會直接告訴你，不浪費問答）→ grilling 一次一問（「不知道」是合法答案）→ 你裁決 BC 模型 → 交棒 `doc-coauthoring`（PRD/Design）→ `/requirements-analysis-design`（Step 3–5；Step 5 產場景需先解凍）→ `/backlog-decomposition` 出 wave 排序提案 → **你**升格 |
-| 「切 wave」「場景排序」 | `/backlog-decomposition`：輸出提案文件（wave 表＋解鎖點＋前綴建議），不動帳面 |
+| 丟一個新想法／新需求 | `/bdd-vertical-slice`：一次問你一題 → 寫計畫與場景清單 → 你核准 → 逐個切片 → PR → 你決定合併 |
+| 「改成…」「拿掉這個功能」 | 同一技能：你核准場景文字 → 實作 → PR |
+| 「下一個切片」 | 做計畫裡下一個未勾的場景 |
+| 回報一個 bug | 模型追根因、重現、修復，附測試輸出 |
+| 「重構」 | 行為不變，不改 `.feature` |
 | 「review」「幫我看」 | `/code-review`（PR 或本地 diff） |
-| 修訂既有場景／缺陷再現／移除行為 | ADR-022 §1 分流表路由（不受 Discovery 凍結限制），commit 帶 `Spec-change:` trailer |
 | 「記一條 lesson」 | `/lesson` → `tasks/lessons/` 一檔一教訓 |
 
 ## 5. 你要看什麼（驗證與信任）
@@ -46,7 +46,7 @@ Bug 回報不在此列——模型全自主（分析、修復、驗證），你�
 
 你值得抽查的三個點：
 1. **checkpoint 已完成欄**：每項有 commit hash＋測試證據原文；「宣稱完成但無輸出」違反 executor contract。
-2. **commit trailers**：`@ignore` 移除必有 `Refactor-assessment:`；非機械性 `.feature` 變更必有 `Spec-change:`。
+2. **PR 說明與 trailer**：PR 寫明失敗與通過的證據、重構判斷；動到 `.feature` 的 commit 有 `Spec-change:`。
 3. **新檢驗的「綠＋故意紅」**：任何新防線／新 skill 必須同時證明「會過」與「會擋」；只有綠沒有紅＝未驗證。
 
 ## 6. 出事時
@@ -64,7 +64,6 @@ Bug 回報不在此列——模型全自主（分析、修復、驗證），你�
 | 哪條規則由什麼機制驗證 | `docs/verification-matrix.md` |
 | 工程紀律與紅線 | `CLAUDE.md`（Claude）／`AGENTS.md`（其他 harness 薄入口） |
 | 架構決策與理由 | `docs/adr/`（Accepted 為準） |
-| 上游工作流（想法→backlog）現況 | `tasks/upstream-map.md` |
 | 需求、API、操作與稽核文件 | `docs/README.md` 導覽 |
 | 歷次教訓 | `tasks/lessons/`（`status: active` 者自動注入 session） |
 | 開放項與擱置項 | `tasks/todo.md` |

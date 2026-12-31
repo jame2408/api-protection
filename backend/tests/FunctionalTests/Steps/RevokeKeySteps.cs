@@ -53,8 +53,8 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
         var predecessor = _ctx.AddSeedKey(predecessorAlias, status: ApiKeyStatus.Rotating);
         var successor = _ctx.AddSeedKey(successorAlias);
 
-        // SuccessorKeyId/PredecessorKeyId are `private set`; the rotation itself (Wave 5
-        // RotateKey) is out of scope here, so seeding sets the Added entities' CurrentValue
+        // SuccessorKeyId/PredecessorKeyId are `private set`; the rotation itself
+        // (RotateKey) is out of scope here, so seeding sets the Added entities' CurrentValue
         // directly — EF applies it at SaveChanges time, bypassing the private setters without
         // adding a speculative production method just for test seeding (same technique
         // AddSeedKey's `status` parameter now uses internally for Status itself — see its
@@ -392,7 +392,7 @@ public class RevokeKeySteps(FunctionalTestContext ctx)
         var (expectedStatus, expectedErrorCode) = entry.Value;
 
         // RFC 9457 Problem Details wire contract (api-spec.md §2.2). Locks every failure scenario
-        // that uses this step — including the @ignore'd ones, as they come online.
+        // that uses this step.
         ProblemAssertions.RequireProblem(_ctx.Response!, _ctx.ResponseBody!, expectedStatus, expectedErrorCode);
     }
 }

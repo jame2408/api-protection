@@ -24,7 +24,8 @@
 #      exempt (machine-local by design — they legitimately don't exist in
 #      a fresh CI checkout, e.g. .claude/settings.local.json).
 #   5. Every tracked .claude project skill has a matching .agents/skills
-#      symlink resolving to the same directory; unrelated third-party links
+#      symlink resolving to the same directory, and every tracked link under
+#      .agents/skills points at an existing target; untracked third-party links
 #      are ignored.
 #
 # Exit code: 0 — all checks pass; 1 — at least one failure (printed to stderr).
@@ -220,6 +221,19 @@ for skill_file in sorted(line for line in result.stdout.splitlines() if line):
         continue
     if os.path.realpath(link) != os.path.realpath(source):
         print(f"Codex skill link points to wrong target: {link} -> {os.readlink(link)}")
+        status = 1
+
+# The reverse direction: a skill removed without its link leaves a dangling one.
+tracked = subprocess.run(
+    ["git", "ls-files", "-s", ".agents/skills"],
+    capture_output=True,
+    text=True,
+    check=True,
+)
+for line in tracked.stdout.splitlines():
+    mode, link = line.split()[0], line.split("\t", 1)[1]
+    if mode == "120000" and os.path.islink(link) and not os.path.exists(link):
+        print(f"Codex skill link points to a missing target: {link} -> {os.readlink(link)}")
         status = 1
 
 sys.exit(status)

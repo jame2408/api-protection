@@ -9,6 +9,7 @@
 Accepted (2026-07-26)
 
 - 同步項目: `CLAUDE.md`「BDD Scenario Development Cycle」段的凍結句、`tasks/bdd-backlog.md` 檔頭的凍結敘述，兩處於同 commit 補上本 ADR 指針（見 Decision §6）。
+- 部分取代：凍結與晉升規則由 ADR-059 取代（`docs/adr/adr-059-vertical-slices-without-the-kanban.md`）。
 
 ---
 

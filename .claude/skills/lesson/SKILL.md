@@ -31,16 +31,13 @@ Step 4: 確認寫入完成
 
 ## Step 1：確認觸發類型
 
-判斷本次教訓屬於哪一類（可複選）：
+frontmatter 的 `type` 三選一：
 
-| 類型 | 代號 | 說明 |
-|------|------|------|
-| 使用者糾正 | `[correction]` | 我做錯了，使用者指出來 |
-| 自我修正 | `[self-fix]` | 我自己發現並修正了錯誤 |
-| 架構決策 | `[decision]` | 選擇了某方案，有明確理由 |
-| Bug 根因 | `[bug]` | 非顯而易見的 bug 根本原因 |
-| 重複問題 | `[repeat]` | 同類問題第二次出現 |
-| 確認有效 | `[confirmed]` | 非顯而易見的方法被確認正確 |
+| `type` | 何時用 |
+|------|------|
+| `correction` | 做錯了（使用者指出、自己發現，或同類問題再次出現） |
+| `decision` | 在幾個方案間做了選擇，有明確理由 |
+| `info` | 非顯而易見的事實：bug 根因、被確認有效的做法 |
 
 若使用者呼叫時附帶描述（例如 `/lesson 剛才 hook 的問題`），以該描述為主；否則從最近的對話自動判斷。
 
@@ -86,19 +83,22 @@ status: active          # active | archived — 新增教訓一律 active
 > `status: active` 改為 `archived` 並補「**落地:**」欄，不移動或刪除檔案，不在此
 > skill 的職責範圍內（由 triage 執行）。
 
-範例（`tasks/lessons/20260403-hook-behavior-not-in-claude-md.md`）：
+範例（`tasks/lessons/20261224-documented-operation-must-be-tested.md`）：
 
 ```markdown
 ---
-date: 2026-04-03
+date: 2026-12-24
 type: correction
 status: active
 ---
-# Hook 自動化後不應在 CLAUDE.md 重複描述其行為
 
-**Context:** 將 session-init 和 post-tool-observe hook 自動化後，CLAUDE.md 仍保留了描述 hook 運作的說明文字。
-**Rule:** CLAUDE.md 只記錄「我需要主動判斷並執行」的規則。自動化由 hook 處理的事項不寫進 CLAUDE.md，避免重複與矛盾。
-**落地:** 本條 lesson
+# 文件教的操作要實際跑過，回 200 不代表有效
+
+**Context:** 維運手冊寫「停用 scope 用 `PUT …/owner` 帶 `teamId: null`」。對沒有擁有者的 scope，handler 視為無變更而直接回 200，scope 仍開放給所有租戶。測試只涵蓋「有擁有者再收回」，文件與實作各自看都合理，獨立審查才發現。
+
+**Rule:** 手冊或 ADR 寫了一個操作步驟，就要有一條測試從該步驟的起始狀態走到它宣稱的結果，並斷言最終狀態而不只是狀態碼。無操作的提早返回要特別檢查：呼叫端會把它當成功。
+
+**落地:** `KeyHardeningTests.AScopeNobodyOwns_CanBeDisabledTheSameWay`
 ```
 
 ---

@@ -66,7 +66,7 @@ machinery_check() {
 }
 
 bdd_lint() {
-    echo "[ci-checks] bdd lint (progress ledger consistency)"
+    echo "[ci-checks] bdd lint (no @ignore in .feature files)"
     bash "$REPO_ROOT/scripts/bdd-lint.sh"
 }
 
