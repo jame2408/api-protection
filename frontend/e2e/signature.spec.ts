@@ -8,7 +8,7 @@ const tenantAdmin = {}
 const platform = { role: 'PlatformAdmin', tenantId: undefined }
 
 function nodePair() {
-  const pair = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  const pair = generateKeyPairSync('ec', { namedCurve: 'P-384' })
   return {
     publicKey: pair.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
     privateKey: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
@@ -130,7 +130,7 @@ test('瀏覽器產生金鑰對建立簽章金鑰，私鑰不出現在任何請�
   expect(body.publicKey).toBe(createPublicKey(privatePem).export({ type: 'spki', format: 'pem' }))
 
   const created = page.getByTestId('signature-dialog')
-  await expect(created).toContainText('ecdsa-p256-sha256')
+  await expect(created).toContainText('ecdsa-p384-sha384')
   await expect(created.getByTestId('key-id')).toHaveText(/^[0-9a-f-]{36,}$/)
   await expect(created.getByTestId('thumbprint')).not.toBeEmpty()
   await expect(page.getByTestId('secret-dialog')).toHaveCount(0)
@@ -205,7 +205,7 @@ test('貼上私鑰就地擋下；公鑰可建立、詳情、篩選與輪替', as
 
   await row(page, 'signed-pasted').getByRole('link', { name: '詳情' }).click()
   const main = page.getByRole('main')
-  await expect(main).toContainText('ecdsa-p256-sha256')
+  await expect(main).toContainText('ecdsa-p384-sha384')
   await expect(main).toContainText('公鑰指紋')
   await expect(main.getByRole('link', { name: /簽章範例/ })).toHaveAttribute('href', /samples\/request-signing/)
 

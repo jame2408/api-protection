@@ -94,8 +94,8 @@ services:
     command: ["sign"]
     user: ${PERF_UID:-1654}
     cpuset: ${PERF_CPUSET_LOAD:-12-15}
-    cpus: 2
-    mem_limit: 384m
+    cpus: 4
+    mem_limit: 768m
     volumes:
       - ./results/data:/data:ro
     ports:

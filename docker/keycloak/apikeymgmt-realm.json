@@ -2,6 +2,7 @@
   "realm": "apikeymgmt",
   "enabled": true,
   "sslRequired": "none",
+  "defaultSignatureAlgorithm": "ES384",
   "accessTokenLifespan": 1800,
   "roles": {
     "realm": [
@@ -297,6 +298,20 @@
     }
   ],
   "components": {
+    "org.keycloak.keys.KeyProvider": [
+      {
+        "name": "ecdsa-p384",
+        "providerId": "ecdsa-generated",
+        "config": {
+          "priority": [
+            "100"
+          ],
+          "ecdsaEllipticCurveKey": [
+            "P-384"
+          ]
+        }
+      }
+    ],
     "org.keycloak.userprofile.UserProfileProvider": [
       {
         "providerId": "declarative-user-profile",

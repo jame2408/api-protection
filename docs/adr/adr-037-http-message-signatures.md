@@ -8,6 +8,8 @@
 
 Accepted (2026-12-23)
 
+部分取代：演算法、假公鑰與測試向量要求由 `docs/adr/adr-055-retire-p256-use-p384.md` 取代（P-256 改為 P-384），其餘決策不變。
+
 同步項目：`docs/design/api-spec.md` §3.2／§4.1、`docs/design/design-doc.md` §6.2 與 §10.2、`docs/design/prd.md` R-SEC-05 註記、`docs/detailed-design/key-lifecycle.md`、`docs/design/context-integration-spec.md` §4.7、`docs/operations.md`、`README.md`。
 
 裁決依據：使用者 2026-12-23 確認需求為「對外 API，或含個資而供公司其他團隊使用的 API」，指示採 RFC 標準格式、不是全做就是後台可選，並要求以業界資安最佳實務取代參考文章的缺陷。

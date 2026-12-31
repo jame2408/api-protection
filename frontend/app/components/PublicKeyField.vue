@@ -104,7 +104,7 @@ function paste(value: string) {
       v-else
       class="text-sm text-neutral-600"
     >
-      瀏覽器只在 https 或 localhost 提供金鑰產生功能。請自行產生 P-256 金鑰對，只貼上公鑰。
+      瀏覽器只在 https 或 localhost 提供金鑰產生功能。請自行產生 P-384 金鑰對，只貼上公鑰。
     </p>
 
     <div
@@ -164,7 +164,7 @@ function paste(value: string) {
       />
       <UFormField
         label="公鑰 PEM"
-        help="P-256 的 SPKI 公鑰。可用 openssl pkey -in private.pem -pubout 取得。"
+        help="P-384 的 SPKI 公鑰。可用 openssl pkey -in private.pem -pubout 取得。"
       >
         <UTextarea
           :key="boxKey"

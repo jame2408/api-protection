@@ -1,13 +1,13 @@
 # 請求簽章範例
 
-依 `docs/adr/adr-037-http-message-signatures.md` 的 profile（RFC 9421 `ecdsa-p256-sha256`、RFC 9530 `Content-Digest`）。這裡是參考實作，不是產品：不在主 solution 內，也不由 `scripts/ci-checks.sh` 建置。
+依 `docs/adr/adr-037-http-message-signatures.md` 的 profile（RFC 9421 `ecdsa-p384-sha384`、RFC 9530 `Content-Digest`）。這裡是參考實作，不是產品：不在主 solution 內，也不由 `scripts/ci-checks.sh` 建置。
 
 | 路徑 | 內容 |
 |:---|:---|
 | `csharp/Client/` | `RequestSigningHandler`（`DelegatingHandler`，只用 BCL）與命令列工具 |
 | `csharp/Gateway/` | 參考 Gateway |
 | `node/` | Node 用戶端，使用 [`http-message-signatures`](https://github.com/dhensby/node-http-message-signatures)（ISC） |
-| `vectors/` | 兩個用戶端共用的固定輸入，以及 RFC 9421 的測試向量（只含公鑰） |
+| `vectors/` | 兩個用戶端共用的固定輸入、RFC 9421 的 signature base 向量與固定的 P-384 簽章（只含公鑰） |
 | `verify.sh` | 對真後端的端到端驗證 |
 
 ```bash
@@ -18,10 +18,10 @@ bash samples/request-signing/verify.sh   # 需要 docker；用法與副作用見
 
 ## 接入步驟
 
-1. 在自己的環境產生 P-256 金鑰對。私鑰不離開這台機器。
+1. 在自己的環境產生 P-384 金鑰對。P-256 金鑰會被拒絕（ADR-055）。私鑰不離開這台機器。
 
    ```bash
-   openssl ecparam -name prime256v1 -genkey -noout -out private.pem
+   openssl ecparam -name secp384r1 -genkey -noout -out private.pem
    openssl ec -in private.pem -pubout -out public.pem
    ```
 
@@ -57,7 +57,7 @@ bash samples/request-signing/verify.sh   # 需要 docker；用法與副作用見
 | | 簽的主機名稱不是對外的那一個，或保留了預設埠（`:443`、`:80`） |
 | | path 或 query 簽的是解碼後的值，或中途有代理改寫 |
 | | 沒有 query 時 `@query` 要寫成單一個 `?` |
-| | 簽章是 DER 格式。要的是 64 bytes 的 r‖s（Node：`dsaEncoding: 'ieee-p1363'`） |
+| | 簽章是 DER 格式。要的是 96 bytes 的 r‖s（Node：`dsaEncoding: 'ieee-p1363'`） |
 | | `Content-Type` 在簽章後又被 HTTP 函式庫改寫（例如補上 `charset`） |
 | | `keyid` 錯誤、公私鑰不成對，或簽了不在清單內的元件 |
 | `SIGNATURE_REPLAYED` | 原樣重送了同一個簽章 |
@@ -85,7 +85,7 @@ nonce 只能用一次。逾時後照原樣重送會得到 `SIGNATURE_REPLAYED`�
 - 每個使用方、每個環境各自一把；不要跨服務共用，也不要傳給別人（包括本系統的管理者）。
 - 放在祕密管理服務、HSM 或 OS 金鑰庫；落地成檔案時限制讀取權限，不進版本控制、映像檔與日誌。
 - 外洩時撤銷金鑰；定期以新公鑰輪替，寬限期內新舊並行。
-- `vectors/rfc9421.json` 引用的 `test-key-ecc-p256` 是 RFC 公開的測試金鑰，任何人都有它的私鑰，不可使用。
+- `vectors/` 內的公鑰只供測試驗章，私鑰已丟棄，不可拿去登記。`rfc9421.json` 的 `test-key-ecc-p256` 只是 RFC 原文的 `keyid` 字串；RFC 沒有 P-384 向量，公鑰與簽章由本專案產生。
 
 ## Gateway 的義務
 

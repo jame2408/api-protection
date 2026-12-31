@@ -1,13 +1,13 @@
 // 簽章金鑰（ADR-037）。只有公鑰可以離開瀏覽器：送出的一律是這裡驗過、重新排版的 SPKI。
 
-const ALGORITHM = { name: 'ECDSA', namedCurve: 'P-256' } as const
+const ALGORITHM = { name: 'ECDSA', namedCurve: 'P-384' } as const
 
-// P-256 SubjectPublicKeyInfo 的固定開頭（未壓縮點）與總長。API 只收這一種編碼。
-const SPKI_PREFIX = '3059301306072a8648ce3d020106082a8648ce3d03010703420004'
-const SPKI_LENGTH = 91
+// P-384 SubjectPublicKeyInfo 的固定開頭（未壓縮點）與總長。API 只收這一種編碼。
+const SPKI_PREFIX = '3076301006072a8648ce3d020106052b8104002203620004'
+const SPKI_LENGTH = 120
 
-// PEM／PuTTY／JWK，以及去掉標頭的 PKCS#8、SEC1 P-256 私鑰。
-const PRIVATE_KEY = /PRIVATE KEY|PuTTY-User-Key-File|"d"\s*:|MIGHAgEAMBMGByqGSM49|MHcCAQEEI/i
+// PEM／PuTTY／JWK，以及去掉標頭的 PKCS#8、SEC1 私鑰（P-384，以及已停用但仍可能貼錯的 P-256）。
+const PRIVATE_KEY = /PRIVATE KEY|PuTTY-User-Key-File|"d"\s*:|MIG2AgEAMBAGByqGSM49|MIGkAgEBBD|MIGHAgEAMBMGByqGSM49|MHcCAQEEI/i
 
 const PUBLIC_PEM = /^-----BEGIN PUBLIC KEY-----([A-Za-z0-9+/=\s]+)-----END PUBLIC KEY-----$/
 
@@ -20,7 +20,7 @@ function toPem(label: string, der: Uint8Array): string {
   return `-----BEGIN ${label}-----\n${lines.join('\n')}\n-----END ${label}-----\n`
 }
 
-/** 不是 P-256 公鑰回 null；回傳值只含通過檢查的位元組。 */
+/** 不是 P-384 公鑰回 null；回傳值只含通過檢查的位元組。 */
 export function parsePublicKey(text: string): string | null {
   const match = looksLikePrivateKey(text) ? null : PUBLIC_PEM.exec(text.trim())
   if (!match) return null
@@ -38,7 +38,7 @@ export function parsePublicKey(text: string): string | null {
 
 export function checkPublicKey(text: string): string | null {
   if (!text.trim()) return '請產生金鑰對、下載私鑰並勾選已妥善保存，或貼上公鑰。'
-  return parsePublicKey(text) ? null : '公鑰必須是 P-256 的 SPKI PEM（-----BEGIN PUBLIC KEY-----）。'
+  return parsePublicKey(text) ? null : '公鑰必須是 P-384 的 SPKI PEM（-----BEGIN PUBLIC KEY-----）。'
 }
 
 /** WebCrypto 只在安全情境（https 或 localhost）提供。 */

@@ -26,12 +26,14 @@ public sealed partial class ValidationTelemetryWriter(
     private static readonly TimeSpan WindowMargin = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan RetentionRefresh = TimeSpan.FromSeconds(30);
 
-    public async Task FlushAsync(CancellationToken cancel = default)
+    /// <param name="cancel">Stops taking further batches; the one already taken is still written.</param>
+    /// <param name="abandon">Gives up the writes in progress.</param>
+    public async Task FlushAsync(CancellationToken cancel = default, CancellationToken abandon = default)
     {
         var batch = new List<ValidationAttempt>(BatchSize);
         TimeSpan? keepFor = null;
         long? readAt = null;
-        while (true)
+        while (!cancel.IsCancellationRequested)
         {
             while (batch.Count < BatchSize && channel.Reader.TryRead(out var attempt))
                 batch.Add(attempt);
@@ -43,14 +45,25 @@ public sealed partial class ValidationTelemetryWriter(
             if (readAt is null || clock.GetElapsedTime(readAt.Value) >= RetentionRefresh)
             {
                 readAt = clock.GetTimestamp();
-                keepFor = await FindRetentionAsync(cancel);
+                keepFor = await FindRetentionAsync(abandon);
             }
 
-            await TryWriteAsync(() => store.AppendAsync(batch, keepFor, cancel), cancel);
-            await TryWriteAsync(() => CountPerMinuteAsync(batch, cancel), cancel);
-            await TryWriteAsync(() => TouchLastUsedAsync(batch, cancel), cancel);
+            // Redis 與資料庫同時寫：關機時限內，一邊沒有回應不會拖掉另一邊。
+            await Task.WhenAll(
+                TryWriteAsync(() => store.AppendAsync(batch, keepFor, abandon)),
+                WriteToDatabaseAsync(batch, abandon));
             batch.Clear();
         }
+
+        if (abandon.IsCancellationRequested && channel.Reader.Count > 0)
+            LogAbandoned(logger, channel.Reader.Count);
+    }
+
+    // 同一個 DbContext 不可並行使用。
+    private async Task WriteToDatabaseAsync(List<ValidationAttempt> batch, CancellationToken cancel)
+    {
+        await TryWriteAsync(() => CountPerMinuteAsync(batch, cancel));
+        await TryWriteAsync(() => TouchLastUsedAsync(batch, cancel));
     }
 
     /// <summary>Attempts older than every active rule's window are never read again.</summary>
@@ -63,7 +76,7 @@ public sealed partial class ValidationTelemetryWriter(
 
             return active.Select(rule => rule.Condition.Window + WindowMargin).Append(MinimumRetention).Max();
         }
-        catch (Exception ex) when (!cancel.IsCancellationRequested)
+        catch (Exception ex)
         {
             LogRulesUnavailable(logger, ex);
 
@@ -71,13 +84,13 @@ public sealed partial class ValidationTelemetryWriter(
         }
     }
 
-    private async Task TryWriteAsync(Func<Task> write, CancellationToken cancel)
+    private async Task TryWriteAsync(Func<Task> write)
     {
         try
         {
             await write();
         }
-        catch (Exception ex) when (!cancel.IsCancellationRequested)
+        catch (Exception ex)
         {
             LogDropped(logger, ex);
         }
@@ -132,4 +145,7 @@ public sealed partial class ValidationTelemetryWriter(
 
     [LoggerMessage(LogLevel.Warning, "Dropped a batch of validation telemetry")]
     private static partial void LogDropped(ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Out of time to stop; {Count} validation attempts were not written")]
+    private static partial void LogAbandoned(ILogger logger, int count);
 }

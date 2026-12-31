@@ -1,13 +1,17 @@
 namespace ApiKeyManagement.FunctionalTests.Signatures;
 
-// Generated from the text of RFC 9421 (https://www.rfc-editor.org/rfc/rfc9421.txt): appendix B.1.3
-// (test-key-ecc-p256), B.2.4 and B.3. RFC 8792 line wrapping removed.
+// From the text of RFC 9421 (https://www.rfc-editor.org/rfc/rfc9421.txt): the signature bases and
+// Signature-Input values of appendix B.2.4 and B.3, RFC 8792 line wrapping removed. The keyid inside them
+// still names the RFC's P-256 key: it is part of the signed text.
+// Made by this project (ADR-055), because appendix B has no P-384 vector: the public key and the two
+// signatures over those bases. Node generated them and the private key was discarded.
 internal static class Rfc9421Vectors
 {
     public const string PublicKeyPem = """
         -----BEGIN PUBLIC KEY-----
-        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqIVYZVLCrPZHGHjP17CTW0/+D9Lf
-        w0EkjqF7xB4FivAxzic30tMM4GF+hR6Dxh71Z50VGGdldkkDXZCnTNnoXQ==
+        MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEHOaxqUFw0GnngqvI/vz0wTznoa58zLpc
+        QmfuNsOMn7tlLaq+F4NwjAYCZ7Khvd/k7B5C1BHXptAxdhuCETfJYPk6AspapwDp
+        Ah0LGtMfCCixr9F/Y95wWCvrsP1ikiDa
         -----END PUBLIC KEY-----
         """;
 
@@ -24,7 +28,7 @@ internal static class Rfc9421Vectors
         """;
 
     public const string B24Signature = """
-        sig-b24=:wNmSUAhwb5LxtOtOpNa6W5xj067m5hFrj0XQ4fvpaCLx0NKocgPquLgyahnzDnDAUy5eCdlYUEkLIj+32oiasw==:
+        sig-b24=:d7ZkPbPiTB4QZDZCcr98U8EOpgLyskd5B6pVVHYSGgk836wtFllZwXGlt8Lcl8YVRrBJZndpyFMgkIP893oHq/9cjDyXBKhbrruNNad2KiYDtQvyzgSfx778Bl1Rddr6:
         """;
 
     public const string B3SignatureBase = """
@@ -41,6 +45,6 @@ internal static class Rfc9421Vectors
         """;
 
     public const string B3Signature = """
-        ttrp=:xVMHVpawaAC/0SbHrKRs9i8I3eOs5RtTMGCWXm/9nvZzoHsIg6Mce9315T6xoklyy0yzhD9ah4JHRwMLOgmizw==:
+        ttrp=:Ittp7oeK9xwMuXx/kJwsbLwZpUx10FL2TaWvGYNSjEfMFM3r2/vxTRfKMGPpK1edwBdF/FR4l4lt+/J3ajlcfJTaVSsM0PLqd15NGbrD4CU2SfaJwDq02DjoVTIJcikR:
         """;
 }

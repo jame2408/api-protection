@@ -1336,7 +1336,7 @@ Context 間的 Domain Event 發布必須保證「至少一次」語意，消費�
 
 ### 10.2 未來演進方向
 
-- **請求簽章（Request Signing）**：R-SEC-05 已由 ADR-037 落地（RFC 9421、ECDSA P-256）。回應簽章、mTLS、Ed25519 仍未納入。
+- **請求簽章（Request Signing）**：R-SEC-05 已由 ADR-037 落地（RFC 9421、ECDSA P-384，ADR-055）。回應簽章、mTLS、Ed25519 仍未納入。
 - **金鑰策略範本（Policy Templates）**：PRD 提到 Service Owner 定義 Plans。未來可支援預定義的策略範本（Bronze / Silver / Gold），簡化金鑰建立流程。
 - **自動化輪替（Auto-Rotation）**：當前設計以 Consumer 主動觸發輪替為主。未來可支援系統自動輪替（結合 Webhook 或 Vault 整合）。
 - **聯邦式金鑰管理**：若組織擁有多個區域部署，可能需要跨區域的金鑰同步與撤銷廣播機制。

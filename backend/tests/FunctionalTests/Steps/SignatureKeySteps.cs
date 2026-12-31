@@ -137,12 +137,12 @@ public class SignatureKeySteps(FunctionalTestContext ctx, SignatureState state)
     public Task WhenCreatingWithBadPublicKey(string kind)
     {
         using var signer = new TestSigner();
-        using var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        using var p256 = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var publicKey = kind switch
         {
             "空值" => null,
             "私鑰" => signer.PrivateKeyPem,
-            "P-384 公鑰" => p384.ExportSubjectPublicKeyInfoPem(),
+            "P-256 公鑰" => p256.ExportSubjectPublicKeyInfoPem(),
             "壓縮點公鑰" => signer.CompressedPublicKeyPem,
             _ => "-----BEGIN PUBLIC KEY----- not base64",
         };
@@ -190,7 +190,7 @@ public class SignatureKeySteps(FunctionalTestContext ctx, SignatureState state)
         _ctx.SeededKeys["key-S"] = body.GetProperty("keyId").GetGuid();
 
         body.GetProperty("credentialType").GetString().Should().Be("Signature");
-        body.GetProperty("algorithm").GetString().Should().Be("ecdsa-p256-sha256");
+        body.GetProperty("algorithm").GetString().Should().Be("ecdsa-p384-sha384");
         body.GetProperty("publicKeyThumbprint").GetString().Should().Be(_state.SignerFor("key-S").Thumbprint);
         body.TryGetProperty("rawKey", out _).Should().BeFalse();
         body.GetProperty("keyPrefix").ValueKind.Should().Be(JsonValueKind.Null);
@@ -236,7 +236,7 @@ public class SignatureKeySteps(FunctionalTestContext ctx, SignatureState state)
         var newKey = Body.GetProperty("newKey");
 
         newKey.GetProperty("credentialType").GetString().Should().Be("Signature");
-        newKey.GetProperty("algorithm").GetString().Should().Be("ecdsa-p256-sha256");
+        newKey.GetProperty("algorithm").GetString().Should().Be("ecdsa-p384-sha384");
         newKey.GetProperty("publicKeyThumbprint").GetString().Should().Be(_state.SignerFor("rotated").Thumbprint);
         newKey.TryGetProperty("rawKey", out _).Should().BeFalse();
         newKey.GetProperty("keyPrefix").ValueKind.Should().Be(JsonValueKind.Null);

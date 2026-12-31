@@ -198,7 +198,7 @@ function signatureFields(publicKey) {
   }
   return {
     fields: {
-      credentialType: 'Signature', algorithm: 'ecdsa-p256-sha256', publicKeyThumbprint,
+      credentialType: 'Signature', algorithm: 'ecdsa-p384-sha384', publicKeyThumbprint,
       keyPrefix: null, truncatedKey: null,
     },
   }
