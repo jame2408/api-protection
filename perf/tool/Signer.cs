@@ -1,5 +1,4 @@
 using System.Buffers.Text;
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -23,7 +22,9 @@ internal static class Signer
         var keys = (await File.ReadAllLinesAsync(Path.Combine(dataDir, "signers.txt")))
             .Select(line => line.Split(' '))
             .ToArray();
-        var cache = new ConcurrentDictionary<int, ECDsa>();
+        // 載入一把 P-384 私鑰約 1ms：先全部載入，量測時才不會卡在簽章器。
+        var cache = new ECDsa[keys.Length];
+        Parallel.For(0, keys.Length, i => cache[i] = Import(keys[i]));
         var hot = Math.Min(100, keys.Length);
 
         var builder = WebApplication.CreateSlimBuilder();
@@ -39,7 +40,7 @@ internal static class Signer
             {
                 // 20% 流量集中在少數熱門金鑰。
                 var index = Random.Shared.Next(100) < 20 ? Random.Shared.Next(hot) : Random.Shared.Next(keys.Length);
-                var key = cache.GetOrAdd(index, Import, keys);
+                var key = cache[index];
                 // ECDsa 實例不保證可並行使用。
                 lock (key)
                     output.Append(Sign(keys[index][0], key, Random.Shared.Next(2) == 0)).Append('\n');
@@ -51,14 +52,14 @@ internal static class Signer
         await app.RunAsync();
     }
 
-    private static ECDsa Import(int index, string[][] keys)
+    private static ECDsa Import(string[] line)
     {
-        var raw = Convert.FromBase64String(keys[index][1]);
+        var raw = Convert.FromBase64String(line[1]);
         return ECDsa.Create(new ECParameters
         {
-            Curve = ECCurve.NamedCurves.nistP256,
-            D = raw[..32],
-            Q = new ECPoint { X = raw[32..64], Y = raw[64..] },
+            Curve = ECCurve.NamedCurves.nistP384,
+            D = raw[..48],
+            Q = new ECPoint { X = raw[48..96], Y = raw[96..] },
         });
     }
 

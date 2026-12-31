@@ -63,7 +63,7 @@ public class SignatureProfileTests
     public void AcceptsTheProfile()
     {
         using var signer = new TestSigner();
-        var signed = signer.Sign(Components(), Params(";expires=1200;alg=\"ecdsa-p256-sha256\""));
+        var signed = signer.Sign(Components(), Params(";expires=1200;alg=\"ecdsa-p384-sha384\""));
 
         SignatureProfile.TryParse(Facts(signed), out var parsed).Should().BeTrue();
 
@@ -207,6 +207,7 @@ public class SignatureProfileTests
     [InlineData(";created=1000;nonce=\"abcdefghijklmnopqrst==\";keyid=\"{key}\";tag=\"apikeymgmt-v1\"")]
     [InlineData(";created=1000;nonce=\"{nonce}\";keyid=\"not-a-key\";tag=\"apikeymgmt-v1\"")]
     [InlineData(";created=1000;nonce=\"{nonce}\";keyid=\"{key}\";tag=\"apikeymgmt-v1\";alg=\"hmac-sha256\"")]
+    [InlineData(";created=1000;nonce=\"{nonce}\";keyid=\"{key}\";tag=\"apikeymgmt-v1\";alg=\"ecdsa-p256-sha256\"")]
     [InlineData(";created=1000;nonce=\"{nonce}\";keyid=\"{key}\";tag=\"apikeymgmt-v1\";expires=\"1\"")]
     [InlineData(";created=1000;nonce=\"{nonce}\";keyid=\"{key}\";tag=\"apikeymgmt-v1\";extra=1")]
     public void RejectsBadParameters(string parameters)
@@ -259,10 +260,11 @@ public class SignatureProfileTests
         using var signer = new TestSigner();
         var der = signer.Sign(Components(), Params(), format: DSASignatureFormat.Rfc3279DerSequence);
         var ok = signer.Sign(Components(), Params());
-        var shortSignature = (ok.SignatureInput, $"sig1=:{Convert.ToBase64String(new byte[63])}:");
-        var longSignature = (ok.SignatureInput, $"sig1=:{Convert.ToBase64String(new byte[65])}:");
+        var shortSignature = (ok.SignatureInput, $"sig1=:{Convert.ToBase64String(new byte[95])}:");
+        var longSignature = (ok.SignatureInput, $"sig1=:{Convert.ToBase64String(new byte[97])}:");
+        var p256Sized = (ok.SignatureInput, $"sig1=:{Convert.ToBase64String(new byte[64])}:");
 
-        foreach (var signed in new[] { der, shortSignature, longSignature })
+        foreach (var signed in new[] { der, shortSignature, longSignature, p256Sized })
             SignatureProfile.TryParse(Facts(signed), out _).Should().BeFalse();
     }
 
@@ -332,10 +334,11 @@ public class SignatureProfileTests
 
     /// <summary>
     /// An unusable decoy would fail at import, long before any curve arithmetic, and an unknown keyid would
-    /// answer measurably faster than a known one. RFC 9421's own vector proves it does the full work.
+    /// answer measurably faster than a known one. A signature made with its (discarded) private key proves it
+    /// does the full work.
     /// </summary>
     [Fact]
-    public void DecoyKey_IsAWorkingP256Key()
+    public void DecoyKey_IsAWorkingP384Key()
     {
         var signature = Convert.FromBase64String(Rfc9421Vectors.B24Signature.Split(':')[1]);
 
@@ -349,18 +352,20 @@ public class SignatureProfileTests
     {
         SignaturePublicKey.TryParse(Rfc9421Vectors.PublicKeyPem, out _, out var thumbprint).Should().BeTrue();
 
-        // RFC 7638 §3.2 的 EC 必要成員依字典序；x、y 取 RFC 9421 B.1.3 的 JWK。
-        var jwk = """{"crv":"P-256","kty":"EC","x":"qIVYZVLCrPZHGHjP17CTW0_-D9Lfw0EkjqF7xB4FivA","y":"Mc4nN9LTDOBhfoUeg8Ye9WedFRhnZXZJA12Qp0zZ6F0"}""";
+        // RFC 7638 §3.2 的 EC 必要成員依字典序；x、y 是固定向量公鑰的 JWK。
+        var jwk = """{"crv":"P-384","kty":"EC","x":"HOaxqUFw0GnngqvI_vz0wTznoa58zLpcQmfuNsOMn7tlLaq-F4NwjAYCZ7Khvd_k","y":"7B5C1BHXptAxdhuCETfJYPk6AspapwDpAh0LGtMfCCixr9F_Y95wWCvrsP1ikiDa"}""";
         var expected = Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(jwk)))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         thumbprint.Should().Be(expected);
+        // Node 對同一把公鑰算出的值。
+        thumbprint.Should().Be("RuV927DTuALe0cZDiXxPKnP2XDpsjzmoBz01Tlby41o");
     }
 
     [Fact]
-    public void RejectsAnythingButOneP256PublicKey()
+    public void RejectsAnythingButOneP384PublicKey()
     {
         using var signer = new TestSigner();
-        using var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        using var p256 = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var rsa = RSA.Create(2048);
         var offCurve = Convert.FromBase64String(
             string.Concat(signer.PublicKeyPem.Split('\n').Where(l => !l.StartsWith("---", StringComparison.Ordinal))));
@@ -374,7 +379,7 @@ public class SignatureProfileTests
             signer.PublicKeyPem + "\n" + signer.PublicKeyPem,
             signer.PublicKeyPem.Replace("PUBLIC KEY", "CERTIFICATE"),
             "x" + signer.PublicKeyPem,
-            p384.ExportSubjectPublicKeyInfoPem(),
+            p256.ExportSubjectPublicKeyInfoPem(),
             rsa.ExportSubjectPublicKeyInfoPem(),
             new string(PemEncoding.Write("PUBLIC KEY", offCurve)),
             signer.PublicKeyPem + new string('\n', SignaturePublicKey.MaxPemLength),

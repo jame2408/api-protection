@@ -18,6 +18,17 @@ spec:
         app.kubernetes.io/component: api
     spec:
       automountServiceAccountToken: false
+      # 副本盡量分到不同節點；用 ScheduleAnyway，只剩一個節點（含維護中）時仍能啟動。
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: apikeymgmt
+              app.kubernetes.io/component: api
+          # 滾動更新時不把舊版 Pod 算進去。
+          matchLabelKeys: [pod-template-hash]
       securityContext:
         runAsNonRoot: true
         runAsUser: 1654

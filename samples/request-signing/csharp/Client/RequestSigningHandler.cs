@@ -10,7 +10,7 @@ namespace RequestSigning.Client;
 /// </summary>
 public sealed class RequestSigningHandler : DelegatingHandler
 {
-    private const string P256Oid = "1.2.840.10045.3.1.7";
+    private const string P384Oid = "1.3.132.0.34";
 
     private readonly string _keyId;
     private readonly ECDsa _privateKey;
@@ -23,9 +23,9 @@ public sealed class RequestSigningHandler : DelegatingHandler
         TimeProvider? timeProvider = null,
         Func<string>? nonceFactory = null)
     {
-        if (privateKey.ExportParameters(false).Curve.Oid.Value != P256Oid)
+        if (privateKey.ExportParameters(false).Curve.Oid.Value != P384Oid)
         {
-            throw new ArgumentException("Only P-256 keys are supported.", nameof(privateKey));
+            throw new ArgumentException("Only P-384 keys are supported.", nameof(privateKey));
         }
 
         _keyId = keyId;

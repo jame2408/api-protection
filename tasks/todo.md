@@ -1,5 +1,28 @@
 # Todo — 開放項登記簿
 
+## 停用 P-256 — 實作完成，待開 PR（ADR-055）
+
+決策：`docs/adr/adr-055-retire-p256-use-p384.md`。從 `main` 開新分支，不接在 `perf-gate-tighten` 上。
+
+**Commit 1：請求簽章改用 P-384**（ADR-055 與其 Decision §7 第一組文件同 commit）
+
+- [x] 場景：`28_SignatureKeys.feature` 把「P-384 公鑰」列為不合格，改成「P-256 公鑰」；commit 帶 `Spec-change:` trailer，依據為 ADR-055
+- [x] 先改測試並確認紅：`SignatureProfileTests`、`SignatureKeySteps`、`SignatureApiTests`、`TestSigner`
+- [x] 後端：`SignaturePublicKey`（曲線、SPKI 開頭、長度、SHA-384、指紋、假公鑰）；`SignatureProfile` 改用它的簽章長度
+- [x] RFC 9421 附錄 B 的向量保留，只驗 signature base；原本靠 P-256 向量驗章的測試改用固定的 P-384 簽章
+- [x] 前端：`signing-key.ts`（產生與檢查；私鑰偵測加上 P-384 的 PKCS#8、SEC1 開頭，P-256 的保留）、`PublicKeyField`、`SignatureNotes`、`errors.ts`、單元與 E2E 測試
+- [x] 範例與壓測工具：C#、Node 用戶端與測試、`perf/tool` 的 `Seeder` 與 `Signer`；C# 與 Node 互驗
+- [x] 故意紅：假公鑰換回 P-256，測試必須失敗
+- [x] 壓測：新舊版交錯，更新 `docs/performance.md`；容量下降以調低規劃值處理（使用者 2026-12-27 裁決）；CI 的簽章 P50 上限改為 6ms（ADR-056，使用者 2026-12-28 核准）
+
+**Commit 2：權杖不收 ES256**（Decision §7 第二組文件同 commit）
+
+- [x] API：反例測試（ES256 被拒；ES384、RS256 通過）→ 移除 `EcdsaSha256`，並拒絕以 P-256 金鑰簽章、標頭宣稱其他演算法的權杖
+- [x] 管理介面：ID token 為 ES256 時登入失敗，即使 IdP 宣告支援；`fake-idp.ts` 加上可選演算法
+- [x] 真 Keycloak 改用 ES384 登入一次（`test:e2e:oidc`）
+
+**完成條件**：full gate 綠、ADR-055 Rule 7 的指令 0 命中、壓測結果已附上、PR 檢查全綠。
+
 ## 規範符合性改善 — 2026-12-25 完成（Wave 32），剩餘項未排程
 
 對照與判定見 `docs/standards/README.md`「還差什麼」。審查留下的小項：
@@ -38,7 +61,8 @@
 
 - 稽核匯出內容存在資料庫（`AuditExportChunks`；每租戶同時 3 筆、每筆上限 10 萬列、保留 7 天）；量大時改外部物件儲存。
 - 稽核搜尋每次計算總數，成本隨租戶資料量線性成長（9.6 萬筆約 43ms）；變慢時改為估計值或只算到上限。
-- 驗章每次重建公鑰物件（約 88µs）；簽章容量不足時再評估快取，須處理物件不可跨執行緒共用。
+- CI 的簽章 P50 上限 6ms 是暫定值（11 次數據）：P-384 正常版滿 20 次、跨至少 2 天後檢討，只能收緊（ADR-056 Rule 2）。資料在各次執行的 artifact，保留 30 天。
+- 驗章每次重新載入公鑰（P-384 約 600 µs）；簽章容量不足時再評估快取，須另開 ADR（ADR-055 Alternative E）。
 - 偵測引擎每 10 秒對每把活躍金鑰送兩個 Redis 指令，該秒 CPU 明顯飆高；2 顆 CPU 有餘裕吸收，分批讓出時間的改法量不出差異而未採用（`docs/adr/adr-052-api-cpu-headroom.md`）。活躍金鑰大增時再處理。
 
 - Value-level secret redaction coverage could be extended for additional token shapes:

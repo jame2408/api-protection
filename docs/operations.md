@@ -115,6 +115,13 @@ base 不限制誰能連管理介面。要只收 Ingress controller 的連線，�
 
 PodDisruptionBudget 保留至少一個就緒副本；未就緒的 Pod（例如資料庫停機時）仍可驅逐，節點維護不會卡住。
 
+兩個 Deployment 以 `topologySpreadConstraints` 把副本分到不同節點。這是盡量而非保證（`ScheduleAnyway`）：只有
+一個節點可用時仍會啟動，節點恢復後已經在跑的 Pod 不會自己搬回去，要 `kubectl rollout restart`。要保證分開，在
+overlay 把 `whenUnsatisfiable` 改成 `DoNotSchedule`，並加上 `minDomains: 2` 與 `nodeTaintsPolicy: Honor`（維護中的
+節點不算在內）；代價是可用節點少於兩個時，第二個副本停在 `Pending`。
+
+API 正常關閉時，會把記憶體中的用量紀錄寫完，時限 10 秒；寫不完的丟棄，日誌有 Warning `Out of time to stop`。
+
 API 行程或節點異常終止（沒有收尾）時，RabbitMQ 要等心跳逾時才會把它手上未確認的事件交給其他副本，預設心跳
 60 秒時實測要 2 到 4 分鐘（事件不遺失、不重複）。要縮短就在 `RabbitMq__Host` 加心跳秒數，例如
 `amqp://<帳號>:<密碼>@<主機>:5672/?heartbeat=10`。
@@ -147,7 +154,7 @@ kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
 KIND=/path/to/kind bash deploy/k8s/verify-local.sh
 ```
 
-檢查項目：migration Job 完成且副本就緒；管理介面能登入並呼叫 API；執行期帳號不能改寫稽核紀錄或資料表結構；
+檢查項目：migration Job 完成、副本就緒且分在不同節點；管理介面能登入並呼叫 API；執行期帳號不能改寫稽核紀錄或資料表結構；
 NetworkPolicy 放行與阻擋（含 OIDC component）；資料庫停機時 API 退出 Service、不重啟，恢復後回來；連續三次滾動更新期間請求零失敗；
 drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完成，稽核不重複。
 
@@ -435,6 +442,26 @@ nmap --script ssl-enum-ciphers -p 443 <網域>
 ```
 
 成功：只列出 TLSv1.2 與 TLSv1.3，而且 TLSv1.2 底下的每個套件都是 `TLS_ECDHE_` 開頭，名稱含 `GCM` 或 `CHACHA20`。
+
+### 憑證鏈的 CA 金鑰
+
+Chrome、Edge 自 2027-03-15 起不信任使用 P-256 金鑰的 CA。對每個對外網域列出憑證鏈的公鑰：
+
+```bash
+openssl s_client -connect <網域>:443 -servername <網域> </dev/null 2>/dev/null | grep -E '^ *([0-9]+ s:|i:|a:)'
+```
+
+需要 OpenSSL 3；沒有 `a:` 行代表版本不對（例如 macOS 內建的 LibreSSL）。每張憑證三行：`s:` 是主體，`i:` 是簽發者，`a:PKEY:` 是公鑰。`0` 是網站憑證，`1` 起是 CA。
+
+成功：`1` 起的 `a:PKEY:` 都不是 P-256（顯示為 `prime256v1`，舊版是 `id-ecPublicKey, 256 (bit)`）。
+
+伺服器通常不送根憑證。最後一張的 `i:` 就是根 CA，取得它的憑證檔後另外檢查：
+
+```bash
+openssl x509 -in <根憑證.pem> -noout -text | grep -E 'Public Key Algorithm|Public-Key|ASN1 OID'
+```
+
+不合格時，向憑證機構改申請非 P-256 的憑證鏈。
 
 ### API 網域不要轉址
 
@@ -846,6 +873,9 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
    - **Microsoft Entra ID**：用租戶專屬的 v2.0 網址 `https://login.microsoftonline.com/<tenant id>/v2.0`。`common` 與 `organizations` 的 metadata 寫的是範本
      `{tenantid}`，一定不符。API 的應用程式註冊還要在 manifest 把 `requestedAccessTokenVersion` 設為 `2`，預設會發 v1.0 權杖，issuer 不同而被拒
      （[Microsoft 文件](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens)）。
+8. 簽章演算法：建議 ES384 或 PS256。也收 RS256／384／512、PS384／512、ES512。**不收 ES256**（ADR-055），access token 與 ID token 都一樣。IdP 只會簽 ES256 時無法使用，現象如下：
+   - API 對帶這種 access token 的請求回 401。
+   - 管理介面登入失敗。ID token 是 ES256 時，日誌有 `[oidc] code exchange failed: ID_TOKEN_ES256_NOT_ACCEPTED`。只有 access token 是 ES256 時沒有這一行，是 API 拒絕了它。
 
 ### 設定
 
@@ -893,7 +923,7 @@ docker compose --profile oidc down -v
 
 管理介面在 `http://localhost:3000`，Keycloak 在 `http://idp.localhost:18081`（瀏覽器把 `*.localhost` 解析到本機）。
 假帳號 `platform-admin`、`security-admin`、`tenant-admin`、`consumer`，密碼與 Keycloak 管理員 `admin` 相同：
-`dev-only-password`。帳號、client 與 claim 對應定義在 `docker/keycloak/apikeymgmt-realm.json`。
+`dev-only-password`。帳號、client、claim 對應與簽章金鑰（ES384）定義在 `docker/keycloak/apikeymgmt-realm.json`。
 `tenant-admin` 與 `consumer` 的 `tenantId`／`consumerId` 是固定的假值；要操作實際資料時，在 Keycloak 管理介面改成
 建立出來的 ID。換埠時一併設定 `E2E_BASE_URL`、`E2E_API_URL`、`E2E_IDP_URL`。
 

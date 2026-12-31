@@ -52,7 +52,7 @@
       或自己產生、只貼公鑰：
 
       ```bash
-      openssl ecparam -name prime256v1 -genkey -noout -out private.pem
+      openssl ecparam -name secp384r1 -genkey -noout -out private.pem
       openssl ec -in private.pem -pubout -out public.pem
       ```
 
