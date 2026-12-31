@@ -154,7 +154,7 @@ public class KeyHardeningTests(MessagingFixture fixture)
             using (var gateway = Client(TestTokenFactory.CreateKeyValidatorToken()))
             using (var refused = await ReadAsync(gateway.PostAsJsonAsync(
                        "/api/internal/v1/validate-key",
-                       new { apiKey = key.Raw, sourceIp = "203.0.113.9", requestedScope = seed.Scope })))
+                       new { apiKey = key.Raw, sourceIp = "203.0.113.9", requestedScope = seed.Scope, environment = "Production" })))
             {
                 refused.RootElement.GetProperty("errorCode").GetString().Should().Be("TENANT_SUSPENDED");
                 refused.RootElement.GetProperty("httpStatusHint").GetInt32().Should().Be(403);
@@ -336,7 +336,7 @@ public class KeyHardeningTests(MessagingFixture fixture)
         using var gateway = Client(TestTokenFactory.CreateKeyValidatorToken());
         using var body = await ReadAsync(gateway.PostAsJsonAsync(
             "/api/internal/v1/validate-key",
-            new { apiKey = key.Raw, sourceIp = "203.0.113.9", requestedScope = seed.Scope }));
+            new { apiKey = key.Raw, sourceIp = "203.0.113.9", requestedScope = seed.Scope, environment = "Production" }));
 
         return body.RootElement.GetProperty("valid").GetBoolean()
             ? null

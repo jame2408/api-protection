@@ -94,7 +94,7 @@ public class SignatureApiTests(MessagingFixture fixture)
 
     private object Signed(
         Guid keyId, TestSigner signer, long? created = null, string authority = "api.example.com",
-        string sourceIp = "203.0.113.42")
+        string sourceIp = "203.0.113.42", string environment = "Production")
     {
         var signed = signer.Sign(
             [("@method", "GET"), ("@authority", authority), ("@path", "/orders"), ("@query", "?")],
@@ -112,6 +112,7 @@ public class SignatureApiTests(MessagingFixture fixture)
             },
             sourceIp,
             requestedScope = Scope,
+            environment,
         };
     }
 
@@ -229,6 +230,7 @@ public class SignatureApiTests(MessagingFixture fixture)
         var request = JsonSerializer.Deserialize<Dictionary<string, object>>(credential)!;
         request["sourceIp"] = "203.0.113.42";
         request["requestedScope"] = Scope;
+        request["environment"] = "Production";
 
         var (status, body) = await ReadAsync(gateway.PostAsJsonAsync(ValidateRoute, request));
 
@@ -329,7 +331,7 @@ public class SignatureApiTests(MessagingFixture fixture)
 
         using var admin = Admin();
         using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateKeyValidatorToken());
-        var request = new { apiKey = rawKey, sourceIp = "203.0.113.42", requestedScope = scopeName };
+        var request = new { apiKey = rawKey, sourceIp = "203.0.113.42", requestedScope = scopeName, environment = "Production" };
         await RequireAsync(true);
 
         for (var i = 0; i < 50; i++)
@@ -345,6 +347,48 @@ public class SignatureApiTests(MessagingFixture fixture)
                 $"/api/v1/admin/scopes/{scopeName}/signature-requirement", new { required, force = true }));
             status.Should().Be(HttpStatusCode.OK, body.ToString());
         }
+    }
+
+    /// <summary>A gateway set to the wrong environment refuses every key it serves; none may be locked.</summary>
+    [Theory]
+    [InlineData("Bearer")]
+    [InlineData("Signature")]
+    public async Task RefusalsForTheWrongEnvironment_AreNotCountedAgainstTheKey(string credential)
+    {
+        var tenant = await SeedTenantAsync();
+        using var signer = new TestSigner();
+        Guid keyId;
+        Func<object> request;
+        if (credential == "Signature")
+        {
+            keyId = await SeedSignatureKeyAsync(tenant, signer);
+            request = () => Signed(keyId, signer, environment: "Sandbox");
+        }
+        else
+        {
+            using var scope = fixture.Factory.Services.CreateScope();
+            var context = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = tenant.Id };
+            keyId = context.AddSeedKey("misconfigured", consumerId: tenant.Consumer).Id;
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
+            var bearer = new
+            {
+                apiKey = context.SeededRawKeys["misconfigured"],
+                sourceIp = "203.0.113.42",
+                requestedScope = "seed:read",
+                environment = "Sandbox",
+            };
+            request = () => bearer;
+        }
+
+        var start = fixture.Factory.Services.GetRequiredService<TimeProvider>().GetUtcNow().AddMinutes(-1);
+        using var gateway = ClientFor(fixture.Factory, TestTokenFactory.CreateKeyValidatorToken());
+        for (var i = 0; i < 50; i++)
+            (await VerdictAsync(gateway, request())).Should().Be("ENVIRONMENT_MISMATCH");
+
+        await AssertNotLockedAsync(keyId);
+        var samples = await fixture.Factory.Services.GetRequiredService<IUsageMetricsStore>()
+            .ReadSamplesAsync(keyId, start, start.AddMinutes(5)).ToListAsync();
+        samples.Should().BeEmpty();
     }
 
     [Fact]

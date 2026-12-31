@@ -2060,6 +2060,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
   "apiKey": "apk_550e8400e29b_prod_0123456789abcdef0123456789abcdef01234567_1a2b",
   "sourceIp": "203.0.113.42",
   "requestedScope": "orders:read",
+  "environment": "Production",
   "requestId": "gw-req-abc-123"
 }
 ```
@@ -2070,6 +2071,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | `signature` | Object | 二擇一 | 簽章請求的事實（`Signature` 金鑰，見下） |
 | `sourceIp` | String | 是 | 請求來源 IP（用於 IP 白名單檢查） |
 | `requestedScope` | String | 是 | 目標 Endpoint 需要的 Scope（如 `orders:read`） |
+| `environment` | String | 是 | 這個 Gateway 服務的環境：`Sandbox` 或 `Production`（區分大小寫），由 Gateway 自己的設定決定。與金鑰的環境不同時拒絕（ADR-058） |
 | `requestId` | String | 否 | Gateway 請求追蹤 ID |
 
 #### Response — 驗證成功 `200 OK`
@@ -2102,7 +2104,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 | `scopes` | Gateway 可執行細粒度 Endpoint 權限檢查 |
 | `rateLimitConfig` | Gateway 執行限流決策 |
 
-`sourceIp`、`requestedScope` 缺漏或空白、`apiKey` 與 `signature` 都沒給、或 `signature` 缺必要欄位時，回 `400`（§2.2 信封，`VALIDATION_ERROR:required_field_missing`），不走下面的 200 扁平回應。兩者都給回 `400` `VALIDATION_ERROR:credential_ambiguous`；`bodySha256` 不是 32 bytes 的 Base64 回 `400` `VALIDATION_ERROR:body_hash_invalid`。
+`sourceIp`、`requestedScope`、`environment` 缺漏或空白、`apiKey` 與 `signature` 都沒給、或 `signature` 缺必要欄位時，回 `400`（§2.2 信封，`VALIDATION_ERROR:required_field_missing`），不走下面的 200 扁平回應。兩者都給回 `400` `VALIDATION_ERROR:credential_ambiguous`；`bodySha256` 不是 32 bytes 的 Base64 回 `400` `VALIDATION_ERROR:body_hash_invalid`；`environment` 不是 `Sandbox`、`Production` 回 `400` `VALIDATION_ERROR:environment_invalid`。
 
 #### 簽章請求（ADR-037）
 
@@ -2113,7 +2115,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
     "contentType": "application/json", "contentDigest": "sha-256=:…:", "bodySha256": "<Base64>",
     "signatureInput": "sig1=(…)…", "signature": "sig1=:…:"
   },
-  "sourceIp": "203.0.113.42", "requestedScope": "orders:write"
+  "sourceIp": "203.0.113.42", "requestedScope": "orders:write", "environment": "Production"
 }
 ```
 
@@ -2133,7 +2135,7 @@ Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執
 
 簽章 profile：必簽 `@method`、`@authority`、`@path`、`@query`，有內容時加 `content-digest`、`content-type`（沒有內容時不強制，但列入簽章者仍須存在且正確）；不接受其他元件、重複元件或元件參數。參數必填 `created`、`nonce`（22–128 個 base64url 字元）、`keyid`（金鑰的 `keyId`）、`tag="apikeymgmt-v1"`；`expires`、`alg`（只能是 `ecdsa-p384-sha384`）可選；不接受其他參數。`@signature-params` 行由解析後的結構依 RFC 9421 §2.3 重新序列化，參數順序照送來的。簽章為 96 bytes 的 r‖s。`created` 可早於現在至多 300 秒、晚於現在至多 60 秒。帶本 tag 的簽章必須恰有一個。結構化欄位的重複鍵一律拒絕。
 
-驗證順序：解析 → keyid 找公鑰 → 驗簽 → 時間窗 → 內容摘要 → 寫入 nonce → 狀態與到期 → IP → scope。通過驗簽的請求不論結果只能送一次。成功回應的 `cacheable` 為 `false`，Gateway 不得快取；`Bearer` 為 `true`。
+驗證順序：解析 → keyid 找公鑰 → 驗簽 → 時間窗 → 內容摘要 → 寫入 nonce → 狀態與到期 → 環境 → IP → scope。通過驗簽的請求不論結果只能送一次。成功回應的 `cacheable` 為 `false`，Gateway 不得快取；`Bearer` 為 `true`。
 
 #### Response — 驗證失敗
 
@@ -2156,6 +2158,7 @@ HTTP 狀態仍是 `200`，本文只有 `valid`、`errorCode`、`httpStatusHint` 
 | KEY_INACTIVE | 401 | Layer 2: 狀態檢查 | 金鑰狀態非 Active 或 Rotating |
 | KEY_EXPIRED | 401 | Layer 2: 狀態檢查 | 金鑰已過期 |
 | KEY_REVOKED | 401 | Layer 2: 狀態檢查 | 金鑰已撤銷 |
+| ENVIRONMENT_MISMATCH | 403 | 環境檢查 | 金鑰的環境與請求的 `environment` 不同；在金鑰狀態與到期之後、IP 之前判定；不計入金鑰的失敗指標（Gateway 設錯時不會鎖定金鑰），照常記錄安全事件 |
 | IP_NOT_ALLOWED | 403 | Layer 3: IP 檢查 | 來源 IP 不在白名單 |
 | SCOPE_INSUFFICIENT | 403 | Layer 5: 權限檢查 | 金鑰 Scope 不涵蓋請求的 Endpoint |
 | SIGNATURE_INVALID | 401 | 簽章 | 驗簽通過前的任何失敗：格式、缺必簽元件、時間窗、未知 keyid、簽章不符（不細分） |

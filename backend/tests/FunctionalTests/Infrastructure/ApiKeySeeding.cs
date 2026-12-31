@@ -76,7 +76,8 @@ public static class ApiKeySeeding
         bool register = true,
         ApiKeyStatus status = ApiKeyStatus.Active,
         IReadOnlyList<string>? scopes = null,
-        bool withPolicy = true)
+        bool withPolicy = true,
+        string environment = "Production")
     {
         var db = ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
         var hasher = ctx.ServiceScope!.ServiceProvider.GetRequiredService<IApiKeyHasher>();
@@ -89,7 +90,7 @@ public static class ApiKeySeeding
             consumerId: consumerId,
             tenantId: ctx.CurrentTenantId,
             name: keyAlias,
-            environment: "Production",
+            environment: environment,
             scopes: scopes ?? ["seed:read"],
             expiresAt: expiresAt ?? DateTimeOffset.UtcNow.AddDays(30),
             policyId: policy.Id,

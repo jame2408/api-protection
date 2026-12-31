@@ -23,6 +23,7 @@ public class SignedRequestSteps(FunctionalTestContext ctx, SignatureState state)
     private readonly FunctionalTestContext _ctx = ctx;
     private readonly SignatureState _state = state;
     private GatewayReport? _sent;
+    private Guid _signedKeyId;
 
     /// <summary>What the gateway forwards; defaults match what the client signed.</summary>
     private sealed record GatewayReport(
@@ -36,6 +37,7 @@ public class SignedRequestSteps(FunctionalTestContext ctx, SignatureState state)
 
     private GatewayReport Sign(Guid keyId, TestSigner signer, long createdOffset = 0)
     {
+        _signedKeyId = keyId;
         var digest = TestSigner.ContentDigest(Content);
         var signed = signer.Sign(
             [
@@ -52,13 +54,17 @@ public class SignedRequestSteps(FunctionalTestContext ctx, SignatureState state)
     private GatewayReport SignAs(string alias, long createdOffset = 0)
         => Sign(_ctx.SeededKeys[alias], _state.SignerFor(alias), createdOffset);
 
-    private async Task SendAsync(GatewayReport report, string requestedScope = "orders:write")
+    // 沒指定 Gateway 環境時，視為與簽署的金鑰同一環境；不存在的 keyid 用 Production。
+    private async Task SendAsync(
+        GatewayReport report, string requestedScope = "orders:write", string? environment = null)
     {
+        environment ??= await Db.ApiKeys.AsNoTracking()
+            .Where(k => k.Id == _signedKeyId).Select(k => k.Environment).SingleOrDefaultAsync() ?? "Production";
         _ctx.AuthenticateAs(TestTokenFactory.CreateKeyValidatorToken());
         _sent = report;
         _ctx.Response = await _ctx.Client.PostAsJsonAsync(
             "/api/internal/v1/validate-key",
-            new { signature = report, sourceIp = "203.0.113.42", requestedScope });
+            new { signature = report, sourceIp = "203.0.113.42", requestedScope, environment });
         _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
     }
 
@@ -95,6 +101,10 @@ public class SignedRequestSteps(FunctionalTestContext ctx, SignatureState state)
 
     [When(@"Gateway 轉送 ""([^""]*)"" 簽署的請求")]
     public Task WhenForwarding(string alias) => SendAsync(SignAs(alias));
+
+    [When(@"(Sandbox|Production) 環境的 Gateway 轉送 ""([^""]*)"" 簽署的請求")]
+    public Task WhenForwardingFrom(string environment, string alias)
+        => SendAsync(SignAs(alias), environment: environment);
 
     [When(@"Gateway 轉送 ""([^""]*)"" 簽署的請求，requestedScope ""([^""]*)""")]
     public Task WhenForwardingForScope(string alias, string scope) => SendAsync(SignAs(alias), scope);

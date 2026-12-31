@@ -64,6 +64,7 @@ public sealed class GatewayTests : IAsyncLifetime
             "--Gateway:ServiceToken=service-token",
             $"--Gateway:PublicAuthority={PublicAuthority}",
             $"--Gateway:Upstream={_backendUrl}",
+            "--Gateway:Environment=Sandbox",
             "--Gateway:MaxBodyBytes=64",
             .. extra,
         ];
@@ -106,6 +107,7 @@ public sealed class GatewayTests : IAsyncLifetime
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var payload = _validations.Should().ContainSingle().Subject;
         payload.GetProperty("requestedScope").GetString().Should().Be("orders:write");
+        payload.GetProperty("environment").GetString().Should().Be("Sandbox");
         payload.GetProperty("sourceIp").GetString().Should().Be("127.0.0.1");
         var facts = payload.GetProperty("signature");
         facts.GetProperty("method").GetString().Should().Be("POST");
@@ -302,6 +304,19 @@ public sealed class GatewayTests : IAsyncLifetime
 
         response.StatusCode.Should().Be(HttpStatusCode.UnsupportedMediaType);
         _validations.Should().BeEmpty();
+    }
+
+    /// <summary>環境沒有預設值：猜錯只會讓漏設定的 Gateway 看起來正常。</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("production")]
+    [InlineData("Staging")]
+    public async Task WithoutAKnownEnvironment_TheGatewayDoesNotStart(string environment)
+    {
+        var start = () => RestartGatewayAsync(
+            [("GET", "/orders", "orders:read")], $"--Gateway:Environment={environment}");
+
+        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage("Gateway:Environment*");
     }
 
     /// <summary>對外主機名稱簽章，實際連到 Gateway 的監聽位址（模擬前面有 LB 改寫 Host 的部署）。</summary>

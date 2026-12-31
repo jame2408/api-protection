@@ -56,7 +56,7 @@ call() { # <method> <path> [body]；token 由 $token 決定
 validate() { # <raw key> [source ip]：回 true 或錯誤碼
     local token="$gateway_token" answer
     answer=$(call POST /api/internal/v1/validate-key \
-        "{\"apiKey\":\"$1\",\"sourceIp\":\"${2:-192.0.2.10}\",\"requestedScope\":\"orders:read\",\"requestId\":\"drill\"}")
+        "{\"apiKey\":\"$1\",\"sourceIp\":\"${2:-192.0.2.10}\",\"requestedScope\":\"orders:read\",\"environment\":\"Sandbox\",\"requestId\":\"drill\"}")
     if [[ "$(field valid <<<"$answer")" == true ]]; then echo true; else field errorCode <<<"$answer"; fi
 }
 new_key() { # <名稱>：設定 key_id 與 raw_key

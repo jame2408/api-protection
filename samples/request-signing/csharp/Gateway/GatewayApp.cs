@@ -29,6 +29,11 @@ public static class GatewayApp
                 "Gateway:ValidateKeyUrl, ServiceToken, PublicAuthority, Upstream and Routes are required.");
         }
 
+        if (options.Environment is not ("Sandbox" or "Production"))
+        {
+            throw new InvalidOperationException("Gateway:Environment must be Sandbox or Production.");
+        }
+
         var app = builder.Build();
         var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
         {
@@ -110,7 +115,8 @@ public static class GatewayApp
                 signatureInput,
                 signature),
             SourceIp(context),
-            route.Scope);
+            route.Scope,
+            options.Environment);
 
         var result = await ValidateAsync(http, options, validation, cancel);
         if (result is null)
@@ -299,7 +305,8 @@ public static class GatewayApp
         return context.Response.WriteAsJsonAsync(new { errorCode }, context.RequestAborted);
     }
 
-    private sealed record ValidateKeyRequest(SignatureFacts Signature, string SourceIp, string RequestedScope);
+    private sealed record ValidateKeyRequest(
+        SignatureFacts Signature, string SourceIp, string RequestedScope, string Environment);
 
     private sealed record SignatureFacts(
         string Method,

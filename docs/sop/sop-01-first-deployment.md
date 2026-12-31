@@ -327,7 +327,7 @@
       | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
     api /api/internal/v1/validate-key -s -w ' %{http_code}\n' \
       -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-      -d "{\"apiKey\":\"$CANARY_KEY\",\"sourceIp\":\"192.0.2.1\",\"requestedScope\":\"ops:canary\"}"
+      -d "{\"apiKey\":\"$CANARY_KEY\",\"sourceIp\":\"192.0.2.1\",\"requestedScope\":\"ops:canary\",\"environment\":\"Production\"}"
     ```
 
     成功：`"valid":true` 與 `200`。IdP 要求 scope 參數時在 token 請求加 `-d scope=<值>`。其他結果：
@@ -338,6 +338,7 @@
     | `403` | 這個 client 沒有 `KeyValidator` 角色 |
     | `200` 且 `errorCode` 為 `KEY_NOT_FOUND` | 金鑰貼錯，或 pepper 與建立金鑰時不同 |
     | `200` 且 `SIGNATURE_REQUIRED` | 步驟 17 第 3 項沒做 |
+    | `200` 且 `ENVIRONMENT_MISMATCH` | canary 金鑰建立時沒選 `Production`；依步驟 17 第 4 項重建 |
 
 19. **撤銷一把試用金鑰。** 依步驟 17 第 4 項再建一把名稱 `revoke-test` 的金鑰，點進詳情 →「撤銷」→ 原因填「部署驗證」→ 勾「我了解撤銷無法復原」→「確認撤銷」。把 `CANARY_KEY` 換成這把（重新執行 `read -rs CANARY_KEY`），再執行一次步驟 18 的 `api` 指令。成功：`"valid":false` 與 `KEY_REVOKED`。**不要撤銷 canary 金鑰**，還原演練要用它。
 

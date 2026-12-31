@@ -107,7 +107,7 @@ k get configmap apikeymgmt-api-ca -o jsonpath='{.data.ca\.crt}' >"$tmp/ca.crt" 2
 request() {
     printf 'header = "Authorization: Bearer %s"\n' "$token"
     printf 'header = "Content-Type: application/json"\n'
-    printf 'data = "{\\"apiKey\\":\\"%s\\",\\"sourceIp\\":\\"192.0.2.1\\",\\"requestedScope\\":\\"ops:canary\\"}"\n' "$canary"
+    printf 'data = "{\\"apiKey\\":\\"%s\\",\\"sourceIp\\":\\"192.0.2.1\\",\\"requestedScope\\":\\"ops:canary\\",\\"environment\\":\\"Production\\"}"\n' "$canary"
     [ ! -s "$tmp/ca.crt" ] \
         || printf 'cacert = "%s"\nconnect-to = "apikeymgmt-api:8080:127.0.0.1:%s"\n' "$tmp/ca.crt" "$port"
 }

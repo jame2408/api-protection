@@ -204,7 +204,7 @@ public class TelemetryPipelineTests(MessagingFixture fixture)
     {
         var response = await client.PostAsJsonAsync(
             "/api/internal/v1/validate-key",
-            new { apiKey, sourceIp = "10.0.0.7", requestedScope = scope });
+            new { apiKey, sourceIp = "10.0.0.7", requestedScope = scope, environment = "Production" });
         response.EnsureSuccessStatusCode();
     }
 }

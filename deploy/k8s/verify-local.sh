@@ -195,12 +195,12 @@ api() {
         -H "Authorization: Bearer $3" -H 'Content-Type: application/json' ${4:+-d "$4"}
 }
 
-# create_key <name> <有效秒數> [scope]：回應 JSON
+# create_key <name> <有效秒數> [scope] [環境]：回應 JSON
 create_key() {
     local expires
     expires=$(python3 -I -c 'import datetime,sys; print((datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(seconds=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$2")
     api POST "/api/v1/tenants/$TENANT/consumers/$CONSUMER/keys" "$(mint PlatformAdmin)" \
-        "{\"name\":\"$1\",\"environment\":\"Sandbox\",\"scopes\":[\"${3:-orders:read}\"],\"expiresAt\":\"$expires\"}"
+        "{\"name\":\"$1\",\"environment\":\"${4:-Sandbox}\",\"scopes\":[\"${3:-orders:read}\"],\"expiresAt\":\"$expires\"}"
 }
 
 seed() {
@@ -213,7 +213,7 @@ seed() {
     printf 'TENANT=%s\nCONSUMER=%s\n' "$TENANT" "$CONSUMER" > "$WORKDIR/state.env"
 
     mint KeyValidator | kc exec -i k-client -- sh -c 'cat > /tmp/token'
-    printf '{"apiKey":"%s","sourceIp":"203.0.113.42","requestedScope":"orders:read"}' "$raw" \
+    printf '{"apiKey":"%s","sourceIp":"203.0.113.42","requestedScope":"orders:read","environment":"Sandbox"}' "$raw" \
         | kc exec -i k-client -- sh -c 'cat > /tmp/body'
     kc exec -i k-client -- sh -c 'cat > /tmp/load-validate.sh' < "$OVERLAY/load-validate.sh"
     expect_valid
@@ -565,13 +565,13 @@ api_pod_ids() {
     kc get pods -l "$API_PODS" -o jsonpath='{.items[*].metadata.uid}/{.items[*].status.containerStatuses[0].restartCount}'
 }
 
-# new_canary <名稱>：建一把 ops:canary 金鑰，印出回應 JSON。
-new_canary() { create_key "$1" 86400 ops:canary; }
+# new_canary <名稱>：建一把 ops:canary 金鑰，印出回應 JSON。與 SOP-01 一樣是 Production：rotate-pepper.sh 以該環境驗證。
+new_canary() { create_key "$1" 86400 ops:canary Production; }
 
-# validate_raw <金鑰> <scope>：回 valid 或錯誤回應
+# validate_raw <金鑰> <scope> <環境>：回 valid 或錯誤回應
 validate_raw() {
     local reply
-    reply=$(printf '{"apiKey":"%s","sourceIp":"192.0.2.1","requestedScope":"%s"}' "$1" "$2" \
+    reply=$(printf '{"apiKey":"%s","sourceIp":"192.0.2.1","requestedScope":"%s","environment":"%s"}' "$1" "$2" "$3" \
         | kc exec -i k-client -- sh -c 'curl -sS -m 5 '"$CA_OPTS"' -X POST '"$API_URL"'/api/internal/v1/validate-key \
             -H "Authorization: Bearer $(cat /tmp/token)" -H "Content-Type: application/json" -d @-')
     [[ "$reply" == *'"valid":true'* ]] && echo valid || echo "$reply"
@@ -637,9 +637,9 @@ rotate_successfully() {
     [[ "$output" == *完成。* ]] || die "沒有印出完成"
     wait_rollouts
     wait_old_pods
-    [[ "$(validate_raw "$3" ops:canary)" == valid ]] || die "更換後舊金鑰不能用"
+    [[ "$(validate_raw "$3" ops:canary Production)" == valid ]] || die "更換後舊金鑰不能用"
     raw=$(create_key "after-rotate-$(date +%s)" 86400 | json rawKey)
-    [[ "$(validate_raw "$raw" orders:read)" == valid ]] || die "新金鑰不能用"
+    [[ "$(validate_raw "$raw" orders:read Sandbox)" == valid ]] || die "新金鑰不能用"
     usage=$(pepper_usage)
     echo "pepper-usage: $usage"
     [[ "$usage" == *'"previousPepperConfigured":true'* && "$usage" == *"\"keysNotOnCurrentPepper\":${old_keys},"* ]] \
@@ -654,7 +654,7 @@ check_rotate_pepper() {
     local new_pepper canary revoked revoked_id load_pid
     new_pepper=$(openssl rand -base64 32)
     canary=$(new_canary "canary-$(date +%s)" | json rawKey)
-    [[ "$(validate_raw "$canary" ops:canary)" == valid ]] || die "canary 金鑰不能用"
+    [[ "$(validate_raw "$canary" ops:canary Production)" == valid ]] || die "canary 金鑰不能用"
 
     expect_abort "舊指紋給錯" "的指紋和你給的不同" "$new_pepper" "$new_pepper-x" "$new_pepper" "$canary"
     expect_abort "新指紋給錯" "新的 pepper 的指紋和你給的不同" "$PEPPER" "$PEPPER-x" "$new_pepper" "$canary"
@@ -699,7 +699,7 @@ check_rotate_pepper_tls() {
     local new_pepper canary
     new_pepper=$(openssl rand -base64 32)
     canary=$(new_canary "canary-tls-$(date +%s)" | json rawKey)
-    [[ "$(validate_raw "$canary" ops:canary)" == valid ]] || die "canary 金鑰不能用"
+    [[ "$(validate_raw "$canary" ops:canary Production)" == valid ]] || die "canary 金鑰不能用"
     rotate_successfully "$PEPPER" "$new_pepper" "$canary"
     assert_no_secret_in_argv
 }

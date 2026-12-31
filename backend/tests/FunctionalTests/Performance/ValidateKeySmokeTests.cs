@@ -70,7 +70,7 @@ public class ValidateKeySmokeTests(ITestOutputHelper output)
             client.DefaultRequestHeaders.Authorization =
                 new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateKeyValidatorToken());
 
-            ValidateKeyEndpoint.Request Bearer(string key, string scope) => new(key, "203.0.113.10", scope, null);
+            ValidateKeyEndpoint.Request Bearer(string key, string scope) => new(key, "203.0.113.10", scope, "Production", null);
             var paths = new (string Name, Func<int, ValidateKeyEndpoint.Request> Request, string? ErrorCode)[]
             {
                 ("success", i => Bearer(rawKeys[i % rawKeys.Count], "seed:read"), null),
@@ -163,7 +163,7 @@ public class ValidateKeySmokeTests(ITestOutputHelper output)
             [("@method", "GET"), ("@authority", "api.example.com"), ("@path", "/orders"), ("@query", "?")],
             TestSigner.Parameters(keyId, now, TestSigner.NewNonce()));
         return new(
-            null, "203.0.113.10", "seed:read", null,
+            null, "203.0.113.10", "seed:read", "Production", null,
             new ValidateKeyEndpoint.SignatureRequest(
                 "GET", "api.example.com", "/orders", null, null, null,
                 Convert.ToBase64String(SHA256.HashData([])), signed.SignatureInput, signed.Signature));

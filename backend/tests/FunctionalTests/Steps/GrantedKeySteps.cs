@@ -125,9 +125,12 @@ public class GrantedKeySteps(FunctionalTestContext ctx)
     public async Task ThenValidationIsRefused(string keyAlias)
     {
         _ctx.AuthenticateAs(TestTokenFactory.CreateKeyValidatorToken());
+        var environment = await Db.ApiKeys.AsNoTracking()
+            .Where(k => k.Id == _ctx.SeededKeys[keyAlias]).Select(k => k.Environment).SingleAsync();
         var response = await _ctx.Client.PostAsJsonAsync(
             ValidateKeyEndpoint.Route,
-            new ValidateKeyEndpoint.Request(_ctx.SeededRawKeys[keyAlias], "203.0.113.5", "payments:read", null));
+            new ValidateKeyEndpoint.Request(
+                _ctx.SeededRawKeys[keyAlias], "203.0.113.5", "payments:read", environment, null));
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 
         body.RootElement.GetProperty("errorCode").GetString().Should().Be("KEY_REVOKED");

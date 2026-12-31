@@ -275,7 +275,7 @@ public sealed class OidcAuthenticationTests(MessagingFixture fixture) : IAsyncLi
 
         return await client.PostAsJsonAsync(
             "/api/internal/v1/validate-key",
-            new { apiKey = "NOTAREALKEY", sourceIp = "203.0.113.1", requestedScope = "orders:read" });
+            new { apiKey = "NOTAREALKEY", sourceIp = "203.0.113.1", requestedScope = "orders:read", environment = "Production" });
     }
 
     [Fact]

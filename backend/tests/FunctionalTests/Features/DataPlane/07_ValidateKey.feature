@@ -68,6 +68,19 @@ Feature: 金鑰驗證（Data Plane）
     When  Gateway 以格式合法但雜湊不匹配的金鑰、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
     Then  驗證失敗，errorCode 為 "KEY_NOT_FOUND"，httpStatusHint 為 401
 
+  # --- 環境檢查 ---
+
+  Scenario Outline: 金鑰與 Gateway 的環境不同 — 拒絕驗證
+    Given <金鑰環境> 金鑰 "key-A" 狀態為 Active
+    And   "key-A" 的 scopes 為 ["orders:read"]
+    When  <Gateway 環境> 環境的 Gateway 以 "key-A" 的完整金鑰、來源 IP "203.0.113.42"、requestedScope "orders:read" 呼叫驗證
+    Then  驗證失敗，errorCode 為 "ENVIRONMENT_MISMATCH"，httpStatusHint 為 403
+
+    Examples:
+      | 金鑰環境   | Gateway 環境 |
+      | Sandbox    | Production   |
+      | Production | Sandbox      |
+
   # --- Layer 5: 權限檢查 ---
 
   Scenario: Scope 不涵蓋請求的 Endpoint — 拒絕驗證

@@ -138,7 +138,7 @@ bash scripts/dev-jwt.sh SecurityAdmin
 | 建立租戶 `{"name"}` | `POST /api/v1/admin/tenants` | PlatformAdmin |
 | 註冊 consumer `{"name"}` | `POST /api/v1/tenants/{tenantId}/consumers` | TenantAdmin |
 | 建立金鑰 `{"name","environment","scopes","expiresAt"}` | `POST /api/v1/tenants/{tenantId}/consumers/{consumerId}/keys` | TenantAdmin |
-| 驗證 `{"apiKey","sourceIp","requestedScope"}` | `POST /api/internal/v1/validate-key` | KeyValidator |
+| 驗證 `{"apiKey","sourceIp","requestedScope","environment"}` | `POST /api/internal/v1/validate-key` | KeyValidator |
 | 撤銷 `{"reason"}` | `POST /api/v1/tenants/{tenantId}/keys/{keyId}/revoke` | TenantAdmin |
 | 查稽核紀錄 | `GET /api/v1/tenants/{tenantId}/audit-logs` | TenantAdmin |
 

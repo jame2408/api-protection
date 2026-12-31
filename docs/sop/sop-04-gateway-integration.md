@@ -17,6 +17,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 - [ ] 這個 client 只指派 `KeyValidator` 一個角色。
 - [ ] Gateway 跑在同一個 Kubernetes 叢集。驗證端點不經 Ingress 對外。
 - [ ] Gateway 能取得使用方的真實來源 IP。
+- [ ] 確定這個 Gateway 服務哪個環境：`Sandbox` 或 `Production`。寫成 Gateway 的部署設定，沒設定就不啟動，不給預設值。一個 Gateway 只服務一個環境。
 - [ ] Gateway 對外只收 HTTPS，版本與套件依[傳輸加密](../operations.md#傳輸加密)；**http 直接拒絕，不轉址**。
 - [ ] Gateway 到 API 的連線會加密，因為**使用方的完整金鑰會經過這一段**。向平台維運確認是哪一種：API 內建 HTTPS（取得 `ca.crt`），或 service mesh（Gateway 也要加入）。
 - [ ] 要接收撤銷通知（要做快取時必備）：平台維運已同意建立 RabbitMQ 帳號。
@@ -63,7 +64,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
    curl -sS --cacert <ca.crt 路徑> -X POST <API 位址>/api/internal/v1/validate-key \
      -H "Authorization: Bearer <access_token>" \
      -H 'Content-Type: application/json' \
-     --data '{"apiKey":"<使用方的金鑰>","sourceIp":"<使用方 IP>","requestedScope":"<這個路徑需要的 scope>","requestId":"<追蹤編號>"}'
+     --data '{"apiKey":"<使用方的金鑰>","sourceIp":"<使用方 IP>","requestedScope":"<這個路徑需要的 scope>","environment":"<Sandbox 或 Production>","requestId":"<追蹤編號>"}'
    ```
 
    | 欄位 | 必填 | 規則 |
@@ -71,6 +72,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
    | `apiKey` | 與 `signature` 二擇一 | 原樣傳入 |
    | `sourceIp` | 是 | 單一 IP，不帶埠號。不可直接轉送整串 `X-Forwarded-For`；只採用自己信任的前端代理給的值 |
    | `requestedScope` | 是 | 由 Gateway 的路由設定決定，不可取自使用方的輸入 |
+   | `environment` | 是 | `Sandbox` 或 `Production`（區分大小寫），取自 Gateway 自己的部署設定，不可取自使用方的輸入 |
    | `requestId` | 否 | Gateway 的追蹤編號 |
 
    成功：HTTP 200，例如：
@@ -104,6 +106,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
    | `KEY_FORMAT_INVALID`、`KEY_NOT_FOUND` | 401 | 金鑰不正確 |
    | `KEY_INACTIVE` | 401 | 金鑰已暫停或鎖定 |
    | `KEY_EXPIRED`、`KEY_REVOKED` | 401 | 金鑰已到期或已撤銷 |
+   | `ENVIRONMENT_MISMATCH` | 403 | 金鑰的環境與 Gateway 的環境不同 |
    | `IP_NOT_ALLOWED` | 403 | 來源 IP 不在白名單 |
    | `SCOPE_INSUFFICIENT` | 403 | 金鑰沒有這個 scope |
    | `TENANT_SUSPENDED` | 403 | 租戶已暫停 |
@@ -120,7 +123,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
    {"signature":{"method":"POST","authority":"<對外主機名稱>","path":"/orders","query":"?a=1",
      "contentType":"application/json","contentDigest":"sha-256=:…:","bodySha256":"<Base64>",
      "signatureInput":"<Signature-Input 原值>","signature":"<Signature 原值>"},
-    "sourceIp":"<使用方 IP>","requestedScope":"<scope>"}
+    "sourceIp":"<使用方 IP>","requestedScope":"<scope>","environment":"<Sandbox 或 Production>"}
    ```
 
    逐項做到：
@@ -151,7 +154,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 10. **決定要不要快取。** 不快取：跳到「驗收」。要快取時，以下條件全部成立才能做：
 
     - 只快取 `valid: true` 且 `cacheable: true` 的結果。
-    - 快取的索引同時包含金鑰的雜湊（不存金鑰原文）、`sourceIp`、`requestedScope`。
+    - 快取的索引同時包含金鑰的雜湊（不存金鑰原文）、`sourceIp`、`requestedScope`、`environment`。
     - 快取時間上限由 Gateway 團隊提出、資安負責人核可。沒有核可值之前不快取。驗證回應不含到期時間，也沒有「金鑰到期」的必清事件，所以**到期的金鑰最長還能用一個快取時間**。
     - 步驟 11 至 13 完成。
 
@@ -190,11 +193,12 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 
 ## 驗收
 
-向平台維運要一個測試租戶和兩把測試金鑰（一般一把、限定 IP 白名單一把；建立方式見 [SOP-13](sop-13-api-consumer-onboarding.md)）。全部在上線前的環境做。
+向平台維運要一個測試租戶和三把測試金鑰（一般一把、限定 IP 白名單一把，環境都選 Gateway 服務的那一個；另一個環境的一把。建立方式見 [SOP-13](sop-13-api-consumer-onboarding.md)）。全部在上線前的環境做。
 
 - [ ] 正確金鑰、正確 scope：後端收到請求。
 - [ ] 亂打的金鑰回 401；沒有該 scope 回 403；白名單外的 IP 回 403。後端都沒收到。
 - [ ] 不帶金鑰回 401，後端沒收到。
+- [ ] 用另一個環境的金鑰呼叫：回 403，後端沒收到。回 200 代表 Gateway 的環境設反了。
 - [ ] 擋掉 Gateway 到 API 的網路（或把驗證端點位址改成錯的）：回 503，後端沒收到。
 - [ ] 使用錯誤的 client secret：回 503，不是 401，有告警。
 - [ ] （內建 HTTPS）把 Gateway 信任的 CA 暫時換成別的：回 503，後端沒收到。這證明它真的有檢查憑證。
@@ -213,6 +217,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 - 大量 503：先看平台是否有 `apikeymgmt.validation.shed` 增加（超載，找平台維運加副本），再看網路與權杖。
 - 突然全部 503，Gateway 日誌是憑證錯誤：API 的憑證過期，或剛換了 CA。找平台維運。
 - 大量 `KEY_NOT_FOUND`：通知資安，可能有人在猜金鑰，也可能環境接錯。原本正常的金鑰同時全部變成這樣時，先問平台維運是不是剛換過 pepper。
+- 大量 `ENVIRONMENT_MISMATCH`：Gateway 的環境設定錯了（例如把 `Sandbox` 的設定部署到正式環境），改正後重新部署。這類拒絕不會鎖定金鑰。只有個別使用方發生時，是他拿錯環境的金鑰。
 - 大量 `KEY_FORMAT_INVALID`：多半是帶了加長格式之前發出的舊金鑰，請使用方重新建立。
 - 懷疑 Gateway 的權杖或 client secret 外洩：照 [SOP-09](sop-09-credential-leak.md)。
 - 找誰：IdP 管理員（權杖）、平台維運（API、網路、RabbitMQ）、資安（快取時間、外洩）。
@@ -224,6 +229,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 | 日期 | |
 | 執行人 | |
 | Gateway 版本 | |
+| Gateway 的環境（`Sandbox`／`Production`） | |
 | 呼叫逾時（秒） | |
 | 到 API 的加密方式；換 CA 檔後是否要重啟 | |
 | 是否快取、快取秒數、核可人 | |

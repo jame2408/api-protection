@@ -30,7 +30,7 @@ export function smoke() {
 
   const validate = (name, body, content) =>
     call(name, 'POST', '/api/internal/v1/validate-key', machineHeaders(), body, content);
-  const bearer = (apiKey, scope) => ({ apiKey, sourceIp: '203.0.113.10', requestedScope: scope });
+  const bearer = (apiKey, scope) => ({ apiKey, sourceIp: '203.0.113.10', requestedScope: scope, environment: 'Production' });
   validate('validate-bearer', bearer(bearerKeys[0], 'orders:read'), has('valid', true));
   validate('validate-signature', JSON.parse(nextSigned()), has('valid', true));
   const [code, invalid] = invalidKeys[0].split('\t');

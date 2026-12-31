@@ -82,3 +82,7 @@ Feature: 驗證簽章請求
     And   Detection Engine 評估規則
     Then  不建立 SecurityAlert，不執行任何 action
     And   Gateway 轉送 "key-S" 簽署的請求仍通過驗證
+
+  Scenario: 簽章金鑰與 Gateway 的環境不同 — 拒絕
+    When  Sandbox 環境的 Gateway 轉送 "key-S" 簽署的請求
+    Then  驗證失敗，errorCode 為 "ENVIRONMENT_MISMATCH"，httpStatusHint 為 403

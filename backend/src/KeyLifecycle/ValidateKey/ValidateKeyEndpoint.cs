@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Signatures;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
@@ -18,7 +19,8 @@ public static class ValidateKeyEndpoint
     public const string Route = "/api/internal/v1/validate-key";
 
     public record Request(
-        string? ApiKey, string SourceIp, string RequestedScope, string? RequestId, SignatureRequest? Signature = null);
+        string? ApiKey, string SourceIp, string RequestedScope, string Environment, string? RequestId,
+        SignatureRequest? Signature = null);
 
     /// <summary>What the gateway observed of the signed request (api-spec.md §4.1).</summary>
     public record SignatureRequest(
@@ -72,10 +74,14 @@ public static class ValidateKeyEndpoint
         var hasKey = !string.IsNullOrWhiteSpace(request.ApiKey);
         if (string.IsNullOrWhiteSpace(request.SourceIp)
             || string.IsNullOrWhiteSpace(request.RequestedScope)
+            || string.IsNullOrWhiteSpace(request.Environment)
             || (!hasKey && request.Signature is null))
         {
             return Missing();
         }
+
+        if (!ApiKeyEnvironments.IsKnown(request.Environment))
+            return FailureProvider.CreateFailure(ValidateKeyRequestFailureCodes.ValidationErrorEnvironmentInvalid);
 
         SignedRequestFacts? facts = null;
         if (request.Signature is { } signature)
@@ -104,7 +110,8 @@ public static class ValidateKeyEndpoint
         }
 
         return new ValidateKeyCommand(
-            hasKey ? request.ApiKey : null, request.SourceIp, request.RequestedScope, request.RequestId, facts);
+            hasKey ? request.ApiKey : null, request.SourceIp, request.RequestedScope, request.Environment,
+            request.RequestId, facts);
     }
 
     private static Failure Missing()

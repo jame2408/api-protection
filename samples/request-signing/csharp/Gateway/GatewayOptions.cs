@@ -13,6 +13,9 @@ public sealed class GatewayOptions
 
     public string Upstream { get; set; } = "";
 
+    /// <summary>這個 Gateway 服務的環境：Sandbox 或 Production（區分大小寫）。沒有預設值，不取自使用方的請求。</summary>
+    public string Environment { get; set; } = "";
+
     public int MaxBodyBytes { get; set; } = 1024 * 1024;
 
     /// <summary>上游路由不分大小寫（ASP.NET Core、IIS 預設如此）時保持 true；只有確定區分大小寫才關閉。</summary>
