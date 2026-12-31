@@ -311,28 +311,14 @@ docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt \
 
 ### 還原
 
-> **還原會讓時間倒退**：備份之後才撤銷或暫停的金鑰會重新可用，之後才建立的金鑰則不存在。第 6 步沒做完之前，不要讓流量進來。
+> **還原會讓時間倒退**：備份之後才撤銷或暫停的金鑰會重新可用，之後才建立的金鑰則不存在。補做完成前，不要讓流量進來。
 
-1. 停止 API：`kubectl scale deployment/apikeymgmt-api --replicas=0`。Gateway 驗證不到時必須拒絕請求。
-2. 舊資料庫還讀得到就先保留，**不要刪除或覆蓋**。
-3. 建立新的空資料庫與兩個帳號（「資料庫帳號」），執行期帳號的名稱要與原本相同。執行上面的 `docker run`，改成
-   `-e APP_ROLE=<執行期帳號>` 與 `sh /backup/restore.sh /out/<檔案>`。它會拒絕不是空的資料庫與損壞的檔案，並檢查稽核的防竄改
-   與帳號權限。記下它印出的 `data ends at`。
-4. 找出這個時間之後的管理操作：
-   - 舊資料庫還讀得到：對它執行 `psql -X -v since='<data ends at>' --csv -f deploy/backup/changes-since.sql`。
-   - 讀不到：查定期匯出到外部的稽核檔、安全告警的通知紀錄與工單。都沒有時，向各租戶確認，或把無法確認的租戶先暫停。
-5. 啟動 API 之前先看時間：備份之後才登出或被強制登出的權杖，在到期前會重新可用。從第 1 步停止 API 起，已滿「權杖效期＋5 分鐘」就沒有
-   這個問題。效期看 IdP 的實際設定；用對稱金鑰簽發的，取簽發過的最長效期。未滿時由資安負責人決定並記錄：
-   - 先啟動 API 讓金鑰驗證早點恢復，但 Ingress 在時間滿之前只允許補做人員的來源 IP（建議）。不要改用 port-forward 開管理
-     介面：網址與 `NUXT_APP_ORIGIN` 不同，IdP 登入會失敗；
-   - 等到滿再啟動；
-   - 直接啟動並接受這段風險。
-6. 更新連線字串並啟動 API，但**先不要讓 Gateway 連進來**（例如暫時移除它的 `apikeymgmt/api-client` label）：
-   - 用 canary 金鑰呼叫 validate-key。回 `KEY_NOT_FOUND` 代表 pepper 不是備份當時的那一個，先解決再繼續（[SOP-06](sop/sop-06-backup-restore-drill.md) B 段步驟 7）。
-   - 補做清單中標示「1 開放流量前必須補做」的操作，包括強制登出（`USER_SIGNED_OUT`）。當時由系統鎖定的金鑰無法手動鎖定，改為暫停。
-   - 清除 Gateway 的驗證結果快取。
-7. 讓 Gateway 連回來，再處理標示 2 與 3 的項目：重做設定變更，並通知使用方重新申請遺失的金鑰。
-8. 立刻做一次新的備份。
+步驟見 [SOP-06 B 段](sop/sop-06-backup-restore-drill.md#b-還原)。背景：
+
+- 還原腳本 `deploy/backup/restore.sh` 只接受空的資料庫與完整的備份檔，並檢查稽核的防竄改與帳號權限。
+- 備份之後的管理操作用 `deploy/backup/changes-since.sql` 從舊資料庫列出；讀不到舊資料庫時只能靠外部匯出的稽核檔、通知紀錄與工單。
+- 備份之後的登出與強制登出紀錄會遺失，對應的權杖在到期前會重新可用。
+- canary 金鑰驗證回 `KEY_NOT_FOUND`，代表 pepper 不是備份當時的那一個。
 
 ### 演練
 
@@ -404,7 +390,7 @@ bash deploy/backup/drill.sh
   反而是本人。
 - 拿著已登出權杖的人不能用它消耗本人的操作額度：每個 API 副本第一次拒絕那個權杖之後，後續請求改扣**對方來源位址**的額度，不影響本人重新登入。
   來源位址要正確，須先設定「可信代理與反向代理」。安全事件「登入權杖遭拒」看得到來源，可以在 Ingress 封鎖。
-- 還原舊備份會失去備份之後的登出紀錄，處理方式見「還原」第 5 步。
+- 還原舊備份會失去備份之後的登出紀錄，處理方式見 [SOP-06 B 段](sop/sop-06-backup-restore-drill.md#b-還原)步驟 6。
 
 ## 傳輸加密
 
@@ -445,7 +431,7 @@ nmap --script ssl-enum-ciphers -p 443 <網域>
 
 ### 憑證鏈的 CA 金鑰
 
-Chrome、Edge 自 2027-03-15 起不信任使用 P-256 金鑰的 CA。對每個對外網域列出憑證鏈的公鑰：
+對外憑證鏈的 CA 金鑰不使用 P-256（原因見[規範對照](standards/README.md#7-p-256-仍獲-fips-核可owasp-與瀏覽器已停止建議)）。對每個對外網域列出憑證鏈的公鑰：
 
 ```bash
 openssl s_client -connect <網域>:443 -servername <網域> </dev/null 2>/dev/null | grep -E '^ *([0-9]+ s:|i:|a:)'
@@ -540,17 +526,17 @@ api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
 管理介面「平台設定」頁（`/settings`），或 `PUT /api/v1/admin/settings`。只有 PlatformAdmin 能改，SecurityAdmin 可讀。
 變更立即生效，每次都進稽核：在「稽核」頁把紀錄範圍切到「平台」查看。以 API 修改時要送出全部欄位。
 
-| 設定（畫面名稱） | 預設 | 說明 |
+| 設定（畫面名稱與 API 欄位） | 預設 | 說明 |
 |:-----|:-----|:-----|
-| 輪替寬限期上限 | 7 天 | 輪替後舊金鑰最長還能用多久（1–365）。只影響之後的輪替 |
-| 暫停租戶即停用金鑰 | 開啟 | 關閉後，暫停的租戶不能建立金鑰，但既有金鑰照常可用 |
-| 安全事件保留天數 | 185 天 | 7–365，到期每日刪除。已結案的告警與警報、過期的稽核匯出申請也依這個天數。設得比 185 短，就不滿六個月 |
-| 稽核紀錄保留天數 | 1095 天（3 年） | 365–3650，到期**永久刪除**，見「稽核保存期限」 |
-| 管理 API 限速（三項） | 300／30／60 | 見「管理 API 限速」 |
-| Production／Sandbox 金鑰最長效期 | 各 365 天 | 新建金鑰最長能用多久（1–365），依環境分開設。只影響之後建立的金鑰；輪替沿用原到期日，不受影響 |
-| 到期前幾天通知 | 30 天 | 0–90，0 關閉。剩 7 天時再通知一次。已經輪替、有新金鑰的不通知 |
-| 閒置幾天通知 | 90 天 | 7–365，0 關閉，同時也不會自動暫停。從未用過的從建立時間起算 |
-| 通知後仍未使用就自動暫停 | 關閉 | 見「金鑰通知與自動暫停」 |
+| 輪替寬限期上限（`maxGracePeriodDays`） | 7 天 | 輪替後舊金鑰最長還能用多久（1–365）。只影響之後的輪替 |
+| 暫停租戶即停用金鑰（`suspendedTenantBlocksKeys`） | 開啟 | 關閉後，暫停的租戶不能建立金鑰，但既有金鑰照常可用 |
+| 安全事件保留天數（`securityEventRetentionDays`） | 185 天 | 7–365，到期每日刪除。已結案的告警與警報、過期的稽核匯出申請也依這個天數。設得比 185 短，就不滿六個月 |
+| 稽核紀錄保留天數（`auditRetentionDays`） | 1095 天（3 年） | 365–3650，到期**永久刪除**，見「稽核保存期限」 |
+| 管理 API 限速（三項，`…PerMinute`） | 300／30／60 | 見「管理 API 限速」 |
+| Production／Sandbox 金鑰最長效期（`maxKeyValidityDaysProduction`、`maxKeyValidityDaysSandbox`） | 各 365 天 | 新建金鑰最長能用多久（1–365），依環境分開設。只影響之後建立的金鑰；輪替沿用原到期日，不受影響 |
+| 到期前幾天通知（`keyExpiryNoticeDays`） | 30 天 | 0–90，0 關閉。剩 7 天時再通知一次。已經輪替、有新金鑰的不通知 |
+| 閒置幾天通知（`unusedKeyNoticeDays`） | 90 天 | 7–365，0 關閉，同時也不會自動暫停。從未用過的從建立時間起算 |
+| 通知後仍未使用就自動暫停（`suspendUnusedKeys`） | 關閉 | 見「金鑰通知與自動暫停」 |
 
 租戶管理員與 API 消費者看不到這一頁，但能從 `GET /api/v1/key-policy` 查到金鑰最長效期，建立金鑰的畫面也會顯示。
 
@@ -929,13 +915,7 @@ docker compose --profile oidc down -v
 
 ## 系統帳號（ADR-041）
 
-程式呼叫內部端點時，依用途使用不同的角色，每個角色只能呼叫一個端點：
-
-| 角色 | 能呼叫的端點 | 給誰 |
-|:-----|:-------------|:-----|
-| `KeyValidator` | `POST /api/internal/v1/validate-key` | Gateway |
-| `LeakReporter` | `POST /internal/security/leaked-keys` | 洩漏掃描工具 |
-| `KeyLocker` | `POST /internal/keys/{keyId}/lock` | 外部偵測系統。內建的偵測規則在 API 內執行，不需要它 |
+程式呼叫內部端點時，依用途使用不同的角色（`KeyValidator`、`LeakReporter`、`KeyLocker`），每個角色只能呼叫一個端點。角色與端點的對照見 [API 規格 §2.1](design/api-spec.md#21-認證與授權)。
 
 - 接 IdP 時，一個權杖只能有一個本系統認得的角色，同時有兩個就回 401。所以切換時**不要在舊 client 上加新角色**，要另建
   client。對稱金鑰模式不做這項檢查，由簽發權杖的人負責。
@@ -947,7 +927,7 @@ docker compose --profile oidc down -v
 
 ## Scope 登錄
 
-`ScopeRegistry:Scopes`（字串陣列，環境變數 `ScopeRegistry__Scopes__0`、`__1`…）列出可指派給金鑰的 scope，依 PRD R-GOV-03。服務啟動時在接請求前寫入尚未存在的項目，多個實例同時啟動不會衝突。
+`ScopeRegistry:Scopes`（字串陣列，環境變數 `ScopeRegistry__Scopes__0`、`__1`…）列出可指派給金鑰的 scope，依 [PRD](design/prd.md) R-GOV-03。服務啟動時在接請求前寫入尚未存在的項目，多個實例同時啟動不會衝突。
 
 - 每項去空白後須為 1 至 200 字元，否則拒絕啟動，訊息指出索引。寫成單一字串（漏寫索引）同樣拒絕啟動。
 - 有設定項目時，資料庫須可連線且已套用 migration，否則啟動失敗。
@@ -966,7 +946,7 @@ docker compose --profile oidc down -v
 - `SignatureValidation:AllowedAuthorities`（字串陣列，每項是主機名稱，非 443 才帶埠號）：有值時只接受清單內的 `authority`。非開發環境沒有設定時啟動記一筆 Warning；格式錯誤（漏寫索引、帶 `https://` 或路徑、萬用字元、一項寫多個）拒絕啟動。它是整個部署共用的全域清單，只能擋掉清單外的主機名稱，分不出清單內的哪一個服務在呼叫，因此擋不住簽章在清單內服務之間轉送。真正的防線是每個 Gateway 送固定的對外主機名稱（由自己的設定決定），不取使用方送來的 `Host`。
 - 時鐘：`created` 容許落後 300 秒、超前 60 秒；API 與 Gateway 主機需 NTP 校時。
 - nonce 存在 `SignatureNonces`，背景工作每分鐘刪除已不可能再被接受的列。`BackgroundJobs:Enabled=false` 的實例不清理；整個部署至少要有一個實例啟用。
-- 開啟某 scope 的簽章要求後，驗證端立即生效；Gateway 快取中的 `Bearer` 驗證結果到失效事件或快取到期才消失（ADR-029 §4）。Gateway 應訂閱領域事件（RabbitMQ 上的 `DomainEventEnvelope`），與撤銷、鎖定等主動失效事件（docs/design/context-integration-spec.md §4.7）一起處理：`eventType` 為 `ScopeSignatureRequirementChanged` 且 `payload.required` 為 `true` 時，清除快取回應 `scopes` 含 `payload.scope` 的所有 `Bearer` 結果。另外，`TenantSuspended` 要清除該租戶的所有結果，`PlatformSettingsChanged` 把 `suspendedTenantBlocksKeys` 由關改開時要清除全部。`ScopeSignatureRequirementChanged` 不要依 `tenantId` 過濾：它只是稽核歸屬（無擁有者的 scope 記為 `platform`），受影響的金鑰可能屬於任何租戶。
+- 開啟某 scope 的簽章要求後，驗證端立即生效；Gateway 快取中的 `Bearer` 驗證結果到失效事件或快取到期才消失（ADR-029 §4）。Gateway 要清哪些快取見 [SOP-04](sop/sop-04-gateway-integration.md) 步驟 13。
 - 驗簽通過前的拒絕不歸屬任何金鑰、不觸發自動鎖定；改看指標 `apikeymgmt.signature.rejected`（meter `ApiKeyManagement.Signatures`，只帶 `reason`）。
 
 常見失敗原因：`SIGNATURE_INVALID` 多半是 `authority` 用了改寫後的主機名稱、`path`／`query` 被解碼或重新編碼、漏簽必簽元件、簽章用了 DER 格式、時鐘偏差；`SIGNATURE_REPLAYED` 是逾時後照原樣重送。

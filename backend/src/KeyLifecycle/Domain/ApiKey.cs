@@ -64,9 +64,8 @@ public class ApiKey : AggregateRoot<Guid>
 
     /// <summary>
     /// The ruleId that triggered the most recent <see cref="Lock"/>, persisted so
-    /// <see cref="Expire"/> can build a reason string when a Locked key later expires
-    /// (design-doc T2 "記錄觸發規則 ID"). Previously only carried on the KeyLocked event —
-    /// this field closes that persistence gap.
+    /// <see cref="Expire"/> can build a reason string when a Locked key later expires.
+    /// Previously only carried on the KeyLocked event — this field closes that persistence gap.
     /// </summary>
     public string? LockRuleId { get; private set; }
 
@@ -248,8 +247,7 @@ public class ApiKey : AggregateRoot<Guid>
     /// Locks the key following an automated anomaly-detection rule hit. Guards (not-found /
     /// non-Active status) are the handler's responsibility; mirrors <see cref="Suspend"/>.
     /// Persists <paramref name="ruleId"/> to <see cref="LockRuleId"/> so a later
-    /// <see cref="Expire"/> can use it to build the Locked→Revoked reason (design-doc T2
-    /// "記錄觸發規則 ID").
+    /// <see cref="Expire"/> can use it to build the Locked→Revoked reason.
     /// </summary>
     public void Lock(string ruleId, string reason, JsonElement evidence)
     {
@@ -302,15 +300,15 @@ public class ApiKey : AggregateRoot<Guid>
     }
 
     /// <summary>
-    /// Clears the predecessor link on a rotation successor (used when the predecessor is
-    /// revoked while Rotating — design-doc.md T6).
+    /// Clears the predecessor link on a rotation successor (used when a rotating predecessor is
+    /// revoked, so that the successor stops pointing at it).
     /// </summary>
     public void ClearPredecessorLink() => PredecessorKeyId = null;
 
     /// <summary>
     /// Initiates rotation on this key (Key A). Deliberately merges the Active → Rotating
-    /// transition with setting the successor link in one method: INV-2 ("Rotating 必有
-    /// Successor", design-doc.md L739) is guaranteed by this method's signature — there is no
+    /// transition with setting the successor link in one method: "a Rotating key always has a
+    /// successor" is guaranteed by this method's signature — there is no
     /// code path that can leave the key in Rotating without a successor. Guards (not-found /
     /// non-Active) are the handler's responsibility; mirrors <see cref="Suspend"/>.
     /// </summary>
@@ -337,12 +335,11 @@ public class ApiKey : AggregateRoot<Guid>
     /// <summary>
     /// Completes the grace period on this key (Key A) once the scan determines
     /// now &gt;= GraceDeadline: transitions Rotating → Revoked and clears the successor link.
-    /// SuccessorKeyId is captured before clearing — INV-2 ("Rotating 必有 Successor",
-    /// design-doc.md L739) guarantees it is non-null while Status is Rotating, so this method's
-    /// caller (the Rotating-status guard already passed) never observes a null here. Guards
+    /// SuccessorKeyId is captured before clearing — every Rotating key has a successor, so this
+    /// method's caller (the Rotating-status guard already passed) never observes a null here. Guards
     /// (not-found / non-Rotating / deadline) are the handler's responsibility; mirrors
-    /// <see cref="InitiateRotation"/>. GraceDeadline itself is left untouched (detailed-design
-    /// C9 side effects list does not include clearing it) — kept as a historical record.
+    /// <see cref="InitiateRotation"/>. GraceDeadline itself is left untouched — kept as a
+    /// historical record.
     /// </summary>
     public void CompleteGracePeriod(DateTimeOffset now)
     {
@@ -377,8 +374,8 @@ public class ApiKey : AggregateRoot<Guid>
     /// <summary>
     /// System actor used when this aggregate raises events on its own initiative rather than in
     /// response to a caller-supplied actor (expiry-scan branch of <see cref="Expire"/>).
-    /// design-doc T10 fixes both the reason string and the actor as system constants — not a
-    /// caller choice — so <see cref="Expire"/>'s signature stays unchanged and does not accept
+    /// The reason string and the actor of a locked key's expiry are system constants, not a caller
+    /// choice — so <see cref="Expire"/>'s signature stays unchanged and does not accept
     /// an actor parameter. Naming mirrors the secret-scanner actor in
     /// RevokeLeakedKeysEndpoint.cs.
     /// </summary>
@@ -391,7 +388,7 @@ public class ApiKey : AggregateRoot<Guid>
     /// filters at the repository query instead of a per-key guard; mirrors
     /// <see cref="CompleteGracePeriod"/>.
     ///
-    /// Locked → Revoked branch (detailed-design C8 / design-doc ADR-03): a locked key that
+    /// Locked → Revoked branch (ADR-057 Decision §4): a locked key that
     /// expires is revoked instead of expired, to preserve the security context that caused the
     /// lock — the only asymmetric transition among C8's four scan branches. Delegates to
     /// <see cref="Revoke"/> rather than assigning fields directly: Revoke already encapsulates
@@ -399,7 +396,7 @@ public class ApiKey : AggregateRoot<Guid>
     /// semantics T10 calls for; duplicating that here would create two Revoked-transition
     /// implementations. `LockRuleId ?? "unknown"` covers pre-migration Locked rows that predate
     /// this field: producing a readable reason beats an NRE or an empty parenthetical
-    /// (INV-7 "撤銷必須有因", detailed-design §5 invariant table, C8(Locked) row).
+    /// (a revocation must carry a reason).
     /// </summary>
     public void Expire(DateTimeOffset now)
     {

@@ -12,8 +12,8 @@ public class ResumeKeyHandler(
     public async Task<Result<ResumeKeyResponse, Failure>> HandleAsync(
         ResumeKeyCommand command, CancellationToken cancel = default)
     {
-        // 1. Guard: key exists (tenantId + keyId). No actor-type guard here — invariant 6
-        // ("human-only") only constrains Suspend (api-spec.md §3.2.6 / design-doc T11); Resume
+        // 1. Guard: key exists (tenantId + keyId). No actor-type guard here — the human-only rule
+        // constrains Suspend (api-spec.md §3.2.5), not Resume; Resume
         // has no equivalent restriction and this feature has no System-resume scenario.
         var apiKey = await keyRepository.GetByIdAsync(command.KeyId, command.TenantId, cancel);
         if (apiKey is null)

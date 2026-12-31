@@ -11,7 +11,7 @@ public enum AccessGrantStatus
     Revoked
 }
 
-/// <summary>A provider team's consent to a consumer team using its scopes (detailed-design §2).</summary>
+/// <summary>A provider team's consent to a consumer team using its scopes.</summary>
 public class AccessGrant : AggregateRoot<Guid>
 {
     private const int MaxScopes = 100;

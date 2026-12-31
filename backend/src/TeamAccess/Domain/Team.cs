@@ -3,7 +3,7 @@ using ApiKeyManagement.TeamAccess.Domain.Events;
 
 namespace ApiKeyManagement.TeamAccess.Domain;
 
-/// <summary>A team of a tenant: the other face of one consumer (detailed-design §1).</summary>
+/// <summary>A team of a tenant: the other face of one consumer.</summary>
 public class Team : AggregateRoot<Guid>
 {
     public string TenantId { get; private set; } = string.Empty;

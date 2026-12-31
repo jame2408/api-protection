@@ -18,11 +18,11 @@
 |---|------|--------|------|
 | 0 | 模糊想法 → Context Map／BC 分類／關鍵 ADR | `domain-discovery` skill | **已落地**（`4edb8ad`，故意紅＋HITL 回放驗證通過） |
 | 1–2 | PRD／High-level Design | `doc-coauthoring` skill | 存在，未經本 loop 驗證 |
-| 3–5 | BC 契約 → 聚合規格 → BDD 場景 | `requirements-analysis-design` skill＋`docs/design-methodology.md` | 存在，未經本 loop 驗證；Step 5 受 Discovery 凍結 |
+| 3–5 | BC 契約 → 聚合規格 → BDD 場景 | `requirements-analysis-design` skill | 存在，未經本 loop 驗證；Step 5 受 Discovery 凍結 |
 | 6 | 場景 → wave 切分＋基礎設施解鎖點 | `backlog-decomposition` skill | **已落地**（`5b7bf60`，回放＋故意紅驗證通過） |
 | 7 | 場景 → 實作 | `bdd-vertical-slice`＋驗證矩陣 | 20/46 實戰淬煉，不屬本圖 |
 
-Golden trace（回放驗證的對照基準）：`docs/design/prd.md` → `design-doc.md` → `context-integration-spec.md` → `docs/detailed-design/`（5 BC）→ `docs/bdd/`（5 BC）→ 46 場景 feature 檔 → `tasks/bdd-progress.md` wave 表＋解鎖點表。
+Golden trace（回放驗證的對照基準）：`docs/design/prd.md` → 46 場景 feature 檔 → `tasks/bdd-progress.md` wave 表＋解鎖點表。中間的開發前分析文件已依 ADR-057 刪除，查閱方式見該 ADR Decision §3。
 
 ## Decisions so far
 
@@ -37,7 +37,6 @@ Golden trace（回放驗證的對照基準）：`docs/design/prd.md` → `design
 
 - 既有兩 skill（`doc-coauthoring`／`requirements-analysis-design`）的回放驗證設計 — 待兩缺口 skill 的驗證方法先被證明，沿用同型設計（使用者 2026-07-11 裁決：列圖不列規格）。
 - Discovery 解凍規格 — 觸發與落點已登記 `tasks/todo.md` 觸發制擱置項（首個真新需求出現時另開 ADR；ADR-022 明文排除範圍）。
-- `docs/design-methodology.md` 與 skill 內文的單一來源整併 — domain-discovery 落地時裁決，避免雙寫 drift。
 - 上游 skill 的機械化防線（lint／hook）— 依制度凍結啟發式，skill 實跑出現觀察到的失敗才立法。
 
 ## Out of scope

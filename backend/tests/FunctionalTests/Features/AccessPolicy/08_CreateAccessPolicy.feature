@@ -1,4 +1,4 @@
-# 場景來源：docs/bdd/access-policy.md（逐字晉升，2026-12-23 依使用者委派）
+# 場景來源：docs/design/api-spec.md §3.3
 Feature: 建立 Access Policy
 
   # --- Guard 全部通過 ---

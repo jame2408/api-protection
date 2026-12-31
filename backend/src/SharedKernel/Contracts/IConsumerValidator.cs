@@ -1,6 +1,6 @@
 namespace ApiKeyManagement.SharedKernel.Contracts;
 
-/// <param name="TenantStatus">Set on success (integration spec I1); a string so consumers don't depend on the TM enum.</param>
+/// <param name="TenantStatus">Set on success; a string so consumers don't depend on the TM enum.</param>
 public record ConsumerValidationResult(bool IsValid, string? ErrorCode = null, string? TenantStatus = null)
 {
     public static ConsumerValidationResult Valid(string tenantStatus) => new(true, TenantStatus: tenantStatus);

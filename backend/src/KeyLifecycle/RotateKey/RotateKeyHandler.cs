@@ -61,8 +61,8 @@ public class RotateKeyHandler(
         // request.
         var now = clock.GetUtcNow();
 
-        // 4. Guard: 尚未到期 (KEY_ALREADY_EXPIRED) — detailed-design §6.2 guard order: status →
-        //    尚未到期 → 無其他 Rotating (INV-4 below).
+        // 4. Guard: 尚未到期 (KEY_ALREADY_EXPIRED) — guard order: status →
+        //    尚未到期 → 無其他 Rotating (below).
         if (keyA.ExpiresAt <= now)
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.KeyAlreadyExpired);
 
@@ -76,9 +76,9 @@ public class RotateKeyHandler(
     private async Task<Result<RotateKeyResponse, Failure>> RotateSerializedAsync(
         ApiKey keyA, RotateKeyCommand command, DateTimeOffset now, CancellationToken cancel)
     {
-        // 5. Guard: INV-4 — no other Rotating key in the same Consumer + Environment scope
-        //    (api-spec.md §3.2.4 Errors row ROTATION_IN_PROGRESS; detailed-design §6.2 guard
-        //    order). Zero-I/O guards (exists/ownership/status/expired) run first; this is the
+        // 5. Guard: no other Rotating key in the same Consumer + Environment scope
+        //    (api-spec.md §3.2.4 Errors row ROTATION_IN_PROGRESS).
+        //    Zero-I/O guards (exists/ownership/status/expired) run first; this is the
         //    first I/O guard after them.
         if (await keyRepository.ExistsRotatingAsync(keyA.ConsumerId, keyA.Environment, command.TenantId, cancel))
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.RotationInProgress);

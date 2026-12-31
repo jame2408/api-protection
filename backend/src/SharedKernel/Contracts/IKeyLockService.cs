@@ -3,7 +3,7 @@ using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.SharedKernel.Contracts;
 
-/// <summary>Input of the I6 LockKey call (context-integration-spec §4.6).</summary>
+/// <summary>Input of the synchronous LockKey call (ADR-057 Decision §4).</summary>
 public sealed record KeyLockRequest(
     string TenantId,
     Guid KeyId,

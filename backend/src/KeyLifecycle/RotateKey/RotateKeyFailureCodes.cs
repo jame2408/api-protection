@@ -17,9 +17,8 @@ public static class RotateKeyFailureCodes
     // rotate 首個專屬碼（非共用字面值，FailureStatusMap 首度註冊）。
     public const string RotationInProgress = "ROTATION_IN_PROGRESS";
 
-    // Expired guard (RotateKeyHandler, status guard 之後、INV-4 guard 之前，detailed-design §6.2
-    // guard order) — api-spec.md §3.2.4 Errors 表既有列，rotate 第二個專屬碼
-    // （FailureStatusMap 註冊 409）。
+    // Expired guard (RotateKeyHandler, status guard 之後、輪替中檢查之前) — api-spec.md §3.2.4 Errors 表
+    // 既有列，rotate 第二個專屬碼（FailureStatusMap 註冊 409）。
     public const string KeyAlreadyExpired = "KEY_ALREADY_EXPIRED";
     public const string ValidationErrorGracePeriodInvalid = "VALIDATION_ERROR:grace_period_invalid";
 }

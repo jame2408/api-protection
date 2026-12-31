@@ -181,7 +181,7 @@ public class SuspendKeySteps(FunctionalTestContext ctx)
 
         root.GetProperty("keyId").GetGuid().Should().Be(keyId);
 
-        // suspendedBy is a nested Actor object on the wire (integration spec §6.1 / §3 Actor
+        // suspendedBy is a nested Actor object on the wire (Actor
         // schema) — distinct from the response's flat `suspendedBy` string (api-spec.md §3.2.5).
         var suspendedBy = root.GetProperty("suspendedBy");
         suspendedBy.GetProperty("type").GetString().Should().Be("User");
@@ -222,7 +222,7 @@ public class SuspendKeySteps(FunctionalTestContext ctx)
 
         root.GetProperty("keyId").GetGuid().Should().Be(keyId);
 
-        // resumedBy is a nested Actor object on the wire (integration spec §6.1 / §3 Actor
+        // resumedBy is a nested Actor object on the wire (Actor
         // schema) — distinct from the response's flat `resumedBy` string (api-spec.md §3.2.6).
         var resumedBy = root.GetProperty("resumedBy");
         resumedBy.GetProperty("type").GetString().Should().Be("User");

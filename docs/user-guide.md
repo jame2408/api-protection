@@ -37,7 +37,6 @@ Bug 回報不在此列——模型全自主（分析、修復、驗證），你�
 | 丟一個新想法／新需求 | `/domain-discovery` 開場（它會先做事實蒐集——題目若已被既有 ADR 裁決會直接告訴你，不浪費問答）→ grilling 一次一問（「不知道」是合法答案）→ 你裁決 BC 模型 → 交棒 `doc-coauthoring`（PRD/Design）→ `/requirements-analysis-design`（Step 3–5；Step 5 產場景需先解凍）→ `/backlog-decomposition` 出 wave 排序提案 → **你**升格 |
 | 「切 wave」「場景排序」 | `/backlog-decomposition`：輸出提案文件（wave 表＋解鎖點＋前綴建議），不動帳面 |
 | 「review」「幫我看」 | `/code-review`（PR 或本地 diff） |
-| 「盤點工程」「防止 drift」 | `/loop-engineering` 四迴圈巡檢 |
 | 修訂既有場景／缺陷再現／移除行為 | ADR-022 §1 分流表路由（不受 Discovery 凍結限制），commit 帶 `Spec-change:` trailer |
 | 「記一條 lesson」 | `/lesson` → `tasks/lessons/` 一檔一教訓 |
 
@@ -66,6 +65,6 @@ Bug 回報不在此列——模型全自主（分析、修復、驗證），你�
 | 工程紀律與紅線 | `CLAUDE.md`（Claude）／`AGENTS.md`（其他 harness 薄入口） |
 | 架構決策與理由 | `docs/adr/`（Accepted 為準） |
 | 上游工作流（想法→backlog）現況 | `tasks/upstream-map.md` |
-| 設計文件（PRD→BDD 五步） | `docs/README.md` 導覽 |
+| 需求、API、操作與稽核文件 | `docs/README.md` 導覽 |
 | 歷次教訓 | `tasks/lessons/`（`status: active` 者自動注入 session） |
 | 開放項與擱置項 | `tasks/todo.md` |

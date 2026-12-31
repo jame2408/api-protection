@@ -4,11 +4,7 @@ using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
 
-// System Agent Job entry point (api-spec.md §3.1 does not expose this BC as HTTP; §3.4 matrix
-// marks it "❌ System Agent Job") — this handler IS the trigger surface, invoked directly via DI,
-// not behind an endpoint. No HostedService/timer wrapper is built this round: no scenario
-// asserts periodic scheduling; the first scheduled-consumer verification point is tracked at the
-// orchestrator/checkpoint level.
+// No HTTP endpoint: KeyLifecycleJobsBackgroundService runs it on a schedule.
 public class CompleteGracePeriodScanHandler(
     IApiKeyRepository keyRepository,
     ICompleteGracePeriodHandler completeGracePeriodHandler,

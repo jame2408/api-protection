@@ -66,7 +66,7 @@ flowchart TB
 | 查 API 契約 | [API 規格](docs/design/api-spec.md) |
 | 了解設定與維運 | [維運手冊](docs/operations.md)、[效能與容量](docs/performance.md) |
 | 確認符合哪些資安規範、存了哪些個資 | [規範符合性對照](docs/standards/README.md)、[個資清冊](docs/standards/personal-data.md)、[密碼學清冊](docs/standards/cryptography.md) |
-| 了解設計與取捨 | [設計文件](docs/design/design-doc.md)、[架構決策紀錄](docs/adr/README.md) |
+| 了解設計與取捨 | [架構決策紀錄](docs/adr/README.md)、[需求與現況](docs/design/prd.md) |
 | 了解開發流程 | [文件導覽](docs/README.md)、[`tasks/`](tasks/README.md)（開發過程紀錄，不是產品文件） |
 
 ## 本機開發
@@ -95,20 +95,7 @@ docker compose up -d --wait
 
 ### 必要設定
 
-下表前五項為必填；任何一項格式錯誤，或必填的缺漏，服務都拒絕啟動（`Jwt:SigningKey` 在接 IdP 時改為 `Jwt:Authority`＋`Jwt:Audience`，兩種互斥）。環境變數以 `__` 取代 `:`。
-
-| 鍵 | 格式 | 開發環境 |
-|:---|:-----|:---------|
-| `ConnectionStrings:Default` | PostgreSQL 連線字串（需含 Host） | 需自行提供密碼（下方指令） |
-| `Redis:ConnectionString` | Redis 連線設定字串 | `appsettings.Development.json` 已含 |
-| `RabbitMq:Host` | amqp URI | 同上 |
-| `ApiKeyHashing:Pepper` | Base64，解碼後至少 32 bytes | 同上（僅供開發） |
-| `Jwt:SigningKey` | Base64，解碼後至少 32 bytes | 同上（僅供開發） |
-| `ScopeRegistry:Scopes` | 字串陣列，每項去空白後 1 至 200 字元；選填 | 同上（範例值） |
-| `ScopeRegistry:RequireSignatureByDefault` | 布林；新寫入的設定檔 scope 是否需要請求簽章，預設 `true` | 同上（`false`） |
-| `SignatureValidation:AllowedAuthorities` | 字串陣列；有值時簽章請求只接受這些主機名稱（不含 `https://` 與路徑）；選填，非開發環境未設定時啟動會警告 | 未設定 |
-
-`Notifications:WebhookUrl` 為選填，見 `docs/operations.md`。更換 pepper 期間另設 `ApiKeyHashing:PreviousPepper`，新舊同時有效，既有金鑰不會一起失效；步驟見 `docs/sop/sop-05-secrets-and-pepper.md`。
+本機開發只要自己提供 `ConnectionStrings:Default`（下一節的指令）。其他必填值在 `appsettings.Development.json`，都是僅供開發的公開值。環境變數以 `__` 取代 `:`。全部設定鍵與格式見[啟動必要設定](docs/operations.md#啟動必要設定)。
 
 ### 套用 migration 並啟動
 
@@ -138,13 +125,11 @@ bash scripts/dev-jwt.sh SecurityAdmin
 
 ### Scope 登錄
 
-建立金鑰時 scope 必須已在 Scope Registry。服務啟動時把 `ScopeRegistry:Scopes` 內尚未存在的項目寫進去（所有環境皆同；只新增、不刪除，需先套用 migration）。開發環境在 `appsettings.Development.json` 給了 `orders:read`、`orders:write`、`payments:read`。
-
-這些是平台核可、無擁有者的 scope。團隊也能自行註冊（`POST …/teams/{teamId}/scopes`），狀態為 `Pending`，經 PlatformAdmin 核可後才能用於金鑰與授權；核可、拒絕與擁有者的指派、轉移、收回走 `/api/v1/admin/scopes`（`docs/adr/adr-035-team-access-authorization-and-cascade.md` §6、`docs/design/api-spec.md` §3.6）。
+建立金鑰時 scope 必須先登錄。開發環境已登錄 `orders:read`、`orders:write`、`payments:read`；登錄規則與團隊自行註冊的核可流程見[維運手冊的 Scope 登錄](docs/operations.md#scope-登錄)。
 
 ### 請求簽章
 
-需要更強保護的 API（對外或含個資）使用簽章金鑰：使用方持有私鑰，系統只存公鑰，請求以 RFC 9421 簽署（ADR-037）。是否強制由 scope 決定；開發環境的範例 scope 不需要簽章。契約見 `docs/design/api-spec.md` §4.1，設定見 `docs/operations.md`「請求簽章」。
+對外或含個資的 API 用簽章金鑰：使用方持有私鑰，系統只存公鑰。契約見 [API 規格](docs/design/api-spec.md) §4.1，設定見[維運手冊的請求簽章](docs/operations.md#請求簽章adr-037)。
 
 ### 走一遍主流程
 

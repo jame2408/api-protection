@@ -161,7 +161,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         }
     }
 
-    // integration spec §3：寬限期到期與發起它的輪替是同一條業務流程，即使相隔數天、由背景工作觸發。
+    // 寬限期到期與發起它的輪替是同一條業務流程，即使相隔數天、由背景工作觸發。
     private Guid CorrelationIdOf(IDomainEvent domainEvent, IHasDomainEvents aggregate, Guid current)
     {
         switch (domainEvent)

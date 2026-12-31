@@ -26,7 +26,7 @@ public class RevokeKeyHandler(
             return FailureProvider.CreateFailure(RevokeKeyFailureCodes.KeyInTerminalState);
 
         // 4. Capture previous status + successor link, transition, persist.
-        //    Rotating → Revoked also clears the successor's predecessor link (design-doc.md T6),
+        //    Rotating → Revoked also clears the successor's predecessor link,
         //    in the same save so a write conflict cannot leave half of it behind. A missing
         //    successor points at data corruption outside this scenario's scope, so we skip it.
         var previousStatus = apiKey.Status;

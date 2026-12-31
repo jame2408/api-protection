@@ -4,7 +4,7 @@ using ApiKeyManagement.TeamAccess.Domain;
 
 namespace ApiKeyManagement.TeamAccess;
 
-/// <summary>Who is reading, for the visibility rules of detailed-design §6.</summary>
+/// <summary>Who is reading, deciding which teams' fields and grants are visible.</summary>
 public record Viewer(string Subject, bool SeesAll, string? ConsumerId)
 {
     private static readonly string[] RolesThatSeeAll = ["TenantAdmin", "PlatformAdmin", "SecurityAdmin"];

@@ -29,7 +29,7 @@ Discovery → bdd-backlog.md → (用戶決定順序) → bdd-progress.md → �
 
 ## 待排程項目
 
-## 已產出但未展開的場景（`docs/bdd/` → `.feature`）
+## 已晉升批次紀錄
 
 > 2026-12-23 依使用者委派晉升：Access Policy 三個 Feature（15 條）與 Data Plane「來源 IP 不在白名單 — 拒絕驗證」（1 條）已移入 `tasks/bdd-progress.md` Wave 9。
 > 2026-12-23 依使用者委派晉升：Tenant Management 三個 Feature（19 條）已移入 `tasks/bdd-progress.md` Wave 10。

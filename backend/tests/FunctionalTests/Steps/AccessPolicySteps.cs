@@ -246,7 +246,7 @@ public class AccessPolicySteps(FunctionalTestContext ctx)
         root.GetProperty("policyId").GetGuid().Should().Be(policy.Id);
         root.GetProperty("keyId").GetGuid().Should().Be(policy.KeyId);
         Strings(root.GetProperty("changedFields")).Should().Equal("ipAllowlist");
-        // before／after 只含變更欄位（integration spec §6.2）。
+        // before／after 只含變更欄位。
         root.GetProperty("before").EnumerateObject().Select(p => p.Name).Should().Equal("ipAllowlist");
         root.GetProperty("after").EnumerateObject().Select(p => p.Name).Should().Equal("ipAllowlist");
         Strings(root.GetProperty("before").GetProperty("ipAllowlist")).Should().BeEmpty();

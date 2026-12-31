@@ -1,4 +1,4 @@
-# 場景來源：role-management discovery R6／R11／H3；ADR-027 §2–§5；ADR-035 §3、§4
+# 場景來源：ADR-027 §2–§5；ADR-035 §3、§4
 Feature: 授權下的金鑰
 
   Background:

@@ -20,7 +20,7 @@ public sealed class TenantScopedMetadata
 /// </summary>
 public sealed class TenantScopeFilter : IEndpointFilter
 {
-    // design-doc §8.1：跨租戶只限平台級角色。反向列舉，新角色忘了登記時預設受限。
+    // 跨租戶只限平台級角色。反向列舉，新角色忘了登記時預設受限。
     private static readonly string[] PlatformRoles = ["PlatformAdmin", "SecurityAdmin", MachineRoles.LegacySystem];
 
     public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)

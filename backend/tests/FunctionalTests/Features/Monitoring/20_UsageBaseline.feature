@@ -1,4 +1,4 @@
-# 場景來源：docs/bdd/monitoring-detection.md（逐字晉升，2026-12-23 依使用者委派）
+# 場景來源：docs/design/api-spec.md §3.4
 Feature: 使用基線管理
 
   Scenario: 金鑰建立 — 開始基線觀察期

@@ -1,4 +1,4 @@
-# 場景來源：docs/bdd/audit-compliance.md（逐字晉升，2026-12-23 依使用者委派）
+# 場景來源：docs/design/api-spec.md §3.5；docs/adr/adr-046-audit-retention.md
 Feature: 審計記錄不可變性
 
   Scenario: 寫入後不可修改

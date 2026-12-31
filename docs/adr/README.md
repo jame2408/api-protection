@@ -62,3 +62,4 @@
 | [054](adr-054-documents-skip-build-and-tests.md) | 2026-12-26 | 只改文件時不跑建置、測試與源碼掃描 |
 | [055](adr-055-retire-p256-use-p384.md) | 2026-12-27 | 停用 P-256：請求簽章改用 P-384，權杖不收 ES256 |
 | [056](adr-056-ci-signature-p50-limit-for-p384.md) | 2026-12-28 | CI 短負載的簽章 P50 上限改為 6ms |
+| [057](adr-057-documents-kept-to-what-code-cannot-say.md) | 2027-01-01 | 文件只寫程式碼說不出來的事 |

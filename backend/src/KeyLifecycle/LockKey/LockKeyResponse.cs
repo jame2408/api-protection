@@ -2,7 +2,7 @@ using ApiKeyManagement.KeyLifecycle.Domain;
 
 namespace ApiKeyManagement.KeyLifecycle.LockKey;
 
-// Faithful I6 output (context-integration-spec.md §4.6) — no lifecycleStatus field, unlike
+// api-spec.md §3.2.10 的回應 — no lifecycleStatus field, unlike
 // other endpoints' responses; shape is deliberately different.
 public record LockKeyResponse(
     Guid KeyId,

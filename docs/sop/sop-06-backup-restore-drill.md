@@ -138,6 +138,8 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
 
    成功：印出 `restored. last migration: …`、`data ends at (last audit entry): <時間>`、各狀態金鑰數。**把 `data ends at` 抄下來。**
 
+   腳本會拒絕不是空的資料庫與損壞的檔案，並檢查稽核的防竄改與帳號權限。
+
    | 訊息 | 處理 |
    |:-----|:-----|
    | `checksum mismatch` | 檔案損壞，換另一份備份 |
@@ -167,7 +169,7 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    1. 請 Gateway 團隊移除 Gateway Pod template 的 label `apikeymgmt/api-client` 並重新部署。
    2. 更新 `apikeymgmt-api` 與 `apikeymgmt-migration` 兩個 Secret 的 `ConnectionStrings__Default` 指向新資料庫（改單一鍵的做法見 [SOP-05](sop-05-secrets-and-pepper.md)）。主機沒換時不必改，資料庫名稱仍是 `apikeymgmt`。
    3. 目前程式版本的 migration（資料庫結構更新）比步驟 4 印出的 `last migration` 新時，先照[部署順序](../operations.md#部署順序)跑 migration Job。
-   4. **看時間。** 備份之後才登出或被強制登出的權杖，到期前會重新可用。距步驟 1 停止 API 已滿「權杖效期＋5 分鐘」就繼續；效期看 IdP 的實際設定，用對稱金鑰簽發的取簽發過的最長效期。未滿時由資安負責人三選一並寫進紀錄：（建議）請網路團隊讓 Ingress 在時間滿之前只允許補做人員的來源 IP，API 先啟動讓金鑰驗證早點恢復；或等到滿再啟動；或直接啟動並接受這段風險。
+   4. **看時間。** 備份之後才登出或被強制登出的權杖，到期前會重新可用。距步驟 1 停止 API 已滿「權杖效期＋5 分鐘」就繼續；效期看 IdP 的實際設定，用對稱金鑰簽發的取簽發過的最長效期。未滿時由資安負責人三選一並寫進紀錄：（建議）請網路團隊讓 Ingress 在時間滿之前只允許補做人員的來源 IP，API 先啟動讓金鑰驗證早點恢復；或等到滿再啟動；或直接啟動並接受這段風險。不要改用 port-forward 開管理介面補做：網址與 `NUXT_APP_ORIGIN` 不同，IdP 登入會失敗。
    5. 啟動 API：
 
       ```bash
@@ -180,7 +182,7 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    - 備份是在更換 pepper 之前或期間做的：在 `apikeymgmt-api` Secret 把 `ApiKeyHashing__PreviousPepper` 設成當時的舊 pepper（`Pepper` 維持目前的），重啟 API 再驗。之後依 SOP-05「更換 pepper」步驟 4 起重做一次。
    - 都不是：pepper 不對，換回正確的再驗。
 8. **補做標示 `1 開放流量前必須補做` 的項目。** 在管理介面逐筆撤銷、暫停金鑰、暫停租戶、停用 scope、收回授權、**強制登出使用者**。
-   強制登出（`USER_SIGNED_OUT`）的紀錄還原後就沒了，被登出的人手上的舊權杖會重新可用：先請 IdP 管理員確認帳號仍停用，再到「安全事件」→「強制登出使用者」輸入 `ResourceId` 欄的識別碼重做一次。
+   強制登出（`USER_SIGNED_OUT`）的紀錄還原後就沒了，被登出的人手上的舊權杖會重新可用：先請 IdP 管理員確認帳號仍停用，再到「安全事件」頁按「強制登出使用者」重做一次：把 `changes.csv` 該列 `ResourceId` 欄的值（被登出者的 `sub`）填進畫面的「使用者識別碼」欄，區分大小寫。
    當時由系統鎖定的金鑰不能手動鎖定，改用「暫停」。成功：抽一把備份後才撤銷的金鑰，確認狀態是「已撤銷」。
 9. **清除 Gateway 快取**（Gateway 團隊執行）。
 10. **恢復流量。** 距步驟 1 停止 API 至少 6 分鐘後（讓停機前的請求簽章全部過期），請 Gateway 團隊加回 label。成功：Gateway 的驗證呼叫回 200。
