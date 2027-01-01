@@ -42,9 +42,14 @@ public sealed partial class WebhookNotificationSender : INotificationSender
         {
             // 通知失敗不得影響警報本身（含逾時）。
             // 例外訊息可能帶網址，只記分類。
-            var cause = ex is HttpRequestException { StatusCode: { } status }
-                ? $"HTTP {(int)status}"
-                : ex.GetType().Name;
+            var cause = ex switch
+            {
+                HttpRequestException { StatusCode: { } status } => $"HTTP {(int)status}",
+                // 例如 SecureConnectionError（憑證）、NameResolutionError、ConnectionError。
+                HttpRequestException { HttpRequestError: not HttpRequestError.Unknown } failure =>
+                    failure.HttpRequestError.ToString(),
+                _ => ex.GetType().Name,
+            };
             Interlocked.Increment(ref _failed);
             LogFailed(_logger, notification.TenantId, notification.Subject, cause);
             return false;

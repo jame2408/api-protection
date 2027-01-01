@@ -17,18 +17,21 @@ COPY backend/ backend/
 ENV RestoreLockedMode=true
 RUN dotnet restore backend/src/Host/ApiKeyManagement.Api.csproj
 
+# 原始碼的檔案權限會帶進 image：在 umask 077 的機器上建置，執行期帳號會讀不到自己的檔案，所以下面兩處補上。
 FROM restore AS publish
 # 預先編譯縮短剛啟動時的 JIT 停頓：新副本一就緒就會分到流量。它需要指定架構，所以不沿用上一階段的 restore。
 ARG TARGETARCH
 RUN dotnet publish backend/src/Host/ApiKeyManagement.Api.csproj -c Release -a ${TARGETARCH} --self-contained false \
-    /p:PublishReadyToRun=true /p:UseAppHost=false -o /out
+    /p:PublishReadyToRun=true /p:UseAppHost=false -o /out \
+    && chmod -R a+rX /out
 
 FROM restore AS bundle
 # 建置 bundle 只需要能建出 DbContext，不會連線。
 RUN dotnet tool restore \
     && ConnectionStrings__Default="Host=build-only" dotnet ef migrations bundle \
         --project backend/src/Infrastructure --startup-project backend/src/Host \
-        --configuration Release --output /out/efbundle
+        --configuration Release --output /out/efbundle \
+    && chmod -R a+rX /out
 
 FROM runtime AS migrations
 WORKDIR /app

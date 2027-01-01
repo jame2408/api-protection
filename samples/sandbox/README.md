@@ -5,11 +5,15 @@
 **這裡產生的都是開發用機密**（權杖用版本庫裡公開的開發金鑰簽發）。不可用於其他環境，不要提交、不要貼給別人。所有埠只綁 `127.0.0.1`。
 
 ```bash
-bash samples/sandbox/sandbox.sh up      # 啟動後留著；重複執行會沿用並換新權杖
-bash samples/sandbox/sandbox.sh status  # 看各部分是否還在
-bash samples/sandbox/sandbox.sh check   # 跑一輪正反案例，確認環境正常
-bash samples/sandbox/sandbox.sh down    # 停掉並刪除資料與機密
+bash samples/sandbox/sandbox.sh up
 ```
+
+| 子命令 | 作用 |
+|:--|:--|
+| `up` | 啟動後留著；重複執行會沿用並換新權杖 |
+| `status` | 看各部分是否還在 |
+| `check` | 跑一輪正反案例，確認環境正常 |
+| `down` | 停掉並刪除資料與機密 |
 
 ## 拿設定
 

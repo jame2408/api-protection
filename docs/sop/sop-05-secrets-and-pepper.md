@@ -38,10 +38,13 @@
    kubectl -n apikeymgmt get secret apikeymgmt-api -o jsonpath='{.data.ApiKeyHashing__Pepper}' | base64 -d | openssl dgst -sha256
    ```
 
-2. 機密管理工具的值與離線副本，各做一次：
+2. 機密管理工具的值與離線副本，各做一次。執行第一段，停下來時貼上或鍵入 pepper 並按 Enter（畫面不顯示），再執行第二段：
 
    ```bash
-   read -rs PEPPER        # 貼上或鍵入後按 Enter，畫面不顯示
+   read -rs PEPPER
+   ```
+
+   ```bash
    printf '%s' "$PEPPER" | openssl dgst -sha256
    unset PEPPER
    ```
@@ -129,8 +132,13 @@ unset CUR PREV
 
 ### 更新單一 Secret 鍵（其他機密共用的做法）
 
+執行第一段，停下來時貼上新值並按 Enter（畫面不顯示），再執行第二段。
+
 ```bash
-read -rs VALUE        # 貼上新值，畫面不顯示
+read -rs VALUE
+```
+
+```bash
 printf '{"stringData":{"<鍵名>":"%s"}}' "$VALUE" > patch.json
 kubectl -n apikeymgmt patch secret <Secret 名稱> --type merge --patch-file patch.json
 rm patch.json; unset VALUE

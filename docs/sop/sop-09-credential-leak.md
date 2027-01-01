@@ -34,21 +34,27 @@
 
 1. **撤銷金鑰（止血）。** **撤銷永久生效，使用這把金鑰的服務立即失效，無法復原。** 由資安決定撤銷或暫停：已公開或已被濫用就撤銷；只是懷疑且停服務代價高時先暫停（可恢復）。
    - 管理介面：「金鑰」→ 租戶 → 該金鑰 →「撤銷」→ 原因 → 勾「我了解撤銷無法復原」→「確認撤銷」。
-   - 不知道是哪個租戶、只拿到完整金鑰時，用洩漏通報端點（權杖需為 `LeakReporter` 洩漏通報服務，只能從叢集內呼叫）：
+   - 不知道是哪個租戶、只拿到完整金鑰時，用洩漏通報端點（只能從叢集內呼叫）。逐段執行，會停兩次：第一段貼上外洩的完整金鑰，第二段貼上 `LeakReporter` client 的 access token（取法見 [SOP-04](sop-04-gateway-integration.md) 步驟 2）：
 
      ```bash
      kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080 &
      kubectl -n apikeymgmt get configmap apikeymgmt-api-ca -o jsonpath='{.data.ca\.crt}' > api-ca.crt
      api() { local url_path=$1; shift; curl --cacert api-ca.crt --connect-to apikeymgmt-api:8080:127.0.0.1:18080 "$@" "https://apikeymgmt-api:8080$url_path"; }
      read -rs LEAKED_KEY
-     read -rs TOKEN           # LeakReporter client 的 access token，取法見 SOP-04 步驟 2
+     ```
+
+     ```bash
+     read -rs TOKEN
+     ```
+
+     ```bash
      api /internal/security/leaked-keys -sS -X POST \
        -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
        --data "{\"apiKey\":\"$LEAKED_KEY\"}"; echo
      unset LEAKED_KEY TOKEN
      ```
 
-     沒有啟用內建 HTTPS 時，第二、三行改用 `api() { local url_path=$1; shift; curl "$@" "http://127.0.0.1:18080$url_path"; }`。
+     沒有啟用內建 HTTPS 時，第一段的第二、三行改用 `api() { local url_path=$1; shift; curl "$@" "http://127.0.0.1:18080$url_path"; }`。
 
      成功：`{"revokedKeys":[{"keyId":"…","lifecycleStatus":"Revoked"}]}`。系統同時發出兩則 `API key leaked` 通知。空陣列代表沒有這把有效金鑰（可能已撤銷、不是本環境，或是加長格式之前的舊金鑰，本來就不能用）。用完停掉 port-forward。
    - 只拿到前綴（`apk_…_…`）時改送 `{"prefix":"<前綴>"}`。**這會撤銷該前綴的所有有效金鑰**（同一租戶同一環境的全部），由資安負責人決定才做。回 409 `LEAKED_PREFIX_AMBIGUOUS` 代表前綴對到多個租戶，什麼都沒撤銷，改用完整金鑰。

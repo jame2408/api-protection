@@ -96,6 +96,29 @@ public class WebhookNotificationSenderTests
         services.GetRequiredService<INotificationSender>().Should().BeOfType(expected);
     }
 
+    // 值班時要分得出是憑證、名稱解析還是連線問題。
+    [Fact]
+    public async Task AFailedConnection_IsLoggedWithItsKind()
+    {
+        var log = new CapturingLoggerProvider();
+        var collection = new ServiceCollection()
+            .AddLogging(logging => logging.AddProvider(log))
+            .AddNotifications(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Notifications:WebhookUrl"] = "https://hooks.example.test/hook",
+                })
+                .Build());
+        collection.AddHttpClient(nameof(WebhookNotificationSender))
+            .ConfigurePrimaryHttpMessageHandler(() => new UntrustedCertificateHandler());
+        await using var services = collection.BuildServiceProvider();
+
+        await services.GetRequiredService<INotificationSender>().SendAsync(Sample);
+
+        log.Entries.Should().ContainSingle(e => e.Level == LogLevel.Error)
+            .Which.Message.Should().EndWith("(SecureConnectionError)");
+    }
+
     // 網址常內含權杖：成功與失敗都不得寫進日誌。
     [Theory]
     [InlineData(HttpStatusCode.OK)]
@@ -167,6 +190,13 @@ public class WebhookNotificationSenderTests
     private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class UntrustedCertificateHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+            => throw new HttpRequestException(HttpRequestError.SecureConnectionError);
     }
 
     /// <param name="status">Null fails the connection with a message that repeats the address.</param>

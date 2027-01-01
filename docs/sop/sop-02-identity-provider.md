@@ -99,7 +99,15 @@
 
    ```bash
    curl -sS <issuer>/.well-known/openid-configuration | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["issuer"]);print(d["token_endpoint"])'
-   read -rs CLIENT_SECRET      # 貼上 KeyValidator client 的 secret
+   ```
+
+   貼上 `KeyValidator` client 的 secret（畫面不顯示，貼完按 Enter）：
+
+   ```bash
+   read -rs CLIENT_SECRET
+   ```
+
+   ```bash
    TOKEN=$(curl -sS <token 端點> -d grant_type=client_credentials -d client_id=<KeyValidator client id> \
      --data-urlencode "client_secret=$CLIENT_SECRET" \
      | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
@@ -151,11 +159,14 @@
 
    claim 名稱改過時，API 與管理介面兩邊要填一樣的值。`kustomization.yaml` 取消 `components` 中 `../../components/oidc` 的註解。只放行 IdP 網段的寫法見[部署順序](../operations.md#部署順序)。
 
-6. **在維護時段開始時更新 Secret。**
+6. **在維護時段開始時更新 Secret。** 執行第一段，停下來時貼上管理介面的 client secret 並按 Enter（畫面不顯示），再執行第二段。
 
    ```bash
    kubectl -n apikeymgmt patch secret apikeymgmt-api --type json -p '[{"op":"remove","path":"/data/Jwt__SigningKey"}]'
-   read -rs VALUE      # 貼上管理介面的 client secret
+   read -rs VALUE
+   ```
+
+   ```bash
    printf '{"stringData":{"NUXT_OIDC_CLIENT_SECRET":"%s"}}' "$VALUE" > web-patch.json
    kubectl -n apikeymgmt patch secret apikeymgmt-web --type merge --patch-file web-patch.json
    rm web-patch.json; unset VALUE
@@ -223,10 +234,13 @@
    - 任何權杖兩個都有而值不同，啟用後一律 401。系統帳號也一樣：Gateway 會全部驗證失敗。
 3. **請 IdP 管理員替每個 AI 工具建立自己的 OAuth client，但先停用**（或不指派任何人）：public client，授權碼＋PKCE（S256），由使用者本人登入授權；redirect URI 依該 AI 工具的文件；audience 同 A 段，`role`、`tenantId`、`consumerId` 等 claim 同 D 段。不要沿用管理介面的 client，也不要用 client credentials。
 4. **設定兩份清單並完成滾動更新**：`Jwt__HumanClients__0`（管理介面的 client id）與 `Jwt__AgentClients__0`（AI 的 client id）。有其他人用工具直接呼叫 API 時，它的 client 也要列進 `HumanClients`。確認人員能登入、Gateway 驗證正常，並在**每個** API Pod 的啟動日誌看到 `Telling AI agents apart by OAuth client is on`，後面的兩個數字與你設的筆數相同。是 `off` 代表設定沒有生效（常見原因是鍵名打錯），不要往下做。
-5. **最後才在 IdP 開放 AI 的 client，先只給一個測試帳號**（租戶管理員）。取一張 AI 的權杖，照步驟 2 的指令解開：`client_id` 或 `azp` 是清單上的 AI client，`exp` 減 `iat` 不超過 3600。再用它查稽核紀錄：
+5. **最後才在 IdP 開放 AI 的 client，先只給一個測試帳號**（租戶管理員）。取一張 AI 的權杖，照步驟 2 的指令解開：`client_id` 或 `azp` 是清單上的 AI client，`exp` 減 `iat` 不超過 3600。再用它查稽核紀錄（第一段停下來時貼上這張權杖）：
 
    ```bash
    read -rs AI_TOKEN
+   ```
+
+   ```bash
    curl -sS -w '\n%{http_code}\n' -H "Authorization: Bearer $AI_TOKEN" "https://<API 網域>/api/v1/tenants/<測試帳號的 tenantId>/audit-logs"
    unset AI_TOKEN
    ```
@@ -268,10 +282,13 @@
 | 點了別的網站上的連結後停在登入頁 | 正常。按「以公司帳號登入」 |
 
 - **停下來**：步驟 6 之前停止不影響服務。步驟 7 卡住時舊 Pod 仍在服務，但不要讓它長時間停在這個狀態（舊 Pod 一旦重啟就會讀到新的 Secret 而起不來）。
-- **退回原狀**：把 overlay 的 `Jwt__Authority`、`Jwt__Audience`、`NUXT_OIDC_*`、`NUXT_APP_ORIGIN` 移除，放回舊金鑰，並**移除管理介面的 client secret**（沒有 issuer 卻留著 secret，管理介面會拒絕啟動）：
+- **退回原狀**：把 overlay 的 `Jwt__Authority`、`Jwt__Audience`、`NUXT_OIDC_*`、`NUXT_APP_ORIGIN` 移除，放回舊金鑰，並**移除管理介面的 client secret**（沒有 issuer 卻留著 secret，管理介面會拒絕啟動）。執行第一段，停下來時貼上舊的簽章金鑰並按 Enter，再執行第二段：
 
   ```bash
-  read -rs VALUE      # 貼上舊的簽章金鑰
+  read -rs VALUE
+  ```
+
+  ```bash
   printf '{"stringData":{"Jwt__SigningKey":"%s"}}' "$VALUE" > api-patch.json
   kubectl -n apikeymgmt patch secret apikeymgmt-api --type merge --patch-file api-patch.json
   rm api-patch.json; unset VALUE

@@ -375,7 +375,7 @@ bash deploy/backup/drill.sh
 
 **權限**
 
-- RabbitMQ：API 的帳號要能建立 exchange 與佇列並讀寫。Gateway 等訂閱者用另外的帳號：自己的佇列給設定、寫入、
+- RabbitMQ：API 的帳號要能建立 exchange 與佇列並讀寫（建立方式見 [SOP-01](sop/sop-01-first-deployment.md)「開始前確認」）。Gateway 等訂閱者用另外的帳號：自己的佇列給設定、寫入、
   讀取（綁定佇列需要寫入），事件 exchange 只給讀取。能寫入 exchange 的人可以偽造領域事件，包括稽核紀錄的來源。指令見
   [SOP-04](sop/sop-04-gateway-integration.md)。
 - namespace 加上 Pod Security 標籤 `pod-security.kubernetes.io/enforce: restricted`，本專案的 Pod 都符合。
@@ -409,7 +409,7 @@ bash deploy/backup/drill.sh
 
 | 連線 | 要做什麼 | 誰做 |
 |:-----|:---------|:-----|
-| 瀏覽器 → 管理介面 | 只收 HTTPS；http 轉到 https | 平台 |
+| 瀏覽器 → 管理介面 | 只收 HTTPS；http 轉到 https，或直接拒絕 | 平台 |
 | 使用方 → API 網域（Gateway，以及對外開放的 `/api/v1/`） | 只收 HTTPS；**http 直接拒絕，不要轉址** | 平台、Gateway 團隊 |
 | 管理介面、Gateway → 本系統 API | 見「叢集內加密」 | 平台 |
 | API → PostgreSQL | `SSL Mode=VerifyFull;Root Certificate=<CA 路徑>`。`Require` 只加密，不確認對方是不是真的資料庫，啟動時會警告 | 維運 |
@@ -784,9 +784,34 @@ traefik.ingress.kubernetes.io/router.tls.options: apikeymgmt-modern@kubernetescr
 traefik.ingress.kubernetes.io/router.middlewares: apikeymgmt-office-only@kubernetescrd
 ```
 
-API 網域的 Ingress 轉送到啟用了 `api-tls` 的 API 時，再加一個 `ServersTransport`：
+對外開放 API 網域時，再加下面兩個資源。`router.tls.options` **不可省略**：少了它，這個網域會用 Traefik 的預設套件，包含不合格的 CBC。沒有啟用
+`api-tls` 時不需要 `ServersTransport`。
 
 ```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: apikeymgmt-api
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls.options: apikeymgmt-modern@kubernetescrd
+spec:
+  ingressClassName: <IngressClass 名稱>
+  tls:
+    - hosts: ["<API 網域>"]
+      secretName: <TLS 憑證的 Secret 名稱>
+  rules:
+    - host: <API 網域>
+      http:
+        paths:
+          - path: /api/v1/
+            pathType: Prefix
+            backend:
+              service:
+                name: apikeymgmt-api
+                port:
+                  number: 8080
+---
 apiVersion: traefik.io/v1alpha1
 kind: ServersTransport
 metadata:
@@ -797,12 +822,20 @@ spec:
     - configMap: apikeymgmt-api-ca
 ```
 
-並在 overlay 用 patch 給 Service `apikeymgmt-api` 加 annotation：
+啟用了 `api-tls` 時，另在 overlay 新增 `api-service-patch.yaml`，並在 `kustomization.yaml` 的 `patches` 加 `- path: api-service-patch.yaml`：
 
 ```yaml
-traefik.ingress.kubernetes.io/service.serversscheme: https
-traefik.ingress.kubernetes.io/service.serverstransport: apikeymgmt-api-internal@kubernetescrd
+apiVersion: v1
+kind: Service
+metadata:
+  name: apikeymgmt-api
+  annotations:
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: apikeymgmt-api-internal@kubernetescrd
 ```
+
+管理介面的 http 要轉到 https 時，在 Traefik 的 `web` entrypoint 設定轉址會影響所有網站，**也會讓 API 網域轉址**，不符合「API 網域不要轉址」。
+只給管理介面轉址的做法是另建一個只掛在 `web` entrypoint 的 Ingress，配 `redirectScheme` middleware。不設轉址時，管理介面的 http 回 404，使用者要自己輸入 https；要不要轉址由平台決定。
 
 Traefik 前面還有負載平衡器時，它看到的來源是負載平衡器：先讓 Traefik 信任該來源的轉送標頭，再依它的文件設定 `ipStrategy`，否則來源限制會放行所有人或擋掉所有人。
 

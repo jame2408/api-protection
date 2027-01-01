@@ -42,11 +42,14 @@
 
 3. **建置並推送新版 image。** 指令同 [SOP-01](sop-01-first-deployment.md) 步驟 1。記下三個 digest。
 
-4. **備份資料庫。** 以擁有者帳號：
+4. **備份資料庫。** 以擁有者帳號（第一段停下來時，貼上它的密碼並按 Enter）：
 
    ```bash
    export PGHOST=<主機> PGUSER=apikeymgmt_owner
    read -rs PGPASSWORD && export PGPASSWORD
+   ```
+
+   ```bash
    docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt \
      -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt -v "<資料庫 CA 檔的完整路徑>:/ca.crt:ro" \
      -v "$PWD/deploy/backup:/backup:ro" -v "<輸出目錄>:/out" \
