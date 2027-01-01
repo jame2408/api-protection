@@ -107,7 +107,7 @@
 
    成功：印出 20 個 `401`；約 1 分鐘內收件人收到 `安全事件告警：偽造登入權杖`。通知內的來源 IP 是 port-forward 的位址。沒收到時：
    - 管理介面「安全告警」有沒有這筆：沒有，檢查「平台設定」→「安全事件告警」是否停用或門檻改過。
-   - 有告警但沒通知：同一種告警兩則通知至少隔 5 分鐘，同一來源 60 分鐘內只通知一次。仍沒有就查 `kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep 'Webhook notification'`。訊息結尾的 `HTTP 302` 之類是接收端的回應。
+   - 有告警但沒通知：同一種告警兩則通知至少隔 5 分鐘，同一來源 60 分鐘內只通知一次。仍沒有就查 `kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep 'Webhook notification'`。訊息結尾的 `HTTP 302` 之類是接收端的回應；`SecureConnectionError` 是不信任接收端的憑證（私有 CA 見 [SOP-01](sop-01-first-deployment.md) 步驟 5）；`NameResolutionError` 是網域解析不到；`ConnectionError` 是連不上。
 
 9. **結案測試告警。** 管理介面「安全告警」→ 該筆「結案」→ 結案說明填「SOP-07 通知測試」→「結案」。成功：它不再出現在「未結案」。停掉 port-forward。
 

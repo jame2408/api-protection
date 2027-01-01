@@ -15,10 +15,12 @@
 
 - [ ] 叢集是 Kubernetes 1.30 以上，CNI（叢集的網路元件）會執行 NetworkPolicy。
 - [ ] 有 PostgreSQL 17、Redis、RabbitMQ 三個服務，叢集內連得到，且都能用加密連線。
+- [ ] RabbitMQ 已為 API 建立專用帳號，在要使用的 vhost 有 configure、write、read 三項權限（`rabbitmqctl add_user <帳號> <密碼>`，再 `rabbitmqctl set_permissions -p / <帳號> '.*' '.*' '.*'`；代管服務用它的管理介面設定）。密碼用 `openssl rand -hex 24` 產生，避開特殊字元；沿用既有密碼時見步驟 5 的編碼說明。
 - [ ] PostgreSQL 的 `shared_buffers` 設為資料庫主機記憶體的四分之一左右，不要用預設的 128 MB：太小時，背景清理會讓金鑰驗證偶爾停頓。改這個值要重啟資料庫，所以上線前先設好。
 - [ ] 已決定叢集內怎麼加密。本文件用 **API 內建 HTTPS**，不需要額外元件；已有 service mesh 時可以改用它，差異在步驟 5、6 標明。沒有加密時，完整的金鑰會以明文經過叢集網路，見[叢集內加密](../operations.md#叢集內加密)。
 - [ ] 所有節點以 NTP 校時。
 - [ ] 工作機有 `docker`、`kubectl`、`openssl`、`psql`、`python3`、`curl`，並已取得要部署版本的原始碼。
+- [ ] 工作機的終端機是 zsh（macOS 預設）時，每開一個終端機先執行 `setopt interactive_comments`，否則指令中 `#` 開頭的說明會出錯。
 - [ ] 要部署的版本，CI（自動檢查）是綠的。
 - [ ] IdP 管理員已依 [SOP-02](sop-02-identity-provider.md) 步驟 1 至 3 完成設定，你手上有：issuer 網址、audience、管理介面的 client id 與 secret、`KeyValidator` 的 client id（用 client secret 時附 secret；用 `private_key_jwt` 或 mTLS 時，請 Gateway 團隊在步驟 18 代取一張權杖）、一個指派了 `PlatformAdmin`（平台管理員）角色的帳號。
 - [ ] 管理介面的網域（例如 `admin.example.com`）與 TLS 憑證已備妥，叢集有仍在維護的 Ingress controller，選擇條件見 [Ingress 需求](../operations.md#ingress-需求)（不要新採用 ingress-nginx，它已停止維護）。
@@ -96,6 +98,8 @@
    ApiKeyHashing__Pepper=<步驟 3 的 pepper>
    ```
 
+   RabbitMQ 的帳號或密碼含 `/`、`+`、`@`、`:`、`#`、`?`、`%` 時，要先做百分比編碼（例如 `/` 寫成 `%2F`），否則 API 會因 `"RabbitMq:Host" (expected an amqp URI)` 拒絕啟動，或用錯的密碼連線。Redis 密碼不能含 `,`，資料庫密碼不能含 `;`；三者都建議只用英數字。
+
    若要告警通知，加一行 `Notifications__WebhookUrl=<網址>`（見 [SOP-07](sop-07-monitoring-and-notification.md)）。**不要放 `Jwt__SigningKey`**：它和 OIDC 模式互斥，兩個都有時 API 拒絕啟動。`Root Certificate` 指的是容器內的路徑：資料庫憑證由公開 CA 簽發時省略這一段；由私有 CA 簽發時填 `/ca-bundle/ca.crt`，並做下面的「使用私有 CA 時」。
 
    `migration.env`：
@@ -144,11 +148,14 @@
    **使用私有 CA 時**：PostgreSQL、Redis、RabbitMQ、IdP、通知接收端，**只要有一個**的憑證是公司內部或自簽的 CA 簽發，就要做；全部都是公開 CA 時跳過。把那些 CA 的憑證與上面的 `ca.crt` 接成一個檔案（沒有私鑰）：
 
    ```bash
-   cat ca.crt <資料庫 CA> <Redis CA> <RabbitMQ CA> <IdP CA> > bundle.crt      # 沒用到的省略
-   kubectl -n apikeymgmt create configmap apikeymgmt-ca-bundle --from-file=ca.crt=bundle.crt
+   cat ca.crt <資料庫 CA> <Redis CA> <RabbitMQ CA> <IdP CA> <通知接收端 CA> > bundle.crt
+   kubectl -n apikeymgmt create configmap apikeymgmt-ca-bundle --from-file=ca.crt=bundle.crt \
+     --dry-run=client -o yaml | kubectl apply -f -
    ```
 
-   成功：`configmap/apikeymgmt-ca-bundle created`。步驟 6 另外啟用 `private-ca`。沒做的話，步驟 14 的 API 起不來，或步驟 16 無法登入。
+   由公開 CA 簽發的那幾項從指令拿掉。成功：`configmap/apikeymgmt-ca-bundle created`。步驟 6 另外啟用 `private-ca`。
+
+   之後要增減 CA 時，先用 `kubectl -n apikeymgmt get configmap apikeymgmt-api-ca -o jsonpath='{.data.ca\.crt}' > ca.crt` 取回 `ca.crt`，再重做這兩行（會顯示 `configured`），並重啟兩個 Deployment（指令見步驟 15）。**漏了 Redis、RabbitMQ 或通知接收端的 CA 時，服務看起來一切正常**，步驟 15 會檢查前兩者，通知由 [SOP-07](sop-07-monitoring-and-notification.md) 步驟 8 檢查。
 
 6. **建立自己的 overlay（環境專用的部署設定）。**
 
@@ -158,14 +165,14 @@
 
    改 `kustomization.yaml`：
    - `images` 的 `newName` 改成自己的 registry；把 `newTag` 換成 `digest: sha256:<步驟 1 的摘要>`。
-   - 把註解掉的 `components` 改成下面三項。用 service mesh 加密時拿掉 `api-tls`。
+   - 把註解掉的 `components` 改成下面這樣。用 service mesh 加密時拿掉 `api-tls`；步驟 5 建了 `apikeymgmt-ca-bundle` 時，拿掉最後一行開頭的 `# `。
 
      ```yaml
      components:
        - ../../components/oidc          # 放行管理介面連 IdP
        - ../../components/web-ingress   # 管理介面只收 Ingress controller 的連線，步驟 9 要加標籤
        - ../../components/api-tls       # API 在叢集內提供 https
-       # - ../../components/private-ca  # 步驟 5 建了 apikeymgmt-ca-bundle 時啟用；要放在 api-tls 之後
+       # - ../../components/private-ca  # 信任私有 CA；要放在 api-tls 之後
      ```
 
    - `resources` 加 `- ingress.yaml`。
@@ -228,7 +235,7 @@
                      number: 3000
    ```
 
-   **`/api/internal/`、`/internal/`、`/health/` 三類 API 路徑絕不可經 Ingress 對外。** 只在外部系統需要直接呼叫管理 API 時，才另建一個指向 `apikeymgmt-api:8080` 的 Ingress，路徑只能是 `/api/v1/`，並在 Ingress controller 的 Pod 加 label `apikeymgmt/api-client: "true"`（否則 NetworkPolicy 會擋掉它到 API 的連線）。這個網域**只開 https，http 直接拒絕、不轉址**。啟用了 `api-tls` 時，這個 Ingress 轉送到 API 也要用 https 並信任 `apikeymgmt-api-ca` 的 CA：Traefik 的寫法見 [Ingress 需求](../operations.md#例traefik)，其他的看 controller 的文件。
+   **`/api/internal/`、`/internal/`、`/health/` 三類 API 路徑絕不可經 Ingress 對外。** 只在外部系統需要直接呼叫管理 API 時，才另建一個指向 `apikeymgmt-api:8080` 的 Ingress，路徑只能是 `/api/v1/`，並在 Ingress controller 的 Pod 加 label `apikeymgmt/api-client: "true"`（否則 NetworkPolicy 會擋掉它到 API 的連線）。這個網域**只開 https，http 直接拒絕、不轉址**。啟用了 `api-tls` 時，這個 Ingress 轉送到 API 也要用 https 並信任 `apikeymgmt-api-ca` 的 CA：完整的 Traefik 寫法見[維運手冊](../operations.md#例traefik)，其他的看 controller 的文件。
 
    接著用你的 controller 的方式，逐項做到（Traefik 與 HAProxy 的寫法見 [Ingress 需求](../operations.md#ingress-需求)；範例中的其他資源一起放進 `ingress.yaml`，以 `---` 分隔）：
 
@@ -275,7 +282,9 @@
     kubectl -n apikeymgmt wait --for=condition=complete --timeout=10m job/apikeymgmt-migration
     ```
 
-    成功：`job.batch/apikeymgmt-migration condition met`。失敗：`kubectl -n apikeymgmt logs job/apikeymgmt-migration` 看原因；修正後 `kubectl -n apikeymgmt delete job apikeymgmt-migration` 再重做本步。
+    成功：`job.batch/apikeymgmt-migration condition met`。**Job 失敗時這個指令不會提早結束**：超過兩分鐘沒有結果，就另開終端機執行 `kubectl -n apikeymgmt get job apikeymgmt-migration`，狀態是 `Failed` 就按 Ctrl-C。失敗：`kubectl -n apikeymgmt logs job/apikeymgmt-migration` 看原因；修正後 `kubectl -n apikeymgmt delete job apikeymgmt-migration` 再重做本步。
+    - `Could not find a part of the path '/ca-bundle/ca.crt'`：步驟 6 沒有啟用 `private-ca`。
+    - `remote certificate`：不信任資料庫的憑證；步驟 5 的 bundle 少了資料庫的 CA，或連線字串沒寫 `Root Certificate`。
     - `AddAuditRetention 必須由資料表 AuditEntries 的擁有者…執行`：`migration.env` 沒有用 `apikeymgmt_owner`。
     - 完成了，但日誌有「沒有找到可寫入 AuditEntries 的非擁有者帳號」：步驟 2 的授權沒做，依[資料庫帳號](../operations.md#資料庫帳號)補。
 
@@ -287,7 +296,7 @@
     kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
     ```
 
-    成功：兩個 `successfully rolled out`。失敗：`kubectl -n apikeymgmt logs deployment/apikeymgmt-api`。訊息 `Missing or invalid configuration: ...` 會列出錯的鍵名。API 一直未就緒，多半是連不到資料庫或 IdP；日誌有 `remote certificate is invalid`、`PartialChain` 或 `UntrustedRoot` 代表不信任對方的 CA，做步驟 5 的「使用私有 CA 時」；`grep 'names another issuer'` 找得到紀錄時，把 `Jwt__Authority` 改成 IdP metadata 內的 `issuer` 值（Microsoft Entra ID 見[IdP 端](../operations.md#idp-端)第 7 點）。Pod 停在 `ContainerCreating`：`kubectl -n apikeymgmt describe pod <名稱>`，多半是步驟 5 的 `apikeymgmt-api-tls` 或 `apikeymgmt-api-ca` 沒有建立。
+    成功：兩個 `successfully rolled out`。失敗：`kubectl -n apikeymgmt logs deployment/apikeymgmt-api`。訊息 `Missing or invalid configuration: ...` 會列出錯的鍵名。API 一直未就緒，多半是連不到資料庫或 IdP；日誌有 `remote certificate`、`PartialChain` 或 `UntrustedRoot` 代表不信任對方的 CA，做步驟 5 的「使用私有 CA 時」；有 `Could not find a part of the path '/ca-bundle/ca.crt'` 代表步驟 6 沒有啟用 `private-ca`（**事後才改 `components` 時**，先執行 `kubectl -n apikeymgmt delete job apikeymgmt-migration`，再重做步驟 13、14；已存在的 Job 不能修改）；`grep 'names another issuer'` 找得到紀錄時，把 `Jwt__Authority` 改成 IdP metadata 內的 `issuer` 值（Microsoft Entra ID 見[IdP 端](../operations.md#idp-端)第 7 點）。Pod 停在 `ContainerCreating`：`kubectl -n apikeymgmt describe pod <名稱>`，多半是步驟 5 的 `apikeymgmt-api-tls` 或 `apikeymgmt-api-ca` 沒有建立。
 
 15. **檢查 API 健康狀態與警告。** 另開一個終端機執行 `kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080`（本步到步驟 20 都要開著）。定義一個 `api` 指令，後面的步驟也用它：
 
@@ -304,7 +313,18 @@
     kubectl -n apikeymgmt logs -l app.kubernetes.io/component=web --tail=-1 | grep -F '[config]'
     ```
 
-    成功：`Healthy 200`，後兩個指令都沒有輸出。有輸出時照下表處理。**只套用設定不會讓執行中的 Pod 更新**，改完要重啟，並重開上面的 port-forward（重啟後會中斷）：
+    成功：`Healthy 200`，後兩個指令都沒有輸出。
+
+    再確認 RabbitMQ 與 Redis：這兩個連不上時，`/health/ready` 仍是 `200`。
+
+    ```bash
+    kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep -cF 'Bus started'
+    kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep -E 'Connection Failed|Dropped a batch'
+    ```
+
+    成功：第一行的數字等於 API 副本數，第二個指令沒有輸出。Redis 要驗證過金鑰才會連線，所以**步驟 18 之後等 10 秒，把第二個指令再執行一次**。`Connection Failed` 是 RabbitMQ 連不上，稽核與告警會停住；`Dropped a batch` 是用量紀錄寫不進去，多半是 Redis 連不上（同一行的例外訊息寫明是 Redis 還是資料庫），用量統計會遺失，偵測規則不會觸發。查網路、帳密與步驟 5 的 CA；訊息含 `RemoteCertificateValidationCallback` 或 `UntrustedRoot` 代表 CA 不受信任。同一個 Pod 在 `Connection Failed` 之後出現 `Bus started`，而且步驟 20 看得到稽核，代表已經恢復。
+
+    前面的檢查有輸出時照下表處理。**只套用設定不會讓執行中的 Pod 更新**，改完要重啟，並重開上面的 port-forward（重啟後會中斷）：
 
     ```bash
     kubectl apply -k deploy/k8s/overlays/<環境名>
@@ -312,7 +332,6 @@
     kubectl -n apikeymgmt rollout status deployment/apikeymgmt-api
     kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
     ```
-
 
     | 輸出含有 | 意思與處理 |
     |:-----|:-----|
@@ -335,14 +354,29 @@
 
     成功：金鑰清單出現 `canary`，狀態「啟用中」。把到期日登記到例行維護清單（[SOP-12](sop-12-routine-maintenance.md)）。
 
-18. **取得 `KeyValidator` 權杖並驗證 canary 金鑰。** `<token 端點>` 是 `<issuer>/.well-known/openid-configuration` 回應中的 `token_endpoint`。這個 client 用 `private_key_jwt` 或 mTLS 時，請 Gateway 團隊取一張權杖（以機密管理工具傳遞），用 `read -rs TOKEN` 貼上，略過下面取權杖的三行。
+18. **取得 `KeyValidator` 權杖並驗證 canary 金鑰。** `<token 端點>` 是 `<issuer>/.well-known/openid-configuration` 回應中的 `token_endpoint`。這個 client 用 `private_key_jwt` 或 mTLS 時，請 Gateway 團隊取一張權杖（以機密管理工具傳遞），用 `stty -icanon; read -rs TOKEN; stty icanon` 貼上（權杖很長，只用 `read -rs` 在 macOS 會卡住），略過下面貼 client secret 與取權杖的兩段。
+
+    貼上 canary 金鑰（畫面不顯示，貼完按 Enter）：
 
     ```bash
-    read -rs CLIENT_SECRET      # 貼上 KeyValidator client 的 secret
-    read -rs CANARY_KEY         # 貼上 canary 金鑰
+    read -rs CANARY_KEY
+    ```
+
+    貼上 `KeyValidator` client 的 secret，再取權杖：
+
+    ```bash
+    read -rs CLIENT_SECRET
+    ```
+
+    ```bash
     TOKEN=$(curl -sS <token 端點> -d grant_type=client_credentials -d client_id=<KeyValidator client id> \
       --data-urlencode "client_secret=$CLIENT_SECRET" \
       | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+    ```
+
+    驗證：
+
+    ```bash
     api /api/internal/v1/validate-key -s -w ' %{http_code}\n' \
       -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
       -d "{\"apiKey\":\"$CANARY_KEY\",\"sourceIp\":\"192.0.2.1\",\"requestedScope\":\"ops:canary\",\"environment\":\"Production\"}"
@@ -372,7 +406,7 @@
 
 - [ ] `kubectl -n apikeymgmt get deployment` 顯示兩個 Deployment 的就緒數等於副本數。
 - [ ] `/health/ready` 回 `200`。
-- [ ] API 與管理介面的日誌沒有步驟 15 列出的警告。
+- [ ] API 與管理介面的日誌沒有步驟 15 列出的警告；驗證過金鑰後，日誌沒有 `Dropped a batch`；沒有 `Connection Failed`，或同一個 Pod 之後出現過 `Bus started`。
 - [ ] 平台管理員能以公司帳號登入管理介面。
 - [ ] canary 金鑰驗證回 `"valid":true`；撤銷的試用金鑰回 `KEY_REVOKED`。
 - [ ] 稽核頁有建立與撤銷的紀錄。

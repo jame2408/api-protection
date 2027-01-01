@@ -125,10 +125,13 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    - 還原到**另一台主機**：舊資料庫不動，名稱仍是 `apikeymgmt`。
    - 舊資料庫已損毀或讀不到：記下「無法讀取」，步驟 5 改用其他來源。
 3. **建立新的空資料庫 `apikeymgmt`。** 帳號名稱必須和原本相同。依 [SOP-01](sop-01-first-deployment.md) 步驟 2；帳號還在時，刪掉該 SQL 的兩行 `CREATE ROLE` 與兩行 `\password`。
-4. **還原。** 下載要用的 `.dump` 與 `.sha256` 到 `<備份目錄>`：
+4. **還原。** 下載要用的 `.dump` 與 `.sha256` 到 `<備份目錄>`。第一段停下來時，貼上 `apikeymgmt_owner` 的密碼並按 Enter：
 
    ```bash
    read -rs PGPASSWORD; export PGPASSWORD
+   ```
+
+   ```bash
    docker run --rm -e PGHOST=<新資料庫主機> -e PGUSER=apikeymgmt_owner -e PGPASSWORD -e PGDATABASE=apikeymgmt \
      -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt -v "<資料庫 CA 檔的完整路徑>:/ca.crt:ro" -e APP_ROLE=apikeymgmt_app \
      -v "<原始碼目錄>/deploy/backup:/backup:ro" -v "<備份目錄>:/out" \
@@ -146,10 +149,13 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
    | `the target database is not empty` | 指到了有資料的資料庫，回步驟 3 |
    | `role … does not exist` | 先建立帳號 |
 
-5. **列出要補做的操作。** 舊資料庫讀得到時，先確認連到的真的是**舊**資料庫，再匯出：
+5. **列出要補做的操作。** 舊資料庫讀得到時，先確認連到的真的是**舊**資料庫，再匯出（第一段停下來時，貼上舊資料庫的 `apikeymgmt_owner` 密碼）：
 
    ```bash
    read -rs PGPASSWORD; export PGPASSWORD
+   ```
+
+   ```bash
    docker run --rm -e PGPASSWORD -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt \
      -v "<舊資料庫 CA 檔的完整路徑>:/ca.crt:ro" postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 \
      psql -X -h <舊資料庫主機> -U apikeymgmt_owner -d <步驟 2 記下的舊資料庫名稱> -Atc \
@@ -194,13 +200,12 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
 
 CI（自動檢查）每週跑的 `bash deploy/backup/drill.sh` 只用測試資料，不能代替這一段。演練主機會暫時持有正式資料與 pepper，**要和正式環境同等管制，做完必須清除**。
 
-1. 在演練主機取得與正式環境相同版本的原始碼，下載最新一份備份到一個空目錄：
+1. 在演練主機取得與正式環境相同版本的原始碼，下載最新一份備份到一個空目錄。最後一行停下來時，貼上「離線副本」的 pepper（要是 canary 金鑰建立時用的那一個）並按 Enter。之後把 `.dump` 與 `.dump.sha256` 放進 `$DRILL_WORK`：
 
    ```bash
    export DRILL_WORK=$(mktemp -d); chmod 777 "$DRILL_WORK"
-   # 把 .dump 與 .dump.sha256 放進 $DRILL_WORK
    export DRILL_DB_PASSWORD=$(openssl rand -hex 16) DRILL_PORT=18090
-   read -rs DRILL_PEPPER; export DRILL_PEPPER     # 貼上「離線副本」的 pepper；要是 canary 金鑰建立時用的那一個
+   read -rs DRILL_PEPPER; export DRILL_PEPPER
    ```
 
 2. 起隔離環境並記開始時間（指令在原始碼根目錄執行）：
@@ -228,6 +233,9 @@ CI（自動檢查）每週跑的 `bash deploy/backup/drill.sh` 只用測試資�
    dc up -d api
    until curl -fsS -o /dev/null http://127.0.0.1:18090/health/ready; do sleep 1; done
    read -rs CANARY_KEY
+   ```
+
+   ```bash
    curl -sS -X POST http://127.0.0.1:18090/api/internal/v1/validate-key \
      -H "Authorization: Bearer $(bash scripts/dev-jwt.sh KeyValidator)" -H 'Content-Type: application/json' \
      --data "{\"apiKey\":\"$CANARY_KEY\",\"sourceIp\":\"192.0.2.1\",\"requestedScope\":\"ops:canary\",\"environment\":\"Production\"}"; echo

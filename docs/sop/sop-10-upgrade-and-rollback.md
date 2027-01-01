@@ -42,11 +42,14 @@
 
 3. **建置並推送新版 image。** 指令同 [SOP-01](sop-01-first-deployment.md) 步驟 1。記下三個 digest。
 
-4. **備份資料庫。** 以擁有者帳號：
+4. **備份資料庫。** 以擁有者帳號（第一段停下來時，貼上它的密碼並按 Enter）：
 
    ```bash
    export PGHOST=<主機> PGUSER=apikeymgmt_owner
    read -rs PGPASSWORD && export PGPASSWORD
+   ```
+
+   ```bash
    docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -e PGDATABASE=apikeymgmt \
      -e PGSSLMODE=verify-full -e PGSSLROOTCERT=/ca.crt -v "<資料庫 CA 檔的完整路徑>:/ca.crt:ro" \
      -v "$PWD/deploy/backup:/backup:ro" -v "<輸出目錄>:/out" \
@@ -69,7 +72,7 @@
    kubectl -n apikeymgmt wait --for=condition=complete --timeout=10m job/apikeymgmt-migration
    ```
 
-   成功：`condition met`。此時舊版 API 仍在服務。失敗：`kubectl -n apikeymgmt logs job/apikeymgmt-migration`，停止升版並判斷是否要回滾資料表。
+   成功：`condition met`。此時舊版 API 仍在服務。Job 失敗時這個指令不會提早結束：超過預期時間就另開終端機執行 `kubectl -n apikeymgmt get job apikeymgmt-migration`，狀態是 `Failed` 就按 Ctrl-C。失敗：`kubectl -n apikeymgmt logs job/apikeymgmt-migration`，停止升版並判斷是否要回滾資料表。
 
 8. **滾動更新。**
 

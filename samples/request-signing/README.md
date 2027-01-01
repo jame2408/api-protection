@@ -15,8 +15,10 @@
 ```bash
 dotnet test samples/request-signing/csharp/Tests
 (cd samples/request-signing/node && npm ci && npm test)
-bash samples/request-signing/verify.sh   # 需要 docker；用法與副作用見檔頭註解
+bash samples/request-signing/verify.sh
 ```
+
+`verify.sh` 需要 docker；用法與副作用見檔頭註解。
 
 ## 接入步驟
 

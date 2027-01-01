@@ -121,7 +121,8 @@ dotnet run --project backend/src/Host
 bash scripts/dev-jwt.sh PlatformAdmin
 bash scripts/dev-jwt.sh TenantAdmin <tenantId>
 bash scripts/dev-jwt.sh Consumer <tenantId> <consumerId>
-bash scripts/dev-jwt.sh KeyValidator    # validate-key 的呼叫端（Gateway）
+# validate-key 的呼叫端（Gateway）
+bash scripts/dev-jwt.sh KeyValidator
 bash scripts/dev-jwt.sh SecurityAdmin
 # 在管理介面登出後，用過的 token 就不能再用，要重新產生。
 ```
@@ -179,8 +180,10 @@ BFF 轉呼叫時把連線對端位址附加到 `X-Forwarded-For`；是否採信�
 
 ```bash
 npm run lint && npm run typecheck && npm run test
-npx playwright install chromium   # 第一次
-npm run build && npm run test:e2e # e2e 用內建的假 API，不需要後端
+# 第一次
+npx playwright install chromium
+# e2e 用內建的假 API，不需要後端
+npm run build && npm run test:e2e
 ```
 
 請求簽章（docs/adr/adr-037-http-message-signatures.md）：建立金鑰時依所選 scope 決定憑證類型，含需簽章的 scope 只能建立簽章金鑰。公鑰可貼上 P-384 SPKI PEM，或在瀏覽器內產生金鑰對（需 https 或 localhost）；私鑰在送出或關閉對話框前可重新下載，確認已保存後才能送出，不會送到本站或 API，貼上私鑰會就地清除。簽章金鑰輪替必須換新公鑰。「Scope」頁可在核可時決定是否需要簽章（預設需要），事後切換；開啟時若有 Bearer 金鑰受影響會要求再次確認。簽章用戶端範例見 `samples/request-signing/`。
@@ -207,8 +210,10 @@ unset DEV_WEB_PORT DEV_API_PORT DEV_POSTGRES_PORT DEV_RABBITMQ_PORT DEV_RABBITMQ
 ## 測試
 
 ```bash
-dotnet test backend/ApiKeyManagement.slnx     # 單元、架構、BDD 功能測試
-bash scripts/ci-checks.sh full                # 完整 gate（CI 分段平行跑同一組檢查）
+# 單元、架構、BDD 功能測試
+dotnet test backend/ApiKeyManagement.slnx
+# 完整 gate（CI 分段平行跑同一組檢查）
+bash scripts/ci-checks.sh full
 ```
 
 功能測試用 Testcontainers 自起相依服務，不需要上面的 compose，只需要 Docker。

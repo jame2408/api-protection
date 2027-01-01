@@ -6,7 +6,8 @@ COPY package.json package-lock.json ./
 # postinstall 需要完整原始碼，先略過，build 時 Nuxt 會自行 prepare。
 RUN npm ci --ignore-scripts
 COPY . .
-RUN npm run build
+# 原始碼的檔案權限會帶進 image：在 umask 077 的機器上建置，執行期帳號會讀不到，所以補上。
+RUN npm run build && chmod -R a+rX .output
 
 FROM node:24.24.0-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 WORKDIR /app
