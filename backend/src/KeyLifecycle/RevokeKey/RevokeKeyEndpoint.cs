@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
@@ -53,6 +54,7 @@ public static class RevokeKeyEndpoint
             .WithTags("金鑰")
             .Produces<RevokeKeyResponse>()
             .ProducesFailures(
+                ApiKeyFailureCodes.AgentSandboxOnly,
                 RevokeKeyFailureCodes.KeyNotFound,
                 RevokeKeyFailureCodes.ValidationErrorReasonEmpty,
                 RevokeKeyFailureCodes.ValidationErrorReasonTooLong,

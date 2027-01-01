@@ -309,6 +309,84 @@ public sealed class AgentAccessTests(MessagingFixture fixture)
         body.Should().Contain("\"credentialType\":\"Signature\"");
     }
 
+    // 一併暫停輪替的另一把也碰不到 Production。
+    [Fact]
+    public async Task AnAgentSuspendingARotationPair_LeavesProductionKeysAlone()
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        await using var host = AgentHost();
+        var (old, successor) = await SeedRotationAsync(host, tenantId, "Production");
+        using var client = Client(host, TestTokenFactory.CreateAgentToken(tenantId: tenantId));
+
+        foreach (var keyId in new[] { old, successor })
+        {
+            using var response = await client.PostAsJsonAsync(
+                $"/api/v1/tenants/{tenantId}/keys/{keyId}/suspend",
+                new { reason = "agent", includeRotationPair = true });
+
+            (await response.Content.ReadAsStringAsync()).Should().Contain("AGENT_SANDBOX_ONLY");
+        }
+
+        using var scope = host.Services.CreateScope();
+        var statuses = await scope.ServiceProvider.GetRequiredService<AppDbContext>().ApiKeys
+            .Where(k => k.TenantId == tenantId).Select(k => k.Status).ToListAsync();
+        statuses.Should().BeEquivalentTo([ApiKeyStatus.Rotating, ApiKeyStatus.Active]);
+    }
+
+    // 順序是「存在 → 歸屬 → AI 限制 → 狀態」：看不到的金鑰不透露它的環境。
+    [Fact]
+    public async Task ExistenceAndOwnership_AreJudgedBeforeTheAgentLimit()
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        await using var host = AgentHost();
+        var (old, _) = await SeedRotationAsync(host, tenantId, "Production");
+        using var owner = Client(host, TestTokenFactory.CreateAgentToken(tenantId: tenantId));
+        using var stranger = Client(host, TestTokenFactory.CreateAgentToken(
+            "Consumer", tenantId: tenantId, consumerId: "someone-else"));
+
+        using var missing = await owner.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/keys/{Guid.NewGuid()}/revoke", new { reason = "agent" });
+        using var others = await stranger.PostAsJsonAsync($"/api/v1/tenants/{tenantId}/keys/{old}/rotate", new { });
+        // Rotating 的金鑰不能再輪替，但先回 AI 的限制。
+        using var wrongState = await owner.PostAsJsonAsync($"/api/v1/tenants/{tenantId}/keys/{old}/rotate", new { });
+
+        missing.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await others.Content.ReadAsStringAsync()).Should().Contain("\"FORBIDDEN\"");
+        (await wrongState.Content.ReadAsStringAsync()).Should().Contain("AGENT_SANDBOX_ONLY");
+    }
+
+    private static async Task<(Guid Old, Guid Successor)> SeedRotationAsync(
+        WebApplicationFactory<Program> host, string tenantId, string environment)
+    {
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var hasher = scope.ServiceProvider.GetRequiredService<IApiKeyHasher>();
+        var consumerId = $"{tenantId}-consumer";
+        db.Tenants.Add(Tenant.Create(tenantId, tenantId, DateTimeOffset.UtcNow));
+        db.Consumers.Add(Consumer.Create(consumerId, tenantId, "agent", null, DateTimeOffset.UtcNow));
+
+        var (old, successor) = (NewKey("old"), NewKey("new"));
+        db.ApiKeys.AddRange(old, successor);
+        db.Entry(old).Property(k => k.Status).CurrentValue = ApiKeyStatus.Rotating;
+        db.Entry(old).Property(k => k.SuccessorKeyId).CurrentValue = successor.Id;
+        db.Entry(successor).Property(k => k.PredecessorKeyId).CurrentValue = old.Id;
+        await db.SaveChangesAsync();
+
+        return (old.Id, successor.Id);
+
+        ApiKey NewKey(string name) => ApiKey.Create(
+            consumerId, tenantId, name, environment, ["orders:read"], DateTimeOffset.UtcNow.AddDays(30),
+            Guid.NewGuid(), hasher).key;
+    }
+
+    private static HttpClient Client(WebApplicationFactory<Program> host, string token)
+    {
+        var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        return client;
+    }
+
     private WebApplicationFactory<Program> AgentHost()
         => fixture.Factory.WithWebHostBuilder(builder =>
         {

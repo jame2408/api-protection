@@ -4027,6 +4027,7 @@
             "errorCode": {
              "enum": [
               "AGENT_NOT_ALLOWED",
+              "AGENT_SANDBOX_ONLY",
               "FORBIDDEN",
               "RESUME_REQUIRES_SECURITY_ADMIN"
              ],
@@ -4200,7 +4201,31 @@
       "$ref": "#/components/responses/Unauthorized"
      },
      "403": {
-      "$ref": "#/components/responses/Forbidden"
+      "description": "不允許此操作",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "AGENT_NOT_ALLOWED",
+              "AGENT_SANDBOX_ONLY",
+              "FORBIDDEN"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
      },
      "404": {
       "description": "找不到",
@@ -4398,6 +4423,7 @@
             "errorCode": {
              "enum": [
               "AGENT_NOT_ALLOWED",
+              "AGENT_SANDBOX_ONLY",
               "FORBIDDEN",
               "TENANT_SUSPENDED"
              ],
@@ -4607,7 +4633,31 @@
       "$ref": "#/components/responses/Unauthorized"
      },
      "403": {
-      "$ref": "#/components/responses/Forbidden"
+      "description": "不允許此操作",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "AGENT_NOT_ALLOWED",
+              "AGENT_SANDBOX_ONLY",
+              "FORBIDDEN"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
      },
      "404": {
       "description": "找不到",

@@ -1,4 +1,5 @@
 using ApiKeyManagement.SharedWeb;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -53,6 +54,7 @@ public static class ResumeKeyEndpoint
             .WithTags("金鑰")
             .Produces<ResumeKeyResponse>()
             .ProducesFailures(
+                ApiKeyFailureCodes.AgentSandboxOnly,
                 ResumeKeyFailureCodes.KeyNotFound,
                 ResumeKeyFailureCodes.InvalidStateTransition,
                 ResumeKeyFailureCodes.RequiresSecurityAdmin);

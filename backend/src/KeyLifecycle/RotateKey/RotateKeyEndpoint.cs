@@ -53,7 +53,8 @@ public static class RotateKeyEndpoint
                     GracePeriod: gracePeriod,
                     ActorConsumerId: httpContext.User.RestrictedConsumerId(),
                     GrantId: request.GrantId,
-                    PublicKey: request.PublicKey);
+                    PublicKey: request.PublicKey,
+                    ByAgent: httpContext.User.IsAgent());
 
                 var result = await handler.HandleAsync(command, cancel);
 
@@ -81,6 +82,7 @@ public static class RotateKeyEndpoint
             .WithTags("金鑰")
             .Produces<RotateKeyResponse>()
             .ProducesFailures(
+                ApiKeyFailureCodes.AgentSandboxOnly,
                 RotateKeyFailureCodes.ValidationErrorGracePeriodInvalid,
                 RotateKeyFailureCodes.KeyNotFound,
                 RotateKeyFailureCodes.Forbidden,

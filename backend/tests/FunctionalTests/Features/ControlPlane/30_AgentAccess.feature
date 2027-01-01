@@ -82,3 +82,17 @@ Feature: AI 代理人代表人操作
       | Active    | 暫停 | Suspended |
       | Suspended | 恢復 | Active    |
       | Active    | 撤銷 | Revoked   |
+
+  Scenario Outline: AI 對 Production 金鑰做同樣操作 — 403 AGENT_SANDBOX_ONLY，狀態不變
+    Given 租戶 "tenant-A" 有 "Production" 的簽章金鑰 "key-P"，狀態為 "<原狀態>"
+    And   操作者為代表租戶 "tenant-A" 的 TenantAdmin 的 AI
+    When  AI <操作> "key-P"
+    Then  回應為錯誤 403 AGENT_SANDBOX_ONLY
+    And   "key-P" 目前的狀態為 "<原狀態>"
+
+    Examples:
+      | 原狀態    | 操作 |
+      | Active    | 輪替 |
+      | Active    | 暫停 |
+      | Suspended | 恢復 |
+      | Active    | 撤銷 |

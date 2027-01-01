@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
@@ -63,6 +64,7 @@ public static class SuspendKeyEndpoint
             .WithTags("金鑰")
             .Produces<SuspendKeyResponse>()
             .ProducesFailures(
+                ApiKeyFailureCodes.AgentSandboxOnly,
                 SuspendKeyFailureCodes.HumanActorRequired,
                 SuspendKeyFailureCodes.KeyNotFound,
                 SuspendKeyFailureCodes.ValidationErrorReasonEmpty,
