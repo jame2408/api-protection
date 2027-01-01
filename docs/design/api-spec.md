@@ -105,6 +105,16 @@ AI 工具用自己的 OAuth client 取得人員的權杖。`Jwt:AgentClients`（
 | 啟動檢查 | 設了 `Jwt:AgentClients` 就必須有 `Jwt:HumanClients`（人用的 client），同一個 client 只能在其中一份；清單寫成單一字串或含空白項目拒絕啟動 |
 | `agent` claim | 只由本系統加上；權杖自帶的一律丟掉 |
 
+啟用後，人員角色的權杖若 client 不在任一份清單回 401；只帶機器角色的權杖不受 `Jwt:HumanClients` 限制。
+
+**AI 代理人能做什麼（ADR-062 §2、§3）：**
+
+- 只能代表 `TenantAdmin` 與 `Consumer`，原有的租戶與 Consumer 限制照舊；混有其他角色的權杖也不行。
+- 只能呼叫端點說明標示「AI 代理人：可呼叫」者：查詢 scope、金鑰政策、Consumer、金鑰、金鑰的存取策略，以及建立、輪替、暫停、恢復、撤銷金鑰。其他一律 403 `AGENT_NOT_ALLOWED`。
+- 只能變更 `Sandbox` 金鑰（403 `AGENT_SANDBOX_ONLY`），建立與輪替只能是 `Signature` 金鑰（403 `AGENT_SIGNATURE_KEY_ONLY`）。兩者在確認金鑰存在與歸屬之後、檢查狀態之前判定，拒絕時不留任何資料。
+- 拒絕記安全事件 `ROLE_DENIED`，`reason` 是小寫的錯誤碼。
+- 呼叫額度見 §2.8，稽核見 §3.5.1。
+
 **角色與可存取範圍（概覽）：**
 
 | 角色 | 說明 | 可存取範圍 |
@@ -630,7 +640,7 @@ AI 代理人的請求只扣後兩項，不扣本人的（ADR-062 §5）。
 | type | reason | 記錄時機 |
 |:-----|:-------|:---------|
 | `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2）、`revoked`（§3.8.3）、`signed_out`（§3.8.4） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject`；`revoked`、`signed_out` 的權杖驗證過，帶 `subject` |
-| `ROLE_DENIED` | — | 角色不足的 403。使用者帶 `tenantId` 而路由指向別的租戶時改記 `CROSS_TENANT_DENIED`（`tenant`），同一請求只記一筆 |
+| `ROLE_DENIED` | —；AI 代理人被拒時是 `agent_not_allowed`、`agent_sandbox_only`、`agent_signature_key_only` | 角色不足的 403，以及對 AI 代理人的拒絕（ADR-062）。使用者帶 `tenantId` 而路由指向別的租戶時改記 `CROSS_TENANT_DENIED`（`tenant`），同一請求只記一筆 |
 | `CROSS_TENANT_DENIED` | `tenant`、`consumer` | 跨租戶或跨 consumer 的 403 |
 | `CROSS_TENANT_ACCESS` | — | PlatformAdmin、SecurityAdmin 存取 `/tenants/{tenantId}/…` |
 | `API_KEY_REJECTED` | validate-key 的 errorCode | 已識別的金鑰帶 `keyId`、`tenantId`；`sourceIp` 取請求內容，以標準寫法記錄（IPv4-mapped IPv6 轉 IPv4、去掉 zone），不是 IP 位址的記為空 |

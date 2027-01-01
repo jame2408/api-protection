@@ -4,15 +4,18 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ApiKeyManagement.FunctionalTests.Signatures;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedWeb;
 using ApiKeyManagement.TenantManagement.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,7 +25,7 @@ namespace ApiKeyManagement.FunctionalTests.Messaging;
 
 /// <summary>How an AI agent's token is told apart and what it may reach (ADR-062).</summary>
 [Collection(MessagingTestGroup.Name)]
-public sealed class AgentAccessTests(MessagingFixture fixture)
+public sealed partial class AgentAccessTests(MessagingFixture fixture)
 {
     private const string Read = "/api/v1/scopes";
     private const string AuditLogs = "/api/v1/tenants/tenant-1/audit-logs";
@@ -386,6 +389,58 @@ public sealed class AgentAccessTests(MessagingFixture fixture)
 
         return client;
     }
+
+    // ADR-062 §2 的清單。要開放新端點，先改 ADR。
+    private static readonly string[] OpenToAgents =
+    [
+        "ListScopes", "GetKeyPolicy", "ListConsumers", "GetConsumer", "ListConsumerKeys", "SearchKeys", "GetKey",
+        "GetKeyAccessPolicy", "CreateApiKey", "RotateKey", "SuspendKey", "ResumeKey", "RevokeKey",
+    ];
+
+    [Fact]
+    public void TheEndpointsOpenToAgents_AreExactlyThoseOfTheAdr()
+    {
+        var open = Endpoints(fixture.Factory)
+            .Where(e => e.Metadata.GetMetadata<AllowsAgentsMetadata>() is not null)
+            .Select(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName);
+
+        open.Should().BeEquivalentTo(OpenToAgents);
+    }
+
+    // 沒有標明開放的端點（含之後新增的）一律拒絕：逐一打過去。
+    [Fact]
+    public async Task EveryEndpointWithoutTheMark_RefusesAnAgent()
+    {
+        await using var host = AgentHost();
+        using var client = Client(host, TestTokenFactory.CreateAgentToken());
+        var closed = Endpoints(host)
+            .Where(e => e.Metadata.GetMetadata<AllowsAgentsMetadata>() is null)
+            // 健康檢查沒有限定方法。
+            .SelectMany(e => (e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? ["GET"])
+                .Select(method => (Method: new HttpMethod(method), Route: e.RoutePattern.RawText!)))
+            .ToList();
+        closed.Should().HaveCountGreaterThan(30);
+
+        foreach (var (method, route) in closed)
+        {
+            var url = RouteParameter().Replace(
+                route, m => m.Groups[1].Value == "tenantId" ? "tenant-1" : Guid.NewGuid().ToString());
+            using var request = new HttpRequestMessage(method, url)
+            {
+                Content = method == HttpMethod.Get || method == HttpMethod.Delete ? null : JsonContent.Create(new { }),
+            };
+            using var response = await client.SendAsync(request);
+
+            (await response.Content.ReadAsStringAsync()).Should().Contain("AGENT_NOT_ALLOWED", $"{method} {route}");
+            response.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{method} {route}");
+        }
+    }
+
+    [GeneratedRegex(@"\{(\w+)[^}]*\}")]
+    private static partial Regex RouteParameter();
+
+    private static IEnumerable<RouteEndpoint> Endpoints(WebApplicationFactory<Program> host)
+        => host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>();
 
     private WebApplicationFactory<Program> AgentHost()
         => fixture.Factory.WithWebHostBuilder(builder =>
