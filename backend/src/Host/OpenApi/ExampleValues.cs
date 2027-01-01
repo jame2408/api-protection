@@ -196,7 +196,7 @@ internal static class ExampleValues
         ["pairedKeyId"] = null,
         ["includeRotationPair"] = false,
         ["gracePeriod"] = "PT24H",
-        ["production"] = 365,
+        ["production"] = 180,
         ["sandbox"] = 90,
 
         // 存取政策與驗證
@@ -313,11 +313,11 @@ internal static class ExampleValues
         ["keys"] = 3,
         ["maxGracePeriodDays"] = 7,
         ["suspendedTenantBlocksKeys"] = true,
-        ["securityEventRetentionDays"] = 90,
+        ["securityEventRetentionDays"] = 365,
         ["managementRequestsPerMinute"] = 600,
         ["heavyOperationsPerMinute"] = 60,
         ["anonymousRequestsPerMinute"] = 300,
-        ["maxKeyValidityDaysProduction"] = 365,
+        ["maxKeyValidityDaysProduction"] = 180,
         ["maxKeyValidityDaysSandbox"] = 90,
         ["keyExpiryNoticeDays"] = 14,
         ["unusedKeyNoticeDays"] = 90,

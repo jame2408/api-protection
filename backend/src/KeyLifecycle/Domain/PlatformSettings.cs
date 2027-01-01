@@ -29,7 +29,18 @@ public class PlatformSettings : AggregateRoot<string>
     private const int MaxUnusedNoticeDays = 365;
 
     public static PlatformSettingsSnapshot Defaults { get; } = new(
-        7, true, 185, 300, 30, 60, ApiKey.GetMaxValidityDays(), ApiKey.GetMaxValidityDays(), 30, 90, false, 1095);
+        MaxGracePeriodDays: 7,
+        SuspendedTenantBlocksKeys: true,
+        SecurityEventRetentionDays: 365,
+        ManagementRequestsPerMinute: 300,
+        HeavyOperationsPerMinute: 30,
+        AnonymousRequestsPerMinute: 60,
+        MaxKeyValidityDaysProduction: 180,
+        MaxKeyValidityDaysSandbox: 90,
+        KeyExpiryNoticeDays: 30,
+        UnusedKeyNoticeDays: 90,
+        SuspendUnusedKeys: false,
+        AuditRetentionDays: 1095);
 
     public int MaxGracePeriodDays { get; private set; }
 

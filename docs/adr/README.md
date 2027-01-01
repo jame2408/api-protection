@@ -68,3 +68,4 @@
 | [060](adr-060-openapi-generated-and-verified.md) | 2027-01-01 | OpenAPI 由程式產生，並由測試驗證 |
 | [061](adr-061-small-changes-go-straight-to-main.md) | 2027-01-01 | 小改動直接推 main，較大的變更才開 PR |
 | [062](adr-062-ai-agents-act-for-a-person-within-limits.md) | 2027-01-01 | AI 代理人代表人操作管理 API，權限另外限縮 |
+| [063](adr-063-launch-defaults.md) | 2027-01-01 | 上線預設值：金鑰效期縮短，安全事件保留一年 |

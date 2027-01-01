@@ -27,14 +27,14 @@ public class AuditRetentionTests(MessagingFixture fixture) : IAsyncLifetime
     public Task DisposeAsync() => InitializeAsync();
 
     [Fact]
-    public async Task Settings_KeepAuditEntriesThreeYearsAndSecurityEventsHalfAYearByDefault()
+    public async Task Settings_KeepAuditEntriesThreeYearsAndSecurityEventsOneYearByDefault()
     {
         using var admin = Client();
 
         var settings = await admin.GetFromJsonAsync<JsonElement>(Url);
 
         settings.GetProperty("auditRetentionDays").GetInt32().Should().Be(1095);
-        settings.GetProperty("securityEventRetentionDays").GetInt32().Should().Be(185);
+        settings.GetProperty("securityEventRetentionDays").GetInt32().Should().Be(365);
     }
 
     [Theory]
@@ -115,11 +115,11 @@ public class AuditRetentionTests(MessagingFixture fixture) : IAsyncLifetime
         await WithDbAsync(async (db, clock) =>
         {
             var now = clock.GetUtcNow().ToUniversalTime();
-            var alerts = new[] { now.AddDays(-186), now.AddDays(-184), (DateTimeOffset?)null }.Select(resolvedAt =>
+            var alerts = new[] { now.AddDays(-366), now.AddDays(-364), (DateTimeOffset?)null }.Select(resolvedAt =>
             {
                 var alert = SecurityAlert.Raise(
                     tenantId, Guid.NewGuid(), Guid.NewGuid(), Severity.High,
-                    new AlertDetails("RequestRate", 1, 2, TimeSpan.FromMinutes(5)), now.AddDays(-300));
+                    new AlertDetails("RequestRate", 1, 2, TimeSpan.FromMinutes(5)), now.AddDays(-400));
                 if (resolvedAt is { } at)
                     alert.Resolve("admin", "done", at).IsSuccess.Should().BeTrue();
                 return alert;
@@ -129,7 +129,7 @@ public class AuditRetentionTests(MessagingFixture fixture) : IAsyncLifetime
             (resolvedLongAgo, resolvedRecently, open) = (alerts[0].Id, alerts[1].Id, alerts[2].Id);
             foreach (var (id, age, jobStatus) in new[]
             {
-                (oldJob, 186, "Expired"), (recentJob, 184, "Expired"), (runningJob, 186, "Processing")
+                (oldJob, 366, "Expired"), (recentJob, 364, "Expired"), (runningJob, 366, "Processing")
             })
             {
                 await db.Database.ExecuteSqlAsync(

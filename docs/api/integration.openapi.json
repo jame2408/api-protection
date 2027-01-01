@@ -216,7 +216,7 @@
         },
         "example": {
          "maxValidityDays": {
-          "production": 365,
+          "production": 180,
           "sandbox": 90
          }
         }

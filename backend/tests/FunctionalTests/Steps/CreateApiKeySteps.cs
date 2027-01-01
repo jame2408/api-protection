@@ -164,7 +164,8 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
         int expiresInDays)
     {
         await PostCreateKeyAsync(consumerId, name: keyName, scopes: [scope1, scope2],
-            expiresAt: DateTimeOffset.UtcNow.AddDays(expiresInDays));
+            expiresAt: _ctx.ServiceScope!.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow()
+                .AddDays(expiresInDays));
     }
 
     [When(@"Consumer 嘗試在 ""(.*)"" 下建立金鑰")]
@@ -280,7 +281,7 @@ public class CreateApiKeySteps(FunctionalTestContext ctx)
     {
         await SeedDefaultPreconditionsIfMissingAsync("any-consumer");
         var now = _ctx.ServiceScope!.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
-        await PostCreateKeyAsync(expiresAt: now.AddDays(ApiKey.GetMaxValidityDays()));
+        await PostCreateKeyAsync(expiresAt: now.AddDays(PlatformSettings.Defaults.MaxKeyValidityDaysProduction));
     }
 
     // -------------------------------------------------------------------------

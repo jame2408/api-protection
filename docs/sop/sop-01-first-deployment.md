@@ -312,7 +312,7 @@
     1. 「租戶」→「建立租戶」，名稱 `ops-canary`。
     2. 「Consumer」→ 上方「租戶」選 `ops-canary` →「註冊 Consumer」，名稱 `canary`。
     3. 「Scope」→「清單」選「無主」（預設只列待核可的）→ 找到 `ops:canary` →「取消簽章要求」→「確認取消」。
-    4. 「金鑰」→ 租戶選 `ops-canary` →「建立金鑰」：Consumer `canary`、名稱 `canary`、環境 `Production`、scope 只勾 `ops:canary`、憑證類型「Bearer 金鑰」、到期時間選 11 個月後（上限是 365 天）。
+    4. 「金鑰」→ 租戶選 `ops-canary` →「建立金鑰」：Consumer `canary`、名稱 `canary`、環境 `Production`、scope 只勾 `ops:canary`、憑證類型「Bearer 金鑰」、到期時間選 179 天後（預設上限是 180 天；留一天，避免電腦時鐘比伺服器快而被拒絕）。
     5. 把完整金鑰存進機密管理工具，再按「我已保存，關閉」。
 
     成功：金鑰清單出現 `canary`，狀態「啟用中」。把到期日登記到例行維護清單（[SOP-12](sop-12-routine-maintenance.md)）。

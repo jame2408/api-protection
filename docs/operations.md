@@ -213,6 +213,9 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
     SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Active' AND "SuccessorKeyId" IS NOT NULL;
     ```
   - 沿用版本庫開發用機密的環境會啟動失敗，要換成自己產生的。開發用的 pepper 也不能設成 `PreviousPepper`，已發出的金鑰要重新建立。
+- 升到含 ADR-063 的版本：**從沒存過「平台設定」的環境，預設值會改變**。新建金鑰的最長效期由 365 天變為正式環境 180 天、`Sandbox` 90 天，
+  自動建立較長效期金鑰的程式會收到 `EXPIRES_AT_EXCEEDS_MAX`；安全事件保留由 185 天變為 365 天，要多留空間。
+  要維持原值，升版前到「平台設定」改任一項並儲存過一次。存過設定的環境與已發出的金鑰不受影響。
 - 升到含 ADR-062 的版本：**全部副本升完之前不要開放任何 AI client**。舊版副本把 AI 的權杖當成本人；舊版副本處理事件時，
   稽核紀錄會遺失 AI 欄位。啟用步驟見 [SOP-02「AI 工具接入」](sop/sop-02-identity-provider.md#ai-工具接入選用adr-062)。
 - 升到含 ADR-044 至 047 的版本：
@@ -535,10 +538,10 @@ api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
 |:-----|:-----|:-----|
 | 輪替寬限期上限（`maxGracePeriodDays`） | 7 天 | 輪替後舊金鑰最長還能用多久（1–365）。只影響之後的輪替 |
 | 暫停租戶即停用金鑰（`suspendedTenantBlocksKeys`） | 開啟 | 關閉後，暫停的租戶不能建立金鑰，但既有金鑰照常可用 |
-| 安全事件保留天數（`securityEventRetentionDays`） | 185 天 | 7–365，到期每日刪除。已結案的告警與警報、過期的稽核匯出申請也依這個天數。設得比 185 短，就不滿六個月 |
+| 安全事件保留天數（`securityEventRetentionDays`） | 365 天 | 7–365，到期每日刪除。已結案的告警與警報、過期的稽核匯出申請也依這個天數。設得比 185 短，就不滿六個月 |
 | 稽核紀錄保留天數（`auditRetentionDays`） | 1095 天（3 年） | 365–3650，到期**永久刪除**，見「稽核保存期限」 |
 | 管理 API 限速（三項，`…PerMinute`） | 300／30／60 | 見「管理 API 限速」 |
-| Production／Sandbox 金鑰最長效期（`maxKeyValidityDaysProduction`、`maxKeyValidityDaysSandbox`） | 各 365 天 | 新建金鑰最長能用多久（1–365），依環境分開設。只影響之後建立的金鑰；輪替沿用原到期日，不受影響 |
+| Production／Sandbox 金鑰最長效期（`maxKeyValidityDaysProduction`、`maxKeyValidityDaysSandbox`） | 180／90 天 | 新建金鑰最長能用多久（1–365），依環境分開設。只影響之後建立的金鑰；輪替沿用原到期日，不受影響 |
 | 到期前幾天通知（`keyExpiryNoticeDays`） | 30 天 | 0–90，0 關閉。剩 7 天時再通知一次。已經輪替、有新金鑰的不通知 |
 | 閒置幾天通知（`unusedKeyNoticeDays`） | 90 天 | 7–365，0 關閉，同時也不會自動暫停。從未用過的從建立時間起算 |
 | 通知後仍未使用就自動暫停（`suspendUnusedKeys`） | 關閉 | 見「金鑰通知與自動暫停」 |
