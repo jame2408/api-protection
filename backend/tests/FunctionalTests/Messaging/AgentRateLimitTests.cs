@@ -59,6 +59,19 @@ public sealed class AgentRateLimitTests(MessagingFixture fixture)
     }
 
     [Fact]
+    public async Task CostlyOperations_OfTwoAgentsOfOneUser_AreCountedApart()
+    {
+        await using var host = Host(requests: null, heavy: "2");
+        using var first = Client(host, Agent());
+        using var second = Client(host, Token(OtherAgent, _user));
+        (await SendAsync(first, HttpMethod.Post, Heavy, 3)).Last().Should().Be(HttpStatusCode.TooManyRequests);
+
+        var statuses = await SendAsync(second, HttpMethod.Post, Heavy, 2);
+
+        statuses.Should().NotContain(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
     public async Task RefusalsOfAnAgent_AreCountedAsItsOwnKinds()
     {
         var kinds = new ConcurrentDictionary<string, long>(StringComparer.Ordinal);

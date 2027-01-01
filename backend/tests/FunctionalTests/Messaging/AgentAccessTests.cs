@@ -124,8 +124,12 @@ public sealed partial class AgentAccessTests(MessagingFixture fixture)
         status.Should().Be(HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task InOidcMode_TheClientTellsTheAgent_NotAClaimInTheToken()
+    // OIDC 模式重建的 identity 比對 claim 名稱不分大小寫，所以三種寫法都要試。
+    [Theory]
+    [InlineData("agent")]
+    [InlineData("Agent")]
+    [InlineData("AGENT")]
+    public async Task InOidcMode_TheClientTellsTheAgent_NotAClaimInTheToken(string claim)
     {
         await using var idp = await FakeIdentityProvider.StartAsync();
         await using var host = AgentHost().WithWebHostBuilder(builder =>
@@ -138,7 +142,7 @@ public sealed partial class AgentAccessTests(MessagingFixture fixture)
         {
             var claims = idp.Claims();
             claims["azp"] = client;
-            claims["agent"] = TestTokenFactory.AgentClient;
+            claims[claim] = TestTokenFactory.AgentClient;
             return idp.Sign(claims);
         }
 
@@ -549,6 +553,58 @@ public sealed partial class AgentAccessTests(MessagingFixture fixture)
         answer.Should().NotContain("some-new-tool");
         events.All.Should().ContainSingle().Which.Should().BeEquivalentTo(
             new { Type = SecurityEventTypes.TokenRejected, Reason = "unknown_client", Agent = (string?)null });
+    }
+
+    // 由 Handler 判定的拒絕（不是中介層）一樣要記。
+    [Theory]
+    [InlineData("Production", "revoke", "agent_sandbox_only")]
+    [InlineData("Sandbox", "rotate", "agent_signature_key_only")]
+    public async Task ARefusalByAHandler_IsASecurityEvent(string environment, string action, string reason)
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        var events = new RecordedEvents();
+        await using var host = RecordingHost(events);
+        // 輪替配對裡的新金鑰是 Active 的 Bearer 金鑰。
+        var (_, active) = await SeedRotationAsync(host, tenantId, environment);
+        using var client = Client(host, TestTokenFactory.CreateAgentToken(tenantId: tenantId));
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/keys/{active}/{action}", new { reason = "agent" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        events.All.Should().ContainSingle().Which.Should().BeEquivalentTo(new
+        {
+            Type = SecurityEventTypes.RoleDenied,
+            Reason = reason,
+            Agent = TestTokenFactory.AgentClient,
+            TargetTenantId = tenantId,
+        });
+    }
+
+    // 順序是「AI 限制 → 狀態」：狀態本來就不允許的操作，AI 得到的仍是自己的限制。
+    [Theory]
+    [InlineData("resume", ApiKeyStatus.Active)]
+    [InlineData("suspend", ApiKeyStatus.Suspended)]
+    [InlineData("revoke", ApiKeyStatus.Revoked)]
+    public async Task TheAgentLimit_IsJudgedBeforeTheState(string action, ApiKeyStatus status)
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        await using var host = AgentHost();
+        var (_, keyId) = await SeedRotationAsync(host, tenantId, "Production");
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var key = await db.ApiKeys.SingleAsync(k => k.Id == keyId);
+            db.Entry(key).Property(k => k.Status).CurrentValue = status;
+            await db.SaveChangesAsync();
+        }
+
+        using var client = Client(host, TestTokenFactory.CreateAgentToken(tenantId: tenantId));
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/keys/{keyId}/{action}", new { reason = "agent" });
+
+        (await response.Content.ReadAsStringAsync()).Should().Contain("AGENT_SANDBOX_ONLY");
     }
 
     private WebApplicationFactory<Program> RecordingHost(RecordedEvents events)
