@@ -274,24 +274,25 @@ public static class RequiredConfiguration
                                 && number >= 1 && number <= rate.Max))
             .Select(rate => $"\"{rate.Key}\" (expected 1 to {rate.Max})");
 
-    /// <summary>OAuth clients of AI agents (ADR-062 §1); empty means agents are not told apart.</summary>
+    /// <summary>OAuth clients of AI agents (ADR-062 §1); empty means no agent may call.</summary>
     public static IReadOnlyList<string> AgentClients(IConfiguration configuration)
         => Entries(configuration, AgentClientsKey);
 
-    /// <summary>OAuth clients people use; only looked at while agents are told apart.</summary>
+    /// <summary>OAuth clients people use; empty means tokens are not told apart by client.</summary>
     public static IReadOnlyList<string> HumanClients(IConfiguration configuration)
         => Entries(configuration, HumanClientsKey);
 
     private static List<string> Entries(IConfiguration configuration, string key)
         => configuration.GetSection(key).GetChildren().Select(entry => entry.Value ?? string.Empty).ToList();
 
-    // 清單寫錯不能默默變成「沒有 AI」：AI 會拿到本人的完整權限。
+    // 清單寫錯不能默默變成「沒有啟用」：AI 會拿到本人的完整權限。
     private static IEnumerable<string> ClientProblems(IConfiguration configuration)
     {
         foreach (var key in new[] { AgentClientsKey, HumanClientsKey })
         {
             var section = configuration.GetSection(key);
-            if (!string.IsNullOrWhiteSpace(section.Value))
+            // 空字串也算寫錯：環境變數沒帶到值時，不能當成沒有設定。有項目時的空字串不算（測試主機會替上層鍵補一個）。
+            if (section.Value is { } scalar && (scalar.Length > 0 || !section.GetChildren().Any()))
                 yield return $"\"{key}\" (expected a list)";
 
             foreach (var entry in section.GetChildren())

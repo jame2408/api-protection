@@ -11,7 +11,7 @@ namespace ApiKeyManagement.Api.Auth;
 
 /// <summary>
 /// Tells an AI agent from a person's own tool by the OAuth client the token was issued to (ADR-062 §1).
-/// Without <c>Jwt:AgentClients</c> nothing here is looked at.
+/// <c>Jwt:HumanClients</c> turns it on; without it nothing here is looked at.
 /// </summary>
 public sealed class AgentClients
 {
@@ -24,11 +24,12 @@ public sealed class AgentClients
         _humans = new HashSet<string>(humans, StringComparer.Ordinal);
     }
 
-    /// <returns>Null when no agent client is configured.</returns>
+    /// <returns>Null when no human client is configured.</returns>
     public static AgentClients? From(IConfiguration configuration)
     {
-        var agents = RequiredConfiguration.AgentClients(configuration);
-        return agents.Count == 0 ? null : new AgentClients(agents, RequiredConfiguration.HumanClients(configuration));
+        // 開關看人用的清單：最後一個 AI 從清單移除後，它的權杖要是 401，不能變成本人。
+        var humans = RequiredConfiguration.HumanClients(configuration);
+        return humans.Count == 0 ? null : new AgentClients(RequiredConfiguration.AgentClients(configuration), humans);
     }
 
     /// <summary>Only this host says who is an agent: whatever a token claims about it is dropped.</summary>

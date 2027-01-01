@@ -439,6 +439,11 @@ public class StartupConfigurationTests
     [InlineData("Jwt:AgentClients:0", "ai-assistant", "Jwt:HumanClients:0", "ai-assistant", "only one of them")]
     [InlineData("Jwt:AgentClients:0", "", "Jwt:HumanClients:0", "admin-console", "Jwt:AgentClients:0")]
     [InlineData("Jwt:AgentClients:0", "ai-assistant ", "Jwt:HumanClients:0", "admin-console", "Jwt:AgentClients:0")]
+    // 清單鍵存在但是純量：空字串也不能當成沒有設定。
+    [InlineData("Jwt:AgentClients", "", null, null, "Jwt:AgentClients")]
+    [InlineData("Jwt:AgentClients", "", "Jwt:HumanClients:0", "admin-console", "expected a list")]
+    [InlineData("Jwt:HumanClients", "", null, null, "expected a list")]
+    [InlineData("Jwt:HumanClients", "  ", null, null, "expected a list")]
     public void UnusableClientLists_AreRejected(
         string key, string value, string? otherKey, string? otherValue, string reason)
     {
@@ -484,6 +489,18 @@ public class StartupConfigurationTests
             validate.Should().NotThrow();
         else
             validate.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain(key);
+    }
+
+    // .NET 讀 JSON 的空陣列得到空字串，和環境變數的 "" 分不出來，一樣拒絕；沒有任何 AI 就整個鍵不寫。
+    [Fact]
+    public void AnEmptyAgentArray_IsRefusedLikeAnEmptyString()
+    {
+        using var json = new MemoryStream("""{"Jwt":{"AgentClients":[],"HumanClients":["admin-console"]}}"""u8.ToArray());
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(Valid).AddJsonStream(json).Build();
+
+        var validate = () => RequiredConfiguration.Validate(configuration);
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("Jwt:AgentClients");
     }
 
     private static Dictionary<string, string?> Jwt(string? signingKey, string? authority, string? audience)

@@ -73,7 +73,7 @@ public sealed partial class AgentAccessTests(MessagingFixture fixture)
     [InlineData(""" "client_id":1 """)]
     [InlineData(""" "client_id":["ai-assistant","admin-console"] """)]
     [InlineData(""" "client_id":"ai-assistant","client_id":"admin-console" """)]
-    public async Task WithoutAgentClients_TheClientClaimsAreNotLookedAt(string clientClaims)
+    public async Task WithoutAnyClientList_TheClientClaimsAreNotLookedAt(string clientClaims)
     {
         var status = await StatusAsync(fixture.Factory, Token(clientClaims));
 
@@ -441,6 +441,29 @@ public sealed partial class AgentAccessTests(MessagingFixture fixture)
 
     private static IEnumerable<RouteEndpoint> Endpoints(WebApplicationFactory<Program> host)
         => host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>();
+
+    // 開關是 Jwt:HumanClients：AI 清單空了或鍵名打錯，原本的 AI 權杖是 401，不會變成本人。
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Jwt:AgentClient:0")]
+    public async Task WithoutAnyAgentListed_AFormerAgentIsRefused_NotTreatedAsThePerson(string? misspelled)
+    {
+        await using var host = fixture.Factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Jwt:HumanClients:0", TestTokenFactory.HumanClient);
+            if (misspelled is not null)
+                builder.UseSetting(misspelled, TestTokenFactory.AgentClient);
+        });
+
+        var former = await StatusAsync(host, TestTokenFactory.CreateAgentToken());
+        var person = await StatusAsync(host, TestTokenFactory.CreateTokenWith(
+            "TenantAdmin", new Dictionary<string, object> { ["client_id"] = TestTokenFactory.HumanClient }));
+        var unnamed = await StatusAsync(host, TestTokenFactory.CreateTenantAdminToken());
+
+        former.Should().Be(HttpStatusCode.Unauthorized);
+        person.Should().Be(HttpStatusCode.OK);
+        unnamed.Should().Be(HttpStatusCode.Unauthorized);
+    }
 
     private WebApplicationFactory<Program> AgentHost()
         => fixture.Factory.WithWebHostBuilder(builder =>
