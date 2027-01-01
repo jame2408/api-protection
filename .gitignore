@@ -78,3 +78,6 @@ test-results/
 
 # 壓力與負載測試輸出（docs/performance.md）
 perf/results/
+
+# 本機練習環境的開發用機密與狀態（samples/sandbox/README.md）
+samples/sandbox/.state/

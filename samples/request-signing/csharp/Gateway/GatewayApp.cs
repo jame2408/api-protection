@@ -10,6 +10,7 @@ namespace RequestSigning.Gateway;
 /// <summary>
 /// 參考 Gateway。ADR-037 §4 的四項義務：authority 用對外主機名稱、path／query 用原始值、
 /// bodySha256 自己算、驗證通過前不轉發。本身不驗章，只提供事實。
+/// 沒有簽章標頭時接受 Bearer 金鑰（SOP-04 步驟 4、5）；兩種結果都不快取。
 /// </summary>
 public static class GatewayApp
 {
@@ -22,11 +23,17 @@ public static class GatewayApp
     {
         var builder = WebApplication.CreateBuilder(args);
         var options = builder.Configuration.GetSection("Gateway").Get<GatewayOptions>() ?? new GatewayOptions();
-        string[] required = [options.ValidateKeyUrl, options.ServiceToken, options.PublicAuthority, options.Upstream];
+        string[] required =
+        [
+            options.ValidateKeyUrl,
+            string.IsNullOrWhiteSpace(options.ServiceTokenFile) ? options.ServiceToken : options.ServiceTokenFile,
+            options.PublicAuthority,
+            options.Upstream,
+        ];
         if (required.Any(string.IsNullOrWhiteSpace) || options.Routes.Count == 0)
         {
             throw new InvalidOperationException(
-                "Gateway:ValidateKeyUrl, ServiceToken, PublicAuthority, Upstream and Routes are required.");
+                "Gateway:ValidateKeyUrl, ServiceToken (or ServiceTokenFile), PublicAuthority, Upstream and Routes are required.");
         }
 
         if (options.Environment is not ("Sandbox" or "Production"))
@@ -80,9 +87,11 @@ public static class GatewayApp
 
         var signatureInput = FieldValue(request, "Signature-Input");
         var signature = FieldValue(request, "Signature");
-        if (signatureInput is null || signature is null)
+        // 帶了任一個簽章標頭就照簽章處理，缺另一個時不退回 Bearer。
+        var apiKey = signatureInput is null && signature is null ? BearerToken(request) : null;
+        if (apiKey is null && (signatureInput is null || signature is null))
         {
-            ChallengeSignature(context, options);
+            Challenge(context, options, "Signature");
             await RejectAsync(context, 401, "SIGNATURE_MISSING");
             return;
         }
@@ -103,8 +112,8 @@ public static class GatewayApp
 
         var contentType = FieldValue(request, "Content-Type");
         var contentDigest = FieldValue(request, "Content-Digest");
-        var validation = new ValidateKeyRequest(
-            new SignatureFacts(
+        var facts = apiKey is null
+            ? new SignatureFacts(
                 request.Method,
                 options.PublicAuthority.ToLowerInvariant(),
                 path,
@@ -112,8 +121,12 @@ public static class GatewayApp
                 contentType,
                 contentDigest,
                 Convert.ToBase64String(body.Value.Sha256),
-                signatureInput,
-                signature),
+                signatureInput!,
+                signature!)
+            : null;
+        var validation = new ValidateKeyRequest(
+            facts,
+            apiKey,
             SourceIp(context),
             route.Scope,
             options.Environment);
@@ -131,14 +144,17 @@ public static class GatewayApp
             var status = result.HttpStatusHint ?? 401;
             if (status == 401)
             {
-                ChallengeSignature(context, options);
+                Challenge(context, options, apiKey is null ? "Signature" : "Bearer");
             }
 
-            await RejectAsync(context, status, result.ErrorCode ?? "SIGNATURE_INVALID");
+            await RejectAsync(
+                context, status, result.ErrorCode ?? (apiKey is null ? "SIGNATURE_INVALID" : "KEY_INVALID"));
             return;
         }
 
-        await ForwardAsync(context, options, http, target, body.Value.Bytes, result);
+        // Content-Digest 只有在簽章涵蓋時才轉發。
+        string[] contentHeaders = apiKey is null ? ["Content-Type", "Content-Digest"] : ["Content-Type"];
+        await ForwardAsync(context, options, http, target, body.Value.Bytes, contentHeaders, result);
     }
 
     private static async Task<ValidateKeyResponse?> ValidateAsync(
@@ -148,16 +164,21 @@ public static class GatewayApp
         {
             Content = JsonContent.Create(validation, options: Json),
         };
-        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.ServiceToken);
-
         try
         {
+            // 權杖有時效；指定檔案時每次重讀，換權杖不必重啟。讀不到就是驗不了。
+            var token = string.IsNullOrWhiteSpace(options.ServiceTokenFile)
+                ? options.ServiceToken
+                : (await File.ReadAllTextAsync(options.ServiceTokenFile, cancel)).Trim();
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
             using var response = await http.SendAsync(message, cancel);
             return response.StatusCode == HttpStatusCode.OK
                 ? await response.Content.ReadFromJsonAsync<ValidateKeyResponse>(Json, cancel)
                 : null;
         }
-        catch (Exception e) when (e is HttpRequestException or JsonException
+        catch (Exception e) when (e is HttpRequestException or JsonException or IOException
+            or UnauthorizedAccessException or FormatException
             || (e is TaskCanceledException && !cancel.IsCancellationRequested))
         {
             return null;
@@ -170,6 +191,7 @@ public static class GatewayApp
         HttpClient http,
         string target,
         byte[] body,
+        string[] contentHeaders,
         ValidateKeyResponse identity)
     {
         var cancel = context.RequestAborted;
@@ -180,7 +202,7 @@ public static class GatewayApp
         if (body.Length > 0)
         {
             message.Content = new ByteArrayContent(body);
-            foreach (var name in (string[])["Content-Type", "Content-Digest"])
+            foreach (var name in contentHeaders)
             {
                 message.Content.Headers.TryAddWithoutValidation(name, FieldValue(context.Request, name));
             }
@@ -295,9 +317,20 @@ public static class GatewayApp
         return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
     }
 
+    private static string? BearerToken(HttpRequest request)
+    {
+        const string scheme = "Bearer ";
+        var value = FieldValue(request, "Authorization");
+        return value is not null
+            && value.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)
+            && value[scheme.Length..].Trim() is { Length: > 0 } token
+                ? token
+                : null;
+    }
+
     // RFC 9110 §15.5.2：401 必須帶 WWW-Authenticate。訊息簽章沒有註冊的 scheme，用描述性的名稱。
-    private static void ChallengeSignature(HttpContext context, GatewayOptions options) =>
-        context.Response.Headers.WWWAuthenticate = $"Signature realm=\"{options.PublicAuthority}\"";
+    private static void Challenge(HttpContext context, GatewayOptions options, string scheme) =>
+        context.Response.Headers.WWWAuthenticate = $"{scheme} realm=\"{options.PublicAuthority}\"";
 
     private static Task RejectAsync(HttpContext context, int status, string errorCode)
     {
@@ -306,7 +339,7 @@ public static class GatewayApp
     }
 
     private sealed record ValidateKeyRequest(
-        SignatureFacts Signature, string SourceIp, string RequestedScope, string Environment);
+        SignatureFacts? Signature, string? ApiKey, string SourceIp, string RequestedScope, string Environment);
 
     private sealed record SignatureFacts(
         string Method,

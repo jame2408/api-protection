@@ -10,6 +10,8 @@
 | `vectors/` | 兩個用戶端共用的固定輸入、RFC 9421 的 signature base 向量與固定的 P-384 簽章（只含公鑰） |
 | `verify.sh` | 對真後端的端到端驗證 |
 
+要一個啟動後留著、可以對它測自己串接程式的環境，用 [`../sandbox/`](../sandbox/README.md)。
+
 ```bash
 dotnet test samples/request-signing/csharp/Tests
 (cd samples/request-signing/node && npm ci && npm test)
@@ -63,7 +65,7 @@ bash samples/request-signing/verify.sh   # 需要 docker；用法與副作用見
 | `SIGNATURE_REPLAYED` | 原樣重送了同一個簽章 |
 | `CONTENT_DIGEST_MISMATCH` | 簽章正確，但實際送到的內容與 `Content-Digest` 不同（壓縮、重新序列化、編碼轉換） |
 | `SIGNATURE_REQUIRED` | 用 Bearer 金鑰呼叫需要簽章的 scope |
-| `SIGNATURE_MISSING`（Gateway） | 沒帶 `Signature-Input`／`Signature`，或中途被代理移除 |
+| `SIGNATURE_MISSING`（Gateway） | 沒帶 `Signature-Input`／`Signature` 也沒帶 Bearer 金鑰、簽章標頭只帶了一個，或中途被代理移除 |
 | `PATH_NOT_ALLOWED`（Gateway） | 路徑含上游可能解讀成別的路徑的寫法，或大小寫與某條較嚴格的規則只差一點；見「路徑與 scope 的對應」 |
 | `CONTENT_ENCODING_NOT_SUPPORTED`（Gateway） | 帶了 `Content-Encoding`；它不在簽章範圍內，參考 Gateway 不收 |
 
@@ -89,7 +91,7 @@ nonce 只能用一次。逾時後照原樣重送會得到 `SIGNATURE_REPLAYED`�
 
 ## Gateway 的義務
 
-Gateway 呼叫 `validate-key` 的權杖用 `KeyValidator` 角色（`Gateway:ServiceToken`），這個角色不能呼叫其他端點。
+Gateway 呼叫 `validate-key` 的權杖用 `KeyValidator` 角色（`Gateway:ServiceToken`，或每次呼叫重讀的 `Gateway:ServiceTokenFile`），這個角色不能呼叫其他端點。
 
 `validate-key` 只能相信 Gateway 給的事實（ADR-037 §4）。參考 Gateway 的做法：
 
@@ -101,7 +103,7 @@ Gateway 呼叫 `validate-key` 的權杖用 `KeyValidator` 角色（`Gateway:Serv
 | `bodySha256` 自己算 | 邊收邊算，超過 `Gateway:MaxBodyBytes`（預設 1 MiB）回 413 |
 | 通過前不轉發 | `validate-key` 逾時或非 200 一律 503 |
 
-另外：路徑沒有對到 `Gateway:Routes` 就拒絕（404）；轉發只帶簽到的內容與白名單標頭，身分標頭（`X-Tenant-Id` 等）由 Gateway 覆寫；簽章模式的驗證結果不快取。限流（回應的 `rateLimitConfig`）與 Bearer 金鑰不在範例範圍。前面還有負載平衡器時，`sourceIp` 要改由只信任已知代理的 `ForwardedHeaders` 取得。
+另外：路徑沒有對到 `Gateway:Routes` 就拒絕（404）；轉發只帶簽到的內容與白名單標頭，身分標頭（`X-Tenant-Id` 等）由 Gateway 覆寫；驗證結果一律不快取。沒有簽章標頭時接受 `Authorization: Bearer <金鑰>`（做法依 SOP-04 步驟 4、5，金鑰不轉給上游）。限流（回應的 `rateLimitConfig`）不在範例範圍。前面還有負載平衡器時，`sourceIp` 要改由只信任已知代理的 `ForwardedHeaders` 取得。
 
 ### 路徑與 scope 的對應
 

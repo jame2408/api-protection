@@ -27,6 +27,7 @@ public sealed class GatewayTests : IAsyncLifetime
     private HttpClient _client = null!;
     private string _backendUrl = "";
     private int _validateStatus = 200;
+    private string _expectedServiceToken = "service-token";
     private object _validateResult = new
     {
         valid = true,
@@ -282,6 +283,137 @@ public sealed class GatewayTests : IAsyncLifetime
         _validations.Single().GetProperty("requestedScope").GetString().Should().Be("orders:read");
     }
 
+    [Fact]
+    public async Task BearerKey_IsValidatedWithTheGatewaysOwnFactsAndNotForwarded()
+    {
+        using var request = BearerRequest(HttpMethod.Post, "/orders", Body);
+        request.Content!.Headers.Add("Content-Digest", "sha-256=:unverified:");
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var payload = _validations.Should().ContainSingle().Subject;
+        payload.GetProperty("apiKey").GetString().Should().Be("sk_test_value");
+        payload.GetProperty("requestedScope").GetString().Should().Be("orders:write");
+        payload.GetProperty("environment").GetString().Should().Be("Sandbox");
+        payload.GetProperty("sourceIp").GetString().Should().Be("127.0.0.1");
+        payload.TryGetProperty("signature", out _).Should().BeFalse();
+        var forwarded = _forwarded.Should().ContainSingle().Subject;
+        forwarded.Body.Should().Be(Body);
+        forwarded.Headers["X-Tenant-Id"].Should().Be("tenant-1");
+        forwarded.Headers.Keys.Should().NotContain(["Authorization", "Content-Digest"]);
+    }
+
+    [Fact]
+    public async Task BearerKey_IsValidatedEveryTimeWithoutCaching()
+    {
+        foreach (var _ in Enumerable.Range(0, 2))
+        {
+            using var request = BearerRequest(HttpMethod.Get, "/orders/1");
+            using var response = await _client.SendAsync(request);
+        }
+
+        _validations.Should().HaveCount(2);
+    }
+
+    [Theory]
+    [InlineData(401, "KEY_REVOKED", "Bearer realm=\"api.example.com\"")]
+    [InlineData(403, "SCOPE_INSUFFICIENT", "")]
+    public async Task BearerKey_RejectedValidation_IsNotForwarded(int status, string errorCode, string challenge)
+    {
+        _validateResult = new { valid = false, errorCode, httpStatusHint = status };
+        using var request = BearerRequest(HttpMethod.Get, "/orders/1");
+
+        using var response = await _client.SendAsync(request);
+
+        ((int)response.StatusCode).Should().Be(status);
+        response.Headers.WwwAuthenticate.ToString().Should().Be(challenge);
+        (await response.Content.ReadAsStringAsync()).Should().Contain(errorCode);
+        _forwarded.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task BearerKey_ValidationServiceFailure_FailsClosed()
+    {
+        _validateStatus = 500;
+        using var request = BearerRequest(HttpMethod.Get, "/orders/1");
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        _forwarded.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Bearer ")]
+    [InlineData("Basic dXNlcjpwYXNz")]
+    public async Task WithoutABearerKeyOrSignature_ValidationIsNotCalled(string authorization)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/orders/1");
+        request.Headers.TryAddWithoutValidation("Authorization", authorization);
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        _validations.Should().BeEmpty();
+        _forwarded.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task HalfASignature_DoesNotFallBackToTheBearerKey()
+    {
+        using var request = BearerRequest(HttpMethod.Get, "/orders/1");
+        request.Headers.Add("Signature", "sig1=:AAAA:");
+
+        using var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        _validations.Should().BeEmpty();
+        _forwarded.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ServiceTokenFile_IsReadOnEveryCallAndFailsClosedWhenMissing()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            await RestartGatewayAsync([("GET", "/orders", "orders:read")], $"--Gateway:ServiceTokenFile={file}");
+            foreach (var token in (string[])["first", "renewed"])
+            {
+                await File.WriteAllTextAsync(file, token + "\n");
+                _expectedServiceToken = token;
+                using var request = BearerRequest(HttpMethod.Get, "/orders/1");
+                using var response = await _client.SendAsync(request);
+                response.StatusCode.Should().Be(HttpStatusCode.OK);
+            }
+
+            File.Delete(file);
+            using var last = BearerRequest(HttpMethod.Get, "/orders/1");
+            using var rejected = await _client.SendAsync(last);
+
+            rejected.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+            _forwarded.Should().HaveCount(2);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    private static HttpRequestMessage BearerRequest(HttpMethod method, string target, string? body = null)
+    {
+        var request = new HttpRequestMessage(method, target);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "sk_test_value");
+        if (body is not null)
+        {
+            request.Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        }
+
+        return request;
+    }
+
     /// <summary>路徑原樣送出；簽章只是佔位，驗章在本系統（這裡是替身）。</summary>
     private async Task<HttpResponseMessage> SendUnverifiedAsync(string path)
     {
@@ -368,7 +500,7 @@ public sealed class GatewayTests : IAsyncLifetime
         var body = await new StreamReader(context.Request.Body).ReadToEndAsync();
         if (context.Request.Path == "/api/internal/v1/validate-key")
         {
-            context.Request.Headers.Authorization.ToString().Should().Be("Bearer service-token");
+            context.Request.Headers.Authorization.ToString().Should().Be($"Bearer {_expectedServiceToken}");
             _validations.Enqueue(JsonDocument.Parse(body).RootElement.Clone());
             context.Response.StatusCode = _validateStatus;
             await context.Response.WriteAsJsonAsync(_validateResult);
