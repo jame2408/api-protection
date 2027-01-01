@@ -79,7 +79,7 @@
 | ASVS 7.6.2 | 沒有使用者動作不能建立登入 | 符合 | — | `login.get.ts` | 跨站發起的停在登入頁。不送 `Sec-Fetch-Site` 的舊瀏覽器擋不到 |
 | ASVS 10.1.1 | 權杖只留在後端 | 符合 | — | `session.ts`；ADR-034 | 瀏覽器只有加密 cookie |
 | RFC 9068 §6 | client 不解析 access token | 不符合 | 不照做 | `readToken` | 只用於顯示與登入時限 |
-| RFC 9700 §2.5；ASVS 10.4.16 | client 用非對稱金鑰驗證 | 不符合 | 未排程 | — | 規範是 RECOMMENDED；ASVS 列 L3 |
+| RFC 9700 §2.5；ASVS 10.4.16 | client 用非對稱金鑰驗證 | 部分 | 未排程 | SOP-02 申請單 C 段 | 系統帳號：SOP 建議優先採用，由 IdP 與呼叫端設定，API 不受影響。管理介面只支援 client secret。規範是 RECOMMENDED；ASVS 列 L3 |
 
 ### 工作階段與登出
 

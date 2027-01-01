@@ -13,7 +13,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 
 ## 開始前確認
 
-- [ ] IdP 管理員已依 [SOP-02](sop-02-identity-provider.md) 建立 `KeyValidator`（金鑰驗證服務）的 client，你拿到 token 端點網址、client id、client secret。
+- [ ] IdP 管理員已依 [SOP-02](sop-02-identity-provider.md) 建立 `KeyValidator`（金鑰驗證服務）的 client，你拿到 token 端點網址、client id，並說好用哪種方式證明身分：**IdP 支援時優先用 `private_key_jwt` 或 mTLS**，做不到才用 client secret。
 - [ ] 這個 client 只指派 `KeyValidator` 一個角色。
 - [ ] Gateway 跑在同一個 Kubernetes 叢集。驗證端點不經 Ingress 對外。
 - [ ] Gateway 能取得使用方的真實來源 IP。
@@ -45,7 +45,9 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 
    CA 會更換（[更換 CA](../operations.md#api-內建-https)）。先確認 Gateway 換這個檔案之後要不要重啟，寫進紀錄。
 
-2. **取得權杖。** secret 存在機密管理工具，不寫進映像檔或版本庫。下面指令中 `<secret 檔>` 是只含 secret、權限 `600` 的檔案。
+2. **取得權杖。** 用 `private_key_jwt`（ES384 或 PS256）或 mTLS 時，使用 IdP 提供的 SDK 或標準 OAuth 函式庫，私鑰由 Gateway 自己產生與保管，只把公鑰或憑證交給 IdP。
+
+   用 client secret 時照下面做。secret 存在機密管理工具，不寫進映像檔或版本庫。下面指令中 `<secret 檔>` 是只含 secret、權限 `600` 的檔案。
 
    ```bash
    curl -sS -X POST <token 端點> \
@@ -200,7 +202,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 - [ ] 不帶金鑰回 401，後端沒收到。
 - [ ] 用另一個環境的金鑰呼叫：回 403，後端沒收到。回 200 代表 Gateway 的環境設反了。
 - [ ] 擋掉 Gateway 到 API 的網路（或把驗證端點位址改成錯的）：回 503，後端沒收到。
-- [ ] 使用錯誤的 client secret：回 503，不是 401，有告警。
+- [ ] 使用錯誤的 client secret 或私鑰：回 503，不是 401，有告警。
 - [ ] （內建 HTTPS）把 Gateway 信任的 CA 暫時換成別的：回 503，後端沒收到。這證明它真的有檢查憑證。
 - [ ] 快取後撤銷金鑰（管理介面「金鑰」→「撤銷」）：下一個請求被拒。
 - [ ] 暫停測試租戶（平台管理員在「租戶」→「暫停」）：下一個請求回 403。
@@ -219,7 +221,7 @@ Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中
 - 大量 `KEY_NOT_FOUND`：通知資安，可能有人在猜金鑰，也可能環境接錯。原本正常的金鑰同時全部變成這樣時，先問平台維運是不是剛換過 pepper。
 - 大量 `ENVIRONMENT_MISMATCH`：Gateway 的環境設定錯了（例如把 `Sandbox` 的設定部署到正式環境），改正後重新部署。這類拒絕不會鎖定金鑰。只有個別使用方發生時，是他拿錯環境的金鑰。
 - 大量 `KEY_FORMAT_INVALID`：多半是帶了加長格式之前發出的舊金鑰，請使用方重新建立。
-- 懷疑 Gateway 的權杖或 client secret 外洩：照 [SOP-09](sop-09-credential-leak.md)。
+- 懷疑 Gateway 的權杖、client secret 或私鑰外洩：照 [SOP-09](sop-09-credential-leak.md)。
 - 找誰：IdP 管理員（權杖）、平台維運（API、網路、RabbitMQ）、資安（快取時間、外洩）。
 
 ## 紀錄

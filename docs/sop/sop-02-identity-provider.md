@@ -51,6 +51,12 @@
    >
    > 沒有該用途時不必建立。
    >
+   > **證明 client 身分的方式，建議用非對稱金鑰**（RFC 9700 §2.5），依序選貴方支援的：
+   > 1. `private_key_jwt`（ES384 或 PS256），或 mTLS。私鑰留在呼叫端，貴方只登記公鑰或憑證。
+   > 2. client secret。每次取權杖都要送出 secret，外洩就能冒用，所以只在前者做不到時使用。
+   >
+   > B 段的管理介面目前只支援 client secret。
+   >
    > **D. access token 內容**
    >
    > | claim | 內容 | 誰需要 |
@@ -85,11 +91,11 @@
    >
    > 受法規或合約拘束的單位，改用本文件「密碼與登入的替代填法」。
    >
-   > **請回覆**：F 段逐項的設定結果、issuer 網址、各 client 的 id 與 secret（以機密管理工具傳遞，不要用聊天或 email）、claim 的實際名稱（若不是上表名稱）、是否要求特定 scope 參數。
+   > **請回覆**：F 段逐項的設定結果、issuer 網址、各 client 的 id 與證明身分的方式，使用 secret 者附 secret（以機密管理工具傳遞，不要用聊天或 email）、claim 的實際名稱（若不是上表名稱）、是否要求特定 scope 參數。
 
    成功：收到上述回覆。`tenantId` 與 `consumerId` 是本系統產生的 ID；首次部署時先只指派平台與安全管理員，租戶建立後再補。
 
-2. **取一張系統帳號權杖並檢查內容。**
+2. **取一張系統帳號權杖並檢查內容。** 下面是 client secret 的做法；用 `private_key_jwt` 或 mTLS 時，請呼叫端用自己的程式取一張，再從 `printf` 那行開始檢查。
 
    ```bash
    curl -sS <issuer>/.well-known/openid-configuration | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["issuer"]);print(d["token_endpoint"])'
