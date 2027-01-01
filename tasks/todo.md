@@ -27,7 +27,7 @@ API 行為不變。
 
 **場景（依序實作）**
 - [x] 1. AI 代表租戶管理員查詢金鑰列表 — 成功
-- [ ] 2. AI 呼叫沒有開放的端點 — 403 `AGENT_NOT_ALLOWED`
+- [x] 2. AI 呼叫沒有開放的端點 — 403 `AGENT_NOT_ALLOWED`
 - [ ] 3. AI 代表平台管理員或資安管理員 — 403 `AGENT_NOT_ALLOWED`
 - [ ] 4. 啟用後，人員權杖來自未登記的 client — 401
 - [ ] 5. AI 建立 `Sandbox` 簽章金鑰 — 成功，稽核同時記錄本人與 AI

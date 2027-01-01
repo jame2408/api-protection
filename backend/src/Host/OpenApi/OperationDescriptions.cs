@@ -112,7 +112,8 @@ internal static class OperationDescriptions
 
         var roles = ApiDocuments.RolesOf(metadata)
             .Select(role => role == MachineRoles.LegacySystem ? $"{role}（過渡期的舊系統帳號角色）" : role);
-        var allowed = $"可用角色：{string.Join("、", roles)}。";
+        var agents = metadata.OfType<AllowsAgentsMetadata>().Any() ? "可呼叫" : "不可呼叫";
+        var allowed = $"可用角色：{string.Join("、", roles)}。\n\nAI 代理人：{agents}。";
         operation.Description = string.IsNullOrEmpty(operation.Description)
             ? allowed
             : $"{operation.Description}\n\n{allowed}";
@@ -257,7 +258,7 @@ internal static class OperationDescriptions
     {
         $"{HostMiddlewareFailureCodes.ValidationError},{NulCharacterCode}" => "BadRequest",
         $"{ApiProblem.TokenRevokedCode},{ApiProblem.UnauthorizedCode}" => "Unauthorized",
-        ApiProblem.ForbiddenCode => "Forbidden",
+        $"{ApiProblem.AgentNotAllowedCode},{ApiProblem.ForbiddenCode}" => "Forbidden",
         HostMiddlewareFailureCodes.Conflict => "Conflict",
         ApiProblem.PayloadTooLargeCode => "PayloadTooLarge",
         ApiProblem.RateLimitedCode => "TooManyRequests",
@@ -344,7 +345,11 @@ internal static class OperationDescriptions
         // 兼帶系統角色的人員權杖在系統帳號端點上也會查是否已登出（RevokedTokenRejection）。
         yield return ApiProblem.TokenRevokedCode;
         if (roles.Count > 0)
+        {
             yield return ApiProblem.ForbiddenCode;
+            // 開放的端點也會回：AI 代表的角色不是 TenantAdmin、Consumer。
+            yield return ApiProblem.AgentNotAllowedCode;
+        }
     }
 
     private static OpenApiSchema Strings(IEnumerable<string> values) => new()

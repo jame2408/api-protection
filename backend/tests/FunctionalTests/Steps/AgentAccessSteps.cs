@@ -20,6 +20,9 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
     [When(@"AI 查詢租戶 ""([^""]*)"" 的金鑰列表")]
     public Task WhenAgentListsKeys(string tenantId) => GetAsync($"/api/v1/tenants/{tenantId}/keys");
 
+    [When(@"AI 查詢租戶 ""([^""]*)"" 的稽核紀錄")]
+    public Task WhenAgentSearchesAuditLogs(string tenantId) => GetAsync($"/api/v1/tenants/{tenantId}/audit-logs");
+
     [Then(@"查詢成功，列表包含 ""([^""]*)""")]
     public void ThenListContains(string keyAlias)
     {

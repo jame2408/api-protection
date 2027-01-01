@@ -62,6 +62,7 @@ public static class SettingsEndpoints
             })
             .RequireAuthorization(policy => policy.RequireRole(
                 "PlatformAdmin", "SecurityAdmin", "TenantAdmin", "Consumer"))
+            .AllowAgents()
             .WithName("GetKeyPolicy")
             .WithSummary("查詢金鑰效期上限")
             .WithDescription("各環境的金鑰最長效期（天）。建立金鑰前用它決定 `expiresAt`。")

@@ -26,6 +26,7 @@ public static class ListScopesEndpoint
             })
             .RequireAuthorization(policy =>
                 policy.RequireRole("PlatformAdmin", "SecurityAdmin", "TenantAdmin", "Consumer"))
+            .AllowAgents()
             .WithName("ListScopes")
             .WithSummary("列出可指派的 scope")
             .WithDescription(

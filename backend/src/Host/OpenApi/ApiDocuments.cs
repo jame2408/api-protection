@@ -235,7 +235,8 @@ public static class ApiDocuments
             + (integration
                 ? "系統帳號的權杖只能呼叫它自己的那一個端點。"
                     + "路徑含 `{tenantId}` 時，租戶角色只能存取自己的租戶；Consumer 只能存取自己的金鑰。"
-                : "每個端點允許的角色寫在該端點的說明。"),
+                : "每個端點允許的角色寫在該端點的說明。")
+            + "AI 代理人代表使用者呼叫時（ADR-062），只能使用說明標示「AI 代理人：可呼叫」的端點。",
             string.Empty,
             "## 錯誤格式",
             string.Empty,

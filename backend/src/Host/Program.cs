@@ -65,6 +65,7 @@ builder.Services.AddSingleton<ValidationLoadShedding>();
 builder.Services.AddSingleton<ManagementRateLimitSettings>();
 builder.Services.AddSingleton<ManagementRateLimiting>();
 builder.Services.AddSingleton<RevokedTokenRejection>();
+builder.Services.AddSingleton<AgentEndpointRestriction>();
 builder.Services.AddSingleton(provider => new RefusedTokens(provider.GetRequiredService<TimeProvider>(), 10_000));
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
 
@@ -113,6 +114,9 @@ if (RequiredConfiguration.ManagementRateLimitEnabled(builder.Configuration))
 
 // 在限速之後、授權之前：被限速的請求不查資料庫，已登出的權杖一律 401 而不是 403。
 app.UseMiddleware<RevokedTokenRejection>();
+// 沒有設定 AI 的 client 時不會有 agent claim，不必經過。
+if (RequiredConfiguration.AgentClients(builder.Configuration).Count > 0)
+    app.UseMiddleware<AgentEndpointRestriction>();
 app.UseAuthorization();
 app.UseMiddleware<RequestBodyLimitMiddleware>();
 

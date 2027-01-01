@@ -26,6 +26,7 @@ public static class GetConsumerEndpoint
             })
             // Consumer 限自身：路徑的 consumerId 由 TenantScopeFilter 比對（ADR-033 §2）。
             .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin", "SecurityAdmin"))
+            .AllowAgents()
             .WithName("GetConsumer")
             .WithSummary("查詢 Consumer")
             .WithDescription("Consumer 角色只能查自己。")

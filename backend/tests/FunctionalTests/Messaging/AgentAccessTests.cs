@@ -1,10 +1,15 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
 
@@ -13,6 +18,7 @@ namespace ApiKeyManagement.FunctionalTests.Messaging;
 public sealed class AgentAccessTests(MessagingFixture fixture)
 {
     private const string Read = "/api/v1/scopes";
+    private const string AuditLogs = "/api/v1/tenants/tenant-1/audit-logs";
 
     // sub、role、tenantId、iat、exp 由工廠或這裡補齊；各案例只寫和 client 有關的欄位。
     public static TheoryData<string> UnusableClientClaims =>
@@ -64,6 +70,72 @@ public sealed class AgentAccessTests(MessagingFixture fixture)
         status.Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task ARefusalToAnAgent_IsASecurityEvent()
+    {
+        var events = new RecordedEvents();
+        await using var host = AgentHost().WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            services =>
+            {
+                services.RemoveAll<ISecurityEventRecorder>();
+                services.AddSingleton<ISecurityEventRecorder>(events);
+            }));
+
+        await StatusAsync(host, TestTokenFactory.CreateAgentToken(sub: "agent-refused"), AuditLogs);
+
+        events.All.Should().ContainSingle(e => e.Type == SecurityEventTypes.RoleDenied)
+            .Which.Should().BeEquivalentTo(new
+            {
+                Reason = "agent_not_allowed",
+                Subject = "agent-refused",
+                TargetTenantId = "tenant-1",
+                Route = "/api/v1/tenants/{tenantId}/audit-logs",
+            });
+    }
+
+    // 權杖自己寫的 agent 不算數：人的權杖不會因此受限，AI 的權杖也不能靠它改名。
+    [Theory]
+    [InlineData("agent")]
+    [InlineData("Agent")]
+    public async Task AnAgentClaimInTheToken_DoesNotMakeAPersonAnAgent(string claim)
+    {
+        await using var host = AgentHost();
+        var token = TestTokenFactory.CreateTokenWith("TenantAdmin", new Dictionary<string, object>
+        {
+            ["client_id"] = TestTokenFactory.HumanClient,
+            [claim] = TestTokenFactory.AgentClient,
+        });
+
+        var status = await StatusAsync(host, token, AuditLogs);
+
+        status.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task InOidcMode_TheClientTellsTheAgent_NotAClaimInTheToken()
+    {
+        await using var idp = await FakeIdentityProvider.StartAsync();
+        await using var host = AgentHost().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Jwt:SigningKey", string.Empty);
+            builder.UseSetting("Jwt:Authority", idp.Issuer);
+            builder.UseSetting("Jwt:Audience", FakeIdentityProvider.Audience);
+        });
+        string Token(string client)
+        {
+            var claims = idp.Claims();
+            claims["azp"] = client;
+            claims["agent"] = TestTokenFactory.AgentClient;
+            return idp.Sign(claims);
+        }
+
+        var person = await StatusAsync(host, Token(TestTokenFactory.HumanClient), AuditLogs);
+        var agent = await StatusAsync(host, Token(TestTokenFactory.AgentClient), AuditLogs);
+
+        person.Should().Be(HttpStatusCode.OK);
+        agent.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     private WebApplicationFactory<Program> AgentHost()
         => fixture.Factory.WithWebHostBuilder(builder =>
         {
@@ -80,12 +152,20 @@ public sealed class AgentAccessTests(MessagingFixture fixture)
             $$"""{"sub":"user-1","role":"TenantAdmin","tenantId":"tenant-1","iat":{{now}},"exp":{{now + 600}},{{clientClaims}}}"""));
     }
 
-    private static async Task<HttpStatusCode> StatusAsync(WebApplicationFactory<Program> host, string token)
+    private static async Task<HttpStatusCode> StatusAsync(
+        WebApplicationFactory<Program> host, string token, string url = Read)
     {
         using var client = host.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        using var response = await client.GetAsync(Read);
+        using var response = await client.GetAsync(url);
 
         return response.StatusCode;
+    }
+
+    private sealed class RecordedEvents : ISecurityEventRecorder
+    {
+        public ConcurrentQueue<SecurityEvent> All { get; } = new();
+
+        public void Record(SecurityEvent securityEvent) => All.Enqueue(securityEvent);
     }
 }

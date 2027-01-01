@@ -9,3 +9,10 @@ Feature: AI 代理人代表人操作
     And   操作者為代表租戶 "tenant-A" 的 TenantAdmin 的 AI
     When  AI 查詢租戶 "tenant-A" 的金鑰列表
     Then  查詢成功，列表包含 "key-A"
+
+  # --- 沒有開放的操作 ---
+
+  Scenario: AI 呼叫沒有開放的端點 — 403 AGENT_NOT_ALLOWED
+    Given 操作者為代表租戶 "tenant-A" 的 TenantAdmin 的 AI
+    When  AI 查詢租戶 "tenant-A" 的稽核紀錄
+    Then  回應為錯誤 403 AGENT_NOT_ALLOWED

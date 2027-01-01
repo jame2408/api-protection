@@ -1,3 +1,4 @@
+using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +25,11 @@ public static class ApiProblem
     // 同上：認證失敗發生在任何 BC Handler 之前。
     public const string UnauthorizedCode = "UNAUTHORIZED";
 
+    // AI 代理人呼叫沒有開放給它的操作（ADR-062 §2）。
+    public const string AgentNotAllowedCode = "AGENT_NOT_ALLOWED";
+
+    private const string AgentRefusalPrefix = "AGENT_";
+
     public const string PayloadTooLargeCode = "PAYLOAD_TOO_LARGE";
 
     public const string ServiceUnavailableCode = "SERVICE_UNAVAILABLE";
@@ -48,6 +54,10 @@ public static class ApiProblem
         if (code == ForbiddenCode)
             http.Response.Headers.WWWAuthenticate = "Bearer error=\"insufficient_scope\"";
 
+        // 對 AI 的拒絕都記安全事件（ADR-062 Implementation Rule 5），不論由中介層或 Handler 判定。
+        if (code.StartsWith(AgentRefusalPrefix, StringComparison.Ordinal))
+            RecordAgentRefusal(code, http);
+
         var extensions = new Dictionary<string, object?>(details ?? new Dictionary<string, object?>())
         {
             ["errorCode"] = code,
@@ -60,6 +70,13 @@ public static class ApiProblem
             statusCode: status,
             extensions: extensions);
     }
+
+    private static void RecordAgentRefusal(string code, HttpContext http)
+        => http.RequestServices.GetService<ISecurityEventRecorder>()?.Record(
+            HttpSecurityEvents.From(http, SecurityEventTypes.RoleDenied, code.ToLowerInvariant()) with
+            {
+                TargetTenantId = http.Request.RouteValues["tenantId"] as string,
+            });
 
     private static FailureStatus Resolve(string code, FailureStatusRegistry registry)
     {

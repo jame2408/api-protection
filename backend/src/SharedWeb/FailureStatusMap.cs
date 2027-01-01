@@ -20,6 +20,7 @@ public sealed class FailureStatusRegistry
     private readonly Dictionary<string, FailureStatus> _entries = new(StringComparer.Ordinal)
     {
         [ApiProblem.ForbiddenCode] = new(StatusCodes.Status403Forbidden, "Forbidden"),
+        [ApiProblem.AgentNotAllowedCode] = new(StatusCodes.Status403Forbidden, "Agent Not Allowed"),
         [ApiProblem.UnauthorizedCode] = new(StatusCodes.Status401Unauthorized, "Unauthorized"),
         [ApiProblem.PayloadTooLargeCode] = new(StatusCodes.Status413PayloadTooLarge, "Payload Too Large"),
         [ApiProblem.ServiceUnavailableCode] = new(StatusCodes.Status503ServiceUnavailable, "Service Unavailable"),

@@ -2,7 +2,7 @@
  "openapi": "3.1.1",
  "info": {
   "title": "API 金鑰管理系統：平台管理 API",
-  "description": "給平台管理員與資安管理員：租戶、平台設定、偵測規則、安全事件與告警。\n\n## 認證\n\n所有端點都要帶 `Authorization: Bearer <JWT>`。每個端點允許的角色寫在該端點的說明。\n\n## 錯誤格式\n\n失敗回應是 RFC 9457 Problem Details（`application/problem+json`）。程式請用 `errorCode` 判斷原因，回報問題時附上 `traceId`。每個錯誤碼的原因、下一步與能否重試，查本檔根層的 `x-error-codes`。`retry`：`never` 不要重試；`after-delay` 等 `Retry-After` 秒後用原請求重試；`reload-first` 重新讀取狀態後再試；`fix-input` 修正輸入後再送；`re-sign` 重新簽章後再送；`new-token` 取得新的權杖後再送。\n\n## 分頁\n\n集合查詢用游標分頁：`pageSize` 預設 20、上限 100；下一頁把 `pagination.nextCursor` 放進 `cursor`，`nextCursor` 為 `null` 表示最後一頁。\n\n## 其他\n\n- 欄位名稱用 camelCase，時間用 ISO 8601。\n- request body 上限 1 MiB，任何輸入都不得含 U+0000。\n- 429 與 503 附 `Retry-After`（秒）。\n- 可帶 `X-Correlation-Id`（UUID），回應會帶回。",
+  "description": "給平台管理員與資安管理員：租戶、平台設定、偵測規則、安全事件與告警。\n\n## 認證\n\n所有端點都要帶 `Authorization: Bearer <JWT>`。每個端點允許的角色寫在該端點的說明。AI 代理人代表使用者呼叫時（ADR-062），只能使用說明標示「AI 代理人：可呼叫」的端點。\n\n## 錯誤格式\n\n失敗回應是 RFC 9457 Problem Details（`application/problem+json`）。程式請用 `errorCode` 判斷原因，回報問題時附上 `traceId`。每個錯誤碼的原因、下一步與能否重試，查本檔根層的 `x-error-codes`。`retry`：`never` 不要重試；`after-delay` 等 `Retry-After` 秒後用原請求重試；`reload-first` 重新讀取狀態後再試；`fix-input` 修正輸入後再送；`re-sign` 重新簽章後再送；`new-token` 取得新的權杖後再送。\n\n## 分頁\n\n集合查詢用游標分頁：`pageSize` 預設 20、上限 100；下一頁把 `pagination.nextCursor` 放進 `cursor`，`nextCursor` 為 `null` 表示最後一頁。\n\n## 其他\n\n- 欄位名稱用 camelCase，時間用 ISO 8601。\n- request body 上限 1 MiB，任何輸入都不得含 U+0000。\n- 429 與 503 附 `Retry-After`（秒）。\n- 可帶 `X-Correlation-Id`（UUID），回應會帶回。",
   "version": "1.0.0"
  },
  "servers": [
@@ -18,7 +18,7 @@
      "偵測規則"
     ],
     "summary": "列出偵測規則",
-    "description": "依建立時間由新到舊。\n\n可用角色：SecurityAdmin、PlatformAdmin。",
+    "description": "依建立時間由新到舊。\n\n可用角色：SecurityAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ListDetectionRules",
     "parameters": [
      {
@@ -130,7 +130,7 @@
      "偵測規則"
     ],
     "summary": "建立偵測規則",
-    "description": "規則全平台適用，建立後即啟用。基線每小時計算一次、取最近 7 天；金鑰未滿 7 天或基線為 0 時，基線規則不觸發。\n\n可用角色：SecurityAdmin、PlatformAdmin。",
+    "description": "規則全平台適用，建立後即啟用。基線每小時計算一次、取最近 7 天；金鑰未滿 7 天或基線為 0 時，基線規則不觸發。\n\n可用角色：SecurityAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "CreateDetectionRule",
     "requestBody": {
      "content": {
@@ -275,7 +275,7 @@
      "偵測規則"
     ],
     "summary": "更新偵測規則",
-    "description": "部分更新：`condition`、`action`、`cooldown` 至少給一項，沒給的維持原值。`condition` 整體取代；名稱不能改。\n\n可用角色：SecurityAdmin、PlatformAdmin。",
+    "description": "部分更新：`condition`、`action`、`cooldown` 至少給一項，沒給的維持原值。`condition` 整體取代；名稱不能改。\n\n可用角色：SecurityAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "UpdateDetectionRule",
     "parameters": [
      {
@@ -431,7 +431,7 @@
      "偵測規則"
     ],
     "summary": "啟用或停用偵測規則",
-    "description": "可用角色：SecurityAdmin、PlatformAdmin。",
+    "description": "可用角色：SecurityAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ToggleDetectionRule",
     "parameters": [
      {
@@ -560,7 +560,7 @@
      "平台設定"
     ],
     "summary": "查詢仍使用舊 pepper 的金鑰數",
-    "description": "更換雜湊用的 pepper 時使用。`keysNotOnCurrentPepper` 為 0 才能移除舊的 pepper。\n\n可用角色：PlatformAdmin、SecurityAdmin。",
+    "description": "更換雜湊用的 pepper 時使用。`keysNotOnCurrentPepper` 為 0 才能移除舊的 pepper。\n\n可用角色：PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "GetPepperUsage",
     "responses": {
      "200": {
@@ -612,7 +612,7 @@
      "Scope"
     ],
     "summary": "查詢 scope 登錄",
-    "description": "所有 scope 與其狀態、擁有者，依名稱遞增。\n\n可用角色：PlatformAdmin、SecurityAdmin。",
+    "description": "所有 scope 與其狀態、擁有者，依名稱遞增。\n\n可用角色：PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ListScopeRegistrations",
     "parameters": [
      {
@@ -733,7 +733,7 @@
      "Scope"
     ],
     "summary": "核可 scope",
-    "description": "適用 `Pending` 與 `Disabled`。body 可省略；省略 `requiresSignature` 時，`Pending` 視為要求簽章，`Disabled` 沿用原設定。重新開放 `Disabled` 的 scope 後它沒有擁有者，所有租戶都能用。\n\n可用角色：PlatformAdmin。",
+    "description": "適用 `Pending` 與 `Disabled`。body 可省略；省略 `requiresSignature` 時，`Pending` 視為要求簽章，`Disabled` 沿用原設定。重新開放 `Disabled` 的 scope 後它沒有擁有者，所有租戶都能用。\n\n可用角色：PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ApproveScope",
     "parameters": [
      {
@@ -866,7 +866,7 @@
      "Scope"
     ],
     "summary": "指派或收回 scope 擁有者",
-    "description": "`teamId` 給團隊即指派或轉移；給 `null` 是收回，scope 變成 `Disabled`，不能再用於新建或輪替金鑰。仍有生效中的授權包含它時回 409 `SCOPE_IN_ACTIVE_GRANT`。會使既有金鑰無法照原樣輪替時，沒帶 `force: true` 回 409 `SCOPE_IN_USE`，什麼都不改。\n\n可用角色：PlatformAdmin。",
+    "description": "`teamId` 給團隊即指派或轉移；給 `null` 是收回，scope 變成 `Disabled`，不能再用於新建或輪替金鑰。仍有生效中的授權包含它時回 409 `SCOPE_IN_ACTIVE_GRANT`。會使既有金鑰無法照原樣輪替時，沒帶 `force: true` 回 409 `SCOPE_IN_USE`，什麼都不改。\n\n可用角色：PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "AssignScopeOwner",
     "parameters": [
      {
@@ -1006,7 +1006,7 @@
      "Scope"
     ],
     "summary": "拒絕 scope",
-    "description": "只適用 `Pending`。該 scope 會刪除，名稱可以再登錄。\n\n可用角色：PlatformAdmin。",
+    "description": "只適用 `Pending`。該 scope 會刪除，名稱可以再登錄。\n\n可用角色：PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "RejectScope",
     "parameters": [
      {
@@ -1146,7 +1146,7 @@
      "Scope"
     ],
     "summary": "設定 scope 是否要求簽章",
-    "description": "適用 `Approved`、`Disabled` 的 scope。開啟時若有 `Bearer` 金鑰持有它且沒帶 `force: true`，回 409 `SCOPE_IN_USE`，什麼都不改。\n\n可用角色：PlatformAdmin。",
+    "description": "適用 `Approved`、`Disabled` 的 scope。開啟時若有 `Bearer` 金鑰持有它且沒帶 `force: true`，回 409 `SCOPE_IN_USE`，什麼都不改。\n\n可用角色：PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "SetScopeSignatureRequirement",
     "parameters": [
      {
@@ -1284,7 +1284,7 @@
      "安全事件告警"
     ],
     "summary": "查詢告警設定",
-    "description": "可用角色：SecurityAdmin、PlatformAdmin。",
+    "description": "可用角色：SecurityAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "GetSecurityAlertSettings",
     "responses": {
      "200": {
@@ -1362,7 +1362,7 @@
      "安全事件告警"
     ],
     "summary": "更新告警設定",
-    "description": "整份取代：`rules` 要五種類型各恰好一條，`version` 帶讀到的值；期間被別人改過回 409 `CONFLICT`。\n\n可用角色：PlatformAdmin。",
+    "description": "整份取代：`rules` 要五種類型各恰好一條，`version` 帶讀到的值；期間被別人改過回 409 `CONFLICT`。\n\n可用角色：PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "UpdateSecurityAlertSettings",
     "requestBody": {
      "content": {
@@ -1521,7 +1521,7 @@
      "安全事件告警"
     ],
     "summary": "列出安全事件告警",
-    "description": "由安全事件彙總的平台層級告警，依成立時間由新到舊。\n\n可用角色：SecurityAdmin、PlatformAdmin。",
+    "description": "由安全事件彙總的平台層級告警，依成立時間由新到舊。\n\n可用角色：SecurityAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ListSecurityAlerts",
     "parameters": [
      {
@@ -1654,7 +1654,7 @@
      "安全事件告警"
     ],
     "summary": "確認安全事件告警",
-    "description": "只適用 `Open`。確認後不再重複通知。\n\n可用角色：SecurityAdmin、PlatformAdmin。",
+    "description": "只適用 `Open`。確認後不再重複通知。\n\n可用角色：SecurityAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "AcknowledgeSecurityAlert",
     "parameters": [
      {
@@ -1785,7 +1785,7 @@
      "安全事件告警"
     ],
     "summary": "結案安全事件告警",
-    "description": "`Open` 與 `Acknowledged` 可以結案。\n\n可用角色：SecurityAdmin、PlatformAdmin。",
+    "description": "`Open` 與 `Acknowledged` 可以結案。\n\n可用角色：SecurityAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ResolveSecurityAlert",
     "parameters": [
      {
@@ -1954,7 +1954,7 @@
      "安全事件"
     ],
     "summary": "查詢安全事件",
-    "description": "認證、授權與金鑰驗證的拒絕、跨租戶存取與管理介面登入，依首次發生時間由新到舊。分頁沒有 `totalCount`。\n\n可用角色：PlatformAdmin、SecurityAdmin。",
+    "description": "認證、授權與金鑰驗證的拒絕、跨租戶存取與管理介面登入，依首次發生時間由新到舊。分頁沒有 `totalCount`。\n\n可用角色：PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "SearchSecurityEvents",
     "parameters": [
      {
@@ -2121,7 +2121,7 @@
      "平台設定"
     ],
     "summary": "查詢平台設定",
-    "description": "可用角色：PlatformAdmin、SecurityAdmin。",
+    "description": "可用角色：PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "GetPlatformSettings",
     "responses": {
      "200": {
@@ -2178,7 +2178,7 @@
      "平台設定"
     ],
     "summary": "更新平台設定",
-    "description": "整份取代，`version` 要帶讀到的值；期間被別人改過回 409 `CONFLICT`。縮短稽核保存期限會刪除舊紀錄：沒帶 `confirmAuditDeletion: true` 時回 409 `AUDIT_RETENTION_SHORTENED`，並附 `affectedAuditEntries`（筆數）與 `affectedAuditEntriesCapped`（true 表示實際更多），什麼都不改。\n\n可用角色：PlatformAdmin。",
+    "description": "整份取代，`version` 要帶讀到的值；期間被別人改過回 409 `CONFLICT`。縮短稽核保存期限會刪除舊紀錄：沒帶 `confirmAuditDeletion: true` 時回 409 `AUDIT_RETENTION_SHORTENED`，並附 `affectedAuditEntries`（筆數）與 `affectedAuditEntriesCapped`（true 表示實際更多），什麼都不改。\n\n可用角色：PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "UpdatePlatformSettings",
     "requestBody": {
      "content": {
@@ -2327,7 +2327,7 @@
      "租戶"
     ],
     "summary": "列出租戶",
-    "description": "依建立時間由新到舊。\n\n可用角色：PlatformAdmin、SecurityAdmin。",
+    "description": "依建立時間由新到舊。\n\n可用角色：PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ListTenants",
     "parameters": [
      {
@@ -2435,7 +2435,7 @@
      "租戶"
     ],
     "summary": "建立租戶",
-    "description": "租戶名稱全平台不可重複；前後空白會去除。\n\n可用角色：PlatformAdmin。",
+    "description": "租戶名稱全平台不可重複；前後空白會去除。\n\n可用角色：PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "CreateTenant",
     "requestBody": {
      "content": {
@@ -2553,7 +2553,7 @@
      "租戶"
     ],
     "summary": "查詢租戶",
-    "description": "可用角色：PlatformAdmin。",
+    "description": "可用角色：PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "GetTenant",
     "parameters": [
      {
@@ -2639,7 +2639,7 @@
      "租戶"
     ],
     "summary": "重新啟用租戶",
-    "description": "只有 `Suspended` 的租戶能重新啟用。\n\n可用角色：PlatformAdmin。",
+    "description": "只有 `Suspended` 的租戶能重新啟用。\n\n可用角色：PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ReactivateTenant",
     "parameters": [
      {
@@ -2753,7 +2753,7 @@
      "租戶"
     ],
     "summary": "暫停租戶",
-    "description": "只有 `Active` 的租戶能暫停。暫停後不能註冊 Consumer、團隊或建立、輪替金鑰；既有金鑰是否一併拒絕由平台設定 `suspendedTenantBlocksKeys` 決定。\n\n可用角色：PlatformAdmin。",
+    "description": "只有 `Active` 的租戶能暫停。暫停後不能註冊 Consumer、團隊或建立、輪替金鑰；既有金鑰是否一併拒絕由平台設定 `suspendedTenantBlocksKeys` 決定。\n\n可用角色：PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "SuspendTenant",
     "parameters": [
      {
@@ -2905,7 +2905,7 @@
      "使用者"
     ],
     "summary": "強制登出使用者",
-    "description": "該使用者目前持有的權杖立即失效；60 秒內重新登入仍會被拒。只作廢權杖，不停用帳號；對系統帳號無效。\n\n可用角色：PlatformAdmin、SecurityAdmin。",
+    "description": "該使用者目前持有的權杖立即失效；60 秒內重新登入仍會被拒。只作廢權杖，不停用帳號；對系統帳號無效。\n\n可用角色：PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "SignOutUser",
     "requestBody": {
      "content": {
@@ -3001,7 +3001,7 @@
      "管理介面"
     ],
     "summary": "登出",
-    "description": "本次請求的權杖立即作廢，之後用它呼叫回 401 `TOKEN_REVOKED`。同一使用者的其他權杖不受影響。\n\n可用角色：PlatformAdmin、SecurityAdmin、TenantAdmin、Consumer。",
+    "description": "本次請求的權杖立即作廢，之後用它呼叫回 401 `TOKEN_REVOKED`。同一使用者的其他權杖不受影響。\n\n可用角色：PlatformAdmin、SecurityAdmin、TenantAdmin、Consumer。\n\nAI 代理人：不可呼叫。",
     "operationId": "EndConsoleSession",
     "responses": {
      "204": {
@@ -3040,7 +3040,7 @@
      "管理介面"
     ],
     "summary": "記錄管理介面登入",
-    "description": "管理介面登入時呼叫，記一筆安全事件。沒有權杖可送的登入失敗，不帶 `Authorization`、改帶 `X-Console-Login-Failure`（`state`、`expired`、`idp`、`role`、`size`、`rejected`），回應是 401。\n\n可用角色：PlatformAdmin、SecurityAdmin、TenantAdmin、Consumer。",
+    "description": "管理介面登入時呼叫，記一筆安全事件。沒有權杖可送的登入失敗，不帶 `Authorization`、改帶 `X-Console-Login-Failure`（`state`、`expired`、`idp`、`role`、`size`、`rejected`），回應是 401。\n\n可用角色：PlatformAdmin、SecurityAdmin、TenantAdmin、Consumer。\n\nAI 代理人：不可呼叫。",
     "operationId": "RecordConsoleLogin",
     "responses": {
      "204": {
@@ -3081,7 +3081,7 @@
      "偵測警報"
     ],
     "summary": "確認偵測警報",
-    "description": "只適用 `Open`。\n\n可用角色：SecurityAdmin、PlatformAdmin。",
+    "description": "只適用 `Open`。\n\n可用角色：SecurityAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "AcknowledgeAlert",
     "parameters": [
      {
@@ -3205,7 +3205,7 @@
      "偵測警報"
     ],
     "summary": "結案偵測警報",
-    "description": "`Open` 與 `Acknowledged` 可以結案。\n\n可用角色：SecurityAdmin、PlatformAdmin。",
+    "description": "`Open` 與 `Acknowledged` 可以結案。\n\n可用角色：SecurityAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ResolveAlert",
     "parameters": [
      {
@@ -3368,7 +3368,7 @@
      "金鑰"
     ],
     "summary": "解鎖金鑰",
-    "description": "解除系統偵測到異常後的鎖定。確認威脅已排除後再操作。\n\n可用角色：SecurityAdmin、PlatformAdmin。",
+    "description": "解除系統偵測到異常後的鎖定。確認威脅已排除後再操作。\n\n可用角色：SecurityAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "UnlockKey",
     "parameters": [
      {
@@ -5168,6 +5168,7 @@
          "properties": {
           "errorCode": {
            "enum": [
+            "AGENT_NOT_ALLOWED",
             "FORBIDDEN"
            ],
            "type": "string"
@@ -5385,6 +5386,11 @@
   }
  ],
  "x-error-codes": {
+  "AGENT_NOT_ALLOWED": {
+   "retry": "never",
+   "cause": "AI 代理人呼叫了沒有開放給它的操作，或代表的不是 `TenantAdmin`、`Consumer`。",
+   "nextStep": "對照端點說明；這個操作請使用者自己做。"
+  },
   "AUDIT_RETENTION_SHORTENED": {
    "retry": "fix-input",
    "cause": "縮短稽核保存期限會刪除舊紀錄，但沒有確認；沒有任何變更。",
