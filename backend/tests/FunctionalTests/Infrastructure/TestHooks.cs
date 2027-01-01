@@ -1,6 +1,8 @@
 using System.Net.Http.Headers;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.TestInfrastructure;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -36,6 +38,16 @@ public class TestHooks
 
     public static ApiKeyManagementWebApplicationFactory Factory => _factory;
     public static string PostgresConnectionString => _postgres.GetConnectionString();
+
+    // 啟用 AI 代理人的主機，與預設主機共用容器；第一個需要它的場景才建立。
+    private static WebApplicationFactory<Program>? _agentFactory;
+
+    private static WebApplicationFactory<Program> AgentFactory => _agentFactory ??= _factory.WithWebHostBuilder(
+        builder =>
+        {
+            builder.UseSetting("Jwt:AgentClients:0", TestTokenFactory.AgentClient);
+            builder.UseSetting("Jwt:HumanClients:0", TestTokenFactory.HumanClient);
+        });
 
     // --- Scenario-scoped (injected) ---
     private readonly FunctionalTestContext _context;
@@ -127,6 +139,17 @@ public class TestHooks
             new AuthenticationHeaderValue("Bearer", _context.AuthToken);
     }
 
+    // 排在上面之後，換掉用戶端與 DI scope。
+    [BeforeScenario("agents", Order = 20000)]
+    public void UseAgentHost()
+    {
+        _context.Client.Dispose();
+        _context.ServiceScope!.Dispose();
+        _context.Client = AgentFactory.CreateClient();
+        _context.ServiceScope = AgentFactory.Services.CreateScope();
+        _context.AuthenticateAs(_context.AuthToken);
+    }
+
     [AfterScenario]
     public async Task TeardownScenarioAsync()
     {
@@ -134,6 +157,8 @@ public class TestHooks
 
         // 先排空行程內的遙測通道再清 Redis，避免上一個場景的嘗試滲進下一個。
         await _factory.Services.FlushTelemetryAsync();
+        if (_agentFactory is not null)
+            await _agentFactory.Services.FlushTelemetryAsync();
         await _redis.ExecAsync(["redis-cli", "flushall"]);
 
         // Reset DB to clean state between scenarios

@@ -432,6 +432,40 @@ public class StartupConfigurationTests
         warnings.Should().NotContain(w => w.Contains("secret", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("Jwt:AgentClients", "ai-assistant", "Jwt:HumanClients:0", "admin-console", "expected a list")]
+    [InlineData("Jwt:HumanClients", "admin-console", "Jwt:AgentClients:0", "ai-assistant", "expected a list")]
+    [InlineData("Jwt:AgentClients:0", "ai-assistant", null, null, "required with")]
+    [InlineData("Jwt:AgentClients:0", "ai-assistant", "Jwt:HumanClients:0", "ai-assistant", "only one of them")]
+    [InlineData("Jwt:AgentClients:0", "", "Jwt:HumanClients:0", "admin-console", "Jwt:AgentClients:0")]
+    [InlineData("Jwt:AgentClients:0", "ai-assistant ", "Jwt:HumanClients:0", "admin-console", "Jwt:AgentClients:0")]
+    public void UnusableClientLists_AreRejected(
+        string key, string value, string? otherKey, string? otherValue, string reason)
+    {
+        var values = new Dictionary<string, string?>(Valid) { [key] = value };
+        if (otherKey is not null)
+            values[otherKey] = otherValue;
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain(reason);
+    }
+
+    [Theory]
+    [InlineData("Jwt:HumanClients:0", "admin-console", null, null)]
+    [InlineData("Jwt:AgentClients:0", "ai-assistant", "Jwt:HumanClients:0", "admin-console")]
+    [InlineData("Jwt:AgentClients:0", "ai-assistant", "Jwt:HumanClients:0", "AI-Assistant")]
+    public void UsableClientLists_Pass(string key, string value, string? otherKey, string? otherValue)
+    {
+        var values = new Dictionary<string, string?>(Valid) { [key] = value };
+        if (otherKey is not null)
+            values[otherKey] = otherValue;
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        validate.Should().NotThrow();
+    }
+
     private static Dictionary<string, string?> Jwt(string? signingKey, string? authority, string? audience)
         => new(Valid)
         {

@@ -67,3 +67,4 @@
 | [059](adr-059-vertical-slices-without-the-kanban.md) | 2027-01-01 | 以垂直切片開發，看板與上游設計技能退役 |
 | [060](adr-060-openapi-generated-and-verified.md) | 2027-01-01 | OpenAPI 由程式產生，並由測試驗證 |
 | [061](adr-061-small-changes-go-straight-to-main.md) | 2027-01-01 | 小改動直接推 main，較大的變更才開 PR |
+| [062](adr-062-ai-agents-act-for-a-person-within-limits.md) | 2027-01-01 | AI 代理人代表人操作管理 API，權限另外限縮 |

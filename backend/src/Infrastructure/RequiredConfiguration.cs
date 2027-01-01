@@ -37,6 +37,10 @@ public static class RequiredConfiguration
 
     private const string AccessTokenTypeKey = "Jwt:RequireAccessTokenType";
 
+    private const string AgentClientsKey = "Jwt:AgentClients";
+    private const string HumanClientsKey = "Jwt:HumanClients";
+    private const int MaxClientIdLength = 200;
+
     private const string InternalTrafficEncryptedKey = "Security:InternalTrafficEncrypted";
 
     // 選填的開關。
@@ -68,6 +72,7 @@ public static class RequiredConfiguration
                            || !rule.IsValid(value))
             .Select(rule => $"\"{rule.Key}\" (expected {rule.Expected})")
             .Concat(JwtProblems(configuration, isDevelopment))
+            .Concat(ClientProblems(configuration))
             .Concat(SwitchProblems(configuration))
             .Concat(UrlProblems(configuration))
             .Concat(ScopeProblems(configuration))
@@ -240,6 +245,40 @@ public static class RequiredConfiguration
 
         if (!hasAudience)
             yield return "\"Jwt:Audience\" (required with \"Jwt:Authority\")";
+    }
+
+    /// <summary>OAuth clients of AI agents (ADR-062 §1); empty means agents are not told apart.</summary>
+    public static IReadOnlyList<string> AgentClients(IConfiguration configuration)
+        => Entries(configuration, AgentClientsKey);
+
+    private static List<string> Entries(IConfiguration configuration, string key)
+        => configuration.GetSection(key).GetChildren().Select(entry => entry.Value ?? string.Empty).ToList();
+
+    // 清單寫錯不能默默變成「沒有 AI」：AI 會拿到本人的完整權限。
+    private static IEnumerable<string> ClientProblems(IConfiguration configuration)
+    {
+        foreach (var key in new[] { AgentClientsKey, HumanClientsKey })
+        {
+            var section = configuration.GetSection(key);
+            if (!string.IsNullOrWhiteSpace(section.Value))
+                yield return $"\"{key}\" (expected a list)";
+
+            foreach (var entry in section.GetChildren())
+            {
+                if (entry.Value is not { Length: > 0 and <= MaxClientIdLength } value || value.Trim() != value)
+                    yield return $"\"{entry.Path}\" (expected a client id of 1 to {MaxClientIdLength} characters)";
+            }
+        }
+
+        var agents = AgentClients(configuration);
+        if (agents.Count == 0)
+            yield break;
+
+        var humans = Entries(configuration, HumanClientsKey);
+        if (humans.Count == 0)
+            yield return $"\"{HumanClientsKey}\" (required with \"{AgentClientsKey}\")";
+        else if (agents.Intersect(humans, StringComparer.Ordinal).Any())
+            yield return $"\"{AgentClientsKey}\" and \"{HumanClientsKey}\" (a client can be in only one of them)";
     }
 
     /// <summary>Whether tokens with the former System role are still accepted; unset means yes.</summary>

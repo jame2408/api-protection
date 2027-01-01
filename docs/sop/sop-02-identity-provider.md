@@ -213,6 +213,13 @@
 
 成功：試登入可以進到「平台設定」，資安收到通知。IdP 整個停擺時，這兩個帳號也無法登入。
 
+## AI 工具接入（選用，ADR-062）
+
+1. 請 IdP 管理員替每個 AI 工具建立**自己的** OAuth client：授權碼＋PKCE，由使用者本人登入授權，audience 同 A 段。不要沿用管理介面的 client，也不要用 client credentials。
+2. 解開管理介面與 AI 各一張權杖，確認有 `client_id` 或 `azp`。沒有這兩個欄位不能啟用。
+3. 設定 `Jwt__HumanClients__0`（管理介面的 client id）與 `Jwt__AgentClients__0`（AI 的 client id）。有其他人用工具直接呼叫 API 時，它的 client 也要列進 `HumanClients`。
+4. 告知使用者：**不可把自己的權杖貼給 AI**。貼過去的權杖來自人用的 client，系統分辨不出來。
+
 ## 驗收
 
 - [ ] 四種角色登入時都被要求第二種驗證；沒有 MFA 的帳號登不進來。

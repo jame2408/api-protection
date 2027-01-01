@@ -76,7 +76,9 @@ public static class ControlPlaneAuthentication
                 var admit = oidc
                     ? UseIdentityProvider(options, configuration, environment, authority!)
                     : UseSigningKey(options, configuration);
-                UseEvents(options, RequiredConfiguration.RequiresAccessTokenType(configuration), admit);
+                UseEvents(
+                    options, RequiredConfiguration.RequiresAccessTokenType(configuration), admit,
+                    AgentClients.From(configuration));
             });
 
         if (oidc)
@@ -104,7 +106,8 @@ public static class ControlPlaneAuthentication
     }
 
     private static void UseEvents(
-        JwtBearerOptions options, bool requireAccessTokenType, Action<TokenValidatedContext> admit)
+        JwtBearerOptions options, bool requireAccessTokenType, Action<TokenValidatedContext> admit,
+        AgentClients? agents)
     {
         options.Challenge = Challenge;
         // 例外訊息可能引述權杖內容，不回給呼叫端。
@@ -122,6 +125,12 @@ public static class ControlPlaneAuthentication
                 admit(context);
                 if (context.Result is null && IsAPersonsTokenOfUnknownOrTooGreatAge(context))
                     context.Fail("The token does not say when it was issued, or was issued too long ago.");
+
+                if (context.Result is null)
+                {
+                    AgentClients.RemoveClaimedMarks(context.Principal!);
+                    agents?.Identify(context);
+                }
 
                 return Task.CompletedTask;
             },

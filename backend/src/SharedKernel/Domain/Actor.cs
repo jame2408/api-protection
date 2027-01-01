@@ -14,6 +14,9 @@ public enum ActorType
 
 public record Actor(ActorType Type, string Id, string Name)
 {
+    /// <summary>The claim this host adds to an AI agent's principal: the client acting for the user (ADR-062).</summary>
+    public const string AgentClaim = "agent";
+
     // ADR-024 §2: a machine role identifies the internal System actor; every other role maps
     // to User. `name` claim is optional display name, falling back to `sub` when absent.
     public static Actor FromClaims(ClaimsPrincipal principal)

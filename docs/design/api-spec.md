@@ -94,6 +94,17 @@ OIDC 模式另有：
 - 任一條件不符回 401。
 - Gateway 等系統呼叫者以 client credentials 取得帶機器角色的 token；一種用途一個 client（見下「機器角色」）。
 
+**AI 代理人的辨識（ADR-062）：**
+
+AI 工具用自己的 OAuth client 取得人員的權杖。`Jwt:AgentClients`（AI 的 client）沒有設定時本功能關閉，行為不變。兩種認證模式相同。
+
+| 項目 | 規則 |
+|:-----|:-----|
+| client 取自 | `client_id`，沒有時 `azp`。兩者不同、值不是字串或欄位重複回 401 |
+| 比對 | 區分大小寫 |
+| 啟動檢查 | 設了 `Jwt:AgentClients` 就必須有 `Jwt:HumanClients`（人用的 client），同一個 client 只能在其中一份；清單寫成單一字串或含空白項目拒絕啟動 |
+| `agent` claim | 只由本系統加上；權杖自帶的一律丟掉 |
+
 **角色與可存取範圍（概覽）：**
 
 | 角色 | 說明 | 可存取範圍 |

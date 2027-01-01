@@ -808,6 +808,16 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 | `Jwt:SigningKey` | Base64，解碼後至少 32 bytes；與 `Jwt:Authority` 互斥。沒有 MFA、也無法停用個別人員，非 Development 使用時啟動記一筆 Warning。只收 HS256 簽的權杖。可另設 `Jwt:Audience`，有設就會檢查 `aud`。人員的權杖要帶 `sub`、`exp` 與 `iat`，簽發不得超過 365 天 |
 | `Jwt:Authority`＋`Jwt:Audience` | issuer URL（非 Development 必須 https）與本 API 的 audience，接 IdP 時兩個都必填，見「身分提供者（OIDC）」 |
 
+AI 代理人（ADR-062，選填，預設關閉）：兩個鍵都是清單，用 `__0`、`__1` 逐一列出。
+
+| 鍵 | 內容 |
+|:---|:-----|
+| `Jwt__AgentClients__0` | AI 工具的 OAuth client id。有設就啟用 |
+| `Jwt__HumanClients__0` | 人用的 client id，至少要有管理介面的 client（`NUXT_OIDC_CLIENT_ID`）。啟用時必填 |
+
+啟用前先解開人員與 AI 各一張權杖，確認有 `client_id` 或 `azp`；沒有的話人員會全部 401。停用某個 AI 要改設定並重新部署，
+急用時先在身分提供者停用該 client。
+
 `Notifications:WebhookUrl` 與 `OTEL_EXPORTER_OTLP_ENDPOINT` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。webhook 用 `http://` 時啟動記一筆 Warning：通知含識別碼與 IP。沒設 webhook 時啟動記一筆 Warning，通知只寫日誌，Critical 以 Error、High 以 Warning 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
 
 ## 容量與超載（ADR-038）
