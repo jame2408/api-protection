@@ -27,6 +27,7 @@ public static class AuditModule
     public static IServiceCollection AddAuditModule(this IServiceCollection services)
     {
         services.AddSingleton(FailureStatuses);
+        services.AddSingleton(AuditErrorGuide.Instance);
         services.AddScoped<IRecordAuditEntryHandler, RecordAuditEntryHandler>();
         services.AddScoped<ISearchAuditLogsHandler, SearchAuditLogsHandler>();
         services.AddScoped<IRequestAuditExportHandler, RequestAuditExportHandler>();

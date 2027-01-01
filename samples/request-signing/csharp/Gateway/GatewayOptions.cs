@@ -8,6 +8,9 @@ public sealed class GatewayOptions
     /// <summary>KeyValidator 角色的 token；用環境變數 Gateway__ServiceToken 給，不要寫進設定檔。</summary>
     public string ServiceToken { get; set; } = "";
 
+    /// <summary>改從檔案讀權杖（每次呼叫重讀），由外部程序在到期前換新；設了就不用 ServiceToken。</summary>
+    public string ServiceTokenFile { get; set; } = "";
+
     /// <summary>使用方看到並簽章的主機名稱（含非預設埠）。固定設定，不取自可偽造的 X-Forwarded-Host。</summary>
     public string PublicAuthority { get; set; } = "";
 

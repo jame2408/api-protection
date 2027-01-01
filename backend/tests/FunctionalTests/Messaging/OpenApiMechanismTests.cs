@@ -38,6 +38,18 @@ public sealed class OpenApiMechanismTests
         differences.Should().Equal(difference is null ? [] : [difference]);
     }
 
+    [Theory]
+    [InlineData("""{"enum":["A"],"type":["null","string"]}""", "$: null is not one of [\"A\"]")]
+    [InlineData("""{"enum":["A",null],"type":["null","string"]}""", null)]
+    [InlineData("""{"oneOf":[{"type":"null"},{}]}""", "$: matches 2 shapes of a oneOf")]
+    [InlineData("""{"anyOf":[{"type":"null"},{}]}""", null)]
+    public void Null_IsAcceptedOnlyWhereTheSchemaAllowsIt_Once(string schema, string? difference)
+    {
+        var differences = new JsonSchemaCheck(new JsonObject()).Differences(null, JsonNode.Parse(schema)!);
+
+        differences.Should().Equal(difference is null ? [] : [difference]);
+    }
+
     [Fact]
     public async Task AFailureCodeWithoutAStatus_StopsTheGeneration()
     {

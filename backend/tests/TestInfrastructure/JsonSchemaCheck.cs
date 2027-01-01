@@ -20,7 +20,7 @@ public sealed class JsonSchemaCheck(JsonNode document)
 
         var choice = parts.Select(p => (p["oneOf"] ?? p["anyOf"]) as JsonArray).FirstOrDefault(c => c is not null);
         if (choice is not null)
-            return Closest(value, choice, path);
+            return Closest(value, choice, exactlyOne: parts.Any(p => p["oneOf"] is not null), path);
 
         var kind = value?.GetValueKind() ?? JsonValueKind.Null;
         var differences = new List<string>();
@@ -28,9 +28,8 @@ public sealed class JsonSchemaCheck(JsonNode document)
         {
             if (part["type"] is { } type && !Allows(type, value, kind))
                 differences.Add($"{path}: is {Name(kind)}, the document says {type.ToJsonString()}");
-            else if (part["enum"] is JsonArray values && kind != JsonValueKind.Null
-                     && !values.Any(v => JsonNode.DeepEquals(v, value)))
-                differences.Add($"{path}: {value!.ToJsonString()} is not one of {values.ToJsonString()}");
+            else if (part["enum"] is JsonArray values && !values.Any(v => JsonNode.DeepEquals(v, value)))
+                differences.Add($"{path}: {value?.ToJsonString() ?? "null"} is not one of {values.ToJsonString()}");
         }
 
         if (differences.Count > 0)
@@ -80,20 +79,28 @@ public sealed class JsonSchemaCheck(JsonNode document)
         }
     }
 
-    private List<string> Closest(JsonNode? value, JsonArray choices, string path)
+    private List<string> Closest(JsonNode? value, JsonArray choices, bool exactlyOne, string path)
     {
         List<string>? closest = null;
+        var matches = 0;
         foreach (var choice in choices)
         {
             var differences = Differences(value, choice!, path);
             if (differences.Count == 0)
-                return differences;
+            {
+                matches++;
+                continue;
+            }
+
             // {"type":"null"} 只用來表示可為 null，對非 null 的值沒有參考價值。
             if (choice!["type"]?.ToString() != "null" && (closest is null || differences.Count < closest.Count))
                 closest = differences;
         }
 
-        return closest ?? [$"{path}: matches none of the documented shapes"];
+        if (matches == 0)
+            return closest ?? [$"{path}: matches none of the documented shapes"];
+
+        return exactlyOne && matches > 1 ? [$"{path}: matches {matches} shapes of a oneOf"] : [];
     }
 
     /// <returns>What <paramref name="node"/> points to; the node itself when it is not a <c>$ref</c>.</returns>

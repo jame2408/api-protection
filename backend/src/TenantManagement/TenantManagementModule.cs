@@ -33,6 +33,7 @@ public static class TenantManagementModule
     public static IServiceCollection AddTenantManagementModule(this IServiceCollection services)
     {
         services.AddSingleton(FailureStatuses);
+        services.AddSingleton(TenantManagementErrorGuide.Instance);
         services.AddScoped<IConsumerValidator, ConsumerValidatorService>();
         services.AddScoped<ICreateTenantHandler, CreateTenantHandler>();
         services.AddScoped<ISuspendTenantHandler, SuspendTenantHandler>();

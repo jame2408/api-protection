@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
@@ -41,9 +43,12 @@ public static class ApiDocuments
                 options.CreateSchemaReferenceId = type => SchemaName(type, schemaNames);
                 options.AddSchemaTransformer(DescribeSchema);
                 options.AddOperationTransformer(OperationDescriptions.TransformAsync);
-                options.AddDocumentTransformer((document, _, _) =>
+                options.AddDocumentTransformer((document, context, _) =>
                 {
                     Describe(document, name);
+                    AllowNullInFreeFormMembers(document);
+                    ErrorCodeTable.Add(document, context.ApplicationServices.GetServices<ErrorGuide>());
+                    Examples.Add(document);
                     return Task.CompletedTask;
                 });
             });
@@ -140,7 +145,29 @@ public static class ApiDocuments
         => property?.AttributeProvider?.GetCustomAttributes(typeof(T), inherit: true).OfType<T>().FirstOrDefault();
 
     internal static void SetEnum(OpenApiSchema schema, AllowedValuesAttribute allowed)
-        => schema.Enum = allowed.Values.Select(v => (JsonNode)JsonValue.Create((string)v!)).ToList();
+    {
+        var values = allowed.Values.Select(v => (JsonNode)JsonValue.Create((string)v!)).ToList();
+        // enum 與 type 是各自獨立的限制：可為 null 的欄位不列 null，null 就不合法。
+        if (schema.Type?.HasFlag(JsonSchemaType.Null) == true)
+            values.Add(JsonNullSentinel.JsonNull);
+        schema.Enum = values;
+    }
+
+    // 產生器把可為 null 的 JsonElement 寫成 oneOf[null, 任意]；任意已含 null，兩支同時符合就不成立。
+    private static void AllowNullInFreeFormMembers(OpenApiDocument document)
+    {
+        foreach (var schema in document.Components!.Schemas!.Values)
+        {
+            foreach (var (name, member) in schema.Properties?.ToList() ?? [])
+            {
+                if (member.OneOf?.OfType<OpenApiSchemaReference>()
+                        .FirstOrDefault(r => r.Reference.Id == nameof(JsonElement)) is { } anything)
+                {
+                    schema.Properties![name] = anything;
+                }
+            }
+        }
+    }
 
     private static void Describe(OpenApiDocument document, string name)
     {
@@ -214,6 +241,7 @@ public static class ApiDocuments
             string.Empty,
             "失敗回應是 RFC 9457 Problem Details（`application/problem+json`）。"
             + "程式請用 `errorCode` 判斷原因，回報問題時附上 `traceId`。"
+            + ErrorCodeTable.Guidance
             + (integration ? "\n例外：`validate-key` 的判定結果一律是 HTTP 200，見該端點。" : string.Empty),
             string.Empty,
             "## 分頁",

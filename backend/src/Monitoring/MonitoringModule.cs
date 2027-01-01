@@ -35,6 +35,7 @@ public static class MonitoringModule
     public static IServiceCollection AddMonitoringModule(this IServiceCollection services)
     {
         services.AddSingleton(FailureStatuses);
+        services.AddSingleton(MonitoringErrorGuide.Instance);
         services.AddScoped<ICreateDetectionRuleHandler, CreateDetectionRuleHandler>();
         services.AddScoped<IUpdateDetectionRuleHandler, UpdateDetectionRuleHandler>();
         services.AddScoped<IToggleDetectionRuleHandler, ToggleDetectionRuleHandler>();

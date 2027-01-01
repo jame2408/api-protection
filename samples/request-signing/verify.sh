@@ -11,6 +11,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
+# shellcheck source=../lib/stack.sh
+source "$repo/samples/lib/stack.sh"
 
 project="${VERIFY_COMPOSE_PROJECT:-apikeymgmt-reqsig}"
 export DEV_POSTGRES_PORT="${DEV_POSTGRES_PORT:-25432}"
@@ -27,10 +29,6 @@ work="$(mktemp -d)"
 gateway_pid=""
 upstream_pid=""
 compose_started=""
-
-compose() {
-    docker compose -p "$project" -f "$repo/docker-compose.yml" --profile app "$@"
-}
 
 cleanup() {
     local pid
@@ -49,28 +47,6 @@ fail() {
     exit 1
 }
 
-wait_http() {
-    local i
-    for i in $(seq 1 90); do
-        curl -s -o /dev/null --max-time 2 "$1" && return 0
-        sleep 1
-    done
-    fail "no response from $1"
-}
-
-json_field() {
-    node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.parse(d)[process.argv[1]]))' "$1"
-}
-
-# admin_api <method> <path> <json body>
-admin_api() {
-    local code
-    code=$(curl -sS -o "$work/api.json" -w '%{http_code}' -X "$1" "$api$2" \
-        -H "Authorization: Bearer $admin_token" -H 'Content-Type: application/json' -d "$3")
-    [[ "$code" == 2* ]] || fail "$1 $2 -> $code $(cat "$work/api.json")"
-    cat "$work/api.json"
-}
-
 # expect <label> <status> <errorCode or -> <"status body">
 expect() {
     local got="${4%% *}"
@@ -79,20 +55,10 @@ expect() {
     echo "[verify] ok   $1 -> $2 ${3#-}"
 }
 
-# 原樣或竄改後送出先前簽好的標頭。raw <headers file> <method> <path> [body file]
-raw() {
-    local body_args=()
-    [[ -z "${4:-}" ]] || body_args=(--data-binary "@$4")
-    local code
-    code=$(curl -sS -o "$work/response" -w '%{http_code}' -X "$2" -H "@$1" \
-        ${body_args[@]+"${body_args[@]}"} "$gateway$3")
-    echo "$code $(cat "$work/response")"
-}
-
 echo "[verify] build samples"
-dotnet build "$here/csharp/Client" -c Release -o "$work/client" >"$work/build.log" 2>&1 \
+build_sample Client "$work/client" "$work/build.log" \
     || { tail -n 30 "$work/build.log" >&2; fail "client build"; }
-dotnet build "$here/csharp/Gateway" -c Release -o "$work/gateway" >"$work/build.log" 2>&1 \
+build_sample Gateway "$work/gateway" "$work/build.log" \
     || { tail -n 30 "$work/build.log" >&2; fail "gateway build"; }
 (cd "$here/node" && npm ci --silent)
 
@@ -117,25 +83,12 @@ admin_token=$(bash "$repo/scripts/dev-jwt.sh" PlatformAdmin)
 gateway_token=$(bash "$repo/scripts/dev-jwt.sh" KeyValidator)
 run="$(date +%s)"
 
-tenant_id=$(admin_api POST /api/v1/admin/tenants "{\"name\":\"reqsig-$run\"}" | json_field tenantId)
-consumer_id=$(admin_api POST "/api/v1/tenants/$tenant_id/consumers" '{"name":"reqsig-client"}' | json_field consumerId)
-for scope in orders:read orders:write; do
-    admin_api PUT "/api/v1/admin/scopes/$scope/signature-requirement" '{"required":true,"force":true}' >/dev/null
-done
+create_tenant_consumer "reqsig-$run" reqsig-client
+require_signature orders:read orders:write
 
-PORT="$upstream_port" node "$here/node/upstream.mjs" >"$work/upstream.log" 2>&1 &
-upstream_pid=$!
-
-ASPNETCORE_URLS="$gateway" \
-Gateway__ValidateKeyUrl="$api/api/internal/v1/validate-key" \
-Gateway__ServiceToken="$gateway_token" \
-Gateway__PublicAuthority="127.0.0.1:$gateway_port" \
-Gateway__Upstream="http://127.0.0.1:$upstream_port" \
-Gateway__Environment=Sandbox \
-Gateway__Routes__0__Method=GET Gateway__Routes__0__PathPrefix=/orders Gateway__Routes__0__Scope=orders:read \
-Gateway__Routes__1__Method=POST Gateway__Routes__1__PathPrefix=/orders Gateway__Routes__1__Scope=orders:write \
-    dotnet "$work/gateway/RequestSigning.Gateway.dll" >"$work/gateway.log" 2>&1 &
-gateway_pid=$!
+start_upstream "$work/upstream.log"
+start_gateway "$work/gateway/RequestSigning.Gateway.dll" "$work/gateway.log" \
+    "GET /orders orders:read" "POST /orders orders:write"
 wait_http "$gateway/"
 wait_http "http://127.0.0.1:$upstream_port/"
 # 埠被占用時上面的探測可能打到別人的程序。
@@ -144,15 +97,10 @@ kill -0 "$upstream_pid" 2>/dev/null || fail "upstream exited"
 
 printf '%s' '{"item":"book","qty":1}' >"$work/body.json"
 printf '%s' '{"item":"book","qty":9}' >"$work/tampered.json"
-expires_at=$(node -p 'new Date(Date.now() + 86400000).toISOString()')
+expires_at=$(days_from_now 1)
 
 for client in csharp node; do
-    openssl ecparam -name secp384r1 -genkey -noout -out "$work/$client.pem"
-    public_key=$(openssl ec -in "$work/$client.pem" -pubout 2>/dev/null \
-        | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.stringify(d)))')
-    key_id=$(admin_api POST "/api/v1/tenants/$tenant_id/consumers/$consumer_id/keys" \
-        "{\"name\":\"$client-key\",\"environment\":\"Sandbox\",\"scopes\":[\"orders:read\",\"orders:write\"],\"expiresAt\":\"$expires_at\",\"credentialType\":\"Signature\",\"publicKey\":$public_key}" \
-        | json_field keyId)
+    key_id=$(create_signature_key "$work/$client.pem" "$client-key" "$expires_at")
     signing=(--key-id "$key_id" --key "$work/$client.pem")
 
     out=$(cli "$client" send --url "$gateway/orders/1?a=%E8%A8%82" "${signing[@]}") || true

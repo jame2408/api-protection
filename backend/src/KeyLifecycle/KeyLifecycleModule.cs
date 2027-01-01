@@ -64,6 +64,7 @@ public static class KeyLifecycleModule
     public static IServiceCollection AddKeyLifecycleModule(this IServiceCollection services)
     {
         services.AddSingleton(FailureStatuses);
+        services.AddSingleton(KeyLifecycleErrorGuide.Instance);
         services.AddScoped<IKeyStatusQuery, KeyStatusQuery>();
         services.AddScoped<IScopeCatalog, ScopeCatalog>();
         services.AddScoped<KeyGrantGuard>();

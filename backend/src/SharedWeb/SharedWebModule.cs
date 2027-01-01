@@ -7,6 +7,7 @@ public static class SharedWebModule
     public static IServiceCollection AddSharedWeb(this IServiceCollection services)
     {
         services.AddSingleton<FailureStatusRegistry>();
+        services.AddSingleton(SharedErrorGuide.Instance);
         return services;
     }
 

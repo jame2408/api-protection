@@ -27,6 +27,7 @@ public static class AccessPolicyModule
     public static IServiceCollection AddAccessPolicyModule(this IServiceCollection services)
     {
         services.AddSingleton(FailureStatuses);
+        services.AddSingleton(AccessPolicyErrorGuide.Instance);
         services.AddScoped<IAccessPolicyService, AccessPolicyService>();
         services.AddScoped<PolicyUpdateGuard>();
         services.AddScoped<IUpdateIpAllowlistHandler, UpdateIpAllowlistHandler>();
