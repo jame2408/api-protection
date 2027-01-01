@@ -37,26 +37,13 @@ public class ProblemAuthorizationResultHandler(ISecurityEventRecorder events)
 
         if (authorizeResult.Forbidden)
         {
-            RecordForbidden(context);
+            // 角色先擋下的請求走不到 TenantScopeFilter；衝著別的租戶來的仍是跨租戶嘗試。
+            events.Record(HttpSecurityEvents.Forbidden(context));
             await WriteProblemAsync(context, ApiProblem.ForbiddenCode);
             return;
         }
 
         await DefaultHandler.HandleAsync(next, context, policy, authorizeResult);
-    }
-
-    // 角色先擋下的請求走不到 TenantScopeFilter；衝著別的租戶來的仍是跨租戶嘗試。
-    private void RecordForbidden(HttpContext context)
-    {
-        var target = context.Request.RouteValues["tenantId"] as string;
-        var own = context.User.FindFirst("tenantId")?.Value;
-        var crossTenant = target is not null && !string.IsNullOrEmpty(own)
-                                             && !string.Equals(own, target, StringComparison.Ordinal);
-        var securityEvent = crossTenant
-            ? HttpSecurityEvents.From(context, SecurityEventTypes.CrossTenantDenied, "tenant")
-            : HttpSecurityEvents.From(context, SecurityEventTypes.RoleDenied);
-
-        events.Record(securityEvent with { TargetTenantId = target });
     }
 
     /// <summary>Why the request has no usable token; a category only, as exception messages may quote it.</summary>

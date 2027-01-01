@@ -73,10 +73,7 @@ public static class ApiProblem
 
     private static void RecordAgentRefusal(string code, HttpContext http)
         => http.RequestServices.GetService<ISecurityEventRecorder>()?.Record(
-            HttpSecurityEvents.From(http, SecurityEventTypes.RoleDenied, code.ToLowerInvariant()) with
-            {
-                TargetTenantId = http.Request.RouteValues["tenantId"] as string,
-            });
+            HttpSecurityEvents.Forbidden(http, code.ToLowerInvariant()));
 
     private static FailureStatus Resolve(string code, FailureStatusRegistry registry)
     {

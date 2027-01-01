@@ -7,7 +7,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using ApiKeyManagement.FunctionalTests.Signatures;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.Infrastructure.Security;
 using ApiKeyManagement.KeyLifecycle.Domain;
+using ApiKeyManagement.Monitoring.EvaluateSecurityAlerts;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedWeb;
 using ApiKeyManagement.TenantManagement.Domain;
@@ -464,6 +466,52 @@ public sealed partial class AgentAccessTests(MessagingFixture fixture)
         person.Should().Be(HttpStatusCode.OK);
         unnamed.Should().Be(HttpStatusCode.Unauthorized);
     }
+
+    // 被端點限制擋下的請求到不了租戶檢查，跨租戶的嘗試要在這裡認出來。
+    [Fact]
+    public async Task AnAgentTurnedAwayFromAnotherTenant_IsRecordedAsACrossTenantAttempt()
+    {
+        var events = new RecordedEvents();
+        await using var host = RecordingHost(events);
+
+        await StatusAsync(
+            host, TestTokenFactory.CreateAgentToken(sub: "agent-roaming"), "/api/v1/tenants/tenant-2/audit-logs");
+
+        events.All.Should().ContainSingle().Which.Should().BeEquivalentTo(new
+        {
+            Type = SecurityEventTypes.CrossTenantDenied,
+            Reason = "tenant",
+            Subject = "agent-roaming",
+            TargetTenantId = "tenant-2",
+        });
+    }
+
+    [Fact]
+    public async Task ThatAttempt_RaisesTheCrossTenantAlert()
+    {
+        var subject = $"agent-{Guid.NewGuid():N}";
+        await using var host = AgentHost();
+
+        await StatusAsync(host, TestTokenFactory.CreateAgentToken(sub: subject), "/api/v1/tenants/tenant-2/audit-logs");
+
+        await using var scope = host.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<SecurityEventWriter>().FlushAsync();
+        var evaluated = await ActivatorUtilities
+            .CreateInstance<EvaluateSecurityAlertsHandler>(scope.ServiceProvider).HandleAsync();
+        evaluated.Value.Errors.Should().BeEmpty();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var alerts = await db.SecurityEventAlerts.AsNoTracking().Where(a => a.Target == subject).ToListAsync();
+        await db.SecurityEventAlerts.Where(a => a.Target == subject).ExecuteDeleteAsync();
+        await db.SecurityEvents.Where(e => e.Subject == subject).ExecuteDeleteAsync();
+        alerts.Should().ContainSingle().Which.Type.Should().Be("CROSS_TENANT_ATTEMPT");
+    }
+
+    private WebApplicationFactory<Program> RecordingHost(RecordedEvents events)
+        => AgentHost().WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<ISecurityEventRecorder>();
+            services.AddSingleton<ISecurityEventRecorder>(events);
+        }));
 
     private WebApplicationFactory<Program> AgentHost()
         => fixture.Factory.WithWebHostBuilder(builder =>
