@@ -402,7 +402,7 @@ public class KeyHardeningTests(MessagingFixture fixture)
             var root = initial.RootElement;
             root.GetProperty("maxGracePeriodDays").GetInt32().Should().Be(7);
             root.GetProperty("suspendedTenantBlocksKeys").GetBoolean().Should().BeTrue();
-            root.GetProperty("securityEventRetentionDays").GetInt32().Should().Be(185);
+            root.GetProperty("securityEventRetentionDays").GetInt32().Should().Be(365);
             root.GetProperty("managementRequestsPerMinute").GetInt32().Should().Be(300);
             root.GetProperty("heavyOperationsPerMinute").GetInt32().Should().Be(30);
             root.GetProperty("anonymousRequestsPerMinute").GetInt32().Should().Be(60);

@@ -66,9 +66,9 @@ public class RetentionTests(MessagingFixture fixture)
         var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().ToUniversalTime();
         await db.SecurityAlertSettings.ExecuteDeleteAsync();
         await db.SecurityEventAlerts.ExecuteDeleteAsync();
-        var expired = Alert("expired", now.AddDays(-300), resolvedAt: now.AddDays(-186));
-        var recent = Alert("recent", now.AddDays(-300), resolvedAt: now.AddDays(-184));
-        var unresolved = Alert("unresolved", now.AddDays(-300), resolvedAt: null);
+        var expired = Alert("expired", now.AddDays(-400), resolvedAt: now.AddDays(-366));
+        var recent = Alert("recent", now.AddDays(-400), resolvedAt: now.AddDays(-364));
+        var unresolved = Alert("unresolved", now.AddDays(-400), resolvedAt: null);
         db.SecurityEventAlerts.AddRange(expired, recent, unresolved);
         await db.SaveChangesAsync();
 

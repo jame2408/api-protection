@@ -187,7 +187,7 @@
 | AU-2、AU-3、AU-12；ASVS 16.3.2；附表十（普）記錄事件 | 記下誰、何時、從哪裡、做了什麼 | 符合 | — | `AuditEntry`、`SecurityEventRecord`；`EveryDomainEventType_IsMappedOrExplicitlyNotAudited` | |
 | PCI 10.2.1.3；個資法施行細則 §12 | 看過稽核也要留紀錄 | 符合 | — | `AuditAccessEvents`；`AuditAccessEventTests` | 記為安全事件 `AUDIT_ACCESSED`。這是**盡力而為**的紀錄：緩衝區滿或資料庫寫不進去時會丟棄（指標 `apikeymgmt.security_events.dropped` 會增加），不具稽核等級的保證 |
 | AU-5；附表十（高）日誌處理失效；PCI 10.7.2 | 稽核寫不進去時通知人 | 符合 | — | `OutboxStatistics`；`ApiKeyMgmtOutboxStuck`、`ApiKeyMgmtOutboxAbandoned`、`ApiKeyMgmtDeadLetterQueueNotEmpty` | 要依 SOP-07 匯入規則並抓取 RabbitMQ 指標才會通知 |
-| 附表十（普）記錄事件；PCI 10.5.1 | “保留日誌至少六個月” | 符合 | — | `PlatformSettings` | 稽核預設 1095 天、最短 365；安全事件預設 185 天，可調低到 7 天，調低就不符合 |
+| 附表十（普）記錄事件；PCI 10.5.1 | “保留日誌至少六個月” | 符合 | — | `PlatformSettings` | 稽核預設 1095 天、最短 365；安全事件預設 365 天，可調低到 7 天，調低就不符合 |
 | AU-9；附表十（中）日誌保護；ASVS 16.4.2 | 日誌不能被竄改 | 部分 | 未排程 | `purge_audit_entries`；`AuditStorageTests`、`AuditPurgeTests` | 執行期帳號改不了稽核，也刪不掉一年內的；刪到設定期限以內的滿一年紀錄會被發現並通知（`AuditPurgeReview`）。API 用擁有者帳號連線時啟動會警告。資料庫擁有者仍可停用保護而且不會告警；安全事件沒有保護（ADR-046） |
 | 附表十（普）日誌內容；ASVS 16.2.2、16.2.4、16.4.1 | 應用程式日誌格式一致、含 UTC 時間、防注入 | 符合 | — | `AddJsonConsole`、`jsonConsole`；`ConsoleLogFormatTests` | 正式環境一行一筆 JSON，時間為 UTC |
 | AU-8；附表十時戳及校時 | 使用 UTC，主機校時 | 符合 | — | `RecordAuditEntryHandler` | 主機校時是平台責任，已列入上線檢查表 |
@@ -285,7 +285,7 @@
 
 SP 800-57 §5.3.6 建議認證金鑰使用 “no more than one or two years”；密碼標準卻禁止定期更換。兩者沒有矛盾：反對更換的理由是「人會選相近的密碼」，隨機金鑰沒有這個問題。
 
-**本專案立場**：API 金鑰一定要有到期日，上限可由平台設定，預設 365 天，到期前通知（ADR-044）。PRD 原本的「每 90 天強制輪替」已取消：現行標準沒有這個要求，太常更換也會增加分送時外洩的機會。有外洩跡象時立即撤銷。
+**本專案立場**：API 金鑰一定要有到期日，上限可由平台設定，預設正式環境 180 天、`Sandbox` 90 天，到期前通知（ADR-044、063）。PRD 原本的「每 90 天強制輪替」已取消：現行標準沒有這個要求，太常更換也會增加分送時外洩的機會。有外洩跡象時立即撤銷。
 
 ### 7. P-256 仍獲 FIPS 核可，OWASP 與瀏覽器已停止建議
 

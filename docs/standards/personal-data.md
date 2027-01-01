@@ -15,7 +15,7 @@
 | 資料表 | 個資欄位 | 目的 | 保存期限 | 刪除方式 | 誰看得到 |
 |:--|:--|:--|:--|:--|:--|
 | `AuditEntries`（稽核） | `ActorId`（`sub`）、`ActorName`（姓名）、`ActorAgent`（代為操作的 AI 工具）、`SourceIp`、`UserAgent`、`Reason`；快照內的團隊管理者識別碼；異地使用偵測的 IP 與城市 | 查明誰做了什麼 | 「稽核紀錄保留天數」：預設 1095 天（365–3650） | 到期每日自動永久刪除，並留一筆清除紀錄。期限內不能刪 | 租戶管理員（自己的租戶）、安全管理員、平台管理員 |
-| `SecurityEvents`（安全事件） | `Subject`、`Agent`（代為操作的 AI 工具）、`SourceIp`、`UserAgent`、`Role`、`TenantId` | 發現攻擊與帳號被盜 | 「安全事件保留天數」：預設 185 天（7–365） | 每日自動 | 安全管理員、平台管理員 |
+| `SecurityEvents`（安全事件） | `Subject`、`Agent`（代為操作的 AI 工具）、`SourceIp`、`UserAgent`、`Role`、`TenantId` | 發現攻擊與帳號被盜 | 「安全事件保留天數」：預設 365 天（7–365） | 每日自動 | 安全管理員、平台管理員 |
 | `SecurityEventAlerts`（安全告警） | `Target`（IP 或 `sub`）、`AcknowledgedBy`、`ResolvedBy`、`Resolution` | 追蹤告警處理 | 結案後與安全事件相同；7 天沒再發生會自動結案 | 每日自動 | 安全管理員、平台管理員 |
 | `SecurityAlerts`（偵測警報） | `AcknowledgedBy`、`ResolvedBy`、`Resolution` | 追蹤金鑰用量異常 | 結案後與安全事件相同；**沒結案的一直保留** | 每日自動 | 同稽核 |
 | `LockRequestDeadLetters` | `Evidence` 可能含使用方來源 IP | 自動鎖定失敗時補做 | 完成後與安全事件相同；還沒鎖成的要求保留，但 `Evidence` 到期清空 | 每日自動 | 只有資料庫管理者 |

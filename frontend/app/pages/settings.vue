@@ -10,8 +10,8 @@ const form = useSubmit()
 
 const settings = useResource(() => api<PlatformSettings>('/admin/settings'))
 const draft = reactive({
-  maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 185, auditRetentionDays: 1095,
-  maxKeyValidityDaysProduction: 365, maxKeyValidityDaysSandbox: 365,
+  maxGracePeriodDays: 7, suspendedTenantBlocksKeys: true, securityEventRetentionDays: 365, auditRetentionDays: 1095,
+  maxKeyValidityDaysProduction: 180, maxKeyValidityDaysSandbox: 90,
   keyExpiryNoticeDays: 30, unusedKeyNoticeDays: 90, suspendUnusedKeys: false,
   managementRequestsPerMinute: 300, heavyOperationsPerMinute: 30, anonymousRequestsPerMinute: 60,
 })

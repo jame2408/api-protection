@@ -30,7 +30,7 @@ public sealed class KeyPolicySettingsTests(MessagingFixture fixture) : IAsyncLif
     {
         using var client = Client();
         using var initial = JsonDocument.Parse(await client.GetStringAsync(Url));
-        Values(initial.RootElement).Should().Be((365, 365, 30, 90, false));
+        Values(initial.RootElement).Should().Be((180, 90, 30, 90, false));
 
         using var response = await client.PutAsJsonAsync(Url, Body(30, 10, 0, 0, true));
 
@@ -107,7 +107,7 @@ public sealed class KeyPolicySettingsTests(MessagingFixture fixture) : IAsyncLif
     {
         using var client = Client();
         var keys = await SeedConsumerAsync();
-        var expiresAt = HostNow.AddDays(200);
+        var expiresAt = HostNow.AddDays(150);
         using var created = await CreateAsync(client, keys, "Production", expiresAt);
         using var key = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
         using (var saved = await client.PutAsJsonAsync(Url, Body(30, 10, 30, 90, false)))

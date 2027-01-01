@@ -21,7 +21,9 @@ function localValue(date: Date): string {
 const daysAhead = (days: number) => localValue(new Date(Date.now() + days * 86_400_000))
 
 const DEFAULT_VALIDITY_DAYS = 90
-let suggested = daysAhead(DEFAULT_VALIDITY_DAYS)
+// 少一小時：建議值可能剛好等於上限，這台電腦的時鐘快一點就會被拒絕。
+const suggestion = (limitDays = DEFAULT_VALIDITY_DAYS) => daysAhead(Math.min(DEFAULT_VALIDITY_DAYS, limitDays) - 1 / 24)
+let suggested = suggestion()
 
 const draft = reactive({
   consumerId: needsConsumer ? '' : (user.value?.consumerId ?? ''),
@@ -44,7 +46,7 @@ const expiresHelp = computed(() => limit.value
 // 沒改過的預設值跟著上限走；使用者填的值不動。
 watch(limit, (days) => {
   if (draft.expiresAt !== suggested) return
-  suggested = daysAhead(Math.min(DEFAULT_VALIDITY_DAYS, days ?? DEFAULT_VALIDITY_DAYS))
+  suggested = suggestion(days)
   draft.expiresAt = suggested
 })
 
