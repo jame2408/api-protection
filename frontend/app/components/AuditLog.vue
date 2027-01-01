@@ -99,7 +99,7 @@ const json = (value: unknown) => JSON.stringify(value, null, 2)
           <span class="text-sm font-normal text-neutral-600">{{ formatTime(entry.occurredAt) }}</span>
         </p>
         <p class="break-all text-sm text-neutral-600">
-          執行者 {{ entry.actor.name }}（{{ entry.actor.id }}），{{ RESOURCE_TYPES[entry.resourceType] ?? entry.resourceType }} {{ entry.resourceId }}
+          執行者 {{ entry.actor.name }}（{{ entry.actor.id }}）<template v-if="entry.actor.agent">，由 AI 代理人 {{ entry.actor.agent }} 代為操作</template>，{{ RESOURCE_TYPES[entry.resourceType] ?? entry.resourceType }} {{ entry.resourceId }}
         </p>
         <p
           v-if="entry.reason"

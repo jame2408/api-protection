@@ -38,6 +38,7 @@ public static class ListKeysEndpoint
             })
             // Consumer 限自身：路徑的 consumerId 由 TenantScopeFilter 比對（ADR-033 §2）。
             .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin"))
+            .AllowAgents()
             .WithName("ListConsumerKeys")
             .WithSummary("列出 Consumer 的金鑰")
             .WithDescription("依建立時間由新到舊。不回傳金鑰內容。Consumer 只能查自己的。")

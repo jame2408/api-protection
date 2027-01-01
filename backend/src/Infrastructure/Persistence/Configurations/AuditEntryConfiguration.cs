@@ -15,6 +15,7 @@ public class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEntry>
         builder.Property(e => e.ActorType).IsRequired().HasMaxLength(20);
         builder.Property(e => e.ActorId).IsRequired().HasMaxLength(200);
         builder.Property(e => e.ActorName).IsRequired();
+        builder.Property(e => e.ActorAgent).HasMaxLength(200);
         builder.Property(e => e.Action).IsRequired().HasMaxLength(100);
         builder.Property(e => e.ResourceType).IsRequired().HasMaxLength(200);
         builder.Property(e => e.ResourceId).IsRequired().HasMaxLength(200);

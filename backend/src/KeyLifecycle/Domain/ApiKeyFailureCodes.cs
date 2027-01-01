@@ -3,6 +3,8 @@ namespace ApiKeyManagement.KeyLifecycle.Domain;
 /// <summary>Codes of the rules the aggregate owns.</summary>
 public static class ApiKeyFailureCodes
 {
+    public const string AgentSandboxOnly = "AGENT_SANDBOX_ONLY";
+    public const string AgentSignatureKeyOnly = "AGENT_SIGNATURE_KEY_ONLY";
     public const string ValidationErrorPublicKeyUnexpected = "VALIDATION_ERROR:public_key_unexpected";
     public const string PublicKeyAlreadyRegistered = "PUBLIC_KEY_ALREADY_REGISTERED";
     public const string SignatureRequiredByScope = "SIGNATURE_REQUIRED_BY_SCOPE";

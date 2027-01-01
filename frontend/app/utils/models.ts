@@ -110,7 +110,7 @@ export interface DetectionRule {
 
 export interface AuditEntry {
   eventId: string
-  actor: { type: string, id: string, name: string }
+  actor: { type: string, id: string, name: string, agent?: string }
   action: string
   resourceType: string
   resourceId: string
@@ -216,6 +216,7 @@ export interface SecurityEvent {
   method: string | null
   route: string | null
   userAgent: string | null
+  agent: string | null
 }
 
 /** 看不到的欄位為 null（team-access.md §6）。 */

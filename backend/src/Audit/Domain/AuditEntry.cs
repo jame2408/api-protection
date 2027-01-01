@@ -10,6 +10,10 @@ public sealed class AuditEntry
     public string ActorType { get; init; } = string.Empty;
     public string ActorId { get; init; } = string.Empty;
     public string ActorName { get; init; } = string.Empty;
+
+    /// <summary>The OAuth client of the AI agent that acted for the actor; null without one.</summary>
+    public string? ActorAgent { get; init; }
+
     public string Action { get; init; } = string.Empty;
     public string ResourceType { get; init; } = string.Empty;
     public string ResourceId { get; init; } = string.Empty;

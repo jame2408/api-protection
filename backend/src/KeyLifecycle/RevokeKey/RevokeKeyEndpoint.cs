@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
@@ -46,12 +47,14 @@ public static class RevokeKeyEndpoint
             })
             // api-spec.md §3.2.8: Consumer 不在撤銷名單內。
             .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "TenantAdmin", "PlatformAdmin"))
+            .AllowAgents()
             .WithName("RevokeKey")
             .WithSummary("撤銷金鑰")
             .WithDescription("永久停用金鑰，不能復原。")
             .WithTags("金鑰")
             .Produces<RevokeKeyResponse>()
             .ProducesFailures(
+                ApiKeyFailureCodes.AgentSandboxOnly,
                 RevokeKeyFailureCodes.KeyNotFound,
                 RevokeKeyFailureCodes.ValidationErrorReasonEmpty,
                 RevokeKeyFailureCodes.ValidationErrorReasonTooLong,

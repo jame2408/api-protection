@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
@@ -54,6 +55,7 @@ public static class SuspendKeyEndpoint
             // api-spec.md §2.1 System actor 段:「僅限人為操作」類業務限制由 domain guard 以 Actor
             // 型別拒絕（業務 Failure），不以 403 表達；若 policy 排除 System，該場景會從 422 退化成 403。
             .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "TenantAdmin", MachineRoles.LegacySystem, "PlatformAdmin"))
+            .AllowAgents()
             .WithName("SuspendKey")
             .WithSummary("暫停金鑰")
             .WithDescription(
@@ -62,6 +64,7 @@ public static class SuspendKeyEndpoint
             .WithTags("金鑰")
             .Produces<SuspendKeyResponse>()
             .ProducesFailures(
+                ApiKeyFailureCodes.AgentSandboxOnly,
                 SuspendKeyFailureCodes.HumanActorRequired,
                 SuspendKeyFailureCodes.KeyNotFound,
                 SuspendKeyFailureCodes.ValidationErrorReasonEmpty,

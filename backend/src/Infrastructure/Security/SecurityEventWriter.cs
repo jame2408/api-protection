@@ -120,7 +120,7 @@ public sealed partial class SecurityEventWriter(
     {
         var dimensions = string.Join(
             '\u001f', minute.Ticks.ToString(CultureInfo.InvariantCulture), e.Type, e.Reason, e.SourceIp, e.Subject,
-            e.TenantId, e.TargetTenantId, e.KeyId?.ToString(), e.Method, e.Route);
+            e.TenantId, e.TargetTenantId, e.KeyId?.ToString(), e.Method, e.Route, e.Agent);
 
         return new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(dimensions)).AsSpan(0, 16));
     }
@@ -142,6 +142,7 @@ public sealed partial class SecurityEventWriter(
         var methods = Column(e => e.Method);
         var routes = Column(e => e.Route);
         var userAgents = Array.ConvertAll(rows, row => row.UserAgent ?? string.Empty);
+        var agents = Column(e => e.Agent);
         var counts = Array.ConvertAll(rows, row => row.Count);
         var firsts = Array.ConvertAll(rows, row => row.First);
         var lasts = Array.ConvertAll(rows, row => row.Last);
@@ -149,9 +150,10 @@ public sealed partial class SecurityEventWriter(
         return db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "SecurityEvents" ("EventId", "Type", "Reason", "SourceIp", "Subject", "Role", "TenantId",
-                "TargetTenantId", "KeyId", "Method", "Route", "UserAgent", "Count", "FirstSeenAt", "LastSeenAt")
+                "TargetTenantId", "KeyId", "Method", "Route", "UserAgent", "Count", "FirstSeenAt", "LastSeenAt",
+                "Agent")
             SELECT * FROM unnest({ids}, {types}, {reasons}, {sourceIps}, {subjects}, {roles}, {tenantIds},
-                {targets}, {keyIds}, {methods}, {routes}, {userAgents}, {counts}, {firsts}, {lasts})
+                {targets}, {keyIds}, {methods}, {routes}, {userAgents}, {counts}, {firsts}, {lasts}, {agents})
             ON CONFLICT ("EventId") DO UPDATE SET
                 "Count" = "SecurityEvents"."Count" + EXCLUDED."Count",
                 "FirstSeenAt" = LEAST("SecurityEvents"."FirstSeenAt", EXCLUDED."FirstSeenAt"),

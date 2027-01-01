@@ -20,14 +20,15 @@ public static class ApiKeySeeding
     }
 
     public static ApiKey AddSeedSignatureKey(
-        this FunctionalTestContext ctx, string keyAlias, TestSigner signer, string scope, string consumerId)
+        this FunctionalTestContext ctx, string keyAlias, TestSigner signer, string scope, string consumerId,
+        string environment = "Production")
     {
         var db = ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
         ctx.SeedOwnerOfKey(consumerId);
         var keyId = Guid.NewGuid();
         var policy = AccessPolicyEntity.CreateDefault(keyId, ctx.CurrentTenantId, DateTimeOffset.UtcNow);
         var key = ApiKey.CreateSigned(
-            consumerId, ctx.CurrentTenantId, keyAlias, "Production", [scope], DateTimeOffset.UtcNow.AddDays(30),
+            consumerId, ctx.CurrentTenantId, keyAlias, environment, [scope], DateTimeOffset.UtcNow.AddDays(30),
             policy.Id, signer.PublicKeySpki, signer.Thumbprint, keyId);
 
         policy.ClearDomainEvents();

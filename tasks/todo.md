@@ -1,44 +1,12 @@
 # Todo — 開放項登記簿
 
-## 讓 AI 更容易串接 — 進行中（使用者 2027-01-01 核准第一批）
+## AI 代理人操作管理 API，第 1 階段 — 2027-01-01 完成（ADR-062）
 
-API 行為不變。
+13 個場景在 `backend/tests/FunctionalTests/Features/ControlPlane/30_AgentAccess.feature`，第 13 項是結構測試（`AgentAccessTests`）。預設關閉，啟用方式見 SOP-02「AI 工具接入」。
 
-- [x] OpenAPI 列出每個錯誤碼的原因、下一步與能不能重試；漏寫時測試失敗
-- [x] OpenAPI 的請求與成功回應加上範例；範例不符合結構時測試失敗
-- [x] 一個指令啟動練習環境：測試租戶、Consumer、簽章金鑰、參考 Gateway 與假的業務 API
-- [x] 串接指南加上以上三項的用法，以及「給 AI 代理人的金鑰怎麼設定」
-
-## AI 代理人操作管理 API，第 1 階段 — 設計與場景已核准（使用者 2027-01-01）
-
-範圍已核准（使用者 2027-01-01）：查詢，以及管理 `Sandbox` 金鑰；不含稽核查詢。實作前先寫 ADR-062。
-
-**設計**
-- AI 使用自己的 OAuth client，由人登入授權。系統看權杖的 `client_id`（沒有時看 `azp`）分辨是哪個 client。
-- 設定分別列出「人用的 client」與「AI 的 client」。預設關閉；啟用後，人員權杖的 client 不在任一份清單就回 401。
-- AI 只能代表 `TenantAdmin` 與 `Consumer`，原有的租戶與 Consumer 限制照舊。
-- 端點預設不開放給 AI，逐一標明才開放，並寫進 OpenAPI。
-- 稽核的操作者仍是本人，另外記錄 AI 的 client。
-
-**開放的操作**
-- 查詢：scope、金鑰政策、Consumer、金鑰、金鑰的存取策略。
-- `Sandbox` 金鑰：建立、輪替、暫停、恢復、撤銷。
-- 不開放：IP 白名單與限流變更、團隊與授權、稽核、告警、所有平台端點。
-
-**場景（依序實作）**
-- [ ] 1. AI 代表租戶管理員查詢金鑰列表 — 成功
-- [ ] 2. AI 呼叫沒有開放的端點 — 403 `AGENT_NOT_ALLOWED`
-- [ ] 3. AI 代表平台管理員或資安管理員 — 403 `AGENT_NOT_ALLOWED`
-- [ ] 4. 啟用後，人員權杖來自未登記的 client — 401
-- [ ] 5. AI 建立 `Sandbox` 簽章金鑰 — 成功，稽核同時記錄本人與 AI
-- [ ] 6. AI 建立 `Production` 金鑰 — 403 `AGENT_SANDBOX_ONLY`，沒有建立金鑰
-- [ ] 7. AI 建立 Bearer 金鑰 — 403 `AGENT_SIGNATURE_KEY_ONLY`，沒有建立金鑰
-- [ ] 8. AI 輪替、暫停、恢復、撤銷 `Sandbox` 金鑰 — 成功
-- [ ] 9. AI 對 `Production` 金鑰做同樣操作 — 403 `AGENT_SANDBOX_ONLY`，狀態不變
-- [ ] 10. AI 輪替 `Sandbox` 的 Bearer 金鑰 — 403 `AGENT_SIGNATURE_KEY_ONLY`
-- [ ] 11. AI 用完自己的呼叫額度 — AI 回 429，本人仍可操作
-- [ ] 12. 本人被強制登出 — 代表本人的 AI 權杖同樣失效
-- [ ] 13. 新端點沒有標明開放時，AI 不能呼叫（結構測試）
+未排程：
+- 第 2 階段：正式環境的變更與人工核准流程。
+- 系統帳號端點（`validate-key` 等）不限速，來自 AI client 的系統帳號權杖只會被拒絕、不限次數。
 
 ## 規範符合性改善 — 2026-12-25 完成（Wave 32），剩餘項未排程
 

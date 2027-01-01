@@ -50,6 +50,7 @@ function actor(event: SecurityEvent): string {
   return [
     event.sourceIp && `來源 ${event.sourceIp}`,
     event.subject && `使用者 ${event.subject}${event.role ? `（${EVENT_ROLE_NAMES[event.role] ?? event.role}）` : ''}`,
+    event.agent && `由 AI 代理人 ${event.agent} 代為操作`,
     event.tenantId && `租戶 ${tenantName(event.tenantId)}`,
     event.targetTenantId && `目標租戶 ${tenantName(event.targetTenantId)}`,
     event.keyId && `金鑰 ${event.keyId}`,

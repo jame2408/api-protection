@@ -71,6 +71,9 @@ public sealed record SecurityEvent(string Type)
     public string? Route { get; init; }
 
     public string? UserAgent { get; init; }
+
+    /// <summary>The AI agent acting for <see cref="Subject"/> (ADR-062); from a verified token only.</summary>
+    public string? Agent { get; init; }
 }
 
 public interface ISecurityEventRecorder

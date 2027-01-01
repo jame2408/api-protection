@@ -182,6 +182,26 @@ public class AuditApiTests(MessagingFixture fixture)
         entry.GetProperty("actor").GetProperty("id").GetString().Should().Be("admin-1");
     }
 
+    [Fact]
+    public async Task Export_AddsTheAgentLast_AndOnlyWhereThereWasOne()
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        var byAgent = Entry(tenantId, "admin-1", "r1", DateTimeOffset.UnixEpoch.AddYears(40), agent: "ai-assistant");
+        var byHand = Entry(tenantId, "admin-1", "r2", DateTimeOffset.UnixEpoch.AddYears(40).AddSeconds(1));
+        await SaveAsync(byAgent, byHand);
+
+        var csv = await ExportOfAsync("CSV", tenantId);
+        using var json = JsonDocument.Parse(await ExportOfAsync("JSON", tenantId));
+
+        var lines = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        lines[0].Should().EndWith(",snapshotBefore,snapshotAfter,actorAgent");
+        lines[1].Should().EndWith(",\"ai-assistant\"");
+        lines[2].Should().EndWith(",,");
+        var actors = json.RootElement.EnumerateArray().Select(e => e.GetProperty("actor")).ToList();
+        actors[0].GetProperty("agent").GetString().Should().Be("ai-assistant");
+        actors[1].TryGetProperty("agent", out _).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("exp-00000000-0000-0000-0000-000000000001")]
     [InlineData("not-an-export-id")]
@@ -314,6 +334,12 @@ public class AuditApiTests(MessagingFixture fixture)
         var tenantId = $"tenant-{Guid.NewGuid():N}";
         await SaveAsync([.. reasons.Select((reason, i) =>
             Entry(tenantId, "admin-1", "r", DateTimeOffset.UnixEpoch.AddYears(40).AddSeconds(i), reason))]);
+
+        return await ExportOfAsync(format, tenantId);
+    }
+
+    private async Task<string> ExportOfAsync(string format, string tenantId)
+    {
         using var client = CreateClient(TestTokenFactory.CreateSecurityAdminToken());
         var exportId = await RequestExportAsync(client, tenantId, format);
         using (var scope = fixture.Factory.Services.CreateScope())
@@ -326,13 +352,14 @@ public class AuditApiTests(MessagingFixture fixture)
         return await client.GetStringAsync($"/api/v1/tenants/{tenantId}/audit-logs/exports/{exportId}");
     }
 
-    private static AuditEntry Entry(string tenantId, string actorId, string resourceId, DateTimeOffset at, string? reason = null) => new()
+    private static AuditEntry Entry(string tenantId, string actorId, string resourceId, DateTimeOffset at, string? reason = null, string? agent = null) => new()
     {
         EventId = Guid.NewGuid(),
         TenantId = tenantId,
         ActorType = "User",
         ActorId = actorId,
         ActorName = actorId,
+        ActorAgent = agent,
         Action = AuditActions.KeyRevoked,
         ResourceType = "ApiKey",
         ResourceId = resourceId,

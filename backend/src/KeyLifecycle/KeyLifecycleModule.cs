@@ -48,6 +48,9 @@ public static class KeyLifecycleModule
         [SuspendKeyFailureCodes.HumanActorRequired] = new(StatusCodes.Status422UnprocessableEntity, "Human Actor Required"),
         [RevokeLeakedKeysFailureCodes.LeakedPrefixAmbiguous] =
             new(StatusCodes.Status409Conflict, "Leaked Prefix Ambiguous"),
+        [ApiKeyFailureCodes.AgentSandboxOnly] = new(StatusCodes.Status403Forbidden, "Agent Sandbox Only"),
+        [ApiKeyFailureCodes.AgentSignatureKeyOnly] =
+            new(StatusCodes.Status403Forbidden, "Agent Signature Key Only"),
         [ApiKeyFailureCodes.SignatureRequiredByScope] =
             new(StatusCodes.Status422UnprocessableEntity, "Signature Required By Scope"),
         [ApiKeyFailureCodes.PublicKeyAlreadyRegistered] =

@@ -20,6 +20,10 @@ public class SuspendKeyHandler(
         if (apiKey is null)
             return FailureProvider.CreateFailure(SuspendKeyFailureCodes.KeyNotFound);
 
+        // AI 代理人只能動 Sandbox 金鑰（ADR-062 §3）。同一次輪替的兩把金鑰環境相同，不必另查搭檔。
+        if (ApiKey.RefusedToAgent(command.SuspendedBy.Agent is not null, apiKey.Environment) is { } refused)
+            return refused;
+
         // 3. Guard: reason required
         if (string.IsNullOrWhiteSpace(command.Reason))
             return FailureProvider.CreateFailure(SuspendKeyFailureCodes.ValidationErrorReasonEmpty);

@@ -9,5 +9,7 @@ public record RotateKeyCommand(
     string? ActorConsumerId,
     // 未給則沿用原金鑰的授權。
     Guid? GrantId = null,
-    string? PublicKey = null
+    string? PublicKey = null,
+    // 代替使用者操作的是 AI 代理人（ADR-062 §3）。
+    bool ByAgent = false
 );

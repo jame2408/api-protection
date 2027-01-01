@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -77,6 +79,35 @@ public static class TestTokenFactory
             "mixed-roles", role: new[] { "TenantAdmin", machineRole }, tenantId: "tenant-1", consumerId: null,
             name: Guid.NewGuid().ToString());
 
+    /// <summary>The OAuth client the agent scenarios' host knows as an AI agent.</summary>
+    public const string AgentClient = "ai-assistant";
+
+    /// <summary>The OAuth client the same host knows as a person's own tool.</summary>
+    public const string HumanClient = "admin-console";
+
+    /// <summary>A token with claims beyond the usual ones, such as the client it was issued to.</summary>
+    public static string CreateTokenWith(
+        object role, IReadOnlyDictionary<string, object> extraClaims, string sub = "user-1",
+        string? tenantId = "tenant-1", string? consumerId = null) =>
+        CreateToken(sub, role, tenantId, consumerId, name: null, extraClaims: extraClaims);
+
+    /// <summary>A token an AI agent obtained for a person.</summary>
+    public static string CreateAgentToken(
+        string role = "TenantAdmin", string sub = "tenant-admin-1",
+        string? tenantId = "tenant-1", string? consumerId = null) =>
+        CreateTokenWith(role, new Dictionary<string, object> { ["client_id"] = AgentClient }, sub, tenantId, consumerId);
+
+    /// <summary>A signed token of exactly these bytes, for claims a dictionary cannot express.</summary>
+    public static string SignPayload(byte[] payload)
+    {
+        var header = Base64UrlEncoder.Encode("{\"alg\":\"HS256\",\"typ\":\"JWT\"}");
+        var content = $"{header}.{Base64UrlEncoder.Encode(payload)}";
+        var signature = HMACSHA256.HashData(
+            Convert.FromBase64String(SigningKeyBase64), Encoding.ASCII.GetBytes(content));
+
+        return $"{content}.{Base64UrlEncoder.Encode(signature)}";
+    }
+
     /// <summary>The caller <paramref name="url"/> accepts: an internal endpoint's machine role, else PlatformAdmin.</summary>
     public static string CreateTokenFor(string url) => url switch
     {
@@ -102,7 +133,8 @@ public static class TestTokenFactory
 
     private static string CreateToken(
         string sub, object role, string? tenantId, string? consumerId, string? name,
-        DateTime? expires = null, SigningCredentials? credentials = null)
+        DateTime? expires = null, SigningCredentials? credentials = null,
+        IReadOnlyDictionary<string, object>? extraClaims = null)
     {
         var claims = new Dictionary<string, object>
         {
@@ -124,6 +156,9 @@ public static class TestTokenFactory
         {
             claims["name"] = name;
         }
+
+        foreach (var (type, value) in extraClaims ?? new Dictionary<string, object>())
+            claims[type] = value;
 
         var descriptor = new SecurityTokenDescriptor
         {

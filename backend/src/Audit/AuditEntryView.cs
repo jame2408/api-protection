@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ApiKeyManagement.Audit.Domain;
 
 namespace ApiKeyManagement.Audit;
@@ -27,7 +28,7 @@ public sealed record AuditEntryView(
     public static AuditEntryView From(AuditEntry entry) => new(
         entry.EventId,
         entry.TenantId,
-        new AuditActorView(entry.ActorType, entry.ActorId, entry.ActorName),
+        new AuditActorView(entry.ActorType, entry.ActorId, entry.ActorName, entry.ActorAgent),
         entry.Action,
         entry.ResourceType,
         entry.ResourceId,
@@ -43,6 +44,11 @@ public sealed record AuditEntryView(
 }
 
 public sealed record AuditActorView(
-    [property: AllowedValues("User", "System")] string Type, string Id, string Name);
+    [property: AllowedValues("User", "System")] string Type,
+    string Id,
+    string Name,
+    [property: Description("代替此人操作的 AI 代理人的 OAuth client；本人操作時沒有此欄位")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Agent = null);
 
 public sealed record AuditContextView(string? SourceIp, string? UserAgent, string? RequestId);

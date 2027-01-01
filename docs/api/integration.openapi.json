@@ -2,7 +2,7 @@
  "openapi": "3.1.1",
  "info": {
   "title": "API 金鑰管理系統：串接 API",
-  "description": "給使用 API 的團隊（租戶管理員、Consumer），以及系統帳號：Gateway、洩漏掃描與偵測工具。\n\n## 認證\n\n所有端點都要帶 `Authorization: Bearer <JWT>`。系統帳號的權杖只能呼叫它自己的那一個端點。路徑含 `{tenantId}` 時，租戶角色只能存取自己的租戶；Consumer 只能存取自己的金鑰。\n\n## 錯誤格式\n\n失敗回應是 RFC 9457 Problem Details（`application/problem+json`）。程式請用 `errorCode` 判斷原因，回報問題時附上 `traceId`。每個錯誤碼的原因、下一步與能否重試，查本檔根層的 `x-error-codes`。`retry`：`never` 不要重試；`after-delay` 等 `Retry-After` 秒後用原請求重試；`reload-first` 重新讀取狀態後再試；`fix-input` 修正輸入後再送；`re-sign` 重新簽章後再送；`new-token` 取得新的權杖後再送。\n例外：`validate-key` 的判定結果一律是 HTTP 200，見該端點。\n\n## 分頁\n\n集合查詢用游標分頁：`pageSize` 預設 20、上限 100；下一頁把 `pagination.nextCursor` 放進 `cursor`，`nextCursor` 為 `null` 表示最後一頁。\n\n## 其他\n\n- 欄位名稱用 camelCase，時間用 ISO 8601。\n- request body 上限 1 MiB，任何輸入都不得含 U+0000。\n- 429 與 503 附 `Retry-After`（秒）。\n- 可帶 `X-Correlation-Id`（UUID），回應會帶回。",
+  "description": "給使用 API 的團隊（租戶管理員、Consumer），以及系統帳號：Gateway、洩漏掃描與偵測工具。\n\n## 認證\n\n所有端點都要帶 `Authorization: Bearer <JWT>`。系統帳號的權杖只能呼叫它自己的那一個端點。路徑含 `{tenantId}` 時，租戶角色只能存取自己的租戶；Consumer 只能存取自己的金鑰。AI 代理人代表使用者呼叫時（ADR-062），只能使用說明標示「AI 代理人：可呼叫」的端點。\n\n## 錯誤格式\n\n失敗回應是 RFC 9457 Problem Details（`application/problem+json`）。程式請用 `errorCode` 判斷原因，回報問題時附上 `traceId`。每個錯誤碼的原因、下一步與能否重試，查本檔根層的 `x-error-codes`。`retry`：`never` 不要重試；`after-delay` 等 `Retry-After` 秒後用原請求重試；`reload-first` 重新讀取狀態後再試；`fix-input` 修正輸入後再送；`re-sign` 重新簽章後再送；`new-token` 取得新的權杖後再送。\n例外：`validate-key` 的判定結果一律是 HTTP 200，見該端點。\n\n## 分頁\n\n集合查詢用游標分頁：`pageSize` 預設 20、上限 100；下一頁把 `pagination.nextCursor` 放進 `cursor`，`nextCursor` 為 `null` 表示最後一頁。\n\n## 其他\n\n- 欄位名稱用 camelCase，時間用 ISO 8601。\n- request body 上限 1 MiB，任何輸入都不得含 U+0000。\n- 429 與 503 附 `Retry-After`（秒）。\n- 可帶 `X-Correlation-Id`（UUID），回應會帶回。",
   "version": "1.0.0"
  },
  "servers": [
@@ -18,7 +18,7 @@
      "金鑰驗證"
     ],
     "summary": "驗證金鑰",
-    "description": "Gateway 每次收到 API 請求時呼叫。判定結果不論通過與否都是 HTTP 200；400 表示呼叫本身有誤。`apiKey` 與 `signature` 恰好給一個。`requestedScope` 必須對應實際被呼叫的資源，且路徑解讀要與上游一致。`cacheable` 為 `false` 時不得快取結果。限流與配額依 `rateLimitConfig` 由 Gateway 執行。檢查順序：身分（格式與雜湊，或簽章）、租戶、撤銷與到期、狀態、環境、IP、scope、簽章要求。\n\n可用角色：KeyValidator、System（過渡期的舊系統帳號角色）。",
+    "description": "Gateway 每次收到 API 請求時呼叫。判定結果不論通過與否都是 HTTP 200；400 表示呼叫本身有誤。`apiKey` 與 `signature` 恰好給一個。`requestedScope` 必須對應實際被呼叫的資源，且路徑解讀要與上游一致。`cacheable` 為 `false` 時不得快取結果。限流與配額依 `rateLimitConfig` 由 Gateway 執行。檢查順序：身分（格式與雜湊，或簽章）、租戶、撤銷與到期、狀態、環境、IP、scope、簽章要求。\n\n可用角色：KeyValidator、System（過渡期的舊系統帳號角色）。\n\nAI 代理人：不可呼叫。",
     "operationId": "ValidateKey",
     "requestBody": {
      "content": {
@@ -204,7 +204,7 @@
      "金鑰"
     ],
     "summary": "查詢金鑰效期上限",
-    "description": "各環境的金鑰最長效期（天）。建立金鑰前用它決定 `expiresAt`。\n\n可用角色：PlatformAdmin、SecurityAdmin、TenantAdmin、Consumer。",
+    "description": "各環境的金鑰最長效期（天）。建立金鑰前用它決定 `expiresAt`。\n\n可用角色：PlatformAdmin、SecurityAdmin、TenantAdmin、Consumer。\n\nAI 代理人：可呼叫。",
     "operationId": "GetKeyPolicy",
     "responses": {
      "200": {
@@ -252,7 +252,7 @@
      "Scope"
     ],
     "summary": "列出可指派的 scope",
-    "description": "建立金鑰時可用的 scope，依名稱排序、不分頁。租戶角色只看得到沒有擁有者的與自己租戶團隊擁有的。`requiresSignature` 為 true 的 scope 只能發給 `Signature` 金鑰。\n\n可用角色：PlatformAdmin、SecurityAdmin、TenantAdmin、Consumer。",
+    "description": "建立金鑰時可用的 scope，依名稱排序、不分頁。租戶角色只看得到沒有擁有者的與自己租戶團隊擁有的。`requiresSignature` 為 true 的 scope 只能發給 `Signature` 金鑰。\n\n可用角色：PlatformAdmin、SecurityAdmin、TenantAdmin、Consumer。\n\nAI 代理人：可呼叫。",
     "operationId": "ListScopes",
     "responses": {
      "200": {
@@ -302,7 +302,7 @@
      "存取授權"
     ],
     "summary": "列出存取授權",
-    "description": "依建立時間由新到舊。租戶與平台管理角色看得到全部，其他人只看得到自己管理或所屬 Consumer 的團隊相關者。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "description": "依建立時間由新到舊。租戶與平台管理角色看得到全部，其他人只看得到自己管理或所屬 Consumer 的團隊相關者。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ListAccessGrants",
     "parameters": [
      {
@@ -444,7 +444,7 @@
      "存取授權"
     ],
     "summary": "查詢存取授權",
-    "description": "可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "description": "可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "GetAccessGrant",
     "parameters": [
      {
@@ -553,7 +553,7 @@
      "存取授權"
     ],
     "summary": "申請變更授權",
-    "description": "限使用方團隊管理者。只適用沒有待審變更的 `Active` 授權；核准前原內容繼續有效。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "限使用方團隊管理者。只適用沒有待審變更的 `Active` 授權；核准前原內容繼續有效。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "AmendAccessGrant",
     "parameters": [
      {
@@ -761,7 +761,7 @@
      "存取授權"
     ],
     "summary": "核准存取授權",
-    "description": "限提供方團隊管理者。只適用 `Requested`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "限提供方團隊管理者。只適用 `Requested`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ApproveAccessGrant",
     "parameters": [
      {
@@ -924,7 +924,7 @@
      "存取授權"
     ],
     "summary": "核准授權變更",
-    "description": "限提供方團隊管理者。`Active` 且有待審的變更時，以 `pendingScopes` 取代 `scopes`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "限提供方團隊管理者。`Active` 且有待審的變更時，以 `pendingScopes` 取代 `scopes`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ApproveAccessGrantAmendment",
     "parameters": [
      {
@@ -1087,7 +1087,7 @@
      "存取授權"
     ],
     "summary": "拒絕存取授權",
-    "description": "限提供方團隊管理者。只適用 `Requested`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "限提供方團隊管理者。只適用 `Requested`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "RejectAccessGrant",
     "parameters": [
      {
@@ -1263,7 +1263,7 @@
      "存取授權"
     ],
     "summary": "拒絕授權變更",
-    "description": "限提供方團隊管理者。丟棄待審的變更，授權維持原內容。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "限提供方團隊管理者。丟棄待審的變更，授權維持原內容。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "RejectAccessGrantAmendment",
     "parameters": [
      {
@@ -1439,7 +1439,7 @@
      "存取授權"
     ],
     "summary": "收回存取授權",
-    "description": "限提供方團隊管理者、SecurityAdmin 或 PlatformAdmin。只適用 `Active`。掛著這個授權的金鑰會一併撤銷。回 409 `CONFLICT` 時重送即可。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "description": "限提供方團隊管理者、SecurityAdmin 或 PlatformAdmin。只適用 `Active`。掛著這個授權的金鑰會一併撤銷。回 409 `CONFLICT` 時重送即可。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "RevokeAccessGrant",
     "parameters": [
      {
@@ -1615,7 +1615,7 @@
      "偵測警報"
     ],
     "summary": "列出偵測警報",
-    "description": "偵測規則對本租戶金鑰發出的警報，依偵測時間由新到舊。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "description": "偵測規則對本租戶金鑰發出的警報，依偵測時間由新到舊。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ListAlerts",
     "parameters": [
      {
@@ -1752,7 +1752,7 @@
      "稽核紀錄"
     ],
     "summary": "查詢稽核紀錄",
-    "description": "租戶的管理操作紀錄，依發生時間由新到舊。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "description": "租戶的管理操作紀錄，依發生時間由新到舊。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "SearchAuditLogs",
     "parameters": [
      {
@@ -1884,7 +1884,8 @@
            "actor": {
             "type": "User",
             "id": "user-example",
-            "name": "王小明"
+            "name": "王小明",
+            "agent": "ai-assistant"
            },
            "action": "CONSUMER_UPDATED",
            "resourceType": "Consumer",
@@ -1973,7 +1974,7 @@
      "稽核紀錄"
     ],
     "summary": "申請匯出稽核紀錄",
-    "description": "非同步產生檔案，完成後發通知，也可用 `exportId` 查進度。每個租戶同時最多 3 個處理中的匯出；單一匯出超過 100,000 筆會失敗，請縮小時間範圍。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "description": "非同步產生檔案，完成後發通知，也可用 `exportId` 查進度。每個租戶同時最多 3 個處理中的匯出；單一匯出超過 100,000 筆會失敗，請縮小時間範圍。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "RequestAuditExport",
     "parameters": [
      {
@@ -2103,7 +2104,7 @@
      "稽核紀錄"
     ],
     "summary": "查詢匯出進度或下載檔案",
-    "description": "完成前、失敗或過期時回狀態：`Processing` 附 `estimatedCompletionAt`，`Failed` 附 `failureReason`，`Expired` 表示檔案已刪除（保留 7 天）。完成後直接回檔案（`Content-Disposition: attachment`），格式依申請時的 `format`：JSON 是稽核紀錄的陣列，依發生時間由舊到新；CSV 首列是欄名，以 `=`、`+`、`-`、`@`、Tab、CR 開頭的值前面加單引號。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "description": "完成前、失敗或過期時回狀態：`Processing` 附 `estimatedCompletionAt`，`Failed` 附 `failureReason`，`Expired` 表示檔案已刪除（保留 7 天）。完成後直接回檔案（`Content-Disposition: attachment`），格式依申請時的 `format`：JSON 是稽核紀錄的陣列，依發生時間由舊到新；CSV 首列是欄名，以 `=`、`+`、`-`、`@`、Tab、CR 開頭的值前面加單引號。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "GetAuditExport",
     "parameters": [
      {
@@ -2211,7 +2212,7 @@
      "Consumer"
     ],
     "summary": "列出 Consumer",
-    "description": "依建立時間由新到舊。\n\n可用角色：TenantAdmin、PlatformAdmin、SecurityAdmin。",
+    "description": "依建立時間由新到舊。\n\n可用角色：TenantAdmin、PlatformAdmin、SecurityAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "ListConsumers",
     "parameters": [
      {
@@ -2312,7 +2313,7 @@
      "Consumer"
     ],
     "summary": "註冊 Consumer",
-    "description": "Consumer 是持有金鑰的系統或服務。名稱在同一租戶內不可重複。\n\n可用角色：TenantAdmin、PlatformAdmin。",
+    "description": "Consumer 是持有金鑰的系統或服務。名稱在同一租戶內不可重複。\n\n可用角色：TenantAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "RegisterConsumer",
     "parameters": [
      {
@@ -2402,6 +2403,7 @@
            "properties": {
             "errorCode": {
              "enum": [
+              "AGENT_NOT_ALLOWED",
               "FORBIDDEN",
               "TENANT_SUSPENDED"
              ],
@@ -2491,7 +2493,7 @@
      "Consumer"
     ],
     "summary": "查詢 Consumer",
-    "description": "Consumer 角色只能查自己。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "description": "Consumer 角色只能查自己。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "GetConsumer",
     "parameters": [
      {
@@ -2584,7 +2586,7 @@
      "Consumer"
     ],
     "summary": "更新 Consumer",
-    "description": "整份取代，`name` 與 `description` 都要帶。\n\n可用角色：TenantAdmin、PlatformAdmin。",
+    "description": "整份取代，`name` 與 `description` 都要帶。\n\n可用角色：TenantAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "UpdateConsumer",
     "parameters": [
      {
@@ -2749,7 +2751,7 @@
      "金鑰"
     ],
     "summary": "列出 Consumer 的金鑰",
-    "description": "依建立時間由新到舊。不回傳金鑰內容。Consumer 只能查自己的。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "依建立時間由新到舊。不回傳金鑰內容。Consumer 只能查自己的。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "ListConsumerKeys",
     "parameters": [
      {
@@ -2898,7 +2900,7 @@
      "金鑰"
     ],
     "summary": "建立金鑰",
-    "description": "為 Consumer 建立 API 金鑰。`Bearer` 金鑰的完整內容 `rawKey` 只在這次回應出現一次，之後查不到，請立即安全保存。`Signature` 金鑰要附公鑰，回應沒有 `rawKey`。每個 Consumer 每個環境最多 10 把啟用中的金鑰。Consumer 只能替自己建立。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "為 Consumer 建立 API 金鑰。`Bearer` 金鑰的完整內容 `rawKey` 只在這次回應出現一次，之後查不到，請立即安全保存。`Signature` 金鑰要附公鑰，回應沒有 `rawKey`。每個 Consumer 每個環境最多 10 把啟用中的金鑰。Consumer 只能替自己建立。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "CreateApiKey",
     "parameters": [
      {
@@ -3061,6 +3063,9 @@
            "properties": {
             "errorCode": {
              "enum": [
+              "AGENT_NOT_ALLOWED",
+              "AGENT_SANDBOX_ONLY",
+              "AGENT_SIGNATURE_KEY_ONLY",
               "FORBIDDEN",
               "TENANT_SUSPENDED"
              ],
@@ -3183,7 +3188,7 @@
      "金鑰"
     ],
     "summary": "跨 Consumer 搜尋金鑰",
-    "description": "搜尋整個租戶的金鑰，依建立時間由新到舊。\n\n可用角色：TenantAdmin、SecurityAdmin、PlatformAdmin。",
+    "description": "搜尋整個租戶的金鑰，依建立時間由新到舊。\n\n可用角色：TenantAdmin、SecurityAdmin、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "SearchKeys",
     "parameters": [
      {
@@ -3361,7 +3366,7 @@
      "金鑰"
     ],
     "summary": "查詢單一金鑰",
-    "description": "Consumer 只能查自己的金鑰。不回傳金鑰內容。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "description": "Consumer 只能查自己的金鑰。不回傳金鑰內容。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "GetKey",
     "parameters": [
      {
@@ -3475,7 +3480,7 @@
      "存取策略"
     ],
     "summary": "查詢金鑰的存取策略",
-    "description": "IP 白名單與速率限制。白名單為空表示不限來源。Consumer 只能查自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "description": "IP 白名單與速率限制。白名單為空表示不限來源。Consumer 只能查自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "GetKeyAccessPolicy",
     "parameters": [
      {
@@ -3578,7 +3583,7 @@
      "存取策略"
     ],
     "summary": "更新金鑰的 IP 白名單",
-    "description": "整份取代。已撤銷或到期的金鑰不能改。Consumer 只能改自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "整份取代。已撤銷或到期的金鑰不能改。Consumer 只能改自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "UpdateKeyIpAllowlist",
     "parameters": [
      {
@@ -3769,7 +3774,7 @@
      "存取策略"
     ],
     "summary": "更新金鑰的速率限制",
-    "description": "整份取代，四個欄位都要給。限制由 Gateway 執行。Consumer 只能改自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "整份取代，四個欄位都要給。限制由 Gateway 執行。Consumer 只能改自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "UpdateKeyRateLimit",
     "parameters": [
      {
@@ -3964,7 +3969,7 @@
      "金鑰"
     ],
     "summary": "恢復金鑰",
-    "description": "恢復 `Suspended` 的金鑰。資安層級下達的暫停只有 SecurityAdmin、PlatformAdmin 能恢復。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "description": "恢復 `Suspended` 的金鑰。資安層級下達的暫停只有 SecurityAdmin、PlatformAdmin 能恢復。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "ResumeKey",
     "parameters": [
      {
@@ -4021,6 +4026,8 @@
            "properties": {
             "errorCode": {
              "enum": [
+              "AGENT_NOT_ALLOWED",
+              "AGENT_SANDBOX_ONLY",
               "FORBIDDEN",
               "RESUME_REQUIRES_SECURITY_ADMIN"
              ],
@@ -4110,7 +4117,7 @@
      "金鑰"
     ],
     "summary": "撤銷金鑰",
-    "description": "永久停用金鑰，不能復原。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "description": "永久停用金鑰，不能復原。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "RevokeKey",
     "parameters": [
      {
@@ -4194,7 +4201,31 @@
       "$ref": "#/components/responses/Unauthorized"
      },
      "403": {
-      "$ref": "#/components/responses/Forbidden"
+      "description": "不允許此操作",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "AGENT_NOT_ALLOWED",
+              "AGENT_SANDBOX_ONLY",
+              "FORBIDDEN"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
      },
      "404": {
       "description": "找不到",
@@ -4273,7 +4304,7 @@
      "金鑰"
     ],
     "summary": "輪替金鑰",
-    "description": "產生一把新金鑰取代未到期的 `Active` 舊金鑰。寬限期內兩把都能用，寬限期滿舊金鑰撤銷。同一 Consumer 與環境同時只能有一把輪替中。IP 白名單與速率限制複製到新金鑰。新金鑰沿用原到期日，輪替不會延長效期。`newKey.rawKey` 只出現這一次。Consumer 只能輪替自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "產生一把新金鑰取代未到期的 `Active` 舊金鑰。寬限期內兩把都能用，寬限期滿舊金鑰撤銷。同一 Consumer 與環境同時只能有一把輪替中。IP 白名單與速率限制複製到新金鑰。新金鑰沿用原到期日，輪替不會延長效期。`newKey.rawKey` 只出現這一次。Consumer 只能輪替自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "RotateKey",
     "parameters": [
      {
@@ -4391,6 +4422,9 @@
            "properties": {
             "errorCode": {
              "enum": [
+              "AGENT_NOT_ALLOWED",
+              "AGENT_SANDBOX_ONLY",
+              "AGENT_SIGNATURE_KEY_ONLY",
               "FORBIDDEN",
               "TENANT_SUSPENDED"
              ],
@@ -4515,7 +4549,7 @@
      "金鑰"
     ],
     "summary": "暫停金鑰",
-    "description": "暫停後驗證一律失敗，可再恢復。輪替中的金鑰也可暫停，寬限期照算。只能由人操作。SecurityAdmin、PlatformAdmin 的暫停，TenantAdmin 不能恢復；他們也可接手租戶已下的暫停。\n\n可用角色：SecurityAdmin、TenantAdmin、System（過渡期的舊系統帳號角色）、PlatformAdmin。",
+    "description": "暫停後驗證一律失敗，可再恢復。輪替中的金鑰也可暫停，寬限期照算。只能由人操作。SecurityAdmin、PlatformAdmin 的暫停，TenantAdmin 不能恢復；他們也可接手租戶已下的暫停。\n\n可用角色：SecurityAdmin、TenantAdmin、System（過渡期的舊系統帳號角色）、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "SuspendKey",
     "parameters": [
      {
@@ -4600,7 +4634,31 @@
       "$ref": "#/components/responses/Unauthorized"
      },
      "403": {
-      "$ref": "#/components/responses/Forbidden"
+      "description": "不允許此操作",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "AGENT_NOT_ALLOWED",
+              "AGENT_SANDBOX_ONLY",
+              "FORBIDDEN"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
      },
      "404": {
       "description": "找不到",
@@ -4704,7 +4762,7 @@
      "團隊"
     ],
     "summary": "列出團隊",
-    "description": "依建立時間由新到舊。`consumerId` 與 `adminSubjects` 只給有權看的人，其餘為 `null`：租戶與平台管理角色看得到全部，團隊的管理者看得到自己團隊的兩者，團隊所屬的 Consumer 看得到 `consumerId`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "description": "依建立時間由新到舊。`consumerId` 與 `adminSubjects` 只給有權看的人，其餘為 `null`：租戶與平台管理角色看得到全部，團隊的管理者看得到自己團隊的兩者，團隊所屬的 Consumer 看得到 `consumerId`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ListTeams",
     "parameters": [
      {
@@ -4809,7 +4867,7 @@
      "團隊"
     ],
     "summary": "註冊團隊",
-    "description": "團隊對應一個 Consumer，是 scope 的擁有者與授權的申請方。一個 Consumer 只能屬於一個團隊。\n\n可用角色：TenantAdmin、PlatformAdmin。",
+    "description": "團隊對應一個 Consumer，是 scope 的擁有者與授權的申請方。一個 Consumer 只能屬於一個團隊。\n\n可用角色：TenantAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "RegisterTeam",
     "parameters": [
      {
@@ -4907,6 +4965,7 @@
            "properties": {
             "errorCode": {
              "enum": [
+              "AGENT_NOT_ALLOWED",
               "FORBIDDEN",
               "TENANT_SUSPENDED"
              ],
@@ -4998,7 +5057,7 @@
      "團隊"
     ],
     "summary": "查詢團隊",
-    "description": "`consumerId` 與 `adminSubjects` 只給有權看的人，其餘為 `null`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "description": "`consumerId` 與 `adminSubjects` 只給有權看的人，其餘為 `null`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "GetTeam",
     "parameters": [
      {
@@ -5098,7 +5157,7 @@
      "存取授權"
     ],
     "summary": "申請存取授權",
-    "description": "`teamId` 是使用方團隊，限其管理者。申請使用提供方團隊已核可的 scope，由提供方團隊管理者審核。同一對團隊只能有一筆待審或生效的授權。授權沒有到期日。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "`teamId` 是使用方團隊，限其管理者。申請使用提供方團隊已核可的 scope，由提供方團隊管理者審核。同一對團隊只能有一筆待審或生效的授權。授權沒有到期日。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "RequestAccess",
     "parameters": [
      {
@@ -5306,7 +5365,7 @@
      "團隊"
     ],
     "summary": "更換團隊管理者",
-    "description": "整份取代管理者名單。\n\n可用角色：TenantAdmin、PlatformAdmin。",
+    "description": "整份取代管理者名單。\n\n可用角色：TenantAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ChangeTeamAdmins",
     "parameters": [
      {
@@ -5453,7 +5512,7 @@
      "Scope"
     ],
     "summary": "列出團隊的 scope",
-    "description": "團隊擁有與申請中的 scope，依名稱排序、不分頁。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "description": "團隊擁有與申請中的 scope，依名稱排序、不分頁。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "ListTeamScopes",
     "parameters": [
      {
@@ -5549,7 +5608,7 @@
      "Scope"
     ],
     "summary": "登錄 scope",
-    "description": "團隊管理者為自己的團隊登錄 scope。狀態是 `Pending`，平台管理員核可後才能用於金鑰與授權。每個租戶最多 50 個待核可。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "description": "團隊管理者為自己的團隊登錄 scope。狀態是 `Pending`，平台管理員核可後才能用於金鑰與授權。每個租戶最多 50 個待核可。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
     "operationId": "RegisterScope",
     "parameters": [
      {
@@ -5710,7 +5769,7 @@
      "偵測與洩漏處理"
     ],
     "summary": "鎖定異常金鑰",
-    "description": "給外部偵測系統。只能鎖定 `Active` 的金鑰。`KEY_ROTATING` 表示金鑰在輪替寬限期內、仍可使用，沒有被鎖定，需要人工撤銷。\n\n可用角色：KeyLocker、System（過渡期的舊系統帳號角色）。",
+    "description": "給外部偵測系統。只能鎖定 `Active` 的金鑰。`KEY_ROTATING` 表示金鑰在輪替寬限期內、仍可使用，沒有被鎖定，需要人工撤銷。\n\n可用角色：KeyLocker、System（過渡期的舊系統帳號角色）。\n\nAI 代理人：不可呼叫。",
     "operationId": "LockKey",
     "parameters": [
      {
@@ -5870,7 +5929,7 @@
      "偵測與洩漏處理"
     ],
     "summary": "回報外洩金鑰並撤銷",
-    "description": "給洩漏掃描工具。撤銷符合的金鑰並通知；沒有符合的回空陣列。前綴的金鑰分屬多個租戶時一把都不撤銷（`LEAKED_PREFIX_AMBIGUOUS`），請改帶完整金鑰 `apiKey` 重送。\n\n可用角色：LeakReporter、System（過渡期的舊系統帳號角色）。",
+    "description": "給洩漏掃描工具。撤銷符合的金鑰並通知；沒有符合的回空陣列。前綴的金鑰分屬多個租戶時一把都不撤銷（`LEAKED_PREFIX_AMBIGUOUS`），請改帶完整金鑰 `apiKey` 重送。\n\n可用角色：LeakReporter、System（過渡期的舊系統帳號角色）。\n\nAI 代理人：不可呼叫。",
     "operationId": "RevokeLeakedKeys",
     "requestBody": {
      "content": {
@@ -6231,6 +6290,13 @@
      },
      "name": {
       "type": "string"
+     },
+     "agent": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "代替此人操作的 AI 代理人的 OAuth client；本人操作時沒有此欄位"
      }
     }
    },
@@ -8430,6 +8496,7 @@
          "properties": {
           "errorCode": {
            "enum": [
+            "AGENT_NOT_ALLOWED",
             "FORBIDDEN"
            ],
            "type": "string"
@@ -8651,6 +8718,21 @@
    "retry": "reload-first",
    "cause": "這兩個團隊之間已有待審或生效中的授權。",
    "nextStep": "查既有授權；要改 scope 就修改它，不要另行申請。"
+  },
+  "AGENT_NOT_ALLOWED": {
+   "retry": "never",
+   "cause": "AI 代理人呼叫了沒有開放給它的操作，或代表的不是 `TenantAdmin`、`Consumer`。",
+   "nextStep": "對照端點說明；這個操作請使用者自己做。"
+  },
+  "AGENT_SANDBOX_ONLY": {
+   "retry": "never",
+   "cause": "AI 代理人只能建立與變更 `Sandbox` 金鑰。",
+   "nextStep": "改用 `Sandbox`；其他環境請使用者自己操作。"
+  },
+  "AGENT_SIGNATURE_KEY_ONLY": {
+   "retry": "never",
+   "cause": "AI 代理人不能建立或輪替 `Bearer` 金鑰：原文會留在它的對話紀錄。",
+   "nextStep": "建立 `Signature` 金鑰；一定要 `Bearer` 就請使用者自己操作。"
   },
   "BURST_LIMIT_INVALID": {
    "retry": "fix-input",

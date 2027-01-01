@@ -65,6 +65,7 @@ builder.Services.AddSingleton<ValidationLoadShedding>();
 builder.Services.AddSingleton<ManagementRateLimitSettings>();
 builder.Services.AddSingleton<ManagementRateLimiting>();
 builder.Services.AddSingleton<RevokedTokenRejection>();
+builder.Services.AddSingleton<AgentEndpointRestriction>();
 builder.Services.AddSingleton(provider => new RefusedTokens(provider.GetRequiredService<TimeProvider>(), 10_000));
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
 
@@ -83,6 +84,11 @@ var app = builder.Build();
 app.Services.ValidateFailureStatusMaps();
 foreach (var warning in RequiredConfiguration.Warnings(builder.Configuration, app.Environment.IsDevelopment()))
     StartupLog.ConfigurationWarning(app.Logger, warning);
+// 鍵名打錯時功能是關閉的，服務照常運作；這一筆讓人看得出來。
+var humanClients = RequiredConfiguration.HumanClients(builder.Configuration).Count;
+StartupLog.ClientLists(
+    app.Logger, humanClients > 0 ? "on" : "off", humanClients,
+    RequiredConfiguration.AgentClients(builder.Configuration).Count);
 app.UseTrustedProxies(
     RequiredConfiguration.KnownProxyNetworks(builder.Configuration),
     RequiredConfiguration.ForwardLimit(builder.Configuration));
@@ -113,6 +119,8 @@ if (RequiredConfiguration.ManagementRateLimitEnabled(builder.Configuration))
 
 // 在限速之後、授權之前：被限速的請求不查資料庫，已登出的權杖一律 401 而不是 403。
 app.UseMiddleware<RevokedTokenRejection>();
+// 一律掛上：只要權杖被認出是 AI 就要受限，不另外看設定。
+app.UseMiddleware<AgentEndpointRestriction>();
 app.UseAuthorization();
 app.UseMiddleware<RequestBodyLimitMiddleware>();
 

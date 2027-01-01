@@ -37,12 +37,16 @@ public static class ControlPlaneAuthentication
             ? DateTimeOffset.UnixEpoch.AddSeconds(seconds)
             : null;
 
+    /// <summary>A token with any role that is not a machine's.</summary>
+    public static bool IsAPersonsToken(ClaimsPrincipal principal)
+        => !principal.FindAll("role").All(role => MachineRoles.All.Contains(role.Value));
+
     // 強制登出以簽發時間判定，紀錄只保存一段時間：人員權杖不能沒有 iat，也不能比紀錄活得久。
     // 不查資料庫；機器帳號不能被強制登出，不受限。
     private static bool IsAPersonsTokenOfUnknownOrTooGreatAge(TokenValidatedContext context)
     {
         var principal = context.Principal!;
-        if (principal.FindAll("role").All(role => MachineRoles.All.Contains(role.Value)))
+        if (!IsAPersonsToken(principal))
             return false;
 
         var now = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
@@ -65,6 +69,8 @@ public static class ControlPlaneAuthentication
     {
         var authority = configuration["Jwt:Authority"];
         var oidc = !string.IsNullOrWhiteSpace(authority);
+        // 啟動時就讀好：在下面的委派裡讀，要到第一個請求才發生，設定可能已經不同。
+        var agents = AgentClients.From(configuration);
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
@@ -76,7 +82,7 @@ public static class ControlPlaneAuthentication
                 var admit = oidc
                     ? UseIdentityProvider(options, configuration, environment, authority!)
                     : UseSigningKey(options, configuration);
-                UseEvents(options, RequiredConfiguration.RequiresAccessTokenType(configuration), admit);
+                UseEvents(options, RequiredConfiguration.RequiresAccessTokenType(configuration), admit, agents);
             });
 
         if (oidc)
@@ -104,7 +110,8 @@ public static class ControlPlaneAuthentication
     }
 
     private static void UseEvents(
-        JwtBearerOptions options, bool requireAccessTokenType, Action<TokenValidatedContext> admit)
+        JwtBearerOptions options, bool requireAccessTokenType, Action<TokenValidatedContext> admit,
+        AgentClients? agents)
     {
         options.Challenge = Challenge;
         // 例外訊息可能引述權杖內容，不回給呼叫端。
@@ -122,6 +129,12 @@ public static class ControlPlaneAuthentication
                 admit(context);
                 if (context.Result is null && IsAPersonsTokenOfUnknownOrTooGreatAge(context))
                     context.Fail("The token does not say when it was issued, or was issued too long ago.");
+
+                if (context.Result is null)
+                {
+                    AgentClients.RemoveClaimedMarks(context.Principal!);
+                    agents?.Identify(context);
+                }
 
                 return Task.CompletedTask;
             },

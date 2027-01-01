@@ -15,6 +15,10 @@ public class RevokeKeyHandler(
         if (apiKey is null)
             return FailureProvider.CreateFailure(RevokeKeyFailureCodes.KeyNotFound);
 
+        // AI 代理人只能動 Sandbox 金鑰（ADR-062 §3）。
+        if (ApiKey.RefusedToAgent(command.RevokedBy.Agent is not null, apiKey.Environment) is { } refused)
+            return refused;
+
         // 2. Guard: reason required (INV-7)
         if (string.IsNullOrWhiteSpace(command.Reason))
             return FailureProvider.CreateFailure(RevokeKeyFailureCodes.ValidationErrorReasonEmpty);

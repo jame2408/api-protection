@@ -49,7 +49,8 @@ public static class CreateApiKeyEndpoint
                     ExpiresAt: request.ExpiresAt,
                     GrantId: request.GrantId,
                     CredentialType: request.CredentialType,
-                    PublicKey: request.PublicKey);
+                    PublicKey: request.PublicKey,
+                    ByAgent: httpContext.User.IsAgent());
 
                 var result = await handler.HandleAsync(command, cancel);
 
@@ -64,6 +65,7 @@ public static class CreateApiKeyEndpoint
                     result.Value);
             })
             .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin"))
+            .AllowAgents()
             .WithName("CreateApiKey")
             .WithSummary("建立金鑰")
             .WithDescription(
@@ -89,6 +91,8 @@ public static class CreateApiKeyEndpoint
                 AccessGrantValidationFailureCodes.GrantNotFound,
                 AccessGrantValidationFailureCodes.GrantNotActive,
                 AccessGrantValidationFailureCodes.ScopeNotGranted,
+                ApiKeyFailureCodes.AgentSandboxOnly,
+                ApiKeyFailureCodes.AgentSignatureKeyOnly,
                 ApiKeyFailureCodes.SignatureRequiredByScope,
                 ApiKeyFailureCodes.PublicKeyAlreadyRegistered);
     }

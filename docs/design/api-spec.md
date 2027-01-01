@@ -94,6 +94,27 @@ OIDC 模式另有：
 - 任一條件不符回 401。
 - Gateway 等系統呼叫者以 client credentials 取得帶機器角色的 token；一種用途一個 client（見下「機器角色」）。
 
+**AI 代理人的辨識（ADR-062）：**
+
+AI 工具用自己的 OAuth client 取得人員的權杖。開關是 `Jwt:HumanClients`（人用的 client）：它與 `Jwt:AgentClients`（AI 的 client）都沒有設定時本功能關閉，行為不變。兩種認證模式相同。
+
+| 項目 | 規則 |
+|:-----|:-----|
+| client 取自 | `client_id`，沒有時 `azp`。兩者不同、值不是字串或欄位重複回 401 |
+| 比對 | 區分大小寫 |
+| 啟動檢查 | 設了 `Jwt:AgentClients` 就必須有 `Jwt:HumanClients`，同一個 client 只能在其中一份；清單鍵的值是單一字串（含空字串與 JSON 空陣列）或含空白項目拒絕啟動 |
+| `agent` claim | 只由本系統加上；權杖自帶的一律丟掉 |
+
+啟用後，人員角色的權杖若 client 不在任一份清單回 401（含沒有任何 AI 清單時原本的 AI client）；只帶機器角色的權杖不受 `Jwt:HumanClients` 限制。
+
+**AI 代理人能做什麼（ADR-062 §2、§3）：**
+
+- 只能代表 `TenantAdmin` 與 `Consumer`，原有的租戶與 Consumer 限制照舊；混有其他角色的權杖也不行。
+- 只能呼叫端點說明標示「AI 代理人：可呼叫」者：查詢 scope、金鑰政策、Consumer、金鑰、金鑰的存取策略，以及建立、輪替、暫停、恢復、撤銷金鑰。其他一律 403 `AGENT_NOT_ALLOWED`。
+- 只能變更 `Sandbox` 金鑰（403 `AGENT_SANDBOX_ONLY`），建立與輪替只能是 `Signature` 金鑰（403 `AGENT_SIGNATURE_KEY_ONLY`）。兩者在確認金鑰存在與歸屬之後、檢查狀態之前判定，拒絕時不留任何資料。建立時省略 `credentialType` 者例外：實際類型要等 scope 檢查完才知道，所以在寫入資料前判定，可能先收到其他錯誤。
+- 拒絕記安全事件 `ROLE_DENIED`，`reason` 是小寫的錯誤碼；衝著別的租戶被擋下時改記 `CROSS_TENANT_DENIED`（`tenant`）。事件帶 `agent`。
+- 呼叫額度見 §2.8，稽核見 §3.5.1。
+
 **角色與可存取範圍（概覽）：**
 
 | 角色 | 說明 | 可存取範圍 |
@@ -209,6 +230,10 @@ OIDC 模式另有：
 | `user` | 每個登入者（權杖的 `sub`）的所有管理端點 | managementRequestsPerMinute |
 | `heavy` | 每個登入者的較重操作；同時計入上一項 | heavyOperationsPerMinute |
 | `anonymous` | 每個來源位址沒有權杖或權杖無效的請求 | anonymousRequestsPerMinute |
+| `agent` | 每組「本人＋AI」的所有管理端點 | 設定檔 `ManagementRateLimit:AgentRequestsPerMinute`（預設 60） |
+| `agent_heavy` | 每組「本人＋AI」的較重操作；同時計入上一項 | 設定檔 `ManagementRateLimit:AgentHeavyOperationsPerMinute`（預設 10） |
+
+AI 代理人的請求只扣後兩項，不扣本人的（ADR-062 §5）。
 
 - 登出（`DELETE /console/sessions`，§3.8.3）不計入 `user` 的額度，每個權杖另有同樣大小的一份，超過時 `reason` 仍記 `user`：持有權杖副本的人不能靠打空額度讓本人無法登出，包括本人之後重新登入的那一次。
 - token bucket：容量為每分鐘次數，依同一速率連續補充。超過回 429 `RATE_LIMITED` 與 `Retry-After`。被 `heavy` 擋下的請求不計入 `user`。
@@ -482,7 +507,7 @@ OIDC 模式另有：
 
 #### 3.5.1 GET /tenants/{tenantId}/audit-logs — 搜尋審計日誌
 
-`SearchAuditLogs`。`actor` 是執行者 ID。`resourceType` 是資源的型別名稱，例如 `ApiKey`、`AccessPolicy`、`SecurityAlert`、`Team`、`AccessGrant`、`Scope`、`User`。
+`SearchAuditLogs`。`actor` 是執行者 ID。由 AI 代理人代為操作時，回應的 `actor` 另有 `agent`（AI 的 client），CSV 匯出在最後一欄 `actorAgent`（ADR-062）。`resourceType` 是資源的型別名稱，例如 `ApiKey`、`AccessPolicy`、`SecurityAlert`、`Team`、`AccessGrant`、`Scope`、`User`。
 
 #### 3.5.2 POST /tenants/{tenantId}/audit-logs/export — 批次匯出審計日誌
 
@@ -614,8 +639,8 @@ OIDC 模式另有：
 
 | type | reason | 記錄時機 |
 |:-----|:-------|:---------|
-| `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2）、`revoked`（§3.8.3）、`signed_out`（§3.8.4） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject`；`revoked`、`signed_out` 的權杖驗證過，帶 `subject` |
-| `ROLE_DENIED` | — | 角色不足的 403。使用者帶 `tenantId` 而路由指向別的租戶時改記 `CROSS_TENANT_DENIED`（`tenant`），同一請求只記一筆 |
+| `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2）、`revoked`（§3.8.3）、`signed_out`（§3.8.4）、`unknown_client`（§2.1） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject`；`revoked`、`signed_out` 的權杖驗證過，帶 `subject`。`unknown_client` 的簽章是對的，不計入 `TOKEN_FORGERY` |
+| `ROLE_DENIED` | —；AI 代理人被拒時是 `agent_not_allowed`、`agent_sandbox_only`、`agent_signature_key_only` | 角色不足的 403，以及對 AI 代理人的拒絕（ADR-062）。使用者帶 `tenantId` 而路由指向別的租戶時改記 `CROSS_TENANT_DENIED`（`tenant`），同一請求只記一筆 |
 | `CROSS_TENANT_DENIED` | `tenant`、`consumer` | 跨租戶或跨 consumer 的 403 |
 | `CROSS_TENANT_ACCESS` | — | PlatformAdmin、SecurityAdmin 存取 `/tenants/{tenantId}/…` |
 | `API_KEY_REJECTED` | validate-key 的 errorCode | 已識別的金鑰帶 `keyId`、`tenantId`；`sourceIp` 取請求內容，以標準寫法記錄（IPv4-mapped IPv6 轉 IPv4、去掉 zone），不是 IP 位址的記為空 |
@@ -623,9 +648,10 @@ OIDC 模式另有：
 | `CONSOLE_LOGIN_SUCCEEDED` | — | §3.8.2 |
 | `CONSOLE_LOGOUT` | — | §3.8.3 |
 | `AUDIT_ACCESSED` | `audit`、`export`、`security_events` | 成功讀取審計日誌（§3.5.1）、取得匯出檔（§3.5.3，只查進度不記）、讀取安全事件。帶 `subject`；讀的是別的租戶時帶 `targetTenantId`。不計入任何告警 |
-| `RATE_LIMITED` | `user`、`heavy`、`anonymous` | 429（§2.8）。帶 `sourceIp`（`anonymous` 的 IPv6 為所屬 /64 的起始位址）、已驗證的 `subject`、`route`（對不到端點時為空） |
+| `RATE_LIMITED` | `user`、`heavy`、`anonymous`、`agent`、`agent_heavy` | 429（§2.8）。帶 `sourceIp`（`anonymous` 的 IPv6 為所屬 /64 的起始位址）、已驗證的 `subject`、`route`（對不到端點時為空） |
 
-- 同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。
+- 來自 AI 代理人的事件另帶 `agent`（AI 的 client），只取自驗證過的權杖；本人操作與舊紀錄為 null。
+- 同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route`、`agent` 相同者合併為一列累加 `count`。
 - 每個副本每分鐘每種 `type` 最多 500 個不同組合（已識別金鑰或已驗證使用者的事件另計 500），其餘併入 `reason`＝`overflow`、來源欄位為空的一列。
 - `route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。
 - 寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。

@@ -28,6 +28,7 @@ public static class ListConsumersEndpoint
                     : Results.Ok(result.Value.ToResponse());
             })
             .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "PlatformAdmin", "SecurityAdmin"))
+            .AllowAgents()
             .WithName("ListConsumers")
             .WithSummary("列出 Consumer")
             .WithDescription("依建立時間由新到舊。")

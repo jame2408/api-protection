@@ -53,7 +53,8 @@ public static class RotateKeyEndpoint
                     GracePeriod: gracePeriod,
                     ActorConsumerId: httpContext.User.RestrictedConsumerId(),
                     GrantId: request.GrantId,
-                    PublicKey: request.PublicKey);
+                    PublicKey: request.PublicKey,
+                    ByAgent: httpContext.User.IsAgent());
 
                 var result = await handler.HandleAsync(command, cancel);
 
@@ -71,6 +72,7 @@ public static class RotateKeyEndpoint
             // enforced in RotateKeyHandler (ActorConsumerId guard), red-driven by
             // "Consumer 輪替非自身金鑰 — 拒絕" (defect-repro companion scenario).
             .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin"))
+            .AllowAgents()
             .WithName("RotateKey")
             .WithSummary("輪替金鑰")
             .WithDescription(
@@ -80,6 +82,8 @@ public static class RotateKeyEndpoint
             .WithTags("金鑰")
             .Produces<RotateKeyResponse>()
             .ProducesFailures(
+                ApiKeyFailureCodes.AgentSandboxOnly,
+                ApiKeyFailureCodes.AgentSignatureKeyOnly,
                 RotateKeyFailureCodes.ValidationErrorGracePeriodInvalid,
                 RotateKeyFailureCodes.KeyNotFound,
                 RotateKeyFailureCodes.Forbidden,

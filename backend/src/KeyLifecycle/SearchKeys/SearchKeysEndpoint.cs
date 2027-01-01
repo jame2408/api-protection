@@ -41,6 +41,7 @@ public static class SearchKeysEndpoint
                     : Results.Ok(result.Value.ToResponse());
             })
             .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "SecurityAdmin", "PlatformAdmin"))
+            .AllowAgents()
             .WithName("SearchKeys")
             .WithSummary("跨 Consumer 搜尋金鑰")
             .WithDescription("搜尋整個租戶的金鑰，依建立時間由新到舊。")

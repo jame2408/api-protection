@@ -103,10 +103,10 @@
    TOKEN=$(curl -sS <token 端點> -d grant_type=client_credentials -d client_id=<KeyValidator client id> \
      --data-urlencode "client_secret=$CLIENT_SECRET" \
      | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
-   printf '%s' "$TOKEN" | python3 -c 'import sys,json,base64;p=sys.stdin.read().split(".")[1];c=json.loads(base64.urlsafe_b64decode(p+"=="));print(json.dumps({k:c.get(k) for k in ("iss","aud","sub","role","exp","iat")},indent=1))'
+   printf '%s' "$TOKEN" | python3 -c 'import sys,json,base64;p=sys.stdin.read().split(".")[1];c=json.loads(base64.urlsafe_b64decode(p+"=="));print(json.dumps({k:c.get(k) for k in ("iss","aud","sub","role","exp","iat","client_id","azp")},indent=1))'
    ```
 
-   成功：`iss` 與第一行印出的 issuer 完全相同；`aud` 含 `apikeymgmt-api`；`sub` 有值；`role` 裡本系統的角色只有 `KeyValidator`；`exp` 減 `iat` 不超過 1800。再看標頭：
+   成功：`iss` 與第一行印出的 issuer 完全相同；`aud` 含 `apikeymgmt-api`；`sub` 有值；`role` 裡本系統的角色只有 `KeyValidator`；`exp` 減 `iat` 不超過 1800；`client_id` 與 `azp` 同時有值時必須相同（啟用 AI 代理人時要靠它，見「AI 工具接入」）。再看標頭：
 
    ```bash
    printf '%s' "$TOKEN" | python3 -c 'import sys,json,base64;h=sys.stdin.read().split(".")[0];print(json.loads(base64.urlsafe_b64decode(h+"==")))'
@@ -213,6 +213,31 @@
 
 成功：試登入可以進到「平台設定」，資安收到通知。IdP 整個停擺時，這兩個帳號也無法登入。
 
+## AI 工具接入（選用，ADR-062）
+
+順序不能換：舊版 API 與還沒套用清單的副本分不出 AI，AI 的權杖在那裡就是本人的完整權限。
+
+1. **全部 API 副本升到含 ADR-062 的版本**（[升版與回滾](../operations.md#升版與回滾)）。
+2. **檢查現有權杖。** 管理介面（人員）與每個系統帳號各解開一張，看 `client_id` 與 `azp`：
+   - 人員權杖至少要有其中一個，否則啟用後人員全部 401。
+   - 任何權杖兩個都有而值不同，啟用後一律 401。系統帳號也一樣：Gateway 會全部驗證失敗。
+3. **請 IdP 管理員替每個 AI 工具建立自己的 OAuth client，但先停用**（或不指派任何人）：授權碼＋PKCE，由使用者本人登入授權，audience 同 A 段。不要沿用管理介面的 client，也不要用 client credentials。
+4. **設定兩份清單並完成滾動更新**：`Jwt__HumanClients__0`（管理介面的 client id）與 `Jwt__AgentClients__0`（AI 的 client id）。有其他人用工具直接呼叫 API 時，它的 client 也要列進 `HumanClients`。確認人員能登入、Gateway 驗證正常，並在**每個** API Pod 的啟動日誌看到 `Telling AI agents apart by OAuth client is on`，後面的兩個數字與你設的筆數相同。是 `off` 代表設定沒有生效（常見原因是鍵名打錯），不要往下做。
+5. **最後才在 IdP 開放 AI 的 client，先只給一個測試帳號**（租戶管理員）。取一張 AI 的權杖，照步驟 2 的指令解開：`client_id` 或 `azp` 是清單上的 AI client，`exp` 減 `iat` 不超過 3600。再用它查稽核紀錄：
+
+   ```bash
+   read -rs AI_TOKEN
+   curl -sS -w '\n%{http_code}\n' -H "Authorization: Bearer $AI_TOKEN" "https://<API 網域>/api/v1/tenants/<測試帳號的 tenantId>/audit-logs"
+   unset AI_TOKEN
+   ```
+
+   **必須是 `403` 與 `AGENT_NOT_ALLOWED`。** 得到 `200` 代表系統把它當成本人：立刻停用該 client，回到步驟 4。通過後才開放給其他人。
+6. 告知使用者：**不可把自己的權杖貼給 AI**。貼過去的權杖來自人用的 client，系統分辨不出來。
+
+**停用某個 AI**：先在 IdP 停用它的 client，再從 `Jwt__AgentClients` 移除並重新部署；移除後它的權杖回 401。要從原本寫它的地方刪掉該項目；用空值覆寫不會移除。
+
+**關閉本功能或退版前**：先在 IdP 停用所有 AI client，等已簽發的權杖到期（最長 1 小時）或強制登出相關人員，再拿掉清單或退版。
+
 ## 驗收
 
 - [ ] 四種角色登入時都被要求第二種驗證；沒有 MFA 的帳號登不進來。
@@ -226,6 +251,7 @@
 - [ ] 用舊的對稱金鑰簽的權杖呼叫任一 API 回 `401`。
 - [ ] 登入畫面只有「以公司帳號登入」，沒有貼 JWT 的欄位。
 - [ ] `apikeymgmt-api` Secret 沒有 `Jwt__SigningKey`。
+- [ ] （有接 AI 工具時）AI 的權杖查稽核紀錄回 `403` 與 `AGENT_NOT_ALLOWED`。
 
 ## 出問題時
 
@@ -233,6 +259,7 @@
 |:-----|:-----|
 | 「身分提供者沒有回報你的登入時間（auth_time）…」 | IdP 沒有在 ID token 放 `auth_time`。請 IdP 管理員補上（申請單 B 段） |
 | 每個人都登不進來，安全事件「登入權杖遭拒」的原因是內容不合（`invalid_claims`） | access token 缺少 `iat`、`sub`、角色或 `aud`。依步驟 2 解開一張人員的權杖，對照申請單 D 段 |
+| 每個人都登不進來，同一個安全事件的原因是 `unknown_client` | `Jwt__HumanClients` 沒有列出管理介面的 client，或填錯。對照 `NUXT_OIDC_CLIENT_ID` |
 | 「身分提供者沒有要求你重新驗證身分…」 | IdP 沒有遵守 `max_age`，沿用了太久以前的登入。先在 IdP 登出再登入；反覆發生時請 IdP 管理員處理 |
 | 「這個帳號剛被強制登出…」 | 資安人員剛做過強制登出，等一分鐘再登入 |
 | 「這個帳號沒有可使用管理介面的角色」 | 角色沒有指派，或同時有兩個 |

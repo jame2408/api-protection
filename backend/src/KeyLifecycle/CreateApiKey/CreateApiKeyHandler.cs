@@ -33,6 +33,8 @@ public class CreateApiKeyHandler(
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorNameInvalid);
         if (!ApiKeyEnvironments.IsKnown(command.Environment))
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorEnvironmentInvalid);
+        if (ApiKey.RefusedToAgent(command.ByAgent, command.Environment, command.CredentialType) is { } refused)
+            return refused;
 
         // 2 之後的「先查後寫」在同一 Consumer + Environment 下序列化。
         return await keyRepository.InConsumerScopeAsync(
@@ -84,6 +86,9 @@ public class CreateApiKeyHandler(
             command.TenantId, command.CredentialType, command.PublicKey, command.Scopes, cancel);
         if (credential.IsFailure)
             return credential.Error;
+        // 省略類型時到這裡才知道實際類型；此前沒有寫入任何資料。
+        if (ApiKey.RefusedToAgent(command.ByAgent, command.Environment, credential.Value.Type) is { } refused)
+            return refused;
 
         // 6. Create AccessPolicy (I2) — gets policyId before creating key
         var keyId = Guid.NewGuid();

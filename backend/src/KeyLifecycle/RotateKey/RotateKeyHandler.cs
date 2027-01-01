@@ -39,6 +39,10 @@ public class RotateKeyHandler(
         if (command.ActorConsumerId is not null && command.ActorConsumerId != keyA.ConsumerId)
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.Forbidden);
 
+        // 輪替沿用原金鑰的憑證類型，所以看它就知道會不會發出 Bearer。
+        if (ApiKey.RefusedToAgent(command.ByAgent, keyA.Environment, keyA.CredentialType) is { } refused)
+            return refused;
+
         // 新金鑰等同建立：租戶要啟用中、consumer 要存在（I1）。
         var validation = await consumerValidator.ValidateAsync(command.TenantId, keyA.ConsumerId, cancel);
         if (!validation.IsValid)

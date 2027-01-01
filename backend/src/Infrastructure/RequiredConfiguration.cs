@@ -37,6 +37,13 @@ public static class RequiredConfiguration
 
     private const string AccessTokenTypeKey = "Jwt:RequireAccessTokenType";
 
+    private const string AgentClientsKey = "Jwt:AgentClients";
+    private const string HumanClientsKey = "Jwt:HumanClients";
+    private const int MaxClientIdLength = 200;
+
+    private const string AgentRequestsKey = "ManagementRateLimit:AgentRequestsPerMinute";
+    private const string AgentHeavyOperationsKey = "ManagementRateLimit:AgentHeavyOperationsPerMinute";
+
     private const string InternalTrafficEncryptedKey = "Security:InternalTrafficEncrypted";
 
     // 選填的開關。
@@ -68,6 +75,8 @@ public static class RequiredConfiguration
                            || !rule.IsValid(value))
             .Select(rule => $"\"{rule.Key}\" (expected {rule.Expected})")
             .Concat(JwtProblems(configuration, isDevelopment))
+            .Concat(ClientProblems(configuration))
+            .Concat(AgentRateProblems(configuration))
             .Concat(SwitchProblems(configuration))
             .Concat(UrlProblems(configuration))
             .Concat(ScopeProblems(configuration))
@@ -240,6 +249,68 @@ public static class RequiredConfiguration
 
         if (!hasAudience)
             yield return "\"Jwt:Audience\" (required with \"Jwt:Authority\")";
+    }
+
+    // 上限與平台設定的人員額度相同；太大的值會讓補充週期變成 0。
+    private static readonly (string Key, int Default, int Max)[] AgentRates =
+        [(AgentRequestsKey, 60, 10_000), (AgentHeavyOperationsKey, 10, 1_000)];
+
+    /// <summary>The per-minute allowances of an AI agent (ADR-062 §5). Call after <see cref="Validate"/>.</summary>
+    public static (int Requests, int HeavyOperations) AgentRateLimits(IConfiguration configuration)
+    {
+        var limits = AgentRates
+            .Select(rate => configuration[rate.Key] is { Length: > 0 } value
+                ? int.Parse(value, CultureInfo.InvariantCulture)
+                : rate.Default)
+            .ToArray();
+
+        return (limits[0], limits[1]);
+    }
+
+    private static IEnumerable<string> AgentRateProblems(IConfiguration configuration)
+        => AgentRates
+            .Where(rate => configuration[rate.Key] is { Length: > 0 } value
+                           && !(int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                                && number >= 1 && number <= rate.Max))
+            .Select(rate => $"\"{rate.Key}\" (expected 1 to {rate.Max})");
+
+    /// <summary>OAuth clients of AI agents (ADR-062 §1); empty means no agent may call.</summary>
+    public static IReadOnlyList<string> AgentClients(IConfiguration configuration)
+        => Entries(configuration, AgentClientsKey);
+
+    /// <summary>OAuth clients people use; empty means tokens are not told apart by client.</summary>
+    public static IReadOnlyList<string> HumanClients(IConfiguration configuration)
+        => Entries(configuration, HumanClientsKey);
+
+    private static List<string> Entries(IConfiguration configuration, string key)
+        => configuration.GetSection(key).GetChildren().Select(entry => entry.Value ?? string.Empty).ToList();
+
+    // 清單寫錯不能默默變成「沒有啟用」：AI 會拿到本人的完整權限。
+    private static IEnumerable<string> ClientProblems(IConfiguration configuration)
+    {
+        foreach (var key in new[] { AgentClientsKey, HumanClientsKey })
+        {
+            var section = configuration.GetSection(key);
+            // 空字串也算寫錯：環境變數沒帶到值時，不能當成沒有設定。有項目時的空字串不算（測試主機會替上層鍵補一個）。
+            if (section.Value is { } scalar && (scalar.Length > 0 || !section.GetChildren().Any()))
+                yield return $"\"{key}\" (expected a list)";
+
+            foreach (var entry in section.GetChildren())
+            {
+                if (entry.Value is not { Length: > 0 and <= MaxClientIdLength } value || value.Trim() != value)
+                    yield return $"\"{entry.Path}\" (expected a client id of 1 to {MaxClientIdLength} characters)";
+            }
+        }
+
+        var agents = AgentClients(configuration);
+        if (agents.Count == 0)
+            yield break;
+
+        var humans = HumanClients(configuration);
+        if (humans.Count == 0)
+            yield return $"\"{HumanClientsKey}\" (required with \"{AgentClientsKey}\")";
+        else if (agents.Intersect(humans, StringComparer.Ordinal).Any())
+            yield return $"\"{AgentClientsKey}\" and \"{HumanClientsKey}\" (a client can be in only one of them)";
     }
 
     /// <summary>Whether tokens with the former System role are still accepted; unset means yes.</summary>

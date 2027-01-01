@@ -19,6 +19,10 @@ public class ResumeKeyHandler(
         if (apiKey is null)
             return FailureProvider.CreateFailure(ResumeKeyFailureCodes.KeyNotFound);
 
+        // AI 代理人只能動 Sandbox 金鑰（ADR-062 §3）。
+        if (ApiKey.RefusedToAgent(command.ResumedBy.Agent is not null, apiKey.Environment) is { } refused)
+            return refused;
+
         // 2. Guard: must be Suspended
         if (apiKey.Status != ApiKeyStatus.Suspended)
             return FailureProvider.CreateFailure(ResumeKeyFailureCodes.InvalidStateTransition);

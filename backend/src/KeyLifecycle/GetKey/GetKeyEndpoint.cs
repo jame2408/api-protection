@@ -26,6 +26,7 @@ public static class GetKeyEndpoint
                     : Results.Ok(result.Value);
             })
             .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin", "SecurityAdmin"))
+            .AllowAgents()
             .WithName("GetKey")
             .WithSummary("查詢單一金鑰")
             .WithDescription("Consumer 只能查自己的金鑰。不回傳金鑰內容。")

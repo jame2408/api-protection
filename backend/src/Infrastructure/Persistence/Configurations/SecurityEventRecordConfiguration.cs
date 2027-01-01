@@ -21,6 +21,7 @@ public class SecurityEventRecordConfiguration : IEntityTypeConfiguration<Securit
         builder.Property(e => e.Method).HasMaxLength(10);
         builder.Property(e => e.Route).HasMaxLength(200);
         builder.Property(e => e.UserAgent).HasMaxLength(256);
+        builder.Property(e => e.Agent).HasMaxLength(200);
         builder.HasIndex(e => new { e.FirstSeenAt, e.EventId });
         builder.HasIndex(e => new { e.Subject, e.FirstSeenAt });
         builder.HasIndex(e => new { e.SourceIp, e.FirstSeenAt });

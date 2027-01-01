@@ -168,6 +168,9 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 
 回滾：
 
+- 退回沒有 ADR-062 的版本，或關閉 AI 代理人功能前：**先在身分提供者停用所有 AI client**，等已簽發的權杖到期（最長 1 小時）
+  或強制登出相關人員。舊版分不出 AI，AI 的權杖會是本人的完整權限。新舊版並存期間，舊版副本處理的事件在稽核裡沒有 AI 欄位。
+  `AddAuditActorAgent`、`AddSecurityEventAgent` 的欄位可以留著。
 - 只退程式：把版本號改回舊版，再執行 `kubectl apply -k <overlay> -l 'app.kubernetes.io/component!=migration'`。要跳過
   migration：既有的 Job 不能改 image，會報錯。不要用 `kubectl rollout undo`：改設定後重啟過的話，它退到的可能仍是新版。
   前提是舊版能在新 schema 上運作。
@@ -210,6 +213,8 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
     SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Active' AND "SuccessorKeyId" IS NOT NULL;
     ```
   - 沿用版本庫開發用機密的環境會啟動失敗，要換成自己產生的。開發用的 pepper 也不能設成 `PreviousPepper`，已發出的金鑰要重新建立。
+- 升到含 ADR-062 的版本：**全部副本升完之前不要開放任何 AI client**。舊版副本把 AI 的權杖當成本人；舊版副本處理事件時，
+  稽核紀錄會遺失 AI 欄位。啟用步驟見 [SOP-02「AI 工具接入」](sop/sop-02-identity-provider.md#ai-工具接入選用adr-062)。
 - 升到含 ADR-044 至 047 的版本：
 
   **升版前**
@@ -584,6 +589,9 @@ api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
 | 每位登入者的較重操作上限 | 30 | 5–1000 | 建立與輪替金鑰、申請與下載稽核匯出、註冊 Consumer 與團隊、登錄 scope、申請存取授權、強制登出 |
 | 每個未登入來源的請求上限 | 60 | 10–10000 | 每個來源 IP（IPv6 以 /64 為一組）。使用已登出權杖的請求也算在這裡 |
 
+- AI 代理人（ADR-062）另有額度，以「本人＋AI」計，不扣本人的。由設定檔調整，不在「平台設定」頁：
+  `ManagementRateLimit__AgentRequestsPerMinute`（預設 60，1–10000）、`ManagementRateLimit__AgentHeavyOperationsPerMinute`
+  （預設 10，1–1000）。超出範圍拒絕啟動。指標 `kind` 為 `agent`、`agent_heavy`。
 - 超過回 429 `RATE_LIMITED`，`Retry-After` 是要等的秒數。寫自動化程式時要照它等待，不要立刻重試。
 - 查詢稽核匯出的狀態與下載是同一個端點，也計入較重的操作。匯出每 10 秒處理一次，程式每 10 秒查一次就夠。
 - 使用者看到「請求太頻繁，請在 N 秒後再試」時，等候後重試即可，不必重新登入。介面切換完所有頁面一輪約 50 次請求。
@@ -603,8 +611,8 @@ api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
 
 | 類型 | 何時記錄 | 留意 |
 |:-----|:---------|:-----|
-| `TOKEN_REJECTED` | 登入權杖缺少、過期、驗章失敗或內容不合 | `reason` 為 `invalid_signature` 且次數高：有人在偽造 |
-| `ROLE_DENIED` | 角色不足 | 同一人反覆出現 |
+| `TOKEN_REJECTED` | 登入權杖缺少、過期、驗章失敗或內容不合 | `reason` 為 `invalid_signature` 且次數高：有人在偽造。`unknown_client`：有未登記的工具在用人員權杖；事件不記 client，用來源位址與 User-Agent 追查 |
+| `ROLE_DENIED` | 角色不足；原因為 `agent_*` 時是 AI 代理人做了不允許的操作 | 同一人反覆出現 |
 | `CROSS_TENANT_DENIED` | 存取別的租戶被拒，包括角色本來就不足的 | 正常使用不會發生，出現就查 |
 | `CROSS_TENANT_ACCESS` | 平台角色存取租戶資料 | 核對是否有對應的工作 |
 | `API_KEY_REJECTED` | API 金鑰驗證失敗 | 同一來源大量 `KEY_NOT_FOUND`、`KEY_FORMAT_INVALID`：有人在猜金鑰 |
@@ -807,6 +815,17 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 | `ApiKeyHashing:Pepper` | Base64，解碼後至少 32 bytes |
 | `Jwt:SigningKey` | Base64，解碼後至少 32 bytes；與 `Jwt:Authority` 互斥。沒有 MFA、也無法停用個別人員，非 Development 使用時啟動記一筆 Warning。只收 HS256 簽的權杖。可另設 `Jwt:Audience`，有設就會檢查 `aud`。人員的權杖要帶 `sub`、`exp` 與 `iat`，簽發不得超過 365 天 |
 | `Jwt:Authority`＋`Jwt:Audience` | issuer URL（非 Development 必須 https）與本 API 的 audience，接 IdP 時兩個都必填，見「身分提供者（OIDC）」 |
+
+AI 代理人（ADR-062，選填，預設關閉）：兩個鍵都是清單，用 `__0`、`__1` 逐一列出。沒有項目時整個鍵不要寫，空字串或空陣列會拒絕啟動。
+清單同時來自設定檔與環境變數時會合併，要移除項目就從原本的來源刪掉。啟動日誌會寫功能是 `on` 或 `off` 與兩份清單的筆數。
+
+| 鍵 | 內容 |
+|:---|:-----|
+| `Jwt__HumanClients__0` | 人用的 client id，至少要有管理介面的 client（`NUXT_OIDC_CLIENT_ID`）。**有設就啟用** |
+| `Jwt__AgentClients__0` | AI 工具的 OAuth client id。可以沒有，代表目前沒有任何 AI 可用 |
+
+啟用、停用與關閉的順序見 [SOP-02「AI 工具接入」](sop/sop-02-identity-provider.md#ai-工具接入選用adr-062)：啟用前先檢查人員與系統帳號權杖的
+`client_id`、`azp`；停用某個 AI 先在身分提供者停用，再從清單移除。
 
 `Notifications:WebhookUrl` 與 `OTEL_EXPORTER_OTLP_ENDPOINT` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。webhook 用 `http://` 時啟動記一筆 Warning：通知含識別碼與 IP。沒設 webhook 時啟動記一筆 Warning，通知只寫日誌，Critical 以 Error、High 以 Warning 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
 

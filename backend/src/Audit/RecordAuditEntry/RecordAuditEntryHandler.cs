@@ -36,6 +36,7 @@ public class RecordAuditEntryHandler(IAuditEntryRepository repository) : IRecord
                 ActorType = envelope.Actor.Type.ToString(),
                 ActorId = envelope.Actor.Id,
                 ActorName = envelope.Actor.Name,
+                ActorAgent = envelope.Actor.Agent,
                 Action = rule.Action,
                 ResourceType = resourceType,
                 ResourceId = resourceId,

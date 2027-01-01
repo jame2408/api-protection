@@ -92,6 +92,10 @@ export const SECURITY_EVENT_REASONS: Record<string, string> = {
   invalid: '格式不合',
   revoked: '權杖已登出',
   signed_out: '使用者已被強制登出',
+  unknown_client: '用戶端未登記',
+  agent_not_allowed: 'AI 代理人不能執行這個操作',
+  agent_sandbox_only: 'AI 代理人只能變更 Sandbox 金鑰',
+  agent_signature_key_only: 'AI 代理人不能建立或輪替 Bearer 金鑰',
   audit: '查詢稽核紀錄',
   export: '下載稽核匯出檔',
   security_events: '查詢安全事件',
@@ -106,6 +110,8 @@ export const SECURITY_EVENT_REASONS: Record<string, string> = {
   user: '登入者超過每分鐘請求上限',
   heavy: '登入者超過每分鐘較重操作上限',
   anonymous: '未登入來源超過每分鐘請求上限',
+  agent: 'AI 代理人超過每分鐘請求上限',
+  agent_heavy: 'AI 代理人超過每分鐘較重操作上限',
   overflow: '該分鐘的來源組合過多，已合併為一筆且不記來源',
 }
 
