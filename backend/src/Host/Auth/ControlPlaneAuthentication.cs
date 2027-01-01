@@ -69,6 +69,8 @@ public static class ControlPlaneAuthentication
     {
         var authority = configuration["Jwt:Authority"];
         var oidc = !string.IsNullOrWhiteSpace(authority);
+        // 啟動時就讀好：在下面的委派裡讀，要到第一個請求才發生，設定可能已經不同。
+        var agents = AgentClients.From(configuration);
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
@@ -80,9 +82,7 @@ public static class ControlPlaneAuthentication
                 var admit = oidc
                     ? UseIdentityProvider(options, configuration, environment, authority!)
                     : UseSigningKey(options, configuration);
-                UseEvents(
-                    options, RequiredConfiguration.RequiresAccessTokenType(configuration), admit,
-                    AgentClients.From(configuration));
+                UseEvents(options, RequiredConfiguration.RequiresAccessTokenType(configuration), admit, agents);
             });
 
         if (oidc)

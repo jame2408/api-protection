@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.FunctionalTests.Signatures;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Infrastructure.Security;
@@ -20,8 +21,10 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
 
@@ -124,7 +127,7 @@ public sealed partial class AgentAccessTests(MessagingFixture fixture)
         status.Should().Be(HttpStatusCode.OK);
     }
 
-    // OIDC 模式重建的 identity 比對 claim 名稱不分大小寫，所以三種寫法都要試。
+    // claim 名稱只差大小寫也不能被當成標記。
     [Theory]
     [InlineData("agent")]
     [InlineData("Agent")]
@@ -613,6 +616,37 @@ public sealed partial class AgentAccessTests(MessagingFixture fixture)
             services.RemoveAll<ISecurityEventRecorder>();
             services.AddSingleton<ISecurityEventRecorder>(events);
         }));
+
+    // 設定檔會重新載入：辨識與限制都以啟動時的清單為準，不能一個用舊的、一個用新的。
+    [Fact]
+    public async Task ListsRemovedBeforeTheFirstRequest_StillLimitTheAgent()
+    {
+        await using var host = AgentHost();
+        var configuration = host.Services.GetRequiredService<IConfiguration>();
+        configuration["Jwt:AgentClients:0"] = null;
+        configuration["Jwt:HumanClients:0"] = null;
+        using var client = Client(host, Token(""" "client_id":"ai-assistant" """));
+
+        using var response = await client.GetAsync(AuditLogs);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Theory]
+    [InlineData(true, "is on (human clients: 1, agent clients: 1)")]
+    [InlineData(false, "is off (human clients: 0, agent clients: 0)")]
+    public async Task TheStartupLog_SaysWhetherAgentsAreToldApart(bool configured, string expected)
+    {
+        var log = new CapturingLoggerProvider();
+        await using var host = (configured ? AgentHost() : fixture.Factory).WithWebHostBuilder(
+            builder => builder.ConfigureTestServices(services => services.AddSingleton<ILoggerProvider>(log)));
+
+        _ = host.Services;
+
+        log.Entries.Should().ContainSingle(
+            e => e.Message.Contains("Telling AI agents apart", StringComparison.Ordinal)
+                 && e.Message.Contains(expected, StringComparison.Ordinal));
+    }
 
     private WebApplicationFactory<Program> AgentHost()
         => fixture.Factory.WithWebHostBuilder(builder =>

@@ -38,7 +38,7 @@ public sealed class AgentClients
     {
         foreach (var identity in principal.Identities)
         {
-            // 有些 identity 比對 claim 名稱不分大小寫，所以各種寫法都拿掉。
+            // 一般的 ClaimsIdentity 比對名稱不分大小寫；不依賴用的是哪一種，各種寫法都拿掉。
             while (identity.FindFirst(IsAgentMark) is { } claim)
                 identity.RemoveClaim(claim);
         }

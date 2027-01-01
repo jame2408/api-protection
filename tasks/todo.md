@@ -1,14 +1,5 @@
 # Todo — 開放項登記簿
 
-## 讓 AI 更容易串接 — 進行中（使用者 2027-01-01 核准第一批）
-
-API 行為不變。
-
-- [x] OpenAPI 列出每個錯誤碼的原因、下一步與能不能重試；漏寫時測試失敗
-- [x] OpenAPI 的請求與成功回應加上範例；範例不符合結構時測試失敗
-- [x] 一個指令啟動練習環境：測試租戶、Consumer、簽章金鑰、參考 Gateway 與假的業務 API
-- [x] 串接指南加上以上三項的用法，以及「給 AI 代理人的金鑰怎麼設定」
-
 ## AI 代理人操作管理 API，第 1 階段 — 2027-01-01 完成（ADR-062）
 
 13 個場景在 `backend/tests/FunctionalTests/Features/ControlPlane/30_AgentAccess.feature`，第 13 項是結構測試（`AgentAccessTests`）。預設關閉，啟用方式見 SOP-02「AI 工具接入」。

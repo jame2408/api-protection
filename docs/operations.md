@@ -611,7 +611,7 @@ api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
 
 | 類型 | 何時記錄 | 留意 |
 |:-----|:---------|:-----|
-| `TOKEN_REJECTED` | 登入權杖缺少、過期、驗章失敗或內容不合 | `reason` 為 `invalid_signature` 且次數高：有人在偽造。`unknown_client`：有未登記的工具在用人員權杖，查它是什麼 |
+| `TOKEN_REJECTED` | 登入權杖缺少、過期、驗章失敗或內容不合 | `reason` 為 `invalid_signature` 且次數高：有人在偽造。`unknown_client`：有未登記的工具在用人員權杖；事件不記 client，用來源位址與 User-Agent 追查 |
 | `ROLE_DENIED` | 角色不足；原因為 `agent_*` 時是 AI 代理人做了不允許的操作 | 同一人反覆出現 |
 | `CROSS_TENANT_DENIED` | 存取別的租戶被拒，包括角色本來就不足的 | 正常使用不會發生，出現就查 |
 | `CROSS_TENANT_ACCESS` | 平台角色存取租戶資料 | 核對是否有對應的工作 |
@@ -817,6 +817,7 @@ IdP 的 access token 實際可用上限約 4,900 字元，過大時管理介面�
 | `Jwt:Authority`＋`Jwt:Audience` | issuer URL（非 Development 必須 https）與本 API 的 audience，接 IdP 時兩個都必填，見「身分提供者（OIDC）」 |
 
 AI 代理人（ADR-062，選填，預設關閉）：兩個鍵都是清單，用 `__0`、`__1` 逐一列出。沒有項目時整個鍵不要寫，空字串或空陣列會拒絕啟動。
+清單同時來自設定檔與環境變數時會合併，要移除項目就從原本的來源刪掉。啟動日誌會寫功能是 `on` 或 `off` 與兩份清單的筆數。
 
 | 鍵 | 內容 |
 |:---|:-----|
