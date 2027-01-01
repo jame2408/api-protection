@@ -16,3 +16,13 @@ Feature: AI 代理人代表人操作
     Given 操作者為代表租戶 "tenant-A" 的 TenantAdmin 的 AI
     When  AI 查詢租戶 "tenant-A" 的稽核紀錄
     Then  回應為錯誤 403 AGENT_NOT_ALLOWED
+
+  Scenario Outline: AI 代表平台管理員或資安管理員 — 403 AGENT_NOT_ALLOWED
+    Given 操作者為代表 "<角色>" 的 AI
+    When  AI 查詢 Scope 清單
+    Then  回應為錯誤 403 AGENT_NOT_ALLOWED
+
+    Examples:
+      | 角色          |
+      | PlatformAdmin |
+      | SecurityAdmin |

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
@@ -134,6 +135,48 @@ public sealed class AgentAccessTests(MessagingFixture fixture)
 
         person.Should().Be(HttpStatusCode.OK);
         agent.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    public static TheoryData<string[]> RolesAnAgentCannotActFor =>
+    [
+        ["KeyValidator"],
+        ["LeakReporter"],
+        ["KeyLocker"],
+        ["System"],
+        ["TenantAdmin", "KeyValidator"],
+        ["TenantAdmin", "System"],
+        ["Consumer", "PlatformAdmin"],
+    ];
+
+    // 開放與沒開放的端點都一樣擋：含系統帳號自己的端點。
+    [Theory]
+    [MemberData(nameof(RolesAnAgentCannotActFor))]
+    public async Task AnAgentActingForAnotherRole_IsRefusedEverywhere(string[] roles)
+    {
+        await using var host = AgentHost();
+        var token = TestTokenFactory.CreateTokenWith(
+            roles, new Dictionary<string, object> { ["client_id"] = TestTokenFactory.AgentClient });
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        foreach (var (method, url) in new[]
+                 {
+                     (HttpMethod.Get, Read),
+                     (HttpMethod.Post, "/api/internal/v1/validate-key"),
+                     (HttpMethod.Post, "/internal/security/leaked-keys"),
+                     (HttpMethod.Post, $"/internal/keys/{Guid.NewGuid()}/lock"),
+                     (HttpMethod.Post, $"/api/v1/tenants/tenant-1/keys/{Guid.NewGuid()}/suspend"),
+                 })
+        {
+            using var request = new HttpRequestMessage(method, url)
+            {
+                Content = method == HttpMethod.Post ? JsonContent.Create(new { }) : null,
+            };
+            using var response = await client.SendAsync(request);
+
+            (await response.Content.ReadAsStringAsync()).Should().Contain("AGENT_NOT_ALLOWED", url);
+            response.StatusCode.Should().Be(HttpStatusCode.Forbidden, url);
+        }
     }
 
     private WebApplicationFactory<Program> AgentHost()

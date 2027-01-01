@@ -17,6 +17,13 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
     public void GivenAgentForTenantAdmin(string tenantId)
         => _ctx.AuthenticateAs(TestTokenFactory.CreateAgentToken(tenantId: tenantId));
 
+    [Given(@"操作者為代表 ""([^""]*)"" 的 AI")]
+    public void GivenAgentForPlatformRole(string role)
+        => _ctx.AuthenticateAs(TestTokenFactory.CreateAgentToken(role, sub: "platform-1", tenantId: null));
+
+    [When(@"AI 查詢 Scope 清單")]
+    public Task WhenAgentListsScopes() => GetAsync("/api/v1/scopes");
+
     [When(@"AI 查詢租戶 ""([^""]*)"" 的金鑰列表")]
     public Task WhenAgentListsKeys(string tenantId) => GetAsync($"/api/v1/tenants/{tenantId}/keys");
 

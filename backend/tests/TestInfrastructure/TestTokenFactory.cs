@@ -87,7 +87,7 @@ public static class TestTokenFactory
 
     /// <summary>A token with claims beyond the usual ones, such as the client it was issued to.</summary>
     public static string CreateTokenWith(
-        string role, IReadOnlyDictionary<string, object> extraClaims, string sub = "user-1",
+        object role, IReadOnlyDictionary<string, object> extraClaims, string sub = "user-1",
         string? tenantId = "tenant-1", string? consumerId = null) =>
         CreateToken(sub, role, tenantId, consumerId, name: null, extraClaims: extraClaims);
 
