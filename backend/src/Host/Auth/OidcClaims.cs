@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ApiKeyManagement.SharedKernel.Domain;
+using Microsoft.IdentityModel.Tokens;
 
 namespace ApiKeyManagement.Api.Auth;
 
@@ -57,7 +58,8 @@ public static class OidcClaims
         if (consumerId is not null)
             claims.Add(new Claim("consumerId", consumerId));
 
-        return new ClaimsPrincipal(new ClaimsIdentity(
+        // ClaimsIdentity 查名稱不分大小寫：權杖裡的 "Role"、"TenantID" 會被當成上面這幾個。
+        return new ClaimsPrincipal(new CaseSensitiveClaimsIdentity(
             claims, principal.Identity!.AuthenticationType, nameType: "sub", roleType: "role"));
     }
 
