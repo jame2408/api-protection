@@ -110,7 +110,7 @@ export interface DetectionRule {
 
 export interface AuditEntry {
   eventId: string
-  actor: { type: string, id: string, name: string }
+  actor: { type: string, id: string, name: string, agent?: string }
   action: string
   resourceType: string
   resourceId: string
