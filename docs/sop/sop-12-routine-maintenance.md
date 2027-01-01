@@ -153,7 +153,7 @@ ORDER BY k."ExpiresAt";
 ### 掃描失敗
 
 1. 打開失敗的執行紀錄，記下套件或 image 名稱與弱點編號。
-2. 開工單給開發團隊：先找有沒有對應的 Dependabot PR；沒有就自行升版套件，或更新 base image（tag 與 digest 要一起改，見 [Image](../operations.md#image)）。期限：`CRITICAL` 由資安決定，最長 7 天；`HIGH` 最長 30 天。
+2. 開工單給開發團隊：先找有沒有對應的 Dependabot PR；沒有就自行升版套件，或更新 base image（tag 與 digest 要一起改，見 [Image](../operations.md#image)）。期限：`CRITICAL` 由資安決定，最長 7 天；`HIGH` 最長 30 天。**已知有人在利用的弱點，不論等級都當天處理**；來不及升版時，先以網路規則等方式擋住。
 3. 修好合併後，在 Actions 手動執行 `Security scan`（`gh workflow run security-scan.yml`）。成功：`success`。然後依 [SOP-10](sop-10-upgrade-and-rollback.md) 部署。
 
 ### 排程停了
