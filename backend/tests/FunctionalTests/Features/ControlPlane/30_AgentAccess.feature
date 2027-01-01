@@ -26,3 +26,10 @@ Feature: AI 代理人代表人操作
       | 角色          |
       | PlatformAdmin |
       | SecurityAdmin |
+
+  # --- 沒有登記的 client ---
+
+  Scenario: 啟用後，人員權杖來自未登記的 client — 401
+    Given 操作者為以未登記的 client "unknown-tool" 取得權杖的 TenantAdmin
+    When  操作者查詢租戶 "tenant-A" 的金鑰列表
+    Then  呼叫被拒絕，回應為 401 UNAUTHORIZED

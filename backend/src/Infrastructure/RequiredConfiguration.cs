@@ -251,6 +251,10 @@ public static class RequiredConfiguration
     public static IReadOnlyList<string> AgentClients(IConfiguration configuration)
         => Entries(configuration, AgentClientsKey);
 
+    /// <summary>OAuth clients people use; only looked at while agents are told apart.</summary>
+    public static IReadOnlyList<string> HumanClients(IConfiguration configuration)
+        => Entries(configuration, HumanClientsKey);
+
     private static List<string> Entries(IConfiguration configuration, string key)
         => configuration.GetSection(key).GetChildren().Select(entry => entry.Value ?? string.Empty).ToList();
 
@@ -274,7 +278,7 @@ public static class RequiredConfiguration
         if (agents.Count == 0)
             yield break;
 
-        var humans = Entries(configuration, HumanClientsKey);
+        var humans = HumanClients(configuration);
         if (humans.Count == 0)
             yield return $"\"{HumanClientsKey}\" (required with \"{AgentClientsKey}\")";
         else if (agents.Intersect(humans, StringComparer.Ordinal).Any())

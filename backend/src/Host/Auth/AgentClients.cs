@@ -16,14 +16,19 @@ namespace ApiKeyManagement.Api.Auth;
 public sealed class AgentClients
 {
     private readonly HashSet<string> _agents;
+    private readonly HashSet<string> _humans;
 
-    private AgentClients(IEnumerable<string> agents) => _agents = new HashSet<string>(agents, StringComparer.Ordinal);
+    private AgentClients(IEnumerable<string> agents, IEnumerable<string> humans)
+    {
+        _agents = new HashSet<string>(agents, StringComparer.Ordinal);
+        _humans = new HashSet<string>(humans, StringComparer.Ordinal);
+    }
 
     /// <returns>Null when no agent client is configured.</returns>
     public static AgentClients? From(IConfiguration configuration)
     {
         var agents = RequiredConfiguration.AgentClients(configuration);
-        return agents.Count == 0 ? null : new AgentClients(agents);
+        return agents.Count == 0 ? null : new AgentClients(agents, RequiredConfiguration.HumanClients(configuration));
     }
 
     /// <summary>Only this host says who is an agent: whatever a token claims about it is dropped.</summary>
@@ -40,7 +45,10 @@ public sealed class AgentClients
     private static bool IsAgentMark(Claim claim)
         => string.Equals(claim.Type, Actor.AgentClaim, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Marks the principal of an agent's token; refuses a token whose client cannot be told.</summary>
+    /// <summary>
+    /// Marks the principal of an agent's token. Refuses a token whose client cannot be told, and a person's
+    /// token from a client in neither list: counted as a person's, a new AI tool would get full permissions.
+    /// </summary>
     public void Identify(TokenValidatedContext context)
     {
         if (!TryReadClient((JsonWebToken)context.SecurityToken, out var client))
@@ -51,6 +59,9 @@ public sealed class AgentClients
 
         if (client is not null && _agents.Contains(client))
             context.Principal!.Identities.First().AddClaim(new Claim(Actor.AgentClaim, client));
+        else if (ControlPlaneAuthentication.IsAPersonsToken(context.Principal!)
+                 && (client is null || !_humans.Contains(client)))
+            context.Fail("The token was issued to a client this system does not know.");
     }
 
     // 讀原始 payload：轉成 claim 之後分不出「不是字串」與重複的欄位。

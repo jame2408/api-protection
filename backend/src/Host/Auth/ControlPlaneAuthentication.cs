@@ -37,12 +37,16 @@ public static class ControlPlaneAuthentication
             ? DateTimeOffset.UnixEpoch.AddSeconds(seconds)
             : null;
 
+    /// <summary>A token with any role that is not a machine's.</summary>
+    public static bool IsAPersonsToken(ClaimsPrincipal principal)
+        => !principal.FindAll("role").All(role => MachineRoles.All.Contains(role.Value));
+
     // 強制登出以簽發時間判定，紀錄只保存一段時間：人員權杖不能沒有 iat，也不能比紀錄活得久。
     // 不查資料庫；機器帳號不能被強制登出，不受限。
     private static bool IsAPersonsTokenOfUnknownOrTooGreatAge(TokenValidatedContext context)
     {
         var principal = context.Principal!;
-        if (principal.FindAll("role").All(role => MachineRoles.All.Contains(role.Value)))
+        if (!IsAPersonsToken(principal))
             return false;
 
         var now = context.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();

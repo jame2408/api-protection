@@ -21,6 +21,14 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
     public void GivenAgentForPlatformRole(string role)
         => _ctx.AuthenticateAs(TestTokenFactory.CreateAgentToken(role, sub: "platform-1", tenantId: null));
 
+    [Given(@"操作者為以未登記的 client ""([^""]*)"" 取得權杖的 TenantAdmin")]
+    public void GivenTenantAdminOnAnUnknownClient(string client)
+        => _ctx.AuthenticateAs(TestTokenFactory.CreateTokenWith(
+            "TenantAdmin", new Dictionary<string, object> { ["client_id"] = client }));
+
+    [When(@"操作者查詢租戶 ""([^""]*)"" 的金鑰列表")]
+    public Task WhenOperatorListsKeys(string tenantId) => GetAsync($"/api/v1/tenants/{tenantId}/keys");
+
     [When(@"AI 查詢 Scope 清單")]
     public Task WhenAgentListsScopes() => GetAsync("/api/v1/scopes");
 

@@ -179,6 +179,63 @@ public sealed class AgentAccessTests(MessagingFixture fixture)
         }
     }
 
+    // 它不是登記的 AI，也不是登記的人用 client。
+    [Theory]
+    [InlineData("AI-Assistant")]
+    [InlineData("AI-ASSISTANT")]
+    [InlineData("Admin-Console")]
+    [InlineData("")]
+    public async Task AClientWrittenInAnotherCase_IsNotRegistered(string client)
+    {
+        await using var host = AgentHost();
+        var token = TestTokenFactory.CreateTokenWith(
+            "TenantAdmin", new Dictionary<string, object> { ["client_id"] = client });
+
+        var status = await StatusAsync(host, token);
+
+        status.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [InlineData("TenantAdmin")]
+    [InlineData("Consumer")]
+    [InlineData("PlatformAdmin")]
+    [InlineData("SecurityAdmin")]
+    public async Task APersonsTokenWithoutAClient_IsRefused_OnlyWhileAgentsAreToldApart(string role)
+    {
+        await using var host = AgentHost();
+        var token = TestTokenFactory.CreateTokenWith(role, new Dictionary<string, object>());
+
+        var enabled = await StatusAsync(host, token);
+        var disabled = await StatusAsync(fixture.Factory, token);
+
+        enabled.Should().Be(HttpStatusCode.Unauthorized);
+        disabled.Should().Be(HttpStatusCode.OK);
+    }
+
+    // 系統帳號不受 Jwt:HumanClients 限制；兼帶人員角色的不算系統帳號。
+    [Theory]
+    [InlineData(null, "KeyValidator", HttpStatusCode.OK)]
+    [InlineData("gateway-client", "KeyValidator", HttpStatusCode.OK)]
+    [InlineData("gateway-client", "TenantAdmin", HttpStatusCode.Unauthorized)]
+    public async Task AMachineToken_NeedsNoRegisteredClient(string? client, string role, HttpStatusCode expected)
+    {
+        await using var host = AgentHost();
+        var claims = client is null
+            ? new Dictionary<string, object>()
+            : new Dictionary<string, object> { ["client_id"] = client };
+        var token = TestTokenFactory.CreateTokenWith(
+            role == "TenantAdmin" ? new[] { role, "KeyValidator" } : role, claims);
+        using var http = host.CreateClient();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var response = await http.PostAsJsonAsync(
+            "/api/internal/v1/validate-key",
+            new { apiKey = "not-a-key", sourceIp = "203.0.113.1", requestedScope = "orders:read", environment = "Production" });
+
+        response.StatusCode.Should().Be(expected);
+    }
+
     private WebApplicationFactory<Program> AgentHost()
         => fixture.Factory.WithWebHostBuilder(builder =>
         {
