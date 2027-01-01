@@ -62,6 +62,7 @@ flowchart TB
 | 在本機跑起來 | [本機開發](#本機開發) |
 | 部署到正式環境 | [SOP-01 首次部署](docs/sop/sop-01-first-deployment.md)、[全部 SOP](docs/sop/README.md) |
 | 用程式（或交給 AI）串接，看流程圖 | [串接指南](docs/api/README.md) |
+| 在本機試串接 | [練習環境](samples/sandbox/README.md) |
 | 讓 Gateway 串接 | [SOP-04](docs/sop/sop-04-gateway-integration.md)、[參考 Gateway](samples/request-signing/README.md) |
 | 申請並使用金鑰 | [SOP-13](docs/sop/sop-13-api-consumer-onboarding.md) |
 | 查 API 契約（使用 API 的團隊、Gateway） | [OpenAPI](docs/api/integration.openapi.json)、[API 規格](docs/design/api-spec.md)（規則） |

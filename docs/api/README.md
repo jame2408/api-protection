@@ -245,12 +245,42 @@ sequenceDiagram
 
 ## 出錯時
 
-| 呼叫對象 | 怎麼判斷 |
+先看 `errorCode`，再到 OpenAPI 檔案根層的 `x-error-codes` 查原因、下一步與能不能重試：
+
+| `retry` | 怎麼做 |
 |:--|:--|
-| 管理 API | 看 HTTP 狀態，再看本文的 `errorCode`。429 與 503 依 `Retry-After` 等待後重試 |
-| `validate-key` | 看 `valid`。400、401、403 是 Gateway 自己的請求或權杖有問題，不是使用方的金鑰有問題 |
-| 業務 API | 回應格式由 Gateway 決定。常見錯誤碼與處理見 [SOP-13 步驟 7](../sop/sop-13-api-consumer-onboarding.md) |
+| `never` | 不要重試，照 `nextStep` 處理 |
+| `after-delay` | 等 `Retry-After` 秒後用原請求重送 |
+| `reload-first` | 重新讀取目前狀態，確認仍要做再送 |
+| `fix-input` | 修正輸入後再送 |
+| `re-sign` | 換新的 `nonce` 與 `created`，重新簽章後再送 |
+| `new-token` | 取得新的權杖後再送 |
+
+| 呼叫對象 | 錯誤碼在哪裡 |
+|:--|:--|
+| 管理 API | HTTP 狀態不是 2xx，本文有 `errorCode` |
+| `validate-key` | HTTP 200 而 `valid` 是 `false`，本文有 `errorCode`。400、401、403 是 Gateway 自己的請求或權杖有問題，不是使用方的金鑰有問題 |
+| 業務 API | 格式由 Gateway 決定。常見錯誤碼見 [SOP-13 步驟 7](../sop/sop-13-api-consumer-onboarding.md) |
+
+## 在本機試
+
+[練習環境](../../samples/sandbox/README.md)用一個指令起好本系統、參考 Gateway 與假的業務 API，並附上可用的金鑰。寫好的程式直接打它，就知道對不對：
+
+```bash
+bash samples/sandbox/sandbox.sh up
+```
 
 ## 交給 AI 工具時
 
-把這一頁、`integration.openapi.json` 與[簽章範例](../../samples/request-signing/README.md)一起提供，並說明你是「呼叫業務 API 的團隊」還是「Gateway 團隊」。不要提供真實的金鑰、私鑰或權杖。
+把這一頁、`integration.openapi.json` 與[簽章範例](../../samples/request-signing/README.md)一起提供，並說明你是「呼叫業務 API 的團隊」還是「Gateway 團隊」。請它用練習環境驗證寫好的程式。除了練習環境產生的開發用機密，不要提供任何金鑰、私鑰或權杖。
+
+## 給 AI 代理人的金鑰怎麼設定
+
+AI 代理人自己呼叫業務 API 時，它可能讀到惡意內容而送出你沒要求的請求。金鑰要設成即使被濫用，影響也有限：
+
+- **一個代理人一把金鑰**，掛在自己的 Consumer 底下。出事時只撤銷這一把，紀錄也分得清楚。
+- **用簽章金鑰**，私鑰由執行環境保管與簽章，不放進提示或對話。
+- **scope 只給需要的**，優先只給讀取。不可復原的操作（付款、刪除）由業務 API 另外要求人確認。
+- **到期時間設短**，例如 30 天，到期前換新。
+- **設定 IP 白名單與較低的限流**。限流由 Gateway 執行。
+- **先用 `Sandbox`**，確認行為後再給 `Production`。

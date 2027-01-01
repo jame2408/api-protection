@@ -46,5 +46,5 @@ bash samples/sandbox/sandbox.sh down    # 停掉並刪除資料與機密
 - Gateway 是參考實作，不做限流與快取。業務 API 是只回報收到內容的替身。
 - 埠是 38080、38090、38091、35432、35672、35673、36379。被占用時用 `SANDBOX_API_PORT`、`SANDBOX_GATEWAY_PORT`、`SANDBOX_UPSTREAM_PORT`、`SANDBOX_POSTGRES_PORT`、`SANDBOX_RABBITMQ_PORT`、`SANDBOX_RABBITMQ_UI_PORT`、`SANDBOX_REDIS_PORT` 換。
 - 一個工作目錄一套環境。電腦重開後先 `down` 再 `up`。
-- `down` 保留 docker 映像檔，下次啟動較快。
+- 第一次啟動要建映像檔，約 8 分鐘；之後約 15 秒。`down` 會保留映像檔。
 - 啟動失敗會清掉這次建立的東西；紀錄會印在畫面上。
