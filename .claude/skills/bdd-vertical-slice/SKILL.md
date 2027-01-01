@@ -102,7 +102,7 @@ Domain → Repository 介面 → Handler → Repository 實作 → Endpoint → 
 - 完整檢查：`scripts/ci-checks.sh full`。動到驗證熱路徑或背景工作，依 `docs/performance.md` 重跑 `perf/run.sh`。
 - API 有變就更新 `docs/design/api-spec.md`。設計理由寫 ADR。
 - PR 說明寫三件事：失敗訊息、通過的總結行、重構判斷。
-- 檢查全綠後由使用者決定合併。全部切片完成後，刪除 `tasks/todo.md` 的計畫。
+- 切片開發一律開 PR，檢查全綠後由使用者決定合併。文件與不改變行為的小修正直接推 `main`（`docs/orchestration.md` §7）。全部切片完成後，刪除 `tasks/todo.md` 的計畫。
 
 ## 7. 停下回報
 

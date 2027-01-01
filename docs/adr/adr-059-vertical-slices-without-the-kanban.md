@@ -14,6 +14,7 @@ Accepted (2027-01-01)
   - ADR-030 的凍結與晉升規則。
   - ADR-021 §3 對 `tasks/bdd-progress.md` 的規劃。
   - ADR-012 決策 (e) 的「直接於 main 上 commit」。
+- 後續：Decision §6 由 ADR-061 取代，小改動可直接推 `main`。
 - 同步項目：見 Decision §7。
 
 ---

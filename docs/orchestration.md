@@ -109,18 +109,19 @@
 
 ## 7. 分支與部署紀律
 
-> 治理：本節受 `docs/adr/adr-012-charter-amendments-external-adoption.md` 決策 (e) 管轄，其中「直接於 main 上 commit」由 `docs/adr/adr-059-vertical-slices-without-the-kanban.md` Decision §6 取代；修改文字須先開新 ADR。
+> 治理：本節受 `docs/adr/adr-012-charter-amendments-external-adoption.md` 決策 (e) 管轄，其中「直接於 main 上 commit」由 `docs/adr/adr-061-small-changes-go-straight-to-main.md` 取代；修改文字須先開新 ADR。
 
-變更一律經 PR 合併：
+依風險決定要不要開 PR，分不清楚時開 PR：
 
-1. 從 `main` 開短分支。
-2. 開 PR。
-3. 等檢查全綠。
-4. 由使用者決定是否合併。
-5. 合併後等 `main` 的檢查跑完，全綠才回報完成；失敗立即處理。
+| 做法 | 適用 |
+|---|---|
+| 直接推 `main` | 文件、錯字、註解、不改變行為的小修正 |
+| 從 `main` 開短分支並開 PR，檢查全綠後由使用者決定合併 | 改 API、金鑰驗證、權限、資料庫、套件升級、CI 或部署設定，以及 AI 實作的較大變更 |
+
+兩種都要等 `main` 的檢查跑完，全綠才回報完成；失敗立即修正或還原。
 
 防線分工：
 
 - 本機 pre-push full gate（`scripts/ci-checks.sh full`）與 CI 執行同一支腳本；只改文件時兩邊都只跑靜態檢查（`docs/adr/adr-054-documents-skip-build-and-tests.md`）。
 - CI 在 PR 與 push 到 `main` 時執行；CI 紅視同 build 壞掉，最高優先修復。
-- `main` 的 ruleset 只禁止強制推送與刪除分支，沒有 required status check；「檢查全綠才合併」靠紀律遵守。
+- `main` 的 ruleset 只禁止強制推送與刪除分支，沒有 required status check；以上規則靠紀律遵守。

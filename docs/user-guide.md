@@ -21,7 +21,7 @@ Session 紀律（token 經濟，憲章 §5）：一個 session 做一個 phase �
 | 核准計畫與場景清單（寫在 `tasks/todo.md`，你點頭才動工） | CLAUDE.md Autonomy Scope、ADR-059 |
 | 核准新增、修訂或刪除的場景文字 | ADR-059 |
 | 業務邏輯與 domain 裁決（模型必停必問） | CLAUDE.md Autonomy Scope |
-| 決定是否合併 PR | `docs/orchestration.md` §7 |
+| 決定是否合併 PR（只有較大或高風險的變更才開，小改動直接推 `main`） | `docs/orchestration.md` §7 |
 | ADR 接受與 review（7 項判斷型 checklist） | `docs/adr/_template.md` 內建註解區 |
 | 制度修訂裁決（事故驅動才立法；重提被拒案需新事證） | lessons：governance-freeze、ADR 反查 |
 | 授權逃生口 `ALLOW_FEATURE_MAINTENANCE=1`（限機械性整理） | CLAUDE.md、ADR-059 |

@@ -6,7 +6,7 @@
 
 ## 分支
 
-從 `main` 開短分支，經 PR 合併（`docs/orchestration.md` §7）。
+小改動直接推 `main`，較大或高風險的變更開 PR（`docs/orchestration.md` §7）。
 
 ## 已完成（含 commit hash）
 
@@ -34,7 +34,8 @@
 
 **驗收證據**：full gate 綠（後端測試 1,465 passed，略過的 1 條是效能 smoke），`main` 在 `69be09b` 三個工作流程全綠；實機以 compose 走完「建立租戶 → consumer → 金鑰 → 驗證 → 撤銷 → 拒絕 → 稽核」；整套以 compose `app` profile 起動後，`npm run test:e2e:live`（金鑰與團隊流程）及 `test:e2e:oidc`（真 Keycloak）以真瀏覽器通過；`deploy/k8s/verify-local.sh` 在真叢集全部通過；效能數字見 `docs/verification-matrix.md` 第 19f 項。
 
-- **2027-01-01**（PR #24～#26、#28、#29，ADR-057～059）：修正前端套件弱點；刪除開發前文件；`validate-key` 必填 `environment` 並強制檢查；看板與六個技能退役，改以計畫、垂直切片與 PR 開發。下一步是 OpenAPI 與串接指南，見 `tasks/todo.md`。
+- **2027-01-01**（PR #24～#26、#28、#29，ADR-057～059）：修正前端套件弱點；刪除開發前文件；`validate-key` 必填 `environment` 並強制檢查；看板與六個技能退役，改以計畫、垂直切片與 PR 開發。
+- **2027-01-01**（PR #31 `1898069`，ADR-060、061）：`docs/api/` 放兩份由程式產生並由測試驗證的 OpenAPI，加上串接指南與五張循序圖；分支規則改為小改動直接推 `main`。
 
 ## 待驗證
 
