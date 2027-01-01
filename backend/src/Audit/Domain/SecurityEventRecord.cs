@@ -18,6 +18,10 @@ public sealed class SecurityEventRecord
     public string Method { get; init; } = string.Empty;
     public string Route { get; init; } = string.Empty;
     public string UserAgent { get; init; } = string.Empty;
+
+    /// <summary>Null on rows written before the column, empty when no AI agent was involved.</summary>
+    public string? Agent { get; init; }
+
     public long Count { get; init; }
     public DateTimeOffset FirstSeenAt { get; init; }
     public DateTimeOffset LastSeenAt { get; init; }

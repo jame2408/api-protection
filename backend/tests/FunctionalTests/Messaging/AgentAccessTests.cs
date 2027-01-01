@@ -100,6 +100,7 @@ public sealed partial class AgentAccessTests(MessagingFixture fixture)
             {
                 Reason = "agent_not_allowed",
                 Subject = "agent-refused",
+                Agent = TestTokenFactory.AgentClient,
                 TargetTenantId = "tenant-1",
                 Route = "/api/v1/tenants/{tenantId}/audit-logs",
             });
@@ -504,6 +505,50 @@ public sealed partial class AgentAccessTests(MessagingFixture fixture)
         await db.SecurityEventAlerts.Where(a => a.Target == subject).ExecuteDeleteAsync();
         await db.SecurityEvents.Where(e => e.Subject == subject).ExecuteDeleteAsync();
         alerts.Should().ContainSingle().Which.Type.Should().Be("CROSS_TENANT_ATTEMPT");
+    }
+
+    // 同一個人、同一分鐘、兩個 AI：要分得出是哪一個，不能併成一列。
+    [Fact]
+    public async Task SecurityEvents_NameTheAgent_AndDoNotMergeTwoAgents()
+    {
+        var subject = $"agent-{Guid.NewGuid():N}";
+        await using var host = AgentHost().WithWebHostBuilder(
+            builder => builder.UseSetting("Jwt:AgentClients:1", "another-assistant"));
+        foreach (var client in new[] { TestTokenFactory.AgentClient, "another-assistant" })
+        {
+            await StatusAsync(host, TestTokenFactory.CreateTokenWith(
+                "TenantAdmin", new Dictionary<string, object> { ["client_id"] = client }, subject), AuditLogs);
+        }
+
+        await using var scope = host.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<SecurityEventWriter>().FlushAsync();
+        using var security = Client(host, TestTokenFactory.CreateTokenWith(
+            "SecurityAdmin", new Dictionary<string, object> { ["client_id"] = TestTokenFactory.HumanClient },
+            "security-admin-1", tenantId: null));
+        var body = await security.GetFromJsonAsync<JsonElement>($"/api/v1/admin/security-events?subject={subject}");
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().SecurityEvents
+            .Where(e => e.Subject == subject).ExecuteDeleteAsync();
+
+        body.GetProperty("data").EnumerateArray().Select(e => e.GetProperty("agent").GetString())
+            .Should().BeEquivalentTo(TestTokenFactory.AgentClient, "another-assistant");
+    }
+
+    // 簽章是對的，只是 client 沒登記：原因分開記，不算偽造；回應不透露送來的 client。
+    [Fact]
+    public async Task AnUnknownClient_HasItsOwnReason_AndIsNotEchoed()
+    {
+        var events = new RecordedEvents();
+        await using var host = RecordingHost(events);
+        using var client = Client(host, TestTokenFactory.CreateTokenWith(
+            "TenantAdmin", new Dictionary<string, object> { ["client_id"] = "some-new-tool" }));
+
+        using var response = await client.GetAsync(Read);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        var answer = await response.Content.ReadAsStringAsync() + response.Headers + response.Content.Headers;
+        answer.Should().NotContain("some-new-tool");
+        events.All.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new { Type = SecurityEventTypes.TokenRejected, Reason = "unknown_client", Agent = (string?)null });
     }
 
     private WebApplicationFactory<Program> RecordingHost(RecordedEvents events)

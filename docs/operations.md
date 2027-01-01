@@ -606,7 +606,7 @@ api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
 
 | 類型 | 何時記錄 | 留意 |
 |:-----|:---------|:-----|
-| `TOKEN_REJECTED` | 登入權杖缺少、過期、驗章失敗或內容不合 | `reason` 為 `invalid_signature` 且次數高：有人在偽造 |
+| `TOKEN_REJECTED` | 登入權杖缺少、過期、驗章失敗或內容不合 | `reason` 為 `invalid_signature` 且次數高：有人在偽造。`unknown_client`：有未登記的工具在用人員權杖，查它是什麼 |
 | `ROLE_DENIED` | 角色不足；原因為 `agent_*` 時是 AI 代理人做了不允許的操作 | 同一人反覆出現 |
 | `CROSS_TENANT_DENIED` | 存取別的租戶被拒，包括角色本來就不足的 | 正常使用不會發生，出現就查 |
 | `CROSS_TENANT_ACCESS` | 平台角色存取租戶資料 | 核對是否有對應的工作 |

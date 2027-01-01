@@ -6,6 +6,7 @@ using ApiKeyManagement.Infrastructure;
 using ApiKeyManagement.SharedKernel.Domain;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 namespace ApiKeyManagement.Api.Auth;
 
@@ -62,7 +63,7 @@ public sealed class AgentClients
             context.Principal!.Identities.First().AddClaim(new Claim(Actor.AgentClaim, client));
         else if (ControlPlaneAuthentication.IsAPersonsToken(context.Principal!)
                  && (client is null || !_humans.Contains(client)))
-            context.Fail("The token was issued to a client this system does not know.");
+            context.Fail(new UnknownClientException());
     }
 
     // 讀原始 payload：轉成 claim 之後分不出「不是字串」與重複的欄位。
@@ -112,5 +113,24 @@ public sealed class AgentClients
 
         client = clientId ?? authorizedParty;
         return clientId is null || authorizedParty is null || clientId == authorizedParty;
+    }
+}
+
+/// <summary>A properly signed token of a client in neither list: recorded apart from forged ones.</summary>
+public sealed class UnknownClientException : SecurityTokenException
+{
+    public UnknownClientException()
+        : base("The token was issued to a client this system does not know.")
+    {
+    }
+
+    public UnknownClientException(string message)
+        : base(message)
+    {
+    }
+
+    public UnknownClientException(string message, Exception innerException)
+        : base(message, innerException)
+    {
     }
 }

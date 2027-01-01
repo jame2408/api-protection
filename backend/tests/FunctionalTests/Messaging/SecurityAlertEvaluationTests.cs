@@ -92,6 +92,7 @@ public sealed class SecurityAlertEvaluationTests(MessagingFixture fixture) : IAs
     [InlineData("CROSS_TENANT_DENIED", "consumer")]
     [InlineData("CROSS_TENANT_ACCESS", "tenant")]
     [InlineData("SIGNATURE_REJECTED", "KEY_REVOKED")]
+    [InlineData("TOKEN_REJECTED", "unknown_client")]
     public async Task OtherEvents_DoNotCount(string eventType, string reason)
     {
         await RecordAsync(eventType, reason, 1000);

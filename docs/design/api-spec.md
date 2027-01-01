@@ -639,7 +639,7 @@ AI 代理人的請求只扣後兩項，不扣本人的（ADR-062 §5）。
 
 | type | reason | 記錄時機 |
 |:-----|:-------|:---------|
-| `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2）、`revoked`（§3.8.3）、`signed_out`（§3.8.4） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject`；`revoked`、`signed_out` 的權杖驗證過，帶 `subject` |
+| `TOKEN_REJECTED` | `missing`、`expired`、`invalid_signature`、`invalid_claims`、`invalid`、`login_*`（§3.8.2）、`revoked`（§3.8.3）、`signed_out`（§3.8.4）、`unknown_client`（§2.1） | 401。無效 token 內的 `sub` 未經驗證，不記為 `subject`；`revoked`、`signed_out` 的權杖驗證過，帶 `subject`。`unknown_client` 的簽章是對的，不計入 `TOKEN_FORGERY` |
 | `ROLE_DENIED` | —；AI 代理人被拒時是 `agent_not_allowed`、`agent_sandbox_only`、`agent_signature_key_only` | 角色不足的 403，以及對 AI 代理人的拒絕（ADR-062）。使用者帶 `tenantId` 而路由指向別的租戶時改記 `CROSS_TENANT_DENIED`（`tenant`），同一請求只記一筆 |
 | `CROSS_TENANT_DENIED` | `tenant`、`consumer` | 跨租戶或跨 consumer 的 403 |
 | `CROSS_TENANT_ACCESS` | — | PlatformAdmin、SecurityAdmin 存取 `/tenants/{tenantId}/…` |
@@ -648,9 +648,10 @@ AI 代理人的請求只扣後兩項，不扣本人的（ADR-062 §5）。
 | `CONSOLE_LOGIN_SUCCEEDED` | — | §3.8.2 |
 | `CONSOLE_LOGOUT` | — | §3.8.3 |
 | `AUDIT_ACCESSED` | `audit`、`export`、`security_events` | 成功讀取審計日誌（§3.5.1）、取得匯出檔（§3.5.3，只查進度不記）、讀取安全事件。帶 `subject`；讀的是別的租戶時帶 `targetTenantId`。不計入任何告警 |
-| `RATE_LIMITED` | `user`、`heavy`、`anonymous` | 429（§2.8）。帶 `sourceIp`（`anonymous` 的 IPv6 為所屬 /64 的起始位址）、已驗證的 `subject`、`route`（對不到端點時為空） |
+| `RATE_LIMITED` | `user`、`heavy`、`anonymous`、`agent`、`agent_heavy` | 429（§2.8）。帶 `sourceIp`（`anonymous` 的 IPv6 為所屬 /64 的起始位址）、已驗證的 `subject`、`route`（對不到端點時為空） |
 
-- 同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。
+- 來自 AI 代理人的事件另帶 `agent`（AI 的 client），只取自驗證過的權杖；本人操作與舊紀錄為 null。
+- 同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route`、`agent` 相同者合併為一列累加 `count`。
 - 每個副本每分鐘每種 `type` 最多 500 個不同組合（已識別金鑰或已驗證使用者的事件另計 500），其餘併入 `reason`＝`overflow`、來源欄位為空的一列。
 - `route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。
 - 寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。

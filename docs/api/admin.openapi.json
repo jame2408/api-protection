@@ -2051,7 +2051,8 @@
            "keyId": null,
            "method": "POST",
            "route": "/api/internal/v1/validate-key",
-           "userAgent": null
+           "userAgent": null,
+           "agent": "ai-assistant"
           }
          ],
          "pagination": {
@@ -4452,7 +4453,8 @@
      "keyId",
      "method",
      "route",
-     "userAgent"
+     "userAgent",
+     "agent"
     ],
     "type": "object",
     "properties": {
@@ -4549,6 +4551,13 @@
        "null",
        "string"
       ]
+     },
+     "agent": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "代替 subject 操作的 AI 代理人的 OAuth client；本人操作時為 null"
      }
     }
    },

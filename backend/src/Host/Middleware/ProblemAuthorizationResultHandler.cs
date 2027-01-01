@@ -1,3 +1,4 @@
+using ApiKeyManagement.Api.Auth;
 using ApiKeyManagement.Audit.CreateConsoleSession;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedWeb;
@@ -66,6 +67,8 @@ public class ProblemAuthorizationResultHandler(ISecurityEventRecorder events)
 
         return exception switch
         {
+            // 簽章是對的，不算偽造：不列入「偽造登入權杖」告警的原因。
+            UnknownClientException => "unknown_client",
             SecurityTokenExpiredException => "expired",
             SecurityTokenInvalidSignatureException => "invalid_signature",
             SecurityTokenInvalidIssuerException or SecurityTokenInvalidAudienceException

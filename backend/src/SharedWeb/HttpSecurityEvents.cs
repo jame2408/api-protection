@@ -1,4 +1,5 @@
 using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.SharedKernel.Domain;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
@@ -41,6 +42,7 @@ public static class HttpSecurityEvents
             Method = http.Request.Method,
             Route = (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText,
             UserAgent = userAgent.Count > 0 ? userAgent[^1] : null,
+            Agent = user.FindFirst(Actor.AgentClaim)?.Value,
         };
     }
 }

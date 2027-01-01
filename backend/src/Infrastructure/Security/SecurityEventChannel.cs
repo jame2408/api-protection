@@ -45,6 +45,7 @@ public sealed class SecurityEventChannel : ISecurityEventRecorder
             Method = Clean(securityEvent.Method, 10),
             Route = Clean(securityEvent.Route, 200),
             UserAgent = Clean(securityEvent.UserAgent, 256),
+            Agent = Clean(securityEvent.Agent, 200),
         };
 
         if (!_channel.Writer.TryWrite(new QueuedSecurityEvent(cut, _clock.GetUtcNow())))

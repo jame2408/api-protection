@@ -216,6 +216,7 @@ export interface SecurityEvent {
   method: string | null
   route: string | null
   userAgent: string | null
+  agent: string | null
 }
 
 /** 看不到的欄位為 null（team-access.md §6）。 */
