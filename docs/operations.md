@@ -690,6 +690,9 @@ OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
 告警規則範例在 `deploy/monitoring/prometheus-rules.yaml`，匯入後依環境調整門檻。其中 `ApiKeyMgmtDeadLetterQueueNotEmpty` 用的是 RabbitMQ 自己的指標：
 RabbitMQ 要啟用 `rabbitmq_prometheus` 外掛，Prometheus 要抓取 `<RabbitMQ 主機>:15692/metrics/per-object`。預設的 `/metrics` 沒有佇列名稱，這條規則不會觸發。
 
+Grafana 儀表板在 `deploy/monitoring/grafana-dashboard.json`，匯入步驟見 [SOP-07](sop/sop-07-monitoring-and-notification.md)。
+門檻與告警規則相同；每格左上角的 ⓘ 說明數字代表什麼。沒有設定 webhook 時，「通知送不出去」不會有資料。
+
 ## 日誌
 
 非 Development 環境一行一筆 JSON，時間是 UTC，寫到標準輸出。

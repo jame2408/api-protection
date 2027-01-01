@@ -89,6 +89,8 @@
 
    成功：`SUCCESS: <數量> rules found`。把檔案加入 Prometheus 的 `rule_files` 並重新載入。成功：Prometheus 的 Alerts 頁列出同樣數量的 `ApiKeyMgmt…`，狀態 `inactive`。`ApiKeyMgmtMetricsMissing` 是 `firing` 代表步驟 4、5 沒完成。
 
+   **有 Grafana 時一併匯入儀表板**：Dashboards → New → Import → 上傳 `deploy/monitoring/grafana-dashboard.json`，「資料來源」選收指標的 Prometheus。成功：最上排「回報中的副本」等於部署的副本數，「最舊的未送出事件」有數字。全部空白時，先確認步驟 5，再看上方的「服務」是不是 `apikeymgmt-api`。
+
 7. **設定 Alertmanager 路由。** 由監控系統管理者把 `severity="critical"` 與 `severity="warning"` 送到步驟 1 的收件人，然後送一則測試告警：
 
    ```bash
