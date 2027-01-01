@@ -1,0 +1,18 @@
+# 信任私有 CA：PostgreSQL、Redis、RabbitMQ、IdP 或通知接收端的憑證不是由公開 CA 簽發時啟用。
+#   components:
+#     - ../../components/api-tls
+#     - ../../components/private-ca   # 要放在 api-tls 之後：它改寫同一個設定
+#
+# 啟用前先建立 ConfigMap apikeymgmt-ca-bundle（鍵 ca.crt）：把需要的 CA 憑證接在同一個檔案，不含私鑰。
+# 啟用了 api-tls 時，也要包含 apikeymgmt-api-ca 的內容。用 kubectl 建立，不要用 kustomize 產生：
+# SOP-01 步驟 13 只套用 migration，不會套用它。
+#
+# 資料庫連線字串寫 Root Certificate=/ca-bundle/ca.crt。換 CA 後 API 與管理介面都要重啟。
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - path: api-configmap-patch.yaml
+  - path: web-configmap-patch.yaml
+  - path: api-deployment-patch.yaml
+  - path: web-deployment-patch.yaml
+  - path: migration-job-patch.yaml

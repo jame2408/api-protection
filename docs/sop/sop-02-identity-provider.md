@@ -218,10 +218,10 @@
 順序不能換：舊版 API 與還沒套用清單的副本分不出 AI，AI 的權杖在那裡就是本人的完整權限。
 
 1. **全部 API 副本升到含 ADR-062 的版本**（[升版與回滾](../operations.md#升版與回滾)）。
-2. **檢查現有權杖。** 管理介面（人員）與每個系統帳號各解開一張，看 `client_id` 與 `azp`：
+2. **檢查現有權杖。** 管理介面（人員）與每個系統帳號各解開一張，看 `client_id` 與 `azp`。管理介面不會顯示人員的權杖，請 IdP 管理員提供一張該 client 的範例 access token（例如 Keycloak 的 Evaluate 功能）：
    - 人員權杖至少要有其中一個，否則啟用後人員全部 401。
    - 任何權杖兩個都有而值不同，啟用後一律 401。系統帳號也一樣：Gateway 會全部驗證失敗。
-3. **請 IdP 管理員替每個 AI 工具建立自己的 OAuth client，但先停用**（或不指派任何人）：授權碼＋PKCE，由使用者本人登入授權，audience 同 A 段。不要沿用管理介面的 client，也不要用 client credentials。
+3. **請 IdP 管理員替每個 AI 工具建立自己的 OAuth client，但先停用**（或不指派任何人）：public client，授權碼＋PKCE（S256），由使用者本人登入授權；redirect URI 依該 AI 工具的文件；audience 同 A 段，`role`、`tenantId`、`consumerId` 等 claim 同 D 段。不要沿用管理介面的 client，也不要用 client credentials。
 4. **設定兩份清單並完成滾動更新**：`Jwt__HumanClients__0`（管理介面的 client id）與 `Jwt__AgentClients__0`（AI 的 client id）。有其他人用工具直接呼叫 API 時，它的 client 也要列進 `HumanClients`。確認人員能登入、Gateway 驗證正常，並在**每個** API Pod 的啟動日誌看到 `Telling AI agents apart by OAuth client is on`，後面的兩個數字與你設的筆數相同。是 `off` 代表設定沒有生效（常見原因是鍵名打錯），不要往下做。
 5. **最後才在 IdP 開放 AI 的 client，先只給一個測試帳號**（租戶管理員）。取一張 AI 的權杖，照步驟 2 的指令解開：`client_id` 或 `azp` 是清單上的 AI client，`exp` 減 `iat` 不超過 3600。再用它查稽核紀錄：
 
@@ -230,6 +230,8 @@
    curl -sS -w '\n%{http_code}\n' -H "Authorization: Bearer $AI_TOKEN" "https://<API 網域>/api/v1/tenants/<測試帳號的 tenantId>/audit-logs"
    unset AI_TOKEN
    ```
+
+   沒有對外的 API 網域時，改用[從工作機呼叫 API](../operations.md#從工作機呼叫-api) 的 `api` 指令。
 
    **必須是 `403` 與 `AGENT_NOT_ALLOWED`。** 得到 `200` 代表系統把它當成本人：立刻停用該 client，回到步驟 4。通過後才開放給其他人。
 6. 告知使用者：**不可把自己的權杖貼給 AI**。貼過去的權杖來自人用的 client，系統分辨不出來。

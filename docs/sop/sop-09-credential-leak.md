@@ -39,7 +39,7 @@
      ```bash
      kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080 &
      kubectl -n apikeymgmt get configmap apikeymgmt-api-ca -o jsonpath='{.data.ca\.crt}' > api-ca.crt
-     api() { local path=$1; shift; curl --cacert api-ca.crt --connect-to apikeymgmt-api:8080:127.0.0.1:18080 "$@" "https://apikeymgmt-api:8080$path"; }
+     api() { local url_path=$1; shift; curl --cacert api-ca.crt --connect-to apikeymgmt-api:8080:127.0.0.1:18080 "$@" "https://apikeymgmt-api:8080$url_path"; }
      read -rs LEAKED_KEY
      read -rs TOKEN           # LeakReporter client 的 access token，取法見 SOP-04 步驟 2
      api /internal/security/leaked-keys -sS -X POST \
@@ -48,7 +48,7 @@
      unset LEAKED_KEY TOKEN
      ```
 
-     沒有啟用內建 HTTPS 時，第二、三行改用 `api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }`。
+     沒有啟用內建 HTTPS 時，第二、三行改用 `api() { local url_path=$1; shift; curl "$@" "http://127.0.0.1:18080$url_path"; }`。
 
      成功：`{"revokedKeys":[{"keyId":"…","lifecycleStatus":"Revoked"}]}`。系統同時發出兩則 `API key leaked` 通知。空陣列代表沒有這把有效金鑰（可能已撤銷、不是本環境，或是加長格式之前的舊金鑰，本來就不能用）。用完停掉 port-forward。
    - 只拿到前綴（`apk_…_…`）時改送 `{"prefix":"<前綴>"}`。**這會撤銷該前綴的所有有效金鑰**（同一租戶同一環境的全部），由資安負責人決定才做。回 409 `LEAKED_PREFIX_AMBIGUOUS` 代表前綴對到多個租戶，什麼都沒撤銷，改用完整金鑰。

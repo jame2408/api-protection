@@ -8,10 +8,12 @@ resources:
 #   oidc         放行管理介面連 IdP（OIDC 登入時）
 #   web-ingress  管理介面只收 Ingress controller 的 namespace
 #   api-tls      API 在叢集內提供 HTTPS；沒有 service mesh 或加密 CNI 時要啟用（SOP-01）
+#   private-ca   信任私有 CA 簽發的資料庫、Redis、RabbitMQ、IdP 憑證；放在 api-tls 之後（SOP-01）
 # components:
 #   - ../../components/oidc
 #   - ../../components/web-ingress
 #   - ../../components/api-tls
+#   - ../../components/private-ca
 # 正式環境建議把 newTag 換成 digest：tag 可以被改指到別的內容，digest 不行。
 #   - name: apikeymgmt/api
 #     newName: registry.example.com/apikeymgmt/api
