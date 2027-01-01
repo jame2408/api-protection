@@ -52,7 +52,7 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
                 environment,
                 scopes = AgentKeyScopes,
                 expiresAt = DateTimeOffset.UtcNow.AddDays(30),
-                credentialType,
+                credentialType = credentialType == "省略" ? null : credentialType,
                 publicKey = credentialType == "Signature" ? signer.PublicKeyPem : null,
             });
     }

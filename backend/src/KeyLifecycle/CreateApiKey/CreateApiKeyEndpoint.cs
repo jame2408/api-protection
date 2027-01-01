@@ -92,6 +92,7 @@ public static class CreateApiKeyEndpoint
                 AccessGrantValidationFailureCodes.GrantNotActive,
                 AccessGrantValidationFailureCodes.ScopeNotGranted,
                 ApiKeyFailureCodes.AgentSandboxOnly,
+                ApiKeyFailureCodes.AgentSignatureKeyOnly,
                 ApiKeyFailureCodes.SignatureRequiredByScope,
                 ApiKeyFailureCodes.PublicKeyAlreadyRegistered);
     }

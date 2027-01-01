@@ -53,3 +53,17 @@ Feature: AI 代理人代表人操作
     When  AI 為 "consumer-1" 建立 "Production" 的 "Signature" 金鑰
     Then  回應為錯誤 403 AGENT_SANDBOX_ONLY
     And   沒有建立金鑰，也沒有留下其他資料
+
+  Scenario Outline: AI 建立 Bearer 金鑰 — 403 AGENT_SIGNATURE_KEY_ONLY，沒有建立金鑰
+    Given 租戶 "tenant-A" 狀態為 Active
+    And   Consumer "consumer-1" 屬於 "tenant-A"
+    And   Scopes "orders:read", "orders:write" 已在 Scope Registry 註冊
+    And   操作者為代表租戶 "tenant-A" 的 TenantAdmin 的 AI
+    When  AI 為 "consumer-1" 建立 "Sandbox" 的 "<憑證類型>" 金鑰
+    Then  回應為錯誤 403 AGENT_SIGNATURE_KEY_ONLY
+    And   沒有建立金鑰，也沒有留下其他資料
+
+    Examples: 省略類型且 scope 不需要簽章時，實際類型是 Bearer
+      | 憑證類型 |
+      | Bearer   |
+      | 省略     |

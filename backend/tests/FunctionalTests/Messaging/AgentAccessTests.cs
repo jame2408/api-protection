@@ -4,8 +4,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using ApiKeyManagement.FunctionalTests.Signatures;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Contracts;
+using ApiKeyManagement.TenantManagement.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
@@ -267,6 +270,43 @@ public sealed class AgentAccessTests(MessagingFixture fixture)
             .Select(m => m.Actor)
             .ToListAsync();
         actors.Should().ContainSingle().Which.Should().NotContain("ai-assistant");
+    }
+
+    // 省略類型時以解析後的實際類型判定：scope 需要簽章就是簽章金鑰，AI 可以建立。
+    [Fact]
+    public async Task AnAgentOmittingTheCredentialType_GetsASignatureKey_WhenTheScopeNeedsOne()
+    {
+        var tenantId = $"tenant-{Guid.NewGuid():N}";
+        var scopeName = $"agent:{Guid.NewGuid():N}";
+        await using var host = AgentHost();
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Tenants.Add(Tenant.Create(tenantId, tenantId, DateTimeOffset.UtcNow));
+            db.Consumers.Add(Consumer.Create($"{tenantId}-consumer", tenantId, "agent", null, DateTimeOffset.UtcNow));
+            db.ScopeRegistryEntries.Add(new ScopeRegistryEntry(scopeName) { RequiresSignature = true });
+            await db.SaveChangesAsync();
+        }
+
+        using var signer = new TestSigner();
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", TestTokenFactory.CreateAgentToken(tenantId: tenantId));
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/consumers/{tenantId}-consumer/keys",
+            new
+            {
+                name = "agent-key",
+                environment = "Sandbox",
+                scopes = new[] { scopeName },
+                expiresAt = DateTimeOffset.UtcNow.AddDays(30),
+                publicKey = signer.PublicKeyPem,
+            });
+
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.Should().Be(HttpStatusCode.Created, body);
+        body.Should().Contain("\"credentialType\":\"Signature\"");
     }
 
     private WebApplicationFactory<Program> AgentHost()

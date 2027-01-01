@@ -3065,6 +3065,7 @@
              "enum": [
               "AGENT_NOT_ALLOWED",
               "AGENT_SANDBOX_ONLY",
+              "AGENT_SIGNATURE_KEY_ONLY",
               "FORBIDDEN",
               "TENANT_SUSPENDED"
              ],
@@ -8676,6 +8677,11 @@
    "retry": "never",
    "cause": "AI 代理人只能建立與變更 `Sandbox` 金鑰。",
    "nextStep": "改用 `Sandbox`；其他環境請使用者自己操作。"
+  },
+  "AGENT_SIGNATURE_KEY_ONLY": {
+   "retry": "never",
+   "cause": "AI 代理人不能建立或輪替 `Bearer` 金鑰：原文會留在它的對話紀錄。",
+   "nextStep": "建立 `Signature` 金鑰；一定要 `Bearer` 就請使用者自己操作。"
   },
   "BURST_LIMIT_INVALID": {
    "retry": "fix-input",

@@ -92,14 +92,23 @@ public class ApiKey : AggregateRoot<Guid>
     }
 
     /// <summary>
-    /// What an AI agent may change: <c>Sandbox</c> keys (ADR-062 §3). Checked after the key is known to
-    /// exist and to be the caller's, before anything about its state.
+    /// What an AI agent may change: <c>Sandbox</c> keys, and it issues no <c>Bearer</c> key, whose raw text
+    /// would stay in its conversation (ADR-062 §3). Checked after the key is known to exist and to be the
+    /// caller's, before anything about its state.
     /// </summary>
+    /// <param name="issued">The credential type of a key the change creates; null when it creates none.</param>
     /// <returns>Null when the change is allowed.</returns>
-    public static Failure? RefusedToAgent(bool byAgent, string environment)
-        => byAgent && environment != ApiKeyEnvironments.Sandbox
-            ? FailureProvider.CreateFailure(ApiKeyFailureCodes.AgentSandboxOnly)
+    public static Failure? RefusedToAgent(bool byAgent, string environment, CredentialType? issued = null)
+    {
+        if (!byAgent)
+            return null;
+        if (environment != ApiKeyEnvironments.Sandbox)
+            return FailureProvider.CreateFailure(ApiKeyFailureCodes.AgentSandboxOnly);
+
+        return issued == Domain.CredentialType.Bearer
+            ? FailureProvider.CreateFailure(ApiKeyFailureCodes.AgentSignatureKeyOnly)
             : null;
+    }
 
     /// <summary>A new key expires in the future, within the maximum validity.</summary>
     /// <param name="maxValidityDays">The platform's maximum for the key's environment.</param>
