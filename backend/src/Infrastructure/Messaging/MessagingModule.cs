@@ -1,3 +1,4 @@
+using System.Net.Security;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,14 @@ public static class MessagingModule
         TimeSpan.FromSeconds(30),
         TimeSpan.FromSeconds(60),
     ];
+
+    private const int TlsPort = 5671;
+
+    // 套件預設只在 5671 埠加密，而且接受任何人簽發的憑證。
+    private const SslPolicyErrors AnyPolicyError =
+        SslPolicyErrors.RemoteCertificateNotAvailable
+        | SslPolicyErrors.RemoteCertificateNameMismatch
+        | SslPolicyErrors.RemoteCertificateChainErrors;
 
     /// <summary>
     /// ADR-032: MassTransit over RabbitMQ. Each BC adds its consumers through a
@@ -57,7 +66,12 @@ public static class MessagingModule
         var host = configuration["RabbitMq:Host"]
             ?? throw new InvalidOperationException("RabbitMq:Host is required (amqp URI).");
 
-        cfg.Host(new Uri(host));
+        var address = new Uri(host);
+        cfg.Host(address, broker =>
+        {
+            if (address.Scheme is "amqps" or "rabbitmqs" || address.Port == TlsPort)
+                broker.UseSsl(ssl => ssl.EnforcePolicyErrors(AnyPolicyError));
+        });
         // ADR-032 Implementation Rule 4: five attempts in total, then the error queue.
         cfg.UseMessageRetry(retry => retry.Intervals(ConsumerRetryIntervals(configuration)));
     }

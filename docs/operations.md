@@ -213,6 +213,9 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
     SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Active' AND "SuccessorKeyId" IS NOT NULL;
     ```
   - 沿用版本庫開發用機密的環境會啟動失敗，要換成自己產生的。開發用的 pepper 也不能設成 `PreviousPepper`，已發出的金鑰要重新建立。
+- 升到 `amqps://` 會驗證簽發者的版本（2027-01）：之前的版本不檢查 RabbitMQ 憑證由誰簽發，而且 `amqps://` 搭配 5671 以外的埠時**沒有加密**。
+  升版前確認兩件事：RabbitMQ 的憑證由私有 CA 簽發時，已啟用 `private-ca` component；該埠真的提供 TLS。否則 API 連不上 RabbitMQ，事件會累積在資料庫，
+  修正後自動補送。曾經用過非 5671 埠的 `amqps://` 時，RabbitMQ 的密碼視為外洩，依 [SOP-05](sop/sop-05-secrets-and-pepper.md) 更換。
 - 升到含 ADR-063 的版本：**從沒存過「平台設定」的環境，預設值會改變**。新建金鑰的最長效期由 365 天變為正式環境 180 天、`Sandbox` 90 天，
   自動建立較長效期金鑰的程式會收到 `EXPIRES_AT_EXCEEDS_MAX`；安全事件保留由 185 天變為 365 天，要多留空間。
   要維持原值，升版前到「平台設定」改任一項並儲存過一次。存過設定的環境與已發出的金鑰不受影響。
@@ -411,8 +414,11 @@ bash deploy/backup/drill.sh
 | 管理介面、Gateway → 本系統 API | 見「叢集內加密」 | 平台 |
 | API → PostgreSQL | `SSL Mode=VerifyFull;Root Certificate=<CA 路徑>`。`Require` 只加密，不確認對方是不是真的資料庫，啟動時會警告 | 維運 |
 | API → Redis | `ssl=true` | 維運 |
-| API → RabbitMQ | `amqps://` | 維運 |
+| API → RabbitMQ | `amqps://`。會驗證憑證的簽發者與名稱，任何埠都加密 | 維運 |
 | API、管理介面 → IdP | https，非開發環境強制 | — |
+
+上面任何一個對象的憑證由私有 CA 簽發時，啟用 `deploy/k8s/components/private-ca`（[SOP-01](sop/sop-01-first-deployment.md) 步驟 5「使用私有 CA 時」）。
+它讓 API 與管理介面多信任 ConfigMap `apikeymgmt-ca-bundle` 內的 CA。更換這些 CA 時，先把新舊兩張都放進去並重啟兩者，再換對方的憑證。
 
 應用程式為了本機開發，接受未加密的連線。非開發環境啟動時會各記一筆 Warning，[SOP-01](sop/sop-01-first-deployment.md) 步驟 15 會檢查。
 
@@ -519,14 +525,14 @@ kubectl -n apikeymgmt create secret tls apikeymgmt-api-tls --cert=tls.crt --key=
 
 ```bash
 kubectl -n apikeymgmt get configmap apikeymgmt-api-ca -o jsonpath='{.data.ca\.crt}' > api-ca.crt
-api() { local path=$1; shift; curl --cacert api-ca.crt --connect-to apikeymgmt-api:8080:127.0.0.1:18080 "$@" "https://apikeymgmt-api:8080$path"; }
+api() { local url_path=$1; shift; curl --cacert api-ca.crt --connect-to apikeymgmt-api:8080:127.0.0.1:18080 "$@" "https://apikeymgmt-api:8080$url_path"; }
 api /health/ready -s -w ' %{http_code}\n'
 ```
 
 第一個參數是路徑，後面是一般的 curl 參數。沒有啟用內建 HTTPS 的環境，改用這個定義，不需要第一行：
 
 ```bash
-api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
+api() { local url_path=$1; shift; curl "$@" "http://127.0.0.1:18080$url_path"; }
 ```
 
 ## 平台設定
@@ -776,6 +782,26 @@ spec:
 traefik.ingress.kubernetes.io/router.entrypoints: websecure
 traefik.ingress.kubernetes.io/router.tls.options: apikeymgmt-modern@kubernetescrd
 traefik.ingress.kubernetes.io/router.middlewares: apikeymgmt-office-only@kubernetescrd
+```
+
+API 網域的 Ingress 轉送到啟用了 `api-tls` 的 API 時，再加一個 `ServersTransport`：
+
+```yaml
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: api-internal
+spec:
+  serverName: apikeymgmt-api
+  rootCAs:
+    - configMap: apikeymgmt-api-ca
+```
+
+並在 overlay 用 patch 給 Service `apikeymgmt-api` 加 annotation：
+
+```yaml
+traefik.ingress.kubernetes.io/service.serversscheme: https
+traefik.ingress.kubernetes.io/service.serverstransport: apikeymgmt-api-internal@kubernetescrd
 ```
 
 Traefik 前面還有負載平衡器時，它看到的來源是負載平衡器：先讓 Traefik 信任該來源的轉送標頭，再依它的文件設定 `ipStrategy`，否則來源限制會放行所有人或擋掉所有人。

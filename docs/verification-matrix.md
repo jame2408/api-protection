@@ -60,6 +60,7 @@
 | 18d | 文件可自行查用：兩份 OpenAPI 列出的每個錯誤碼在根層 `x-error-codes` 有原因、下一步與重試分類（沒有多餘的說明）；每個 JSON 請求與成功回應有符合自身結構的範例，`validate-key` 兩種憑證與兩種判定各一，`Problem` 有一個；可為 null 的欄位在 `enum`／`oneOf` 下確實收 null。只檢查存在與結構，說明文字與範例值的語意靠審查 | `backend/tests/FunctionalTests/Messaging/OpenApiReferenceTests.cs` | push 前 / CI | 腳本 |
 | 18e | AI 代理人能呼叫的端點與 ADR-062 §2 完全相同，沒有標明開放者一律拒絕（含之後新增的）— ADR-062 Implementation Rules 1、2 | `backend/tests/FunctionalTests/Messaging/AgentAccessTests.cs` | push 前 / CI | 腳本 |
 | 18f | 告警規則與儀表板用到的本系統指標，程式裡都有 — `docs/operations.md`「指標」 | `backend/tests/FunctionalTests/Infrastructure/MonitoringFilesTests.cs` | push 前 / CI | 腳本 |
+| 18g | `amqps://` 在任何埠都加密，而且只接受信任的 CA 簽發的憑證（套件預設只在 5671 埠加密、不檢查簽發者）— `docs/operations.md`「傳輸加密」 | `backend/tests/FunctionalTests/Infrastructure/BrokerTlsTests.cs` | push 前 / CI | 腳本 |
 | **SharedKernel.Tests** ||||
 | 19 | `FailureProvider.CreateFailure()` 是建構 `Failure` 的唯一合法入口：合法 code 忠實回填 `Failure.Code`；`null`／空白／空字串 code 必須丟 `ArgumentException` — `CLAUDE.md` §4「never \`new Failure()\`」的配套單元測試 | `backend/tests/SharedKernel.Tests/Domain/FailureProviderTests.cs`（1 個 `[Fact]` + 1 個 `[Theory]`×5 = 6 個測試案例） | push 前 / CI | 腳本 |
 | **`scripts/coverage-check.sh`（`docs/adr/adr-014-handler-coverage-gate.md`）** ||||

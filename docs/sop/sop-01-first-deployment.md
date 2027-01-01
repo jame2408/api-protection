@@ -20,7 +20,7 @@
 - [ ] 所有節點以 NTP 校時。
 - [ ] 工作機有 `docker`、`kubectl`、`openssl`、`psql`、`python3`、`curl`，並已取得要部署版本的原始碼。
 - [ ] 要部署的版本，CI（自動檢查）是綠的。
-- [ ] IdP 管理員已依 [SOP-02](sop-02-identity-provider.md) 步驟 1 至 3 完成設定，你手上有：issuer 網址、audience、管理介面的 client id 與 secret、`KeyValidator` 的 client id 與 secret、一個指派了 `PlatformAdmin`（平台管理員）角色的帳號。
+- [ ] IdP 管理員已依 [SOP-02](sop-02-identity-provider.md) 步驟 1 至 3 完成設定，你手上有：issuer 網址、audience、管理介面的 client id 與 secret、`KeyValidator` 的 client id（用 client secret 時附 secret；用 `private_key_jwt` 或 mTLS 時，請 Gateway 團隊在步驟 18 代取一張權杖）、一個指派了 `PlatformAdmin`（平台管理員）角色的帳號。
 - [ ] 管理介面的網域（例如 `admin.example.com`）與 TLS 憑證已備妥，叢集有仍在維護的 Ingress controller，選擇條件見 [Ingress 需求](../operations.md#ingress-需求)（不要新採用 ingress-nginx，它已停止維護）。
 - [ ] 已決定機密放在哪個機密管理工具，以及誰保管 pepper 的離線副本（[SOP-05](sop-05-secrets-and-pepper.md)）。
 
@@ -96,7 +96,7 @@
    ApiKeyHashing__Pepper=<步驟 3 的 pepper>
    ```
 
-   若要告警通知，加一行 `Notifications__WebhookUrl=<網址>`（見 [SOP-07](sop-07-monitoring-and-notification.md)）。**不要放 `Jwt__SigningKey`**：它和 OIDC 模式互斥，兩個都有時 API 拒絕啟動。`Root Certificate` 指的是 API 容器內的路徑；資料庫憑證由公開 CA 簽發時省略這一段。私有 CA 要在 overlay 把憑證掛進 API 與 migration 的容器。
+   若要告警通知，加一行 `Notifications__WebhookUrl=<網址>`（見 [SOP-07](sop-07-monitoring-and-notification.md)）。**不要放 `Jwt__SigningKey`**：它和 OIDC 模式互斥，兩個都有時 API 拒絕啟動。`Root Certificate` 指的是容器內的路徑：資料庫憑證由公開 CA 簽發時省略這一段；由私有 CA 簽發時填 `/ca-bundle/ca.crt`，並做下面的「使用私有 CA 時」。
 
    `migration.env`：
 
@@ -141,6 +141,15 @@
 
    成功：`tls.crt: OK`，以及 `secret/apikeymgmt-api-tls created`、`configmap/apikeymgmt-api-ca created`。把 `ca.key` 與 `ca.crt` 存進機密管理工具（明年更新憑證要用），再刪掉工作機上的檔案：`rm ca.key ca.srl tls.key tls.csr san.cnf`。把 `ca.crt` 交給 Gateway 團隊，它不是機密。兩張憑證的到期日登記到例行維護清單。
 
+   **使用私有 CA 時**：PostgreSQL、Redis、RabbitMQ、IdP、通知接收端，**只要有一個**的憑證是公司內部或自簽的 CA 簽發，就要做；全部都是公開 CA 時跳過。把那些 CA 的憑證與上面的 `ca.crt` 接成一個檔案（沒有私鑰）：
+
+   ```bash
+   cat ca.crt <資料庫 CA> <Redis CA> <RabbitMQ CA> <IdP CA> > bundle.crt      # 沒用到的省略
+   kubectl -n apikeymgmt create configmap apikeymgmt-ca-bundle --from-file=ca.crt=bundle.crt
+   ```
+
+   成功：`configmap/apikeymgmt-ca-bundle created`。步驟 6 另外啟用 `private-ca`。沒做的話，步驟 14 的 API 起不來，或步驟 16 無法登入。
+
 6. **建立自己的 overlay（環境專用的部署設定）。**
 
    ```bash
@@ -156,6 +165,7 @@
        - ../../components/oidc          # 放行管理介面連 IdP
        - ../../components/web-ingress   # 管理介面只收 Ingress controller 的連線，步驟 9 要加標籤
        - ../../components/api-tls       # API 在叢集內提供 https
+       # - ../../components/private-ca  # 步驟 5 建了 apikeymgmt-ca-bundle 時啟用；要放在 api-tls 之後
      ```
 
    - `resources` 加 `- ingress.yaml`。
@@ -218,9 +228,9 @@
                      number: 3000
    ```
 
-   **`/api/internal/`、`/internal/`、`/health/` 三類 API 路徑絕不可經 Ingress 對外。** 只在外部系統需要直接呼叫管理 API 時，才另建一個指向 `apikeymgmt-api:8080` 的 Ingress，路徑只能是 `/api/v1/`，並在 Ingress controller 的 Pod 加 label `apikeymgmt/api-client: "true"`（否則 NetworkPolicy 會擋掉它到 API 的連線）。這個網域**只開 https，http 直接拒絕、不轉址**。啟用了 `api-tls` 時，這個 Ingress 轉送到 API 也要用 https 並信任 `apikeymgmt-api-ca` 的 CA，設定方式看 controller 的文件。
+   **`/api/internal/`、`/internal/`、`/health/` 三類 API 路徑絕不可經 Ingress 對外。** 只在外部系統需要直接呼叫管理 API 時，才另建一個指向 `apikeymgmt-api:8080` 的 Ingress，路徑只能是 `/api/v1/`，並在 Ingress controller 的 Pod 加 label `apikeymgmt/api-client: "true"`（否則 NetworkPolicy 會擋掉它到 API 的連線）。這個網域**只開 https，http 直接拒絕、不轉址**。啟用了 `api-tls` 時，這個 Ingress 轉送到 API 也要用 https 並信任 `apikeymgmt-api-ca` 的 CA：Traefik 的寫法見 [Ingress 需求](../operations.md#例traefik)，其他的看 controller 的文件。
 
-   接著用你的 controller 的方式，逐項做到（Traefik 與 HAProxy 的寫法見 [Ingress 需求](../operations.md#ingress-需求)）：
+   接著用你的 controller 的方式，逐項做到（Traefik 與 HAProxy 的寫法見 [Ingress 需求](../operations.md#ingress-需求)；範例中的其他資源一起放進 `ingress.yaml`，以 `---` 分隔）：
 
    | 要達成什麼 | 沒做會怎樣 |
    |:-----|:-----|
@@ -277,24 +287,32 @@
     kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
     ```
 
-    成功：兩個 `successfully rolled out`。失敗：`kubectl -n apikeymgmt logs deployment/apikeymgmt-api`。訊息 `Missing or invalid configuration: ...` 會列出錯的鍵名。API 一直未就緒，多半是連不到資料庫或 IdP；`grep 'names another issuer'` 找得到紀錄時，把 `Jwt__Authority` 改成 IdP metadata 內的 `issuer` 值（Microsoft Entra ID 見[IdP 端](../operations.md#idp-端)第 7 點）。Pod 停在 `ContainerCreating`：`kubectl -n apikeymgmt describe pod <名稱>`，多半是步驟 5 的 `apikeymgmt-api-tls` 或 `apikeymgmt-api-ca` 沒有建立。
+    成功：兩個 `successfully rolled out`。失敗：`kubectl -n apikeymgmt logs deployment/apikeymgmt-api`。訊息 `Missing or invalid configuration: ...` 會列出錯的鍵名。API 一直未就緒，多半是連不到資料庫或 IdP；日誌有 `remote certificate is invalid`、`PartialChain` 或 `UntrustedRoot` 代表不信任對方的 CA，做步驟 5 的「使用私有 CA 時」；`grep 'names another issuer'` 找得到紀錄時，把 `Jwt__Authority` 改成 IdP metadata 內的 `issuer` 值（Microsoft Entra ID 見[IdP 端](../operations.md#idp-端)第 7 點）。Pod 停在 `ContainerCreating`：`kubectl -n apikeymgmt describe pod <名稱>`，多半是步驟 5 的 `apikeymgmt-api-tls` 或 `apikeymgmt-api-ca` 沒有建立。
 
 15. **檢查 API 健康狀態與警告。** 另開一個終端機執行 `kubectl -n apikeymgmt port-forward service/apikeymgmt-api 18080:8080`（本步到步驟 20 都要開著）。定義一個 `api` 指令，後面的步驟也用它：
 
     ```bash
     kubectl -n apikeymgmt get configmap apikeymgmt-api-ca -o jsonpath='{.data.ca\.crt}' > api-ca.crt
-    api() { local path=$1; shift; curl --cacert api-ca.crt --connect-to apikeymgmt-api:8080:127.0.0.1:18080 "$@" "https://apikeymgmt-api:8080$path"; }
+    api() { local url_path=$1; shift; curl --cacert api-ca.crt --connect-to apikeymgmt-api:8080:127.0.0.1:18080 "$@" "https://apikeymgmt-api:8080$url_path"; }
     ```
 
-    沒有啟用 `api-tls` 時，改用 `api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }`。然後：
+    沒有啟用 `api-tls` 時，改用 `api() { local url_path=$1; shift; curl "$@" "http://127.0.0.1:18080$url_path"; }`。然後：
 
     ```bash
     api /health/ready -s -w ' %{http_code}\n'
-    kubectl -n apikeymgmt logs deployment/apikeymgmt-api | grep -E 'Configuration:|tamper protection'
-    kubectl -n apikeymgmt logs deployment/apikeymgmt-web | grep -F '[config]'
+    kubectl -n apikeymgmt logs -l app.kubernetes.io/component=api --tail=-1 | grep -E 'Configuration:|tamper protection'
+    kubectl -n apikeymgmt logs -l app.kubernetes.io/component=web --tail=-1 | grep -F '[config]'
     ```
 
-    成功：`Healthy 200`，後兩個指令都沒有輸出。有輸出時照下表處理，改完重新部署：
+    成功：`Healthy 200`，後兩個指令都沒有輸出。有輸出時照下表處理。**只套用設定不會讓執行中的 Pod 更新**，改完要重啟，並重開上面的 port-forward（重啟後會中斷）：
+
+    ```bash
+    kubectl apply -k deploy/k8s/overlays/<環境名>
+    kubectl -n apikeymgmt rollout restart deployment/apikeymgmt-api deployment/apikeymgmt-web
+    kubectl -n apikeymgmt rollout status deployment/apikeymgmt-api
+    kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
+    ```
+
 
     | 輸出含有 | 意思與處理 |
     |:-----|:-----|
@@ -306,7 +324,7 @@
     | `tamper protection does not hold` | API 用資料表擁有者或 superuser 帳號連線，稽核擋不住竄改。步驟 5 的 `api.env` 要用 `apikeymgmt_app` |
     | `PreviousPepper` | 首次部署不該有這個鍵，從 Secret 移除 |
 
-16. **登入管理介面。** 用瀏覽器開 `https://<管理介面網域>`，按「以公司帳號登入」，用平台管理員帳號登入。成功：右上角顯示「平台管理員」。失敗訊息「這個帳號沒有可使用管理介面的角色」代表 IdP 沒有指派角色（[SOP-02](sop-02-identity-provider.md)）。
+16. **登入管理介面。** 用瀏覽器開 `https://<管理介面網域>`，按「以公司帳號登入」，用平台管理員帳號登入。成功：右上角顯示「平台管理員」。失敗訊息「這個帳號沒有可使用管理介面的角色」代表 IdP 沒有指派角色（[SOP-02](sop-02-identity-provider.md)）。「身分提供者或 API 暫時無法使用」：管理介面連不到 IdP 或不信任它的憑證，查 `kubectl -n apikeymgmt logs -l app.kubernetes.io/component=web --tail=-1 | grep discovery`；私有 CA 見步驟 5，網路見 `oidc` component。
 
 17. **建立驗證用租戶、Consumer、canary 金鑰。**
     1. 「租戶」→「建立租戶」，名稱 `ops-canary`。
@@ -317,7 +335,7 @@
 
     成功：金鑰清單出現 `canary`，狀態「啟用中」。把到期日登記到例行維護清單（[SOP-12](sop-12-routine-maintenance.md)）。
 
-18. **取得 `KeyValidator` 權杖並驗證 canary 金鑰。** `<token 端點>` 是 `<issuer>/.well-known/openid-configuration` 回應中的 `token_endpoint`。
+18. **取得 `KeyValidator` 權杖並驗證 canary 金鑰。** `<token 端點>` 是 `<issuer>/.well-known/openid-configuration` 回應中的 `token_endpoint`。這個 client 用 `private_key_jwt` 或 mTLS 時，請 Gateway 團隊取一張權杖（以機密管理工具傳遞），用 `read -rs TOKEN` 貼上，略過下面取權杖的三行。
 
     ```bash
     read -rs CLIENT_SECRET      # 貼上 KeyValidator client 的 secret
@@ -334,10 +352,12 @@
 
     | 回應 | 原因 |
     |:-----|:-----|
+    | `400` 且 `VALIDATION_ERROR:required_field_missing` | 請求少了欄位，多半是漏了 `environment` |
     | `401` | 權杖的 issuer 或 audience 不符，或權杖帶了兩個本系統的角色 |
     | `403` | 這個 client 沒有 `KeyValidator` 角色 |
     | `200` 且 `errorCode` 為 `KEY_NOT_FOUND` | 金鑰貼錯，或 pepper 與建立金鑰時不同 |
     | `200` 且 `SIGNATURE_REQUIRED` | 步驟 17 第 3 項沒做 |
+    | `200` 且 `SCOPE_INSUFFICIENT` | canary 金鑰沒勾 `ops:canary`；依步驟 17 第 4 項重建 |
     | `200` 且 `ENVIRONMENT_MISMATCH` | canary 金鑰建立時沒選 `Production`；依步驟 17 第 4 項重建 |
 
 19. **撤銷一把試用金鑰。** 依步驟 17 第 4 項再建一把名稱 `revoke-test` 的金鑰，點進詳情 →「撤銷」→ 原因填「部署驗證」→ 勾「我了解撤銷無法復原」→「確認撤銷」。把 `CANARY_KEY` 換成這把（重新執行 `read -rs CANARY_KEY`），再執行一次步驟 18 的 `api` 指令。成功：`"valid":false` 與 `KEY_REVOKED`。**不要撤銷 canary 金鑰**，還原演練要用它。
@@ -357,7 +377,7 @@
 - [ ] canary 金鑰驗證回 `"valid":true`；撤銷的試用金鑰回 `KEY_REVOKED`。
 - [ ] 稽核頁有建立與撤銷的紀錄。
 - [ ] 從叢集外呼叫 `https://<管理介面網域>/api/internal/v1/validate-key` 不會回驗證結果。
-- [ ] 每個對外網域都通過 TLS 檢查；API 網域的 http 被拒絕。
+- [ ] 每個對外網域都通過 [TLS 檢查](../operations.md#tls-版本與套件)（工具是 `nmap`，可在另一台機器執行）；API 網域的 http 被拒絕。
 - [ ] 管理介面與 Gateway 到 API 的連線已加密，或資安負責人已書面接受風險。
 - [ ] pepper 已雙重保存且指紋已核對（[SOP-05](sop-05-secrets-and-pepper.md)）。
 - [ ] SOP-06、07、11 已完成。
