@@ -42,6 +42,7 @@ public static class TeamAccessModule
     public static IServiceCollection AddTeamAccessModule(this IServiceCollection services)
     {
         services.AddSingleton(FailureStatuses);
+        services.AddSingleton(TeamAccessErrorGuide.Instance);
         services.AddScoped<IRegisterTeamHandler, RegisterTeamHandler>();
         services.AddScoped<IChangeAdminsHandler, ChangeAdminsHandler>();
         services.AddScoped<IRegisterScopeHandler, RegisterScopeHandler>();

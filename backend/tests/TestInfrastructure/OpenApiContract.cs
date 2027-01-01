@@ -189,7 +189,8 @@ public static partial class OpenApiContract
             switch (node)
             {
                 case JsonObject obj:
-                    if (obj["errorCode"]?["enum"] is JsonArray values)
+                    // 範例本文也有 errorCode 欄位，值是字串；這裡只看結構宣告。
+                    if (obj["errorCode"] is JsonObject declared && declared["enum"] is JsonArray values)
                         codes.UnionWith(values.Select(v => v!.GetValue<string>()));
                     foreach (var (_, child) in obj)
                         CollectErrorCodes(child, codes);

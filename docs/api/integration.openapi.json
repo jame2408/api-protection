@@ -2,7 +2,7 @@
  "openapi": "3.1.1",
  "info": {
   "title": "API 金鑰管理系統：串接 API",
-  "description": "給使用 API 的團隊（租戶管理員、Consumer），以及系統帳號：Gateway、洩漏掃描與偵測工具。\n\n## 認證\n\n所有端點都要帶 `Authorization: Bearer <JWT>`。系統帳號的權杖只能呼叫它自己的那一個端點。路徑含 `{tenantId}` 時，租戶角色只能存取自己的租戶；Consumer 只能存取自己的金鑰。\n\n## 錯誤格式\n\n失敗回應是 RFC 9457 Problem Details（`application/problem+json`）。程式請用 `errorCode` 判斷原因，回報問題時附上 `traceId`。\n例外：`validate-key` 的判定結果一律是 HTTP 200，見該端點。\n\n## 分頁\n\n集合查詢用游標分頁：`pageSize` 預設 20、上限 100；下一頁把 `pagination.nextCursor` 放進 `cursor`，`nextCursor` 為 `null` 表示最後一頁。\n\n## 其他\n\n- 欄位名稱用 camelCase，時間用 ISO 8601。\n- request body 上限 1 MiB，任何輸入都不得含 U+0000。\n- 429 與 503 附 `Retry-After`（秒）。\n- 可帶 `X-Correlation-Id`（UUID），回應會帶回。",
+  "description": "給使用 API 的團隊（租戶管理員、Consumer），以及系統帳號：Gateway、洩漏掃描與偵測工具。\n\n## 認證\n\n所有端點都要帶 `Authorization: Bearer <JWT>`。系統帳號的權杖只能呼叫它自己的那一個端點。路徑含 `{tenantId}` 時，租戶角色只能存取自己的租戶；Consumer 只能存取自己的金鑰。\n\n## 錯誤格式\n\n失敗回應是 RFC 9457 Problem Details（`application/problem+json`）。程式請用 `errorCode` 判斷原因，回報問題時附上 `traceId`。每個錯誤碼的原因、下一步與能否重試，查本檔根層的 `x-error-codes`。`retry`：`never` 不要重試；`after-delay` 等 `Retry-After` 秒後用原請求重試；`reload-first` 重新讀取狀態後再試；`fix-input` 修正輸入後再送；`re-sign` 重新簽章後再送；`new-token` 取得新的權杖後再送。\n例外：`validate-key` 的判定結果一律是 HTTP 200，見該端點。\n\n## 分頁\n\n集合查詢用游標分頁：`pageSize` 預設 20、上限 100；下一頁把 `pagination.nextCursor` 放進 `cursor`，`nextCursor` 為 `null` 表示最後一頁。\n\n## 其他\n\n- 欄位名稱用 camelCase，時間用 ISO 8601。\n- request body 上限 1 MiB，任何輸入都不得含 U+0000。\n- 429 與 503 附 `Retry-After`（秒）。\n- 可帶 `X-Correlation-Id`（UUID），回應會帶回。",
   "version": "1.0.0"
  },
  "servers": [
@@ -25,6 +25,38 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/ValidateKeyRequest"
+       },
+       "examples": {
+        "signature": {
+         "summary": "簽章請求（建議）",
+         "value": {
+          "sourceIp": "192.0.2.10",
+          "requestedScope": "orders:read",
+          "environment": "Sandbox",
+          "requestId": "req-0001",
+          "signature": {
+           "method": "POST",
+           "authority": "api.example.com",
+           "path": "/orders",
+           "query": "?dryRun=true",
+           "contentType": "application/json",
+           "contentDigest": "sha-256=:<BASE64_SHA256_OF_BODY>:",
+           "bodySha256": "<BASE64_SHA256_OF_BODY>",
+           "signatureInput": "sig1=(\"@method\" \"@authority\" \"@path\" \"@query\" \"content-digest\" \"content-type\");created=1798790400;nonce=\"<NONCE_22_到_128_字元>\";keyid=\"11111111-1111-4111-8111-111111111111\";tag=\"apikeymgmt-v1\"",
+           "signature": "sig1=:<BASE64_SIGNATURE>:"
+          }
+         }
+        },
+        "bearer": {
+         "summary": "Bearer 金鑰",
+         "value": {
+          "apiKey": "<API_KEY>",
+          "sourceIp": "192.0.2.10",
+          "requestedScope": "orders:read",
+          "environment": "Sandbox",
+          "requestId": "req-0001"
+         }
+        }
        }
       }
      },
@@ -78,6 +110,36 @@
            ]
           }
          ]
+        },
+        "examples": {
+         "valid": {
+          "summary": "通過（簽章請求）",
+          "value": {
+           "valid": true,
+           "keyId": "11111111-1111-4111-8111-111111111111",
+           "tenantId": "tenant-example",
+           "consumerId": "consumer-example",
+           "environment": "Sandbox",
+           "scopes": [
+            "orders:read"
+           ],
+           "rateLimitConfig": {
+            "quotaLimit": 10000,
+            "quotaPeriod": "PT1H",
+            "rateLimit": 100,
+            "burstLimit": 150
+           },
+           "cacheable": false
+          }
+         },
+         "refused": {
+          "summary": "拒絕",
+          "value": {
+           "valid": false,
+           "errorCode": "SCOPE_INSUFFICIENT",
+           "httpStatusHint": 403
+          }
+         }
         }
        }
       }
@@ -151,6 +213,12 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/KeyPolicyView"
+        },
+        "example": {
+         "maxValidityDays": {
+          "production": 365,
+          "sandbox": 90
+         }
         }
        }
       }
@@ -193,6 +261,14 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ListScopesResponse"
+        },
+        "example": {
+         "data": [
+          {
+           "name": "orders:read",
+           "requiresSignature": false
+          }
+         ]
         }
        }
       }
@@ -277,6 +353,35 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/PagedResponseOfAccessGrantView"
+        },
+        "example": {
+         "data": [
+          {
+           "grantId": "44444444-4444-4444-8444-444444444444",
+           "tenantId": "tenant-example",
+           "providerTeamId": "55555555-5555-4555-8555-555555555555",
+           "providerTeamName": "商品團隊",
+           "consumerTeamId": "66666666-6666-4666-8666-666666666666",
+           "consumerTeamName": "訂單團隊",
+           "consumerId": "consumer-example",
+           "scopes": [
+            "orders:read"
+           ],
+           "pendingScopes": null,
+           "status": "Active",
+           "justification": "訂單頁需要顯示商品資料",
+           "decisionReason": null,
+           "isProviderAdmin": false,
+           "isConsumerAdmin": true,
+           "createdAt": "2027-01-01T08:00:00Z",
+           "updatedAt": "2027-01-01T08:00:00Z"
+          }
+         ],
+         "pagination": {
+          "nextCursor": null,
+          "hasMore": false,
+          "totalCount": 1
+         }
         }
        }
       }
@@ -367,6 +472,26 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/AccessGrantView"
+        },
+        "example": {
+         "grantId": "44444444-4444-4444-8444-444444444444",
+         "tenantId": "tenant-example",
+         "providerTeamId": "55555555-5555-4555-8555-555555555555",
+         "providerTeamName": "商品團隊",
+         "consumerTeamId": "66666666-6666-4666-8666-666666666666",
+         "consumerTeamName": "訂單團隊",
+         "consumerId": "consumer-example",
+         "scopes": [
+          "orders:read"
+         ],
+         "pendingScopes": null,
+         "status": "Active",
+         "justification": "訂單頁需要顯示商品資料",
+         "decisionReason": null,
+         "isProviderAdmin": false,
+         "isConsumerAdmin": true,
+         "createdAt": "2027-01-01T08:00:00Z",
+         "updatedAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -454,6 +579,12 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/AccessGrantWorkflowScopesRequest"
+       },
+       "example": {
+        "scopes": [
+         "orders:read",
+         "orders:write"
+        ]
        }
       }
      },
@@ -466,6 +597,29 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/AccessGrantView"
+        },
+        "example": {
+         "grantId": "44444444-4444-4444-8444-444444444444",
+         "tenantId": "tenant-example",
+         "providerTeamId": "55555555-5555-4555-8555-555555555555",
+         "providerTeamName": "商品團隊",
+         "consumerTeamId": "66666666-6666-4666-8666-666666666666",
+         "consumerTeamName": "訂單團隊",
+         "consumerId": "consumer-example",
+         "scopes": [
+          "orders:read"
+         ],
+         "pendingScopes": [
+          "orders:read",
+          "orders:write"
+         ],
+         "status": "Active",
+         "justification": "訂單頁需要顯示商品資料",
+         "decisionReason": null,
+         "isProviderAdmin": false,
+         "isConsumerAdmin": true,
+         "createdAt": "2027-01-01T08:00:00Z",
+         "updatedAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -635,6 +789,26 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/AccessGrantView"
+        },
+        "example": {
+         "grantId": "44444444-4444-4444-8444-444444444444",
+         "tenantId": "tenant-example",
+         "providerTeamId": "55555555-5555-4555-8555-555555555555",
+         "providerTeamName": "商品團隊",
+         "consumerTeamId": "66666666-6666-4666-8666-666666666666",
+         "consumerTeamName": "訂單團隊",
+         "consumerId": "consumer-example",
+         "scopes": [
+          "orders:read"
+         ],
+         "pendingScopes": null,
+         "status": "Active",
+         "justification": "訂單頁需要顯示商品資料",
+         "decisionReason": null,
+         "isProviderAdmin": false,
+         "isConsumerAdmin": true,
+         "createdAt": "2027-01-01T08:00:00Z",
+         "updatedAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -778,6 +952,26 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/AccessGrantView"
+        },
+        "example": {
+         "grantId": "44444444-4444-4444-8444-444444444444",
+         "tenantId": "tenant-example",
+         "providerTeamId": "55555555-5555-4555-8555-555555555555",
+         "providerTeamName": "商品團隊",
+         "consumerTeamId": "66666666-6666-4666-8666-666666666666",
+         "consumerTeamName": "訂單團隊",
+         "consumerId": "consumer-example",
+         "scopes": [
+          "orders:read"
+         ],
+         "pendingScopes": null,
+         "status": "Active",
+         "justification": "訂單頁需要顯示商品資料",
+         "decisionReason": null,
+         "isProviderAdmin": false,
+         "isConsumerAdmin": true,
+         "createdAt": "2027-01-01T08:00:00Z",
+         "updatedAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -919,6 +1113,9 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/AccessGrantWorkflowReasonRequest"
+       },
+       "example": {
+        "reason": "理由不足"
        }
       }
      },
@@ -931,6 +1128,26 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/AccessGrantView"
+        },
+        "example": {
+         "grantId": "44444444-4444-4444-8444-444444444444",
+         "tenantId": "tenant-example",
+         "providerTeamId": "55555555-5555-4555-8555-555555555555",
+         "providerTeamName": "商品團隊",
+         "consumerTeamId": "66666666-6666-4666-8666-666666666666",
+         "consumerTeamName": "訂單團隊",
+         "consumerId": "consumer-example",
+         "scopes": [
+          "orders:read"
+         ],
+         "pendingScopes": null,
+         "status": "Rejected",
+         "justification": "訂單頁需要顯示商品資料",
+         "decisionReason": "理由不足",
+         "isProviderAdmin": false,
+         "isConsumerAdmin": true,
+         "createdAt": "2027-01-01T08:00:00Z",
+         "updatedAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -1072,6 +1289,9 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/AccessGrantWorkflowReasonRequest"
+       },
+       "example": {
+        "reason": "理由不足"
        }
       }
      },
@@ -1084,6 +1304,26 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/AccessGrantView"
+        },
+        "example": {
+         "grantId": "44444444-4444-4444-8444-444444444444",
+         "tenantId": "tenant-example",
+         "providerTeamId": "55555555-5555-4555-8555-555555555555",
+         "providerTeamName": "商品團隊",
+         "consumerTeamId": "66666666-6666-4666-8666-666666666666",
+         "consumerTeamName": "訂單團隊",
+         "consumerId": "consumer-example",
+         "scopes": [
+          "orders:read"
+         ],
+         "pendingScopes": null,
+         "status": "Active",
+         "justification": "訂單頁需要顯示商品資料",
+         "decisionReason": null,
+         "isProviderAdmin": false,
+         "isConsumerAdmin": true,
+         "createdAt": "2027-01-01T08:00:00Z",
+         "updatedAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -1225,6 +1465,9 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/RevokeAccessGrantRequest"
+       },
+       "example": {
+        "reason": "不再使用"
        }
       }
      },
@@ -1237,6 +1480,26 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/AccessGrantView"
+        },
+        "example": {
+         "grantId": "44444444-4444-4444-8444-444444444444",
+         "tenantId": "tenant-example",
+         "providerTeamId": "55555555-5555-4555-8555-555555555555",
+         "providerTeamName": "商品團隊",
+         "consumerTeamId": "66666666-6666-4666-8666-666666666666",
+         "consumerTeamName": "訂單團隊",
+         "consumerId": "consumer-example",
+         "scopes": [
+          "orders:read"
+         ],
+         "pendingScopes": null,
+         "status": "Revoked",
+         "justification": "訂單頁需要顯示商品資料",
+         "decisionReason": "不再使用",
+         "isProviderAdmin": false,
+         "isConsumerAdmin": true,
+         "createdAt": "2027-01-01T08:00:00Z",
+         "updatedAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -1402,6 +1665,31 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/PagedResponseOfAlertView"
+        },
+        "example": {
+         "data": [
+          {
+           "alertId": "77777777-7777-4777-8777-777777777777",
+           "tenantId": "tenant-example",
+           "ruleId": "88888888-8888-4888-8888-888888888888",
+           "ruleName": "認證失敗過多",
+           "keyId": "11111111-1111-4111-8111-111111111111",
+           "severity": "High",
+           "status": "Open",
+           "detectedAt": "2027-01-01T08:00:00Z",
+           "details": {
+            "metric": "AUTH_FAILURE_COUNT",
+            "threshold": 10,
+            "actual": 25,
+            "window": "PT5M"
+           }
+          }
+         ],
+         "pagination": {
+          "nextCursor": null,
+          "hasMore": false,
+          "totalCount": 1
+         }
         }
        }
       }
@@ -1587,6 +1875,41 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/PagedResponseOfAuditEntryView"
+        },
+        "example": {
+         "data": [
+          {
+           "eventId": "99999999-9999-4999-8999-999999999999",
+           "tenantId": "tenant-example",
+           "actor": {
+            "type": "User",
+            "id": "user-example",
+            "name": "王小明"
+           },
+           "action": "CONSUMER_UPDATED",
+           "resourceType": "Consumer",
+           "resourceId": "consumer-example",
+           "snapshotBefore": {
+            "name": "訂單服務"
+           },
+           "snapshotAfter": {
+            "name": "訂單系統"
+           },
+           "reason": null,
+           "context": {
+            "sourceIp": "192.0.2.10",
+            "userAgent": "orders-service/1.0",
+            "requestId": "req-0001"
+           },
+           "correlationId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+           "occurredAt": "2027-01-01T08:00:00Z"
+          }
+         ],
+         "pagination": {
+          "nextCursor": null,
+          "hasMore": false,
+          "totalCount": 1
+         }
         }
        }
       }
@@ -1667,6 +1990,11 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/RequestAuditExportRequest"
+       },
+       "example": {
+        "timeFrom": "2026-12-01T00:00:00Z",
+        "timeTo": "2026-12-31T23:59:59Z",
+        "format": "JSON"
        }
       }
      },
@@ -1679,6 +2007,11 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/RequestAuditExportResponse"
+        },
+        "example": {
+         "exportId": "exp_bbbbbbbbbbbb4bbb8bbbbbbbbbbbbbbb",
+         "status": "Processing",
+         "estimatedCompletionAt": "2027-01-01T08:01:00Z"
         }
        }
       }
@@ -1807,6 +2140,11 @@
            }
           }
          ]
+        },
+        "example": {
+         "exportId": "exp_bbbbbbbbbbbb4bbb8bbbbbbbbbbbbbbb",
+         "status": "Processing",
+         "estimatedCompletionAt": "2027-01-01T08:01:00Z"
         }
        },
        "text/csv": {
@@ -1898,6 +2236,22 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/PagedResponseOfConsumerView"
+        },
+        "example": {
+         "data": [
+          {
+           "consumerId": "consumer-example",
+           "tenantId": "tenant-example",
+           "name": "訂單系統",
+           "description": "處理訂單的後端服務",
+           "createdAt": "2027-01-01T08:00:00Z"
+          }
+         ],
+         "pagination": {
+          "nextCursor": null,
+          "hasMore": false,
+          "totalCount": 1
+         }
         }
        }
       }
@@ -1975,6 +2329,10 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/RegisterConsumerRequest"
+       },
+       "example": {
+        "name": "訂單系統",
+        "description": "處理訂單的後端服務"
        }
       }
      },
@@ -1987,6 +2345,13 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/RegisterConsumerResponse"
+        },
+        "example": {
+         "consumerId": "consumer-example",
+         "tenantId": "tenant-example",
+         "name": "訂單系統",
+         "description": "處理訂單的後端服務",
+         "createdAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -2153,6 +2518,13 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ConsumerView"
+        },
+        "example": {
+         "consumerId": "consumer-example",
+         "tenantId": "tenant-example",
+         "name": "訂單系統",
+         "description": "處理訂單的後端服務",
+         "createdAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -2237,6 +2609,10 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/UpdateConsumerRequest"
+       },
+       "example": {
+        "name": "訂單系統",
+        "description": "處理訂單的後端服務"
        }
       }
      },
@@ -2249,6 +2625,13 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/UpdateConsumerResponse"
+        },
+        "example": {
+         "consumerId": "consumer-example",
+         "tenantId": "tenant-example",
+         "name": "訂單系統",
+         "description": "處理訂單的後端服務",
+         "createdAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -2427,6 +2810,34 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/PagedResponseOfKeySummaryView"
+        },
+        "example": {
+         "data": [
+          {
+           "keyId": "11111111-1111-4111-8111-111111111111",
+           "name": "orders-service",
+           "keyPrefix": null,
+           "truncatedKey": null,
+           "environment": "Sandbox",
+           "scopes": [
+            "orders:read"
+           ],
+           "lifecycleStatus": "Active",
+           "suspendedBySecurity": false,
+           "createdAt": "2027-01-01T08:00:00Z",
+           "expiresAt": "2027-03-31T00:00:00Z",
+           "lastUsedAt": "2027-01-01T08:00:00Z",
+           "grantId": null,
+           "credentialType": "Signature",
+           "algorithm": "ecdsa-p384-sha384",
+           "publicKeyThumbprint": "<PUBLIC_KEY_THUMBPRINT>"
+          }
+         ],
+         "pagination": {
+          "nextCursor": null,
+          "hasMore": false,
+          "totalCount": 1
+         }
         }
        }
       }
@@ -2512,6 +2923,33 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/CreateApiKeyRequest"
+       },
+       "examples": {
+        "signature": {
+         "summary": "簽章金鑰（建議）",
+         "value": {
+          "name": "orders-service",
+          "environment": "Sandbox",
+          "scopes": [
+           "orders:read"
+          ],
+          "expiresAt": "2027-03-31T00:00:00Z",
+          "credentialType": "Signature",
+          "publicKey": "-----BEGIN PUBLIC KEY-----\n<BASE64_P384_PUBLIC_KEY>\n-----END PUBLIC KEY-----\n"
+         }
+        },
+        "bearer": {
+         "summary": "Bearer 金鑰",
+         "value": {
+          "name": "orders-service",
+          "environment": "Sandbox",
+          "scopes": [
+           "orders:read"
+          ],
+          "expiresAt": "2027-03-31T00:00:00Z",
+          "credentialType": "Bearer"
+         }
+        }
        }
       }
      },
@@ -2524,6 +2962,51 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/CreateApiKeyResponse"
+        },
+        "examples": {
+         "signature": {
+          "summary": "簽章金鑰（建議）",
+          "value": {
+           "keyId": "11111111-1111-4111-8111-111111111111",
+           "consumerId": "consumer-example",
+           "tenantId": "tenant-example",
+           "name": "orders-service",
+           "keyPrefix": null,
+           "truncatedKey": null,
+           "environment": "Sandbox",
+           "scopes": [
+            "orders:read"
+           ],
+           "lifecycleStatus": "Active",
+           "policyId": "33333333-3333-4333-8333-333333333333",
+           "createdAt": "2027-01-01T08:00:00Z",
+           "expiresAt": "2027-03-31T00:00:00Z",
+           "credentialType": "Signature",
+           "publicKeyThumbprint": "<PUBLIC_KEY_THUMBPRINT>",
+           "algorithm": "ecdsa-p384-sha384"
+          }
+         },
+         "bearer": {
+          "summary": "Bearer 金鑰",
+          "value": {
+           "keyId": "11111111-1111-4111-8111-111111111111",
+           "consumerId": "consumer-example",
+           "tenantId": "tenant-example",
+           "name": "orders-service",
+           "keyPrefix": "<KEY_PREFIX>",
+           "truncatedKey": "...<末四碼>",
+           "rawKey": "<API_KEY：只在這次回應出現>",
+           "environment": "Sandbox",
+           "scopes": [
+            "orders:read"
+           ],
+           "lifecycleStatus": "Active",
+           "policyId": "33333333-3333-4333-8333-333333333333",
+           "createdAt": "2027-01-01T08:00:00Z",
+           "expiresAt": "2027-03-31T00:00:00Z",
+           "credentialType": "Bearer"
+          }
+         }
         }
        }
       }
@@ -2787,6 +3270,35 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/PagedResponseOfTenantKeySummaryView"
+        },
+        "example": {
+         "data": [
+          {
+           "consumerId": "consumer-example",
+           "keyId": "11111111-1111-4111-8111-111111111111",
+           "name": "orders-service",
+           "keyPrefix": null,
+           "truncatedKey": null,
+           "environment": "Sandbox",
+           "scopes": [
+            "orders:read"
+           ],
+           "lifecycleStatus": "Active",
+           "suspendedBySecurity": false,
+           "createdAt": "2027-01-01T08:00:00Z",
+           "expiresAt": "2027-03-31T00:00:00Z",
+           "lastUsedAt": "2027-01-01T08:00:00Z",
+           "grantId": null,
+           "credentialType": "Signature",
+           "algorithm": "ecdsa-p384-sha384",
+           "publicKeyThumbprint": "<PUBLIC_KEY_THUMBPRINT>"
+          }
+         ],
+         "pagination": {
+          "nextCursor": null,
+          "hasMore": false,
+          "totalCount": 1
+         }
         }
        }
       }
@@ -2877,6 +3389,31 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/KeyDetailView"
+        },
+        "example": {
+         "keyId": "11111111-1111-4111-8111-111111111111",
+         "consumerId": "consumer-example",
+         "tenantId": "tenant-example",
+         "name": "orders-service",
+         "keyPrefix": null,
+         "truncatedKey": null,
+         "environment": "Sandbox",
+         "scopes": [
+          "orders:read"
+         ],
+         "lifecycleStatus": "Active",
+         "suspendedBySecurity": false,
+         "policyId": "33333333-3333-4333-8333-333333333333",
+         "createdAt": "2027-01-01T08:00:00Z",
+         "expiresAt": "2027-03-31T00:00:00Z",
+         "lastUsedAt": "2027-01-01T08:00:00Z",
+         "successorKeyId": null,
+         "predecessorKeyId": null,
+         "graceDeadline": null,
+         "grantId": null,
+         "credentialType": "Signature",
+         "algorithm": "ecdsa-p384-sha384",
+         "publicKeyThumbprint": "<PUBLIC_KEY_THUMBPRINT>"
         }
        }
       }
@@ -2966,6 +3503,20 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/GetPolicyResponse"
+        },
+        "example": {
+         "policyId": "33333333-3333-4333-8333-333333333333",
+         "keyId": "11111111-1111-4111-8111-111111111111",
+         "tenantId": "tenant-example",
+         "ipAllowlist": [
+          "192.0.2.0/24"
+         ],
+         "rateLimitConfig": {
+          "quotaLimit": 10000,
+          "quotaPeriod": "PT1H",
+          "rateLimit": 100,
+          "burstLimit": 150
+         }
         }
        }
       }
@@ -3053,6 +3604,11 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/UpdateIpAllowlistRequest"
+       },
+       "example": {
+        "ipAllowlist": [
+         "192.0.2.0/24"
+        ]
        }
       }
      },
@@ -3065,6 +3621,13 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/UpdateIpAllowlistResponse"
+        },
+        "example": {
+         "policyId": "33333333-3333-4333-8333-333333333333",
+         "keyId": "11111111-1111-4111-8111-111111111111",
+         "ipAllowlist": [
+          "192.0.2.0/24"
+         ]
         }
        }
       }
@@ -3232,6 +3795,12 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/UpdateRateLimitRequest"
+       },
+       "example": {
+        "quotaLimit": 10000,
+        "quotaPeriod": "PT1H",
+        "rateLimit": 100,
+        "burstLimit": 150
        }
       }
      },
@@ -3244,6 +3813,16 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/UpdateRateLimitResponse"
+        },
+        "example": {
+         "policyId": "33333333-3333-4333-8333-333333333333",
+         "keyId": "11111111-1111-4111-8111-111111111111",
+         "rateLimitConfig": {
+          "quotaLimit": 10000,
+          "quotaPeriod": "PT1H",
+          "rateLimit": 100,
+          "burstLimit": 150
+         }
         }
        }
       }
@@ -3413,6 +3992,11 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ResumeKeyResponse"
+        },
+        "example": {
+         "keyId": "11111111-1111-4111-8111-111111111111",
+         "lifecycleStatus": "Active",
+         "resumedBy": "user-example"
         }
        }
       }
@@ -3552,6 +4136,9 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/RevokeKeyRequest"
+       },
+       "example": {
+        "reason": "不再使用"
        }
       }
      },
@@ -3564,6 +4151,13 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/RevokeKeyResponse"
+        },
+        "example": {
+         "keyId": "11111111-1111-4111-8111-111111111111",
+         "previousStatus": "Active",
+         "lifecycleStatus": "Revoked",
+         "revokedBy": "user-example",
+         "reason": "不再使用"
         }
        }
       }
@@ -3705,6 +4299,10 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/RotateKeyRequest"
+       },
+       "example": {
+        "gracePeriod": "PT24H",
+        "publicKey": "-----BEGIN PUBLIC KEY-----\n<BASE64_P384_PUBLIC_KEY>\n-----END PUBLIC KEY-----\n"
        }
       }
      },
@@ -3717,6 +4315,32 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/RotateKeyResponse"
+        },
+        "example": {
+         "oldKey": {
+          "keyId": "11111111-1111-4111-8111-111111111111",
+          "lifecycleStatus": "Rotating",
+          "graceDeadline": "2027-01-02T08:00:00Z",
+          "successorKeyId": "22222222-2222-4222-8222-222222222222"
+         },
+         "newKey": {
+          "keyId": "22222222-2222-4222-8222-222222222222",
+          "name": "orders-service",
+          "keyPrefix": null,
+          "truncatedKey": null,
+          "environment": "Sandbox",
+          "scopes": [
+           "orders:read"
+          ],
+          "lifecycleStatus": "Active",
+          "policyId": "33333333-3333-4333-8333-333333333333",
+          "createdAt": "2027-01-01T08:00:00Z",
+          "expiresAt": "2027-03-31T00:00:00Z",
+          "predecessorKeyId": "11111111-1111-4111-8111-111111111111",
+          "credentialType": "Signature",
+          "publicKeyThumbprint": "<PUBLIC_KEY_THUMBPRINT>",
+          "algorithm": "ecdsa-p384-sha384"
+         }
         }
        }
       }
@@ -3917,6 +4541,10 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/SuspendKeyRequest"
+       },
+       "example": {
+        "reason": "不再使用",
+        "includeRotationPair": false
        }
       }
      },
@@ -3929,6 +4557,13 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/SuspendKeyResponse"
+        },
+        "example": {
+         "keyId": "11111111-1111-4111-8111-111111111111",
+         "lifecycleStatus": "Suspended",
+         "suspendedBy": "user-example",
+         "reason": "不再使用",
+         "pairedKeyId": null
         }
        }
       }
@@ -4094,6 +4729,26 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/PagedResponseOfTeamView"
+        },
+        "example": {
+         "data": [
+          {
+           "teamId": "66666666-6666-4666-8666-666666666666",
+           "tenantId": "tenant-example",
+           "name": "訂單團隊",
+           "consumerId": "consumer-example",
+           "adminSubjects": [
+            "user-example"
+           ],
+           "isAdmin": true,
+           "createdAt": "2027-01-01T08:00:00Z"
+          }
+         ],
+         "pagination": {
+          "nextCursor": null,
+          "hasMore": false,
+          "totalCount": 1
+         }
         }
        }
       }
@@ -4171,6 +4826,13 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/RegisterTeamRequest"
+       },
+       "example": {
+        "name": "訂單團隊",
+        "consumerId": "consumer-example",
+        "adminSubjects": [
+         "user-example"
+        ]
        }
       }
      },
@@ -4183,6 +4845,17 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/TeamView"
+        },
+        "example": {
+         "teamId": "66666666-6666-4666-8666-666666666666",
+         "tenantId": "tenant-example",
+         "name": "訂單團隊",
+         "consumerId": "consumer-example",
+         "adminSubjects": [
+          "user-example"
+         ],
+         "isAdmin": true,
+         "createdAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -4353,6 +5026,17 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/TeamView"
+        },
+        "example": {
+         "teamId": "66666666-6666-4666-8666-666666666666",
+         "tenantId": "tenant-example",
+         "name": "訂單團隊",
+         "consumerId": "consumer-example",
+         "adminSubjects": [
+          "user-example"
+         ],
+         "isAdmin": true,
+         "createdAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -4440,6 +5124,13 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/RequestAccessRequest"
+       },
+       "example": {
+        "providerTeamId": "55555555-5555-4555-8555-555555555555",
+        "scopes": [
+         "orders:read"
+        ],
+        "justification": "訂單頁需要顯示商品資料"
        }
       }
      },
@@ -4452,6 +5143,26 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/AccessGrantView"
+        },
+        "example": {
+         "grantId": "44444444-4444-4444-8444-444444444444",
+         "tenantId": "tenant-example",
+         "providerTeamId": "55555555-5555-4555-8555-555555555555",
+         "providerTeamName": "商品團隊",
+         "consumerTeamId": "66666666-6666-4666-8666-666666666666",
+         "consumerTeamName": "訂單團隊",
+         "consumerId": "consumer-example",
+         "scopes": [
+          "orders:read"
+         ],
+         "pendingScopes": null,
+         "status": "Requested",
+         "justification": "訂單頁需要顯示商品資料",
+         "decisionReason": null,
+         "isProviderAdmin": false,
+         "isConsumerAdmin": true,
+         "createdAt": "2027-01-01T08:00:00Z",
+         "updatedAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -4621,6 +5332,11 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/ChangeAdminsRequest"
+       },
+       "example": {
+        "adminSubjects": [
+         "user-example"
+        ]
        }
       }
      },
@@ -4633,6 +5349,17 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/TeamView"
+        },
+        "example": {
+         "teamId": "66666666-6666-4666-8666-666666666666",
+         "tenantId": "tenant-example",
+         "name": "訂單團隊",
+         "consumerId": "consumer-example",
+         "adminSubjects": [
+          "user-example"
+         ],
+         "isAdmin": true,
+         "createdAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -4754,6 +5481,15 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/TeamScopesResponse"
+        },
+        "example": {
+         "data": [
+          {
+           "name": "orders:read",
+           "status": "Approved",
+           "requiresSignature": false
+          }
+         ]
         }
        }
       }
@@ -4839,6 +5575,9 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/RegisterScopeRequest"
+       },
+       "example": {
+        "name": "orders:read"
        }
       }
      },
@@ -4851,6 +5590,11 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ScopeOwnerResponse"
+        },
+        "example": {
+         "name": "orders:read",
+         "ownerTeamId": "55555555-5555-4555-8555-555555555555",
+         "status": "Pending"
         }
        }
       }
@@ -4984,6 +5728,16 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/LockKeyRequest"
+       },
+       "example": {
+        "tenantId": "tenant-example",
+        "ruleId": "brute-force-detection",
+        "severity": "High",
+        "reason": "短時間內認證失敗過多",
+        "detectedAt": "2027-01-01T08:00:00Z",
+        "evidence": {
+         "failedAttempts": 25
+        }
        }
       }
      },
@@ -4996,6 +5750,11 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/LockKeyResponse"
+        },
+        "example": {
+         "keyId": "11111111-1111-4111-8111-111111111111",
+         "previousStatus": "Active",
+         "lockedAt": "2027-01-01T08:00:00Z"
         }
        }
       }
@@ -5118,6 +5877,9 @@
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/RevokeLeakedKeysRequest"
+       },
+       "example": {
+        "apiKey": "<LEAKED_API_KEY>"
        }
       }
      },
@@ -5130,6 +5892,14 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/RevokeLeakedKeysResponse"
+        },
+        "example": {
+         "revokedKeys": [
+          {
+           "keyId": "11111111-1111-4111-8111-111111111111",
+           "lifecycleStatus": "Revoked"
+          }
+         ]
         }
        }
       }
@@ -5577,26 +6347,12 @@
       "type": "string"
      },
      "snapshotBefore": {
-      "oneOf": [
-       {
-        "type": "null"
-       },
-       {
-        "description": "變更前的內容，欄位依 action 而定",
-        "$ref": "#/components/schemas/JsonElement"
-       }
-      ]
+      "description": "變更前的內容，欄位依 action 而定",
+      "$ref": "#/components/schemas/JsonElement"
      },
      "snapshotAfter": {
-      "oneOf": [
-       {
-        "type": "null"
-       },
-       {
-        "description": "變更後的內容，欄位依 action 而定",
-        "$ref": "#/components/schemas/JsonElement"
-       }
-      ]
+      "description": "變更後的內容，欄位依 action 而定",
+      "$ref": "#/components/schemas/JsonElement"
      },
      "reason": {
       "type": [
@@ -6390,6 +7146,15 @@
     }
    },
    "Problem": {
+    "examples": [
+     {
+      "type": "https://api.example.com/errors/not-found",
+      "title": "Not Found",
+      "status": 404,
+      "errorCode": "NOT_FOUND",
+      "traceId": "<TRACE_ID>"
+     }
+    ],
     "required": [
      "type",
      "title",
@@ -6642,7 +7407,8 @@
      "format": {
       "enum": [
        "JSON",
-       "CSV"
+       "CSV",
+       null
       ],
       "type": [
        "null",
@@ -7879,5 +8645,492 @@
   {
    "name": "金鑰驗證"
   }
- ]
+ ],
+ "x-error-codes": {
+  "ACCESS_GRANT_ALREADY_EXISTS": {
+   "retry": "reload-first",
+   "cause": "這兩個團隊之間已有待審或生效中的授權。",
+   "nextStep": "查既有授權；要改 scope 就修改它，不要另行申請。"
+  },
+  "BURST_LIMIT_INVALID": {
+   "retry": "fix-input",
+   "cause": "`burstLimit` 小於 `rateLimit`。",
+   "nextStep": "讓 `burstLimit` 大於或等於 `rateLimit`。"
+  },
+  "CONFLICT": {
+   "retry": "reload-first",
+   "cause": "同一資源被並行寫入，或帶的 `version` 已不是目前值。",
+   "nextStep": "重新讀取目前狀態，確認仍需要變更後再送。"
+  },
+  "CONSUMER_NAME_DUPLICATE": {
+   "retry": "fix-input",
+   "cause": "這個租戶已有同名 Consumer。",
+   "nextStep": "換一個名稱，或沿用既有 Consumer。"
+  },
+  "CONSUMER_NOT_FOUND": {
+   "retry": "fix-input",
+   "cause": "這個租戶沒有該 Consumer。",
+   "nextStep": "用 Consumer 清單確認 `consumerId`。"
+  },
+  "CONTENT_DIGEST_MISMATCH": {
+   "retry": "re-sign",
+   "cause": "`Content-Digest` 與 Gateway 收到內容的 SHA-256 不同。",
+   "nextStep": "以實際送出的位元組計算摘要，重新簽章。"
+  },
+  "ENVIRONMENT_MISMATCH": {
+   "retry": "never",
+   "cause": "金鑰的環境與 Gateway 的 `environment` 不同。",
+   "nextStep": "改用該環境的金鑰；Gateway 確認自己的環境設定。"
+  },
+  "EXPIRES_AT_EXCEEDS_MAX": {
+   "retry": "fix-input",
+   "cause": "`expiresAt` 超過該環境的最長效期。",
+   "nextStep": "查 `GET /api/v1/key-policy` 後提早到期時間。"
+  },
+  "EXPORT_LIMIT_EXCEEDED": {
+   "retry": "reload-first",
+   "cause": "這個租戶處理中的匯出已達 3 個。",
+   "nextStep": "查詢既有匯出，有一個結束後再送。"
+  },
+  "FORBIDDEN": {
+   "retry": "never",
+   "cause": "角色不允許此操作，或存取了不屬於自己的租戶、Consumer 金鑰或團隊。",
+   "nextStep": "對照端點的可用角色；改用有權限的身分，或請管理員授權。"
+  },
+  "GRANT_NOT_ACTIVE": {
+   "retry": "reload-first",
+   "cause": "授權不是 `Active`（待審、已拒絕或已收回）。",
+   "nextStep": "查授權狀態；生效後再送，或改用其他授權。"
+  },
+  "GRANT_NOT_FOUND": {
+   "retry": "fix-input",
+   "cause": "`grantId` 不存在，或不屬於這個租戶與 Consumer。",
+   "nextStep": "用授權清單確認 `grantId`。"
+  },
+  "HUMAN_ACTOR_REQUIRED": {
+   "retry": "never",
+   "cause": "暫停只能由人員操作，系統帳號不行。",
+   "nextStep": "交由有權限的人員處理。"
+  },
+  "INTERNAL_ERROR": {
+   "retry": "never",
+   "cause": "伺服器未預期的錯誤。",
+   "nextStep": "不要自動重試。寫入操作先查詢是否已生效，並附 `traceId` 回報平台。"
+  },
+  "INVALID_STATE_TRANSITION": {
+   "retry": "reload-first",
+   "cause": "資源目前的狀態不允許此操作。",
+   "nextStep": "查詢目前狀態；只有狀態符合端點說明時才再送。"
+  },
+  "IP_NOT_ALLOWED": {
+   "retry": "never",
+   "cause": "`sourceIp` 不在金鑰的 IP 白名單內。",
+   "nextStep": "確認 Gateway 送的是使用方的實際來源 IP；要放行就更新白名單。"
+  },
+  "KEY_ALREADY_EXPIRED": {
+   "retry": "never",
+   "cause": "金鑰已過到期時間，不能輪替。",
+   "nextStep": "建立新金鑰。"
+  },
+  "KEY_EXPIRED": {
+   "retry": "never",
+   "cause": "金鑰已到期。",
+   "nextStep": "建立新金鑰。"
+  },
+  "KEY_FORMAT_INVALID": {
+   "retry": "fix-input",
+   "cause": "不是本系統的金鑰格式（前綴、長度或校驗碼不符），常見原因是複製不完整。",
+   "nextStep": "改送完整的原始金鑰。"
+  },
+  "KEY_INACTIVE": {
+   "retry": "never",
+   "cause": "金鑰暫停或鎖定中。",
+   "nextStep": "查金鑰狀態；經恢復或解鎖後才能再用。"
+  },
+  "KEY_IN_TERMINAL_STATE": {
+   "retry": "never",
+   "cause": "金鑰已撤銷或到期，不能再變更。",
+   "nextStep": "需要金鑰時建立新的。"
+  },
+  "KEY_LIMIT_EXCEEDED": {
+   "retry": "reload-first",
+   "cause": "同一 Consumer 與環境的 `Active` 金鑰已達 10 把。",
+   "nextStep": "列出金鑰，撤銷不用的之後再建立。"
+  },
+  "KEY_NAME_DUPLICATE": {
+   "retry": "fix-input",
+   "cause": "同一 Consumer 與環境已有同名金鑰（含已撤銷、到期的）。",
+   "nextStep": "換一個名稱。"
+  },
+  "KEY_NOT_FOUND": {
+   "retry": "never",
+   "cause": "沒有這把金鑰。",
+   "nextStep": "確認使用完整且正確的金鑰，且 Gateway 呼叫的是簽發它的那套系統。很多原本正常的金鑰同時出現時，請平台檢查 pepper 設定。"
+  },
+  "KEY_REVOKED": {
+   "retry": "never",
+   "cause": "金鑰已撤銷，或輪替寬限期已滿。",
+   "nextStep": "改用新金鑰。"
+  },
+  "KEY_ROTATING": {
+   "retry": "reload-first",
+   "cause": "金鑰輪替中，仍可使用，但不能鎖定。",
+   "nextStep": "通知管理員改用暫停或撤銷。"
+  },
+  "LEAKED_PREFIX_AMBIGUOUS": {
+   "retry": "fix-input",
+   "cause": "這個前綴對到多個租戶的金鑰；沒有撤銷任何一把，已通知資安管理員。",
+   "nextStep": "有完整金鑰時改送 `apiKey`，否則交人工處理。"
+  },
+  "NOT_FOUND": {
+   "retry": "fix-input",
+   "cause": "資源不存在，或不屬於路徑指定的租戶。",
+   "nextStep": "用查詢端點確認識別碼與 `tenantId`。"
+  },
+  "PAYLOAD_TOO_LARGE": {
+   "retry": "fix-input",
+   "cause": "request body 超過 1 MiB。",
+   "nextStep": "縮小或分批後重送。"
+  },
+  "POLICY_NOT_FOUND": {
+   "retry": "never",
+   "cause": "原金鑰沒有存取政策，屬於資料異常。",
+   "nextStep": "附 `traceId` 回報平台。"
+  },
+  "PUBLIC_KEY_ALREADY_REGISTERED": {
+   "retry": "fix-input",
+   "cause": "同一租戶登記過這把公鑰（含已撤銷的金鑰）。",
+   "nextStep": "產生新的金鑰對。"
+  },
+  "RATE_LIMITED": {
+   "retry": "after-delay",
+   "cause": "超過管理 API 的每分鐘次數；請求未被處理。",
+   "nextStep": "等 `Retry-After` 秒後用原請求重送。"
+  },
+  "RESUME_REQUIRES_SECURITY_ADMIN": {
+   "retry": "never",
+   "cause": "這把金鑰是資安層級暫停的，租戶角色不能恢復。",
+   "nextStep": "請資安管理員恢復。"
+  },
+  "ROTATION_IN_PROGRESS": {
+   "retry": "reload-first",
+   "cause": "同一 Consumer 與環境已有輪替中的金鑰。",
+   "nextStep": "等寬限期結束，或撤銷輪替中的舊金鑰後再送。"
+  },
+  "SCOPE_INSUFFICIENT": {
+   "retry": "never",
+   "cause": "金鑰沒有 `requestedScope`。",
+   "nextStep": "改用含該 scope 的金鑰；Gateway 確認 scope 與資源的對應。"
+  },
+  "SCOPE_NAME_DUPLICATE": {
+   "retry": "fix-input",
+   "cause": "這個 scope 名稱已被登記。",
+   "nextStep": "換一個名稱。"
+  },
+  "SCOPE_NOT_FOUND": {
+   "retry": "fix-input",
+   "cause": "有 scope 不存在、未核准或已停用。",
+   "nextStep": "用 scope 清單確認名稱；輪替時原金鑰的 scope 已停用則改建新金鑰。"
+  },
+  "SCOPE_NOT_GRANTED": {
+   "retry": "fix-input",
+   "cause": "有 scope 屬於別的團隊但沒帶 `grantId`，或不在該授權內。",
+   "nextStep": "帶涵蓋所有 scope 的 `grantId`，或移除該 scope；授權不足時先申請或修改授權。"
+  },
+  "SCOPE_NOT_OWNED_BY_PROVIDER": {
+   "retry": "reload-first",
+   "cause": "有 scope 目前不屬於提供方團隊。",
+   "nextStep": "查提供方團隊的 scope 後修正清單；核准時遇到則拒絕該申請或變更。"
+  },
+  "SCOPE_PENDING_LIMIT_EXCEEDED": {
+   "retry": "reload-first",
+   "cause": "這個租戶待審的 scope 已達 50 個。",
+   "nextStep": "等平台審核後再登記。"
+  },
+  "SERVICE_UNAVAILABLE": {
+   "retry": "after-delay",
+   "cause": "暫時無法服務：驗證端點超載、認證金鑰尚未就緒，或資料庫暫時性錯誤。",
+   "nextStep": "等 `Retry-After` 秒後用原請求重送；寫入操作先查詢是否已生效。簽章請求重送後若回 `SIGNATURE_REPLAYED`，重新簽章。"
+  },
+  "SIGNATURE_INVALID": {
+   "retry": "re-sign",
+   "cause": "簽章未通過：格式或必簽元件不符、`authority` 不允許、`keyid` 不是簽章金鑰、`created` 超出時間窗（過去 300 秒到未來 60 秒）、已過 `expires`，或驗章失敗。",
+   "nextStep": "檢查 `keyid`、簽章元件與主機時鐘後重新簽章。"
+  },
+  "SIGNATURE_REPLAYED": {
+   "retry": "re-sign",
+   "cause": "這個簽章用過了；通過驗簽的簽章只能送一次。",
+   "nextStep": "用新的 `nonce` 與 `created` 重新簽章。"
+  },
+  "SIGNATURE_REQUIRED": {
+   "retry": "never",
+   "cause": "金鑰持有需要簽章的 scope，卻以 Bearer 方式使用。",
+   "nextStep": "另建 `Signature` 金鑰，改用簽章請求。"
+  },
+  "SIGNATURE_REQUIRED_BY_SCOPE": {
+   "retry": "fix-input",
+   "cause": "scope 需要簽章，金鑰卻是 `Bearer`。",
+   "nextStep": "建立 `Signature` 金鑰並附 `publicKey`；既有 `Bearer` 金鑰不能輪替，須另建。"
+  },
+  "TEAM_CONSUMER_ALREADY_LINKED": {
+   "retry": "reload-first",
+   "cause": "這個 Consumer 已連到另一個團隊。",
+   "nextStep": "查團隊清單；沿用該團隊，或改用別的 Consumer。"
+  },
+  "TEAM_NAME_DUPLICATE": {
+   "retry": "fix-input",
+   "cause": "這個租戶已有同名團隊。",
+   "nextStep": "換一個名稱。"
+  },
+  "TENANT_NOT_FOUND": {
+   "retry": "fix-input",
+   "cause": "租戶不存在。",
+   "nextStep": "確認 `tenantId`。"
+  },
+  "TENANT_SUSPENDED": {
+   "retry": "never",
+   "cause": "租戶暫停中。",
+   "nextStep": "聯絡平台管理員；恢復啟用後才能再送。"
+  },
+  "TOKEN_REVOKED": {
+   "retry": "new-token",
+   "cause": "這個權杖已登出，或使用者被強制登出。",
+   "nextStep": "重新登入取得新的權杖後重送。"
+  },
+  "UNAUTHORIZED": {
+   "retry": "new-token",
+   "cause": "沒帶 Bearer 權杖，或權杖無效、已過期。",
+   "nextStep": "向身分提供者取得有效的存取權杖後重送。"
+  },
+  "VALIDATION_ERROR": {
+   "retry": "fix-input",
+   "cause": "參數或 request body 無法解析（JSON 格式、型別或必要參數）。",
+   "nextStep": "依端點的結構修正後重送。"
+  },
+  "VALIDATION_ERROR:admin_invalid": {
+   "retry": "fix-input",
+   "cause": "`adminSubjects` 有空白或超過 200 字元的項目。",
+   "nextStep": "每項填使用者權杖的 `sub`。"
+  },
+  "VALIDATION_ERROR:admins_empty": {
+   "retry": "fix-input",
+   "cause": "`adminSubjects` 沒有任何項目。",
+   "nextStep": "至少指定一位管理者。"
+  },
+  "VALIDATION_ERROR:admins_too_many": {
+   "retry": "fix-input",
+   "cause": "`adminSubjects` 超過 50 個。",
+   "nextStep": "減少到 50 個以內。"
+  },
+  "VALIDATION_ERROR:api_key_format_invalid": {
+   "retry": "fix-input",
+   "cause": "`apiKey` 不是本系統的金鑰格式。",
+   "nextStep": "送完整的金鑰，或改用 `prefix`。"
+  },
+  "VALIDATION_ERROR:body_hash_invalid": {
+   "retry": "fix-input",
+   "cause": "`signature.bodySha256` 不是 SHA-256 的 Base64。",
+   "nextStep": "送內容的 SHA-256（32 bytes）Base64。"
+  },
+  "VALIDATION_ERROR:cidr_invalid": {
+   "retry": "fix-input",
+   "cause": "白名單項目不是有效的 IP 或 CIDR（IPv4 至少 /8、IPv6 至少 /16，主機位元須為 0）。",
+   "nextStep": "修正該項目。"
+  },
+  "VALIDATION_ERROR:credential_ambiguous": {
+   "retry": "fix-input",
+   "cause": "同時送了 `apiKey` 與 `signature`。",
+   "nextStep": "只保留一個。"
+  },
+  "VALIDATION_ERROR:cursor_invalid": {
+   "retry": "fix-input",
+   "cause": "`cursor` 無法解讀。",
+   "nextStep": "原樣帶入上一頁的 `pagination.nextCursor`，或省略以從第一頁開始。"
+  },
+  "VALIDATION_ERROR:description_required": {
+   "retry": "fix-input",
+   "cause": "更新時缺 `description`。",
+   "nextStep": "帶上目前或新的說明；清空送空字串。"
+  },
+  "VALIDATION_ERROR:description_too_long": {
+   "retry": "fix-input",
+   "cause": "`description` 超過 1000 字元。",
+   "nextStep": "縮短說明。"
+  },
+  "VALIDATION_ERROR:environment_invalid": {
+   "retry": "fix-input",
+   "cause": "`environment` 不是 `Sandbox` 或 `Production`（區分大小寫）。",
+   "nextStep": "改用這兩個值之一。"
+  },
+  "VALIDATION_ERROR:evidence_too_large": {
+   "retry": "fix-input",
+   "cause": "`evidence` 超過 16 KiB。",
+   "nextStep": "只保留判斷所需的內容。"
+  },
+  "VALIDATION_ERROR:expires_at_past": {
+   "retry": "fix-input",
+   "cause": "`expiresAt` 不在未來。",
+   "nextStep": "改用未來的時間。"
+  },
+  "VALIDATION_ERROR:format_unsupported": {
+   "retry": "fix-input",
+   "cause": "`format` 不是 `JSON` 或 `CSV`（區分大小寫）。",
+   "nextStep": "改用這兩個值之一。"
+  },
+  "VALIDATION_ERROR:grace_period_invalid": {
+   "retry": "fix-input",
+   "cause": "`gracePeriod` 不是大於 0 的 ISO 8601 Duration，或超過平台上限。",
+   "nextStep": "改用上限內的值（例如 `PT24H`），或省略。"
+  },
+  "VALIDATION_ERROR:ip_allowlist_required": {
+   "retry": "fix-input",
+   "cause": "缺少 `ipAllowlist`。",
+   "nextStep": "送陣列；空陣列表示不限制。"
+  },
+  "VALIDATION_ERROR:ip_allowlist_too_many": {
+   "retry": "fix-input",
+   "cause": "`ipAllowlist` 超過 500 項。",
+   "nextStep": "合併網段或刪減。"
+  },
+  "VALIDATION_ERROR:justification_empty": {
+   "retry": "fix-input",
+   "cause": "`justification` 空白或缺漏。",
+   "nextStep": "填申請理由。"
+  },
+  "VALIDATION_ERROR:justification_too_long": {
+   "retry": "fix-input",
+   "cause": "`justification` 超過 1000 字元。",
+   "nextStep": "縮短理由。"
+  },
+  "VALIDATION_ERROR:leaked_key_identifier_required": {
+   "retry": "fix-input",
+   "cause": "沒給 `apiKey` 也沒給 `prefix`。",
+   "nextStep": "至少給一個。"
+  },
+  "VALIDATION_ERROR:name_empty": {
+   "retry": "fix-input",
+   "cause": "`name` 空白或缺漏。",
+   "nextStep": "填入名稱。"
+  },
+  "VALIDATION_ERROR:name_invalid": {
+   "retry": "fix-input",
+   "cause": "`name` 空白或超過 200 字元。",
+   "nextStep": "改用 1 到 200 字元的名稱。"
+  },
+  "VALIDATION_ERROR:name_too_long": {
+   "retry": "fix-input",
+   "cause": "`name` 超過 200 字元。",
+   "nextStep": "縮短名稱。"
+  },
+  "VALIDATION_ERROR:nul_character": {
+   "retry": "fix-input",
+   "cause": "查詢字串或 request body 含 U+0000。",
+   "nextStep": "移除該字元後重送。"
+  },
+  "VALIDATION_ERROR:page_size_too_large": {
+   "retry": "fix-input",
+   "cause": "`pageSize` 大於 100。",
+   "nextStep": "改用 1 到 100。"
+  },
+  "VALIDATION_ERROR:page_size_too_small": {
+   "retry": "fix-input",
+   "cause": "`pageSize` 小於 1。",
+   "nextStep": "改用 1 到 100。"
+  },
+  "VALIDATION_ERROR:public_key_invalid": {
+   "retry": "fix-input",
+   "cause": "`Signature` 金鑰缺 `publicKey`，或它不是 P-384 SPKI PEM（未壓縮點）。",
+   "nextStep": "附上符合格式的公鑰。"
+  },
+  "VALIDATION_ERROR:public_key_unexpected": {
+   "retry": "fix-input",
+   "cause": "`Bearer` 金鑰帶了 `publicKey`。",
+   "nextStep": "移除 `publicKey`，或改建 `Signature` 金鑰。"
+  },
+  "VALIDATION_ERROR:query_invalid": {
+   "retry": "fix-input",
+   "cause": "`signature.query` 非空但不是以 `?` 開頭。",
+   "nextStep": "送原始查詢字串，含開頭的 `?`。"
+  },
+  "VALIDATION_ERROR:quota_limit_not_positive": {
+   "retry": "fix-input",
+   "cause": "`quotaLimit` 不是正數。",
+   "nextStep": "改用大於 0 的整數。"
+  },
+  "VALIDATION_ERROR:quota_period_invalid": {
+   "retry": "fix-input",
+   "cause": "`quotaPeriod` 不是支援的值。",
+   "nextStep": "改用 `PT1M`、`PT1H`、`P1D` 或 `P1M`。"
+  },
+  "VALIDATION_ERROR:rate_limit_not_positive": {
+   "retry": "fix-input",
+   "cause": "`rateLimit` 不是正數。",
+   "nextStep": "改用大於 0 的整數。"
+  },
+  "VALIDATION_ERROR:reason_empty": {
+   "retry": "fix-input",
+   "cause": "`reason` 空白或缺漏。",
+   "nextStep": "填入理由。"
+  },
+  "VALIDATION_ERROR:reason_too_long": {
+   "retry": "fix-input",
+   "cause": "`reason` 超過 1000 字元。",
+   "nextStep": "縮短理由。"
+  },
+  "VALIDATION_ERROR:required_field_missing": {
+   "retry": "fix-input",
+   "cause": "缺少必要欄位。",
+   "nextStep": "依端點結構補齊後重送。"
+  },
+  "VALIDATION_ERROR:rule_id_too_long": {
+   "retry": "fix-input",
+   "cause": "`ruleId` 超過 200 字元。",
+   "nextStep": "縮短 `ruleId`。"
+  },
+  "VALIDATION_ERROR:scope_name_invalid": {
+   "retry": "fix-input",
+   "cause": "scope 名稱格式不符。",
+   "nextStep": "用 `資源:動作`，僅小寫英數與 `.`、`_`、`-`，最多 200 字元。"
+  },
+  "VALIDATION_ERROR:scopes_empty": {
+   "retry": "fix-input",
+   "cause": "`scopes` 沒有任何項目。",
+   "nextStep": "至少填一個 scope。"
+  },
+  "VALIDATION_ERROR:scopes_too_many": {
+   "retry": "fix-input",
+   "cause": "`scopes` 超過 100 個。",
+   "nextStep": "減少到 100 個以內。"
+  },
+  "VALIDATION_ERROR:scopes_unchanged": {
+   "retry": "fix-input",
+   "cause": "送的 `scopes` 與目前授權相同。",
+   "nextStep": "沒有要變更就不必送。"
+  },
+  "VALIDATION_ERROR:self_request": {
+   "retry": "fix-input",
+   "cause": "提供方與申請方是同一個團隊。",
+   "nextStep": "改指定別的 `providerTeamId`；自己團隊的 scope 不需授權。"
+  },
+  "VALIDATION_ERROR:time_range_invalid": {
+   "retry": "fix-input",
+   "cause": "`timeFrom` 晚於 `timeTo`。",
+   "nextStep": "修正時間範圍。"
+  },
+  "VALIDATION_ERROR:time_range_required": {
+   "retry": "fix-input",
+   "cause": "缺 `timeFrom` 或 `timeTo`。",
+   "nextStep": "兩個都填。"
+  },
+  "VALIDATION_ERROR:unknown_action": {
+   "retry": "fix-input",
+   "cause": "查詢參數 `action` 不是已知的稽核動作。",
+   "nextStep": "改用文件列出的值，或省略。"
+  },
+  "WILDCARD_CIDR_FORBIDDEN": {
+   "retry": "fix-input",
+   "cause": "白名單含 `0.0.0.0/0` 或 `::/0`。",
+   "nextStep": "不限制來源時送空陣列，否則列出實際網段。"
+  }
+ }
 }

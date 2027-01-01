@@ -292,7 +292,7 @@ OIDC 模式另有：
 - `credentialType` 建立後不可變。省略時：任一 scope 需要簽章則為 `Signature`，否則 `Bearer`。
 - `publicKey` 只收 P-384 SPKI PEM 的未壓縮點編碼。壓縮點、顯式參數、私鑰、憑證、其他曲線（含 P-256）一律拒絕。回應與日誌不含輸入內容。
 - thumbprint（RFC 7638，base64url）由解析後的座標計算，與輸入文字無關。`algorithm` 為 `ecdsa-p384-sha384`。
-- `Signature` 金鑰沒有 `rawKey`（欄位省略，不是 `null`），`keyPrefix`、`truncatedKey` 為 `null`。`Bearer` 金鑰的 `algorithm`、`publicKeyThumbprint` 為 `null`。
+- `Signature` 金鑰沒有 `rawKey`（欄位省略，不是 `null`），`keyPrefix`、`truncatedKey` 為 `null`。`Bearer` 金鑰的建立與輪替回應沒有 `algorithm`、`publicKeyThumbprint`。
 - 同一租戶登記過的公鑰（含已撤銷的金鑰）不能再用（`PUBLIC_KEY_ALREADY_REGISTERED`）。其他租戶的登記不影響，也不透露。
 
 #### 3.2.2 GET /tenants/{tenantId}/consumers/{consumerId}/keys — 查詢 Consumer 的金鑰列表
