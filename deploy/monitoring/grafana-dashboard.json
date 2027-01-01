@@ -1155,8 +1155,8 @@
     {
       "id": 19,
       "type": "timeseries",
-      "title": "通知與事件遺失",
-      "description": "每 5 分鐘的次數，兩者都應為 0。通知失敗代表資安告警沒有人收到；安全事件遺失代表告警可能漏判。",
+      "title": "通知與紀錄遺失",
+      "description": "每 5 分鐘的次數，都應為 0。通知失敗代表資安告警沒有人收到；安全事件遺失代表告警可能漏判；用量遺失（redis）代表用量異常偵測不會觸發。",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1231,6 +1231,16 @@
           },
           "expr": "sum(increase(apikeymgmt_security_events_dropped_total{job=\"$job\"}[5m]))",
           "legendFormat": "安全事件沒寫入",
+          "range": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (store) (increase(apikeymgmt_validation_telemetry_dropped_total{job=\"$job\"}[5m]))",
+          "legendFormat": "用量沒寫入 {{store}}",
           "range": true
         }
       ]

@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Infrastructure.Telemetry;
 using ApiKeyManagement.SharedKernel.Contracts;
@@ -34,7 +35,8 @@ public class TelemetryWriterConcurrencyTests(MessagingFixture fixture)
     {
         await using var scope = fixture.Factory.Services.CreateAsyncScope();
         var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
-        var channel = new ValidationTelemetryChannel(Options.Create(new TelemetryOptions()));
+        var channel = new ValidationTelemetryChannel(
+            Options.Create(new TelemetryOptions()), scope.ServiceProvider.GetRequiredService<IMeterFactory>());
         foreach (var key in keys)
             channel.Record(new ValidationAttempt(key, "tenant-writers", "10.0.0.1", now, Success: true));
 

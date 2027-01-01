@@ -42,6 +42,7 @@ public static class MetricsModule
                 // 這些物件平常到第一次使用才建立；提早建立，計數器才會從 0 開始送出。
                 .AddInstrumentation(sp => sp.GetRequiredService<ISecurityEventRecorder>())
                 .AddInstrumentation(sp => sp.GetRequiredService<INotificationSender>())
+                .AddInstrumentation(sp => sp.GetRequiredService<IValidationTelemetry>())
                 .AddInstrumentation(sp => sp.GetRequiredService<LegacySystemRole>())
                 .AddInstrumentation(sp => sp.GetRequiredService<OutboxStatistics>())
                 .AddOtlpExporter());
