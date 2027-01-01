@@ -4424,6 +4424,7 @@
              "enum": [
               "AGENT_NOT_ALLOWED",
               "AGENT_SANDBOX_ONLY",
+              "AGENT_SIGNATURE_KEY_ONLY",
               "FORBIDDEN",
               "TENANT_SUSPENDED"
              ],

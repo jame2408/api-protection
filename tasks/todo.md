@@ -35,7 +35,7 @@ API 行為不變。
 - [x] 7. AI 建立 Bearer 金鑰 — 403 `AGENT_SIGNATURE_KEY_ONLY`，沒有建立金鑰
 - [x] 8. AI 輪替、暫停、恢復、撤銷 `Sandbox` 金鑰 — 成功
 - [x] 9. AI 對 `Production` 金鑰做同樣操作 — 403 `AGENT_SANDBOX_ONLY`，狀態不變
-- [ ] 10. AI 輪替 `Sandbox` 的 Bearer 金鑰 — 403 `AGENT_SIGNATURE_KEY_ONLY`
+- [x] 10. AI 輪替 `Sandbox` 的 Bearer 金鑰 — 403 `AGENT_SIGNATURE_KEY_ONLY`
 - [ ] 11. AI 用完自己的呼叫額度 — AI 回 429，本人仍可操作
 - [ ] 12. 本人被強制登出 — 代表本人的 AI 權杖同樣失效
 - [ ] 13. 新端點沒有標明開放時，AI 不能呼叫（結構測試）

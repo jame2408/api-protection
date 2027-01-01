@@ -96,3 +96,10 @@ Feature: AI 代理人代表人操作
       | Active    | 暫停 |
       | Suspended | 恢復 |
       | Active    | 撤銷 |
+
+  Scenario: AI 輪替 Sandbox 的 Bearer 金鑰 — 403 AGENT_SIGNATURE_KEY_ONLY
+    Given 租戶 "tenant-A" 有 Sandbox 的 Bearer 金鑰 "key-B"
+    And   操作者為代表租戶 "tenant-A" 的 TenantAdmin 的 AI
+    When  AI 輪替 "key-B"
+    Then  回應為錯誤 403 AGENT_SIGNATURE_KEY_ONLY
+    And   "key-B" 目前的狀態為 "Active"

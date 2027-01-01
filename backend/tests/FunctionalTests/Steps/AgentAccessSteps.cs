@@ -94,6 +94,16 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
         await db.SaveChangesAsync();
     }
 
+    [Given(@"租戶 ""([^""]*)"" 有 Sandbox 的 Bearer 金鑰 ""([^""]*)""")]
+    public async Task GivenSandboxBearerKey(string tenantId, string keyAlias)
+    {
+        _ctx.CurrentTenantId = tenantId;
+        var db = _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.ScopeRegistryEntries.Add(new ScopeRegistryEntry("seed:read"));
+        _ctx.AddSeedKey(keyAlias, consumerId: "consumer-1", environment: "Sandbox");
+        await db.SaveChangesAsync();
+    }
+
     [When(@"AI (輪替|暫停|恢復|撤銷) ""([^""]*)""")]
     public async Task WhenAgentChangesKey(string action, string keyAlias)
     {
@@ -102,7 +112,9 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
 
         await (action switch
         {
-            "輪替" => PostAsync($"{url}/rotate", new { publicKey = signer.PublicKeyPem }),
+            // Bearer 金鑰的輪替不能帶公鑰；簽章金鑰必須帶。
+            "輪替" => PostAsync(
+                $"{url}/rotate", new { publicKey = _ctx.SeededRawKeys.ContainsKey(keyAlias) ? null : signer.PublicKeyPem }),
             "暫停" => PostAsync($"{url}/suspend", new { reason = "agent" }),
             "恢復" => PostAsync($"{url}/resume", new { }),
             _ => PostAsync($"{url}/revoke", new { reason = "agent" }),

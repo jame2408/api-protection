@@ -83,6 +83,7 @@ public static class RotateKeyEndpoint
             .Produces<RotateKeyResponse>()
             .ProducesFailures(
                 ApiKeyFailureCodes.AgentSandboxOnly,
+                ApiKeyFailureCodes.AgentSignatureKeyOnly,
                 RotateKeyFailureCodes.ValidationErrorGracePeriodInvalid,
                 RotateKeyFailureCodes.KeyNotFound,
                 RotateKeyFailureCodes.Forbidden,
