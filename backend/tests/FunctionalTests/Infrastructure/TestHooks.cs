@@ -49,6 +49,13 @@ public class TestHooks
             builder.UseSetting("Jwt:HumanClients:0", TestTokenFactory.HumanClient);
         });
 
+    // 同一個主機，另開管理 API 限速。
+    private static WebApplicationFactory<Program>? _rateLimitedAgentFactory;
+
+    private static WebApplicationFactory<Program> RateLimitedAgentFactory =>
+        _rateLimitedAgentFactory ??= AgentFactory.WithWebHostBuilder(
+            builder => builder.UseSetting("ManagementRateLimit:Enabled", "true"));
+
     // --- Scenario-scoped (injected) ---
     private readonly FunctionalTestContext _context;
 
@@ -141,12 +148,17 @@ public class TestHooks
 
     // 排在上面之後，換掉用戶端與 DI scope。
     [BeforeScenario("agents", Order = 20000)]
-    public void UseAgentHost()
+    public void UseAgentHost() => Use(AgentFactory);
+
+    [BeforeScenario("agent-rate-limit", Order = 30000)]
+    public void UseRateLimitedAgentHost() => Use(RateLimitedAgentFactory);
+
+    private void Use(WebApplicationFactory<Program> host)
     {
         _context.Client.Dispose();
         _context.ServiceScope!.Dispose();
-        _context.Client = AgentFactory.CreateClient();
-        _context.ServiceScope = AgentFactory.Services.CreateScope();
+        _context.Client = host.CreateClient();
+        _context.ServiceScope = host.Services.CreateScope();
         _context.AuthenticateAs(_context.AuthToken);
     }
 

@@ -466,6 +466,26 @@ public class StartupConfigurationTests
         validate.Should().NotThrow();
     }
 
+    [Theory]
+    [InlineData("ManagementRateLimit:AgentRequestsPerMinute", "0", false)]
+    [InlineData("ManagementRateLimit:AgentRequestsPerMinute", "many", false)]
+    [InlineData("ManagementRateLimit:AgentRequestsPerMinute", "10001", false)]
+    [InlineData("ManagementRateLimit:AgentRequestsPerMinute", "1", true)]
+    [InlineData("ManagementRateLimit:AgentHeavyOperationsPerMinute", "-1", false)]
+    [InlineData("ManagementRateLimit:AgentHeavyOperationsPerMinute", "1001", false)]
+    [InlineData("ManagementRateLimit:AgentHeavyOperationsPerMinute", "1000", true)]
+    public void AgentAllowances_MustBeUsableNumbers(string key, string value, bool usable)
+    {
+        var values = new Dictionary<string, string?>(Valid) { [key] = value };
+
+        var validate = () => RequiredConfiguration.Validate(Build(values));
+
+        if (usable)
+            validate.Should().NotThrow();
+        else
+            validate.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain(key);
+    }
+
     private static Dictionary<string, string?> Jwt(string? signingKey, string? authority, string? audience)
         => new(Valid)
         {

@@ -164,6 +164,32 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
     [When(@"AI 查詢租戶 ""([^""]*)"" 的稽核紀錄")]
     public Task WhenAgentSearchesAuditLogs(string tenantId) => GetAsync($"/api/v1/tenants/{tenantId}/audit-logs");
 
+    [Given(@"AI 已用完自己的呼叫額度")]
+    public async Task GivenAgentHasUsedItsAllowance()
+    {
+        // 預設每分鐘 60 次；迴圈本身花的時間會補回少許。
+        var status = HttpStatusCode.OK;
+        for (var i = 0; i < 70 && status == HttpStatusCode.OK; i++)
+        {
+            using var response = await _ctx.Client.GetAsync("/api/v1/scopes");
+            status = response.StatusCode;
+        }
+
+        status.Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
+    [Then(@"本人用自己的工具查詢 Scope 清單仍成功")]
+    public async Task ThenTheUserIsNotLimited()
+    {
+        _ctx.AuthenticateAs(TestTokenFactory.CreateTokenWith(
+            "TenantAdmin",
+            new Dictionary<string, object> { ["client_id"] = TestTokenFactory.HumanClient },
+            sub: "tenant-admin-1", tenantId: "tenant-A"));
+        await GetAsync("/api/v1/scopes");
+
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK, _ctx.ResponseBody);
+    }
+
     [Then(@"查詢成功，列表包含 ""([^""]*)""")]
     public void ThenListContains(string keyAlias)
     {

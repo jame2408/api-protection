@@ -220,6 +220,10 @@ AI 工具用自己的 OAuth client 取得人員的權杖。`Jwt:AgentClients`（
 | `user` | 每個登入者（權杖的 `sub`）的所有管理端點 | managementRequestsPerMinute |
 | `heavy` | 每個登入者的較重操作；同時計入上一項 | heavyOperationsPerMinute |
 | `anonymous` | 每個來源位址沒有權杖或權杖無效的請求 | anonymousRequestsPerMinute |
+| `agent` | 每組「本人＋AI」的所有管理端點 | 設定檔 `ManagementRateLimit:AgentRequestsPerMinute`（預設 60） |
+| `agent_heavy` | 每組「本人＋AI」的較重操作；同時計入上一項 | 設定檔 `ManagementRateLimit:AgentHeavyOperationsPerMinute`（預設 10） |
+
+AI 代理人的請求只扣後兩項，不扣本人的（ADR-062 §5）。
 
 - 登出（`DELETE /console/sessions`，§3.8.3）不計入 `user` 的額度，每個權杖另有同樣大小的一份，超過時 `reason` 仍記 `user`：持有權杖副本的人不能靠打空額度讓本人無法登出，包括本人之後重新登入的那一次。
 - token bucket：容量為每分鐘次數，依同一速率連續補充。超過回 429 `RATE_LIMITED` 與 `Retry-After`。被 `heavy` 擋下的請求不計入 `user`。

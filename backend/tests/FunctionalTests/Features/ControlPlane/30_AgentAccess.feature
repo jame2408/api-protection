@@ -103,3 +103,13 @@ Feature: AI 代理人代表人操作
     When  AI 輪替 "key-B"
     Then  回應為錯誤 403 AGENT_SIGNATURE_KEY_ONLY
     And   "key-B" 目前的狀態為 "Active"
+
+  # --- 呼叫額度 ---
+
+  @agent-rate-limit
+  Scenario: AI 用完自己的呼叫額度 — AI 回 429，本人仍可操作
+    Given 操作者為代表租戶 "tenant-A" 的 TenantAdmin 的 AI
+    And   AI 已用完自己的呼叫額度
+    When  AI 查詢 Scope 清單
+    Then  回應為錯誤 429 RATE_LIMITED
+    And   本人用自己的工具查詢 Scope 清單仍成功

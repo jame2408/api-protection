@@ -584,6 +584,9 @@ api() { local path=$1; shift; curl "$@" "http://127.0.0.1:18080$path"; }
 | 每位登入者的較重操作上限 | 30 | 5–1000 | 建立與輪替金鑰、申請與下載稽核匯出、註冊 Consumer 與團隊、登錄 scope、申請存取授權、強制登出 |
 | 每個未登入來源的請求上限 | 60 | 10–10000 | 每個來源 IP（IPv6 以 /64 為一組）。使用已登出權杖的請求也算在這裡 |
 
+- AI 代理人（ADR-062）另有額度，以「本人＋AI」計，不扣本人的。由設定檔調整，不在「平台設定」頁：
+  `ManagementRateLimit__AgentRequestsPerMinute`（預設 60，1–10000）、`ManagementRateLimit__AgentHeavyOperationsPerMinute`
+  （預設 10，1–1000）。超出範圍拒絕啟動。指標 `kind` 為 `agent`、`agent_heavy`。
 - 超過回 429 `RATE_LIMITED`，`Retry-After` 是要等的秒數。寫自動化程式時要照它等待，不要立刻重試。
 - 查詢稽核匯出的狀態與下載是同一個端點，也計入較重的操作。匯出每 10 秒處理一次，程式每 10 秒查一次就夠。
 - 使用者看到「請求太頻繁，請在 N 秒後再試」時，等候後重試即可，不必重新登入。介面切換完所有頁面一輪約 50 次請求。

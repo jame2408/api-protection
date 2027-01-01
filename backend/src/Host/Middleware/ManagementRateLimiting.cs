@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.RateLimiting;
+using ApiKeyManagement.Infrastructure;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
@@ -13,7 +14,8 @@ namespace ApiKeyManagement.Api.Middleware;
 /// <summary>
 /// Per-minute allowances of the management API (api-spec.md §2.8): one per signed-in caller, a smaller
 /// one for their costly operations, a separate one per token for signing out, and one per source address
-/// for requests without a usable token.
+/// for requests without a usable token. An AI agent acting for a user has its own two (ADR-062 §5), and
+/// nothing it does is taken from the user's.
 /// Runs between authentication and authorization, so that <c>sub</c> is only ever a verified one and a
 /// refused request reaches nothing further. Each replica counts for itself.
 /// </summary>
@@ -26,11 +28,12 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
 {
     public const string MeterName = "ApiKeyManagement.ManagementRateLimit";
 
-    private static readonly string[] Reasons = ["user", "heavy", "anonymous"];
+    private static readonly string[] Reasons = ["user", "heavy", "anonymous", "agent", "agent_heavy"];
 
     private readonly ManagementRateLimitSettings _settings;
     private readonly ISecurityEventRecorder _events;
     private readonly RefusedTokens _refusedTokens;
+    private readonly (int Requests, int HeavyOperations) _agentLimits;
     private readonly PartitionedRateLimiter<Bucket> _limiter =
         PartitionedRateLimiter.Create<Bucket, Bucket>(
             bucket => RateLimitPartition.GetTokenBucketLimiter(bucket, Options));
@@ -39,14 +42,17 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
 
     public ManagementRateLimiting(
         ManagementRateLimitSettings settings, ISecurityEventRecorder events, RefusedTokens refusedTokens,
-        IMeterFactory meterFactory)
+        IMeterFactory meterFactory, IConfiguration configuration)
     {
+        _agentLimits = RequiredConfiguration.AgentRateLimits(configuration);
         _settings = settings;
         _events = events;
         _refusedTokens = refusedTokens;
+        // 沒有啟用 AI 代理人時不多出它的兩個類別，指標與以前相同。
+        var reported = RequiredConfiguration.AgentClients(configuration).Count > 0 ? Reasons.Length : (int)Kind.Agent;
         meterFactory.Create(MeterName).CreateObservableCounter(
             "apikeymgmt.management.rate_limited",
-            () => Reasons.Select((reason, kind) => new Measurement<long>(
+            () => Reasons.Take(reported).Select((reason, kind) => new Measurement<long>(
                 Interlocked.Read(ref _refused[kind]), new KeyValuePair<string, object?>("kind", reason))));
     }
 
@@ -93,6 +99,13 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
                 Kind.Anonymous, Source(context.Connection.RemoteIpAddress), limits.AnonymousRequestsPerMinute);
         }
 
+        // 以「本人＋AI」計：AI 用完自己的額度，本人照常操作。
+        if (context.User.FindFirst(Actor.AgentClaim)?.Value is { } agent)
+        {
+            return (heavy ? Take(Kind.AgentHeavy, subject, _agentLimits.HeavyOperations, agent: agent) : null)
+                   ?? Take(Kind.Agent, subject, _agentLimits.Requests, agent: agent);
+        }
+
         // 不含簽章段：它可以有不只一種寫法，每種寫法不該各拿一份額度。
         if (signingOut is not null)
         {
@@ -106,9 +119,10 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
                ?? Take(Kind.User, subject, limits.ManagementRequestsPerMinute);
     }
 
-    private (Kind Kind, TimeSpan Wait)? Take(Kind kind, string caller, int perMinute, bool signOut = false)
+    private (Kind Kind, TimeSpan Wait)? Take(
+        Kind kind, string caller, int perMinute, bool signOut = false, string? agent = null)
     {
-        using var lease = _limiter.AttemptAcquire(new Bucket(kind, caller, perMinute, signOut));
+        using var lease = _limiter.AttemptAcquire(new Bucket(kind, caller, perMinute, signOut, agent));
         if (lease.IsAcquired)
             return null;
 
@@ -173,7 +187,9 @@ public sealed class ManagementRateLimiting : IMiddleware, IDisposable
         User,
         Heavy,
         Anonymous,
+        Agent,
+        AgentHeavy,
     }
 
-    private readonly record struct Bucket(Kind Kind, string Caller, int PerMinute, bool SignOut);
+    private readonly record struct Bucket(Kind Kind, string Caller, int PerMinute, bool SignOut, string? Agent);
 }
