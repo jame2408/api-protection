@@ -77,6 +77,8 @@ public class ApiKeyManagementWebApplicationFactory : WebApplicationFactory<Progr
             services.AddSingleton<INotificationSender, RecordingNotificationSender>();
 
             services.RemoveAll<IKeyLockService>();
+            services.AddSingleton<IStartupFilter, OpenApiContract.StartupFilter>();
+
             services.AddSingleton<KeyLockFaults>();
             services.AddScoped<KeyLockService>();
             services.AddScoped<IKeyLockService, FaultInjectingKeyLockService>();

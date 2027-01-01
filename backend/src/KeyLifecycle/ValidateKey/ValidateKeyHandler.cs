@@ -10,7 +10,7 @@ namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
 /// Executes the validation funnel (ADR-029 §1: the layers run inside this system process, not the
 /// Gateway — this handler backs the funnel's sole trigger,
 /// <c>POST /api/internal/v1/validate-key</c>). No tenantId scoping here
-/// (unlike most KeyLifecycle handlers): the request carries none (api-spec.md §4.1 請求欄位表),
+/// (unlike most KeyLifecycle handlers): the request carries none (api-spec.md §4.1),
 /// so the hash lookup is necessarily cross-tenant; tenantId is read off the matched key and
 /// returned.
 /// </summary>

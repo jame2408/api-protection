@@ -61,6 +61,53 @@ public class AccessGrantApiTests(MessagingFixture fixture)
             .Should().Be((HttpStatusCode.BadRequest, "VALIDATION_ERROR:scopes_empty"));
     }
 
+    [Theory]
+    [InlineData("reject", 1001, "VALIDATION_ERROR:reason_too_long")]
+    [InlineData("reject-amendment", 0, "VALIDATION_ERROR:reason_empty")]
+    [InlineData("reject-amendment", 1001, "VALIDATION_ERROR:reason_too_long")]
+    [InlineData("revoke", 1001, "VALIDATION_ERROR:reason_too_long")]
+    public async Task AnUnusableReason_IsRejected(string action, int length, string errorCode)
+    {
+        var seeded = await SeedGrantAsync(AccessGrantStatus.Active);
+        using var client = Member(seeded, "provider-admin");
+
+        var response = await PostAsync(client, seeded, seeded.GrantId, action, new string('a', length));
+
+        response.Should().Be((HttpStatusCode.BadRequest, errorCode));
+    }
+
+    [Fact]
+    public async Task Amending_NeedsAnActiveGrant_AndAtMost100Scopes()
+    {
+        var seeded = await SeedGrantAsync(AccessGrantStatus.Requested);
+        using var client = Member(seeded, "consumer-admin");
+        var tooMany = string.Join(',', Enumerable.Range(0, 101).Select(i => $"limit:{i}"));
+
+        (await PostAsync(client, seeded, seeded.GrantId, "amend", tooMany))
+            .Should().Be((HttpStatusCode.BadRequest, "VALIDATION_ERROR:scopes_too_many"));
+        (await PostAsync(client, seeded, seeded.GrantId, "amend", seeded.Scope))
+            .Should().Be((HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION"));
+    }
+
+    // 申請變更之後 scope 可能已轉移。
+    [Fact]
+    public async Task ApprovingAnAmendment_OfAScopeTheProviderNoLongerOwns_IsRefused()
+    {
+        var seeded = await SeedGrantAsync(AccessGrantStatus.Active);
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var grant = (await db.AccessGrants.FindAsync(seeded.GrantId))!;
+            db.Entry(grant).Property(g => g.PendingScopes).CurrentValue = ["not:owned"];
+            await db.SaveChangesAsync();
+        }
+
+        using var client = Member(seeded, "provider-admin");
+
+        (await PostAsync(client, seeded, seeded.GrantId, "approve-amendment", ""))
+            .Should().Be((HttpStatusCode.UnprocessableEntity, "SCOPE_NOT_OWNED_BY_PROVIDER"));
+    }
+
     [Fact]
     public async Task RevokingARequest_IsNotAllowed()
     {

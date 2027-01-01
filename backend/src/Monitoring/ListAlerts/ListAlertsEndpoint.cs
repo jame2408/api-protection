@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.SharedKernel.Application;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -14,11 +16,11 @@ public static class ListAlertsEndpoint
             "/api/v1/tenants/{tenantId}/alerts",
             async (
                 string tenantId,
-                AlertStatus? status,
-                Severity? severity,
-                Guid? keyId,
-                int? pageSize,
-                string? cursor,
+                [Description("只列該狀態的警報")] AlertStatus? status,
+                [Description("只列該嚴重度的警報")] Severity? severity,
+                [Description("只列該金鑰的警報")] Guid? keyId,
+                [Description(PagingParameterDescriptions.PageSize)] int? pageSize,
+                [Description(PagingParameterDescriptions.Cursor)] string? cursor,
                 IListAlertsHandler handler,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
@@ -30,6 +32,15 @@ public static class ListAlertsEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value.ToResponse());
             })
-            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.AlertReaders));
+            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.AlertReaders))
+            .WithName("ListAlerts")
+            .WithSummary("列出偵測警報")
+            .WithDescription("偵測規則對本租戶金鑰發出的警報，依偵測時間由新到舊。")
+            .WithTags("偵測警報")
+            .Produces<PagedResponse<AlertView>>()
+            .ProducesFailures(
+                PagingFailureCodes.ValidationErrorCursorInvalid,
+                PagingFailureCodes.ValidationErrorPageSizeTooLarge,
+                PagingFailureCodes.ValidationErrorPageSizeTooSmall);
     }
 }

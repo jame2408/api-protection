@@ -195,7 +195,15 @@ public sealed class SecurityAlertSettingsTests(MessagingFixture fixture) : IAsyn
         return (await response.Content.ReadFromJsonAsync<JsonObject>())!;
     }
 
-    private Task<HttpResponseMessage> PutAsync(JsonObject body, string token) => SendAsync(HttpMethod.Put, token, body);
+    // updatedAt、updatedBy 是查詢回應才有的欄位，不在請求本文的文件裡。
+    private Task<HttpResponseMessage> PutAsync(JsonObject body, string token)
+    {
+        var request = body.DeepClone().AsObject();
+        request.Remove("updatedAt");
+        request.Remove("updatedBy");
+
+        return SendAsync(HttpMethod.Put, token, request);
+    }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string token, JsonObject? body)
     {

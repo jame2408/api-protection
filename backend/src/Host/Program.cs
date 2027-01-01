@@ -5,6 +5,7 @@ using ApiKeyManagement.Api;
 using ApiKeyManagement.Api.Auth;
 using ApiKeyManagement.Api.Health;
 using ApiKeyManagement.Api.Middleware;
+using ApiKeyManagement.Api.OpenApi;
 using ApiKeyManagement.AccessPolicy;
 using ApiKeyManagement.Audit;
 using ApiKeyManagement.Infrastructure;
@@ -37,7 +38,7 @@ if (!builder.Environment.IsDevelopment())
 }
 
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.ConfigureHttpsDefaults(TlsPolicy.Apply));
-builder.Services.AddOpenApi();
+builder.Services.AddApiDocuments();
 builder.Services.AddProblemDetails();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddSharedWeb();

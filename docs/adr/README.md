@@ -65,3 +65,4 @@
 | [057](adr-057-documents-kept-to-what-code-cannot-say.md) | 2027-01-01 | 文件只寫程式碼說不出來的事 |
 | [058](adr-058-validate-key-checks-the-environment.md) | 2027-01-01 | 驗證端點強制檢查金鑰的環境 |
 | [059](adr-059-vertical-slices-without-the-kanban.md) | 2027-01-01 | 以垂直切片開發，看板與上游設計技能退役 |
+| [060](adr-060-openapi-generated-and-verified.md) | 2027-01-01 | OpenAPI 由程式產生，並由測試驗證 |

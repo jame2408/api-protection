@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.Signatures;
 
@@ -8,10 +10,13 @@ public record KeySummaryView(
     Guid KeyId,
     string Name,
     string? KeyPrefix,
+    [property: Description("... 加金鑰末四碼，只供辨識")]
     string? TruncatedKey,
+    [property: AllowedValues("Sandbox", "Production")]
     string Environment,
     IReadOnlyList<string> Scopes,
     ApiKeyStatus LifecycleStatus,
+    [property: Description("true 表示資安層級下達的暫停，TenantAdmin 不能恢復")]
     bool SuspendedBySecurity,
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
@@ -50,7 +55,8 @@ public sealed record TenantKeySummaryView : KeySummaryView
     private TenantKeySummaryView(KeySummaryView summary, string consumerId) : base(summary)
         => ConsumerId = consumerId;
 
-    public string ConsumerId { get; }
+    // 只有 getter 時，文件會把它當成可為 null。
+    public string ConsumerId { get; private init; }
 
     public static new TenantKeySummaryView From(ApiKeyWithUsage row)
         => new(KeySummaryView.From(row), row.Key.ConsumerId);
@@ -63,10 +69,13 @@ public record KeyDetailView(
     string TenantId,
     string Name,
     string? KeyPrefix,
+    [property: Description("... 加金鑰末四碼，只供辨識")]
     string? TruncatedKey,
+    [property: AllowedValues("Sandbox", "Production")]
     string Environment,
     IReadOnlyList<string> Scopes,
     ApiKeyStatus LifecycleStatus,
+    [property: Description("true 表示資安層級下達的暫停，TenantAdmin 不能恢復")]
     bool SuspendedBySecurity,
     Guid PolicyId,
     DateTimeOffset CreatedAt,
@@ -74,6 +83,7 @@ public record KeyDetailView(
     DateTimeOffset? LastUsedAt,
     Guid? SuccessorKeyId,
     Guid? PredecessorKeyId,
+    [property: Description("輪替中才有值：舊金鑰在這個時間之後失效")]
     DateTimeOffset? GraceDeadline,
     Guid? GrantId,
     CredentialType CredentialType,

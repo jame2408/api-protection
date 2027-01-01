@@ -61,9 +61,11 @@ flowchart TB
 |:--|:--|
 | 在本機跑起來 | [本機開發](#本機開發) |
 | 部署到正式環境 | [SOP-01 首次部署](docs/sop/sop-01-first-deployment.md)、[全部 SOP](docs/sop/README.md) |
+| 用程式（或交給 AI）串接，看流程圖 | [串接指南](docs/api/README.md) |
 | 讓 Gateway 串接 | [SOP-04](docs/sop/sop-04-gateway-integration.md)、[參考 Gateway](samples/request-signing/README.md) |
 | 申請並使用金鑰 | [SOP-13](docs/sop/sop-13-api-consumer-onboarding.md) |
-| 查 API 契約 | [API 規格](docs/design/api-spec.md) |
+| 查 API 契約（使用 API 的團隊、Gateway） | [OpenAPI](docs/api/integration.openapi.json)、[API 規格](docs/design/api-spec.md)（規則） |
+| 查 API 契約（平台與資安管理員） | [OpenAPI](docs/api/admin.openapi.json)、[API 規格](docs/design/api-spec.md)（規則） |
 | 了解設定與維運 | [維運手冊](docs/operations.md)、[效能與容量](docs/performance.md) |
 | 確認符合哪些資安規範、存了哪些個資 | [規範符合性對照](docs/standards/README.md)、[個資清冊](docs/standards/personal-data.md)、[密碼學清冊](docs/standards/cryptography.md) |
 | 了解設計與取捨 | [架構決策紀錄](docs/adr/README.md)、[需求與現況](docs/design/prd.md) |

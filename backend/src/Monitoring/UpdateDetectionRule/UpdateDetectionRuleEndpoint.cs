@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
@@ -8,7 +10,13 @@ namespace ApiKeyManagement.Monitoring.UpdateDetectionRule;
 
 public static class UpdateDetectionRuleEndpoint
 {
-    public record Request(RuleConditionInput? Condition, string? Action, string? Cooldown);
+    public record Request(
+        [property: Description("新的觸發條件")]
+        RuleConditionInput? Condition,
+        [property: Description("觸發時的處置：Lock 鎖定金鑰，Notify 只通知"), RuleActionValues]
+        string? Action,
+        [property: Description("同一規則對同一把金鑰再次觸發前的間隔，ISO 8601 Duration，大於 0、不超過 30 天")]
+        string? Cooldown);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -29,6 +37,18 @@ public static class UpdateDetectionRuleEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value);
             })
-            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.Administrators));
+            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.Administrators))
+            .WithName("UpdateDetectionRule")
+            .WithSummary("更新偵測規則")
+            .WithDescription(
+                "部分更新：`condition`、`action`、`cooldown` 至少給一項，沒給的維持原值。`condition` 整體取代；名稱不能改。")
+            .WithTags("偵測規則")
+            .Produces<DetectionRuleView>()
+            .ProducesFailures(
+                MonitoringFailureCodes.NotFound,
+                MonitoringFailureCodes.ValidationErrorNoUpdateFields,
+                MonitoringFailureCodes.ValidationErrorConditionInvalid,
+                MonitoringFailureCodes.ValidationErrorActionInvalid,
+                MonitoringFailureCodes.ValidationErrorCooldownNotPositive);
     }
 }

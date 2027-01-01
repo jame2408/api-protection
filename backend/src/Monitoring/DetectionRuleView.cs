@@ -3,11 +3,12 @@ using ApiKeyManagement.Monitoring.Domain;
 
 namespace ApiKeyManagement.Monitoring;
 
-/// <summary>Wire shape of a rule (api-spec.md §3.4.1 Response).</summary>
+/// <summary>Wire shape of a rule (api-spec.md §3.4.1).</summary>
 public record DetectionRuleView(
     Guid RuleId,
     string Name,
     ConditionView Condition,
+    [property: RuleActionValues]
     string Action,
     string Cooldown,
     bool IsActive,
@@ -27,13 +28,18 @@ public record DetectionRuleView(
         rule.CreatedAt);
 }
 
-public record ConditionView(string Metric, string Window, string Operator, ThresholdView Threshold);
+public record ConditionView(
+    [property: RuleMetricValues] string Metric,
+    string Window,
+    [property: RuleOperatorValues] string Operator,
+    ThresholdView Threshold);
 
 public record ThresholdView(
-    string Type,
+    [property: ThresholdTypeValues] string Type,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Value,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Multiplier,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Baseline)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), BaselineValues]
+    string? Baseline)
 {
     public static ThresholdView From(RuleThreshold threshold) => new(
         RuleWire.NameOf(RuleWire.ThresholdTypes, threshold.Type),

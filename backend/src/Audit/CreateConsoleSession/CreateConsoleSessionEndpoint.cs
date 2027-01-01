@@ -43,6 +43,14 @@ public static class CreateConsoleSessionEndpoint
 
                 return Results.NoContent();
             })
-            .RequireAuthorization(policy => policy.RequireRole(AuditRoles.ConsoleUsers));
+            .RequireAuthorization(policy => policy.RequireRole(AuditRoles.ConsoleUsers))
+            .WithName("RecordConsoleLogin")
+            .WithSummary("記錄管理介面登入")
+            .WithDescription(
+                "管理介面登入時呼叫，記一筆安全事件。沒有權杖可送的登入失敗，不帶 `Authorization`、"
+                + "改帶 `X-Console-Login-Failure`（`state`、`expired`、`idp`、`role`、`size`、`rejected`），回應是 401。")
+            .WithTags("管理介面")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesFailures();
     }
 }

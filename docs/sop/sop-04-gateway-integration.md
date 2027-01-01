@@ -9,7 +9,7 @@
 | 需要的權限 | Gateway 自己的部署權限 |
 | 需要誰配合 | IdP 管理員（建立 `KeyValidator` client）、平台維運（網路、RabbitMQ 帳號、測試用金鑰）、資安（快取時間核可） |
 
-Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中的「驗證端點」指 `POST /api/internal/v1/validate-key`。
+Gateway 是放在後端服務前面、負責轉發請求的元件。本文件中的「驗證端點」指 `POST /api/internal/v1/validate-key`。整體流程見[串接指南](../api/README.md#3-gateway-驗證每個請求)的循序圖，欄位與錯誤碼見 [OpenAPI](../api/integration.openapi.json) 的 `ValidateKey`，檢查順序與簽章規則見 [API 規格 §4](../design/api-spec.md#41-post-apiinternalv1validate-key--金鑰驗證)。
 
 ## 開始前確認
 

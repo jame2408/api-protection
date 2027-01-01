@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
@@ -12,11 +14,17 @@ public static class LockKeyEndpoint
     public const string Route = "/internal/keys/{keyId}/lock";
 
     public record Request(
+        [property: Description("金鑰所屬租戶")]
         string TenantId,
+        [property: Description("觸發鎖定的偵測規則識別碼"), MaxLength(200)]
         string RuleId,
+        [property: Description("異常嚴重程度；原樣記錄，不驗證")]
         string Severity,
+        [property: Description("鎖定原因"), MaxLength(1000)]
         string Reason,
+        [property: Description("偵測到異常的時間")]
         DateTimeOffset DetectedAt,
+        [property: Description("佐證資料，格式不限，序列化後上限 16 KiB")]
         JsonElement Evidence);
 
     public static void Map(IEndpointRouteBuilder app)
@@ -57,6 +65,21 @@ public static class LockKeyEndpoint
             // guard — unlike SuspendKey, there is no in-handler "System rejected" contract this
             // endpoint needs to protect, so the rejection can live entirely at the auth layer.
             // mTLS / Internal Service Token hardening is tracked by ADR-024 and out of scope here.
-            .RequireAuthorization(policy => policy.RequireRole(MachineRoles.KeyLocker, MachineRoles.LegacySystem));
+            .RequireAuthorization(policy => policy.RequireRole(MachineRoles.KeyLocker, MachineRoles.LegacySystem))
+            .WithName("LockKey")
+            .WithSummary("鎖定異常金鑰")
+            .WithDescription(
+                "給外部偵測系統。只能鎖定 `Active` 的金鑰。"
+                + "`KEY_ROTATING` 表示金鑰在輪替寬限期內、仍可使用，沒有被鎖定，需要人工撤銷。")
+            .WithTags("偵測與洩漏處理")
+            .Produces<LockKeyResponse>()
+            .ProducesFailures(
+                LockKeyFailureCodes.ValidationErrorRequiredField,
+                LockKeyFailureCodes.ValidationErrorRuleIdTooLong,
+                LockKeyFailureCodes.ValidationErrorReasonTooLong,
+                LockKeyFailureCodes.ValidationErrorEvidenceTooLarge,
+                LockKeyFailureCodes.KeyNotFound,
+                LockKeyFailureCodes.KeyRotating,
+                LockKeyFailureCodes.InvalidStateTransition);
     }
 }

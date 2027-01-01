@@ -281,14 +281,14 @@ public class RotateKeySteps(FunctionalTestContext ctx)
             // Production code uses *FailureCodes.* constants; this map intentionally
             // re-states the strings so a constant value drift would surface as a test failure.
             // TenantAdmin/Consumer role policy (403 FORBIDDEN via ProblemAuthorizationResultHandler)
-            // — §3.2.4 Errors 表已補列（本 commit）。
+            // — §3.2.4。
             ["權限不足"] = (HttpStatusCode.Forbidden, "FORBIDDEN"),
-            // status guard (RotateKeyHandler guard 3) — §3.2.4 Errors 表既有列。
+            // status guard (RotateKeyHandler guard 3) — §3.2.4。
             ["金鑰狀態非 Active"] = (HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION"),
-            // INV-4 guard（RotateKeyHandler，status guard 之後）— §3.2.4 Errors 表既有列，本 commit
+            // INV-4 guard（RotateKeyHandler，status guard 之後）— §3.2.4，本 commit
             // 首度兌現。
             ["已有進行中的輪替"] = (HttpStatusCode.Conflict, "ROTATION_IN_PROGRESS"),
-            // expired guard（RotateKeyHandler，status guard 之後）— §3.2.4 Errors 表既有列。
+            // expired guard（RotateKeyHandler，status guard 之後）— §3.2.4。
             ["金鑰已到期，無法輪替"] = (HttpStatusCode.Conflict, "KEY_ALREADY_EXPIRED"),
         };
 

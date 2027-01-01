@@ -1,7 +1,21 @@
 # API 金鑰管理系統 — API Specification
 
-> 本文件定義系統所有 REST API Endpoint 的契約規格。
-> Endpoint 依 Bounded Context 分群。
+> 欄位、狀態碼、錯誤碼與可用角色以 [`docs/api/`](../api) 的 OpenAPI 為準。本檔只寫 OpenAPI 表達不了的規則。
+
+| 文件 | 給誰 |
+|:-----|:-----|
+| [`integration.openapi.json`](../api/integration.openapi.json) | 使用 API 的團隊（租戶管理員、Consumer），以及 Gateway、洩漏掃描與偵測工具 |
+| [`admin.openapi.json`](../api/admin.openapi.json) | 平台與資安管理員（含管理介面的登入紀錄端點） |
+
+呼叫順序與循序圖見[串接指南](../api/README.md)。
+
+兩份都由程式產生（ADR-060），不手改。改了端點後重新產生並一起 commit：
+
+```bash
+UPDATE_OPENAPI=1 dotnet test backend/tests/FunctionalTests/ --filter "FullyQualifiedName~OpenApiDocumentTests"
+```
+
+測試會檢查檔案與程式一致，功能測試的回應也必須符合文件。下文的 `operationId` 用來在 OpenAPI 找到端點。
 
 ---
 
@@ -49,11 +63,7 @@ URL Path Versioning：`/api/v1/...`
 
 ### 2.1 認證與授權
 
-**Control Plane（管理 API）：**
-
-| Header | 格式 |
-|:-------|:-----|
-| `Authorization` | `Bearer {JWT}` |
+Control Plane（管理 API）帶 `Authorization: Bearer {JWT}`。
 
 JWT Claims：
 
@@ -84,21 +94,19 @@ OIDC 模式另有：
 - 任一條件不符回 401。
 - Gateway 等系統呼叫者以 client credentials 取得帶機器角色的 token；一種用途一個 client（見下「機器角色」）。
 
-**角色與可存取範圍：**
+**角色與可存取範圍（概覽）：**
 
-| 角色 | 說明 | 可存取前綴 |
+| 角色 | 說明 | 可存取範圍 |
 |:-----|:-----|:-----------|
 | PlatformAdmin | 平台超級管理員 | `/admin/*`、所有 `/tenants/*` |
-| SecurityAdmin | 安全管理員 | `/admin/detection-rules`、`/admin/tenants`（列表）、`/tenants/*/alerts`、`/tenants/*/audit-logs`、金鑰與 Consumer 的唯讀查詢、金鑰暫停／恢復／撤銷／解鎖 |
+| SecurityAdmin | 安全管理員 | 偵測規則、租戶列表、安全事件與告警、租戶的偵測警報與稽核、金鑰與 Consumer 的唯讀查詢、金鑰暫停／恢復／撤銷／解鎖 |
 | TenantAdmin | 租戶管理員 | `/tenants/{own-tenantId}/*` |
-| Consumer | API 消費者 | `/tenants/{own-tenantId}/consumers/{own-consumerId}/keys`、`/tenants/{own-tenantId}/keys/{own-keys}/*` |
-
-> TenantId 取自 URL path 並與 JWT claims 交叉驗證，防止 IDOR。
+| Consumer | API 消費者 | 自己 Consumer 的金鑰及其策略；團隊流程依 §3.6 |
 
 **授權判定規則（ADR-033 §2）：**
 
-1. 角色以各端點的 Authorization 列為準，上表僅為概覽；PlatformAdmin 另可存取所有 `/tenants/*`。
-2. 路徑含 `{tenantId}` 時，除平台級角色（PlatformAdmin、SecurityAdmin）與過渡期的 `System` 外，任何角色的 `tenantId` claim 都必須相符，否則 403 `FORBIDDEN`。
+1. 各端點可用的角色以 OpenAPI 端點說明的「可用角色」為準。
+2. 路徑含 `{tenantId}` 時，除平台級角色（PlatformAdmin、SecurityAdmin）與過渡期的 `System` 外，任何角色的 `tenantId` claim 都必須相符，否則 403 `FORBIDDEN`。TenantId 取自 URL path 並與 JWT claims 交叉驗證，防止 IDOR。
 3. Consumer 限自身：路徑含 `{consumerId}` 時比對 `consumerId` claim；路徑只有 `{keyId}` 時比對金鑰擁有者。缺少 claim 一律拒絕。
 
 **機器角色（服務對服務）：**
@@ -123,99 +131,63 @@ OIDC 模式另有：
 
 ### 2.2 Error Response
 
-所有錯誤遵循 [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457.html)：
-
-```json
-{
-  "type": "https://api.example.com/errors/validation-error-name-empty",
-  "title": "Validation Error",
-  "status": 400,
-  "errorCode": "VALIDATION_ERROR:name_empty",
-  "traceId": "0HN7A1B2C3D4E:00000001"
-}
-```
+錯誤遵循 [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457.html)，本文欄位見 OpenAPI 的 `Problem`。例外是 validate-key 的判定結果（§4.1）。
 
 - `errorCode` 是穩定的識別碼，輸入驗證失敗帶完整子碼（`VALIDATION_ERROR:{子碼}`）；`type` 由它轉成小寫連字號。
 - 沒有 `detail`，也沒有逐欄位的 `errors` 陣列。
-- 部分錯誤另帶呼叫端處理所需的欄位（例如 `affectedKeys`），見各端點。
+- 部分錯誤另帶呼叫端處理所需的欄位（例如 `affectedKeys`），見各節。
+- 各 BC 可擴展自訂 errorCode（如 `KEY_IN_TERMINAL_STATE`），HTTP Status 使用最接近語意的標準碼。
 
 **共用錯誤碼：**
 
-| errorCode | HTTP Status | 說明 |
-|:----------|:------------|:-----|
-| VALIDATION_ERROR | 400 | 輸入驗證失敗（`errorCode` 可能帶子碼）；查詢字串、游標或 request body 含 U+0000 亦同（所有端點一致） |
+| errorCode | HTTP | 規則 |
+|:----------|:-----|:-----|
+| VALIDATION_ERROR | 400 | 輸入驗證失敗。查詢字串、游標或 request body 含 U+0000 亦同（所有端點一致） |
 | UNAUTHORIZED | 401 | 認證失敗或缺少 Token。沒帶 Bearer token 時附 `WWW-Authenticate: Bearer realm="apikeymgmt"`；token 無效時附 `Bearer realm="apikeymgmt", error="invalid_token"`，不附原因 |
 | TOKEN_REVOKED | 401 | 權杖已登出（§3.8.3），或使用者已被強制登出（§3.8.4）。附 `WWW-Authenticate: Bearer error="invalid_token"`，須取得新的權杖 |
-| SERVICE_UNAVAILABLE | 503 | OIDC 模式啟動後尚未取得 IdP 的簽章金鑰，無法驗證 Bearer token；或 validate-key 超過單一副本的同時處理上限（ADR-038 §3，請求未被處理、nonce 未消耗，可用原請求重送）；或資料庫暫時性錯誤（簽章請求重送後若回 `SIGNATURE_REPLAYED`，須重新簽章）。附 `Retry-After` |
-| FORBIDDEN | 403 | 無權限執行此操作。附 `WWW-Authenticate: Bearer error="insufficient_scope"` |
-| RESUME_REQUIRES_SECURITY_ADMIN | 403 | 金鑰由資安層級（SecurityAdmin／PlatformAdmin）暫停，TenantAdmin 不能恢復（§3.2.6） |
-| NOT_FOUND | 404 | 資源不存在 |
-| CONFLICT | 409 | 業務規則衝突（名稱重複、狀態不允許等） |
+| FORBIDDEN | 403 | 無權限。附 `WWW-Authenticate: Bearer error="insufficient_scope"` |
+| NOT_FOUND | 404 | 資源不存在，或不屬於路徑指定的租戶 |
+| CONFLICT | 409 | 同一資源的並行寫入衝突（樂觀並行、唯一鍵衝突）。呼叫端重讀後可重試（ADR-033 §3） |
 | PAYLOAD_TOO_LARGE | 413 | request body 超過 1 MiB（所有端點一致；認證與授權先於本檢查，未認證回 401） |
 | RATE_LIMITED | 429 | 超過管理 API 的每分鐘次數（§2.8）。請求未被處理，附 `Retry-After`（整數秒，至少 1） |
 | INTERNAL_ERROR | 500 | 伺服器內部錯誤 |
+| SERVICE_UNAVAILABLE | 503 | 見下。附 `Retry-After` |
 
-> 同一資源的並行寫入衝突（樂觀並行、唯一鍵衝突）回 409 `CONFLICT`，呼叫端重讀後可重試（ADR-033 §3）。
+503 的三種情形：
 
-> 各 BC 可擴展自訂 errorCode（如 `KEY_IN_TERMINAL_STATE`），HTTP Status 使用最接近語意的標準碼。
+- OIDC 模式啟動後尚未取得 IdP 的簽章金鑰，無法驗證 Bearer token。
+- validate-key 超過單一副本的同時處理上限（ADR-038 §3）。請求未被處理、nonce 未消耗，可用原請求重送。
+- 資料庫暫時性錯誤。簽章請求重送後若回 `SIGNATURE_REPLAYED`，須重新簽章。
 
 ### 2.3 分頁
 
-所有集合查詢使用 **Cursor-based** 分頁：
+集合查詢用游標分頁，參數與回應外形見 OpenAPI。
 
-**Request Query Parameters：**
-
-| 參數 | 類型 | 預設 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `pageSize` | Integer | 20 | 每頁筆數（上限 100） |
-| `cursor` | String? | — | 分頁游標（首次查詢不傳） |
-
-**Response 格式：**
-
-```json
-{
-  "data": [ ... ],
-  "pagination": {
-    "nextCursor": "eyJpZCI6MTAwfQ==",
-    "hasMore": true,
-    "totalCount": 250
-  }
-}
-```
-
-- `nextCursor` 為 `null` 時表示已到最後一頁
-- `totalCount` 為符合篩選條件的總筆數
+- `pageSize` 預設 20、上限 100；`cursor` 首次查詢不傳。
+- `nextCursor` 為 `null` 表示已到最後一頁。
+- `totalCount` 是符合篩選條件的總筆數。安全事件查詢（§3.8.1）沒有這個欄位。
 
 ### 2.4 Common Headers
 
-| Header | 方向 | 必填 | 說明 |
-|:-------|:-----|:-----|:-----|
-| `Authorization` | Request | 是 | Bearer JWT（Control Plane） |
-| `Content-Type` | Both | 是 | `application/json` |
-| `X-Request-Id` | Request | 否 | 客戶端請求追蹤 ID（未提供則伺服器自動產生） |
-| `X-Correlation-Id` | Both | 否 | 關聯 ID，追蹤同一業務流程；請求值為合法 UUID 時沿用，否則伺服器每請求產生一個，回應一律帶回 |
-| `Cache-Control` | Response | — | 所有回應（含錯誤與健康檢查）一律 `no-store` |
+| Header | 方向 | 說明 |
+|:-------|:-----|:-----|
+| `Authorization` | Request | Bearer JWT |
+| `Content-Type` | Both | `application/json` |
+| `X-Request-Id` | Request | 選填的客戶端請求追蹤 ID（未提供則伺服器自動產生） |
+| `X-Correlation-Id` | Both | 追蹤同一業務流程；請求值為合法 UUID 時沿用，否則伺服器每請求產生一個，回應一律帶回 |
+| `Cache-Control` | Response | 所有回應（含錯誤與健康檢查）一律 `no-store` |
 
 ### 2.5 HTTP Status Code 慣例
 
-| 場景 | Status Code |
-|:-----|:------------|
-| 建立資源成功 | `201 Created` |
-| 查詢 / 更新 / 狀態轉換成功 | `200 OK` |
-| 無回應主體的成功操作 | `204 No Content` |
-| 非同步任務已接受 | `202 Accepted` |
+建立成功 `201`；查詢、更新與狀態轉換成功 `200`；沒有回應本文 `204`；非同步任務已接受 `202`。
 
 ### 2.6 URL 命名慣例
 
-- 路徑使用 **kebab-case**（`/audit-logs`、`/ip-allowlist`）
-- JSON 屬性使用 **camelCase**（`tenantId`、`createdAt`）
-- 集合名詞使用**複數**（`/keys`、`/consumers`、`/alerts`）
-- 時間格式一律 **ISO 8601**（`2024-01-01T00:00:00Z`）
-- Duration 格式使用 **ISO 8601**（`PT24H`、`PT1H`）
+路徑用 kebab-case、集合名詞用複數；JSON 屬性用 camelCase；時間與 Duration 用 ISO 8601。
 
 ### 2.7 欄位上限
 
-超過上限回 `400`，不做截斷。字串長度以 UTF-16 code unit 計。
+超過上限回 `400`，不做截斷。字串長度以 UTF-16 code unit 計。其他欄位限制見 OpenAPI。
 
 | 欄位 | 上限 | errorCode |
 |:-----|:-----|:----------|
@@ -258,599 +230,103 @@ OIDC 模式另有：
 
 #### 3.1.1 POST /admin/tenants — 建立租戶
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin |
-| Command | CreateTenant |
-
-**Request Body：**
-
-```json
-{
-  "name": "Acme Corp"
-}
-```
-
-**Response `201 Created`：**
-
-```json
-{
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "Acme Corp",
-  "status": "Active",
-  "createdAt": "2024-01-15T10:30:00Z"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| VALIDATION_ERROR | 400 | `name` 為空 |
-| TENANT_NAME_DUPLICATE | 409 | `name` 已存在 |
-
----
+`CreateTenant`。名稱全平台不可重複，前後空白會去除。
 
 #### 3.1.2 GET /admin/tenants/{tenantId} — 查詢租戶
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin |
-
-**Response `200 OK`：**
-
-```json
-{
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "Acme Corp",
-  "status": "Active",
-  "createdAt": "2024-01-15T10:30:00Z"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | Tenant 不存在 |
-
----
+`GetTenant`。
 
 #### 3.1.2a GET /admin/tenants — 列出租戶
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin, SecurityAdmin |
-
-**Query Parameters：**
-
-| 參數 | 類型 | 說明 |
-|:-----|:-----|:-----|
-| `status` | String? | 篩選狀態（`Active` / `Suspended`） |
-| `name` | String? | 名稱包含比對，不分大小寫；`%`、`_` 視為一般字元 |
-| `pageSize` | Integer? | 分頁大小 |
-| `cursor` | String? | 分頁游標 |
-
-**Response `200 OK`：** 分頁外形（§2.3），`data` 元素同 §3.1.2 回應，依 `createdAt` 由新到舊。
-
----
+`ListTenants`。`name` 是不分大小寫的包含比對，`%`、`_` 視為一般字元。
 
 #### 3.1.3 POST /admin/tenants/{tenantId}/suspend — 暫停租戶
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin |
-| Command | SuspendTenant |
-
-**Request Body：**
-
-```json
-{
-  "reason": "Payment overdue"
-}
-```
-
-**Response `200 OK`：**
-
-```json
-{
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "Acme Corp",
-  "status": "Suspended"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | Tenant 不存在 |
-| INVALID_STATE_TRANSITION | 409 | status ≠ Active |
-
----
+`SuspendTenant`。只適用 `Active`。暫停後不能註冊 Consumer、團隊或建立、輪替金鑰；既有金鑰是否拒絕見 §3.7 `suspendedTenantBlocksKeys`。暫停不逐把改金鑰狀態。
 
 #### 3.1.4 POST /admin/tenants/{tenantId}/reactivate — 重新啟用租戶
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin |
-| Command | ReactivateTenant |
-
-**Response `200 OK`：**
-
-```json
-{
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "Acme Corp",
-  "status": "Active"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | Tenant 不存在 |
-| INVALID_STATE_TRANSITION | 409 | status ≠ Suspended |
-
----
+`ReactivateTenant`。只適用 `Suspended`。
 
 #### 3.1.5 POST /tenants/{tenantId}/consumers — 註冊 Consumer
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, PlatformAdmin |
-| Command | RegisterConsumer |
-
-**Request Body：**
-
-```json
-{
-  "name": "Order Service",
-  "description": "Handles order processing"
-}
-```
-
-**Response `201 Created`：**
-
-```json
-{
-  "consumerId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "Order Service",
-  "description": "Handles order processing",
-  "createdAt": "2024-01-15T11:00:00Z"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| VALIDATION_ERROR | 400 | `name` 為空 |
-| TENANT_SUSPENDED | 403 | Tenant 狀態為 Suspended |
-| CONSUMER_NAME_DUPLICATE | 409 | 同 Tenant 內 `name` 已存在 |
-
----
+`RegisterConsumer`。名稱在租戶內不可重複。
 
 #### 3.1.6 GET /tenants/{tenantId}/consumers — 查詢 Consumer 列表
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, PlatformAdmin, SecurityAdmin |
-
-**Query Parameters：**
-
-| 參數 | 類型 | 說明 |
-|:-----|:-----|:-----|
-| `pageSize` | Integer? | 分頁大小 |
-| `cursor` | String? | 分頁游標 |
-
-**Response `200 OK`：**
-
-```json
-{
-  "data": [
-    {
-      "consumerId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-      "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-      "name": "Order Service",
-      "description": "Handles order processing",
-      "createdAt": "2024-01-15T11:00:00Z"
-    }
-  ],
-  "pagination": {
-    "nextCursor": null,
-    "hasMore": false,
-    "totalCount": 1
-  }
-}
-```
-
----
+`ListConsumers`。
 
 #### 3.1.7 GET /tenants/{tenantId}/consumers/{consumerId} — 查詢單一 Consumer
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身）, PlatformAdmin, SecurityAdmin |
-
-**Response `200 OK`：**
-
-```json
-{
-  "consumerId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "Order Service",
-  "description": "Handles order processing",
-  "createdAt": "2024-01-15T11:00:00Z"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | Consumer 不存在或不屬於該 Tenant |
-
----
+`GetConsumer`。
 
 #### 3.1.8 PUT /tenants/{tenantId}/consumers/{consumerId} — 更新 Consumer
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, PlatformAdmin |
-| Command | UpdateConsumer |
-
-**Request Body：**
-
-```json
-{
-  "name": "Order Service v2",
-  "description": "Updated order processing service"
-}
-```
-
-> 所有欄位皆須提供（full replacement）。
-
-**Response `200 OK`：**
-
-```json
-{
-  "consumerId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "Order Service v2",
-  "description": "Updated order processing service",
-  "createdAt": "2024-01-15T11:00:00Z"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | Consumer 不存在 |
-| CONSUMER_NAME_DUPLICATE | 409 | 同 Tenant 內 `name` 已存在 |
+`UpdateConsumer`。整份取代。
 
 ---
 
-<!-- 以下章節將依 Deep Dive 模式逐步展開 -->
-
 ### 3.2 Key Lifecycle
 
-> 鎖定走內部端點（§3.2.10）；到期與寬限期結束由背景工作處理，沒有端點。
+> 鎖定走內部端點（§3.2.10）；到期與寬限期結束由背景工作處理，沒有端點。`Locked` 的金鑰到期轉為 `Revoked`，其他轉為 `Expired`。
 
 ---
 
 #### 3.2.1 POST /tenants/{tenantId}/consumers/{consumerId}/keys — 建立 API 金鑰
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身 consumerId）, PlatformAdmin |
-| Command | CreateApiKey |
+`CreateApiKey`。欄位與錯誤碼見 OpenAPI。
 
-**Request Body：**
+**金鑰內容**
 
-```json
-{
-  "name": "order-service-key",
-  "environment": "Production",
-  "scopes": ["orders:read", "orders:write"],
-  "expiresAt": "2024-07-15T10:30:00Z"
-}
-```
+- `rawKey` 只在建立與輪替的回應出現一次。任何查詢回應都不含金鑰雜湊或明文。
+- `truncatedKey` 是 `...` 加金鑰末四碼（屬 checksum）；沒有末四碼的舊金鑰回 `null`。
 
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `name` | String | 是 | 金鑰名稱，同一 Consumer + Environment 內不可重複 |
-| `environment` | String | 是 | `Sandbox` 或 `Production` |
-| `grantId` | UUID | 否 | 使用別團隊 scope 時必填（§3.6） |
-| `scopes` | String[] | 是 | 至少一個，須在 Scope Registry 中存在 |
-| `expiresAt` | Timestamp | 是 | 必須在未來且不超過最大允許有效期 |
-| `credentialType` | String | 否 | `Bearer` 或 `Signature`（ADR-037）。未給時：任一 scope 需要簽章則為 `Signature`，否則 `Bearer`。建立後不可變 |
-| `publicKey` | String | `Signature` 時必填 | P-384 的 SPKI PEM（`-----BEGIN PUBLIC KEY-----`，最長 1,024 字元）。只收未壓縮點的編碼（壓縮點、顯式參數一律拒絕）；私鑰、憑證、其他曲線（含 P-256）一律拒絕；`Bearer` 帶此欄位也拒絕。thumbprint 由解析後的座標計算，與輸入文字無關 |
+**上限**
 
-**Response `201 Created`：**
+- 每個 Consumer 每個環境最多 10 把啟用中的金鑰（`KEY_LIMIT_EXCEEDED`）。上限只擋新建，不擋恢復與解鎖。
+- 名稱在同一 Consumer 與環境內不可重複。
+- 效期上限依環境（§3.7）。
 
-```json
-{
-  "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "consumerId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "order-service-key",
-  "keyPrefix": "apk_550e8400e29b_prod",
-  "truncatedKey": "...1a2b",
-  "environment": "Production",
-  "scopes": ["orders:read", "orders:write"],
-  "lifecycleStatus": "Active",
-  "policyId": "d4e5f6a7-b8c9-0123-4567-890abcdef012",
-  "createdAt": "2024-01-15T12:00:00Z",
-  "expiresAt": "2024-07-15T10:30:00Z",
-  "rawKey": "apk_550e8400e29b_prod_0123456789abcdef0123456789abcdef01234567_1a2b"
-}
-```
+**簽章金鑰（ADR-037）**
 
-> ⚠️ **Display Once**：`rawKey` 僅在此回應中出現一次，後續查詢不再回傳。客戶端必須立即安全儲存。
-
-回應另含 `credentialType`。`Signature` 金鑰沒有 `rawKey`，`keyPrefix`、`truncatedKey` 為 `null`，改含 `publicKeyThumbprint`（RFC 7638，base64url）與 `algorithm`（`ecdsa-p384-sha384`）。列表、搜尋與詳情同樣回 `credentialType`、`algorithm`、`publicKeyThumbprint`（`Bearer` 後兩者為 `null`）；列表與搜尋可用 `credentialType` 篩選。
-
-輪替（§3.2.4）：`Signature` 金鑰的 body 必附新的 `publicKey`，不得沿用舊公鑰；`Bearer` 金鑰帶 `publicKey` 會被拒絕。持有需簽章 scope 的 `Bearer` 金鑰不能輪替（`SIGNATURE_REQUIRED_BY_SCOPE`），須另建 `Signature` 金鑰。送與舊金鑰相同的公鑰回 409 `PUBLIC_KEY_ALREADY_REGISTERED`。
-
-輪替回應的 `newKey` 與建立回應同外形：一律含 `credentialType`；`Signature` 金鑰省略 `rawKey` 欄位（不是 `null`），含 `publicKeyThumbprint`、`algorithm`，`keyPrefix`、`truncatedKey` 為 `null`。`Bearer` 金鑰的列表、搜尋與詳情回 `credentialType: "Bearer"`。
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| VALIDATION_ERROR | 400 | 欄位驗證失敗（name 空、scopes 空、expiresAt 已過期等） |
-| TENANT_NOT_FOUND | 404 | Tenant 不存在 |
-| CONSUMER_NOT_FOUND | 404 | Consumer 不存在或不屬於該 Tenant |
-| TENANT_SUSPENDED | 403 | Tenant 已暫停 |
-| KEY_LIMIT_EXCEEDED | 409 | 同 Consumer + Environment 下 Active 金鑰數達上限 |
-| KEY_NAME_DUPLICATE | 409 | 同 Consumer + Environment 下名稱重複 |
-| SCOPE_NOT_FOUND | 422 | Scope 不存在於 Registry |
-| EXPIRES_AT_EXCEEDS_MAX | 422 | 超過該環境的最長效期（§3.7 `maxKeyValidityDays*`） |
-| VALIDATION_ERROR:public_key_invalid | 400 | `Signature` 未附公鑰，或不是 P-384 SPKI PEM（回應與日誌不含輸入內容） |
-| VALIDATION_ERROR:public_key_unexpected | 400 | `Bearer` 金鑰帶了 `publicKey` |
-| SIGNATURE_REQUIRED_BY_SCOPE | 422 | 要求 `Bearer` 但 scope 需要簽章 |
-| PUBLIC_KEY_ALREADY_REGISTERED | 409 | 同一租戶已登記過此公鑰（含已撤銷的金鑰）。其他租戶的登記不影響，也不透露 |
-
----
+- `credentialType` 建立後不可變。省略時：任一 scope 需要簽章則為 `Signature`，否則 `Bearer`。
+- `publicKey` 只收 P-384 SPKI PEM 的未壓縮點編碼。壓縮點、顯式參數、私鑰、憑證、其他曲線（含 P-256）一律拒絕。回應與日誌不含輸入內容。
+- thumbprint（RFC 7638，base64url）由解析後的座標計算，與輸入文字無關。`algorithm` 為 `ecdsa-p384-sha384`。
+- `Signature` 金鑰沒有 `rawKey`（欄位省略，不是 `null`），`keyPrefix`、`truncatedKey` 為 `null`。`Bearer` 金鑰的 `algorithm`、`publicKeyThumbprint` 為 `null`。
+- 同一租戶登記過的公鑰（含已撤銷的金鑰）不能再用（`PUBLIC_KEY_ALREADY_REGISTERED`）。其他租戶的登記不影響，也不透露。
 
 #### 3.2.2 GET /tenants/{tenantId}/consumers/{consumerId}/keys — 查詢 Consumer 的金鑰列表
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身）, PlatformAdmin |
+`ListConsumerKeys`。列表不回傳 `policyId`、`successorKeyId` 等詳細欄位，要查單一金鑰。
 
-**Query Parameters：**
-
-| 參數 | 類型 | 說明 |
-|:-----|:-----|:-----|
-| `environment` | String? | 篩選環境（`Sandbox` / `Production`） |
-| `status` | String? | 篩選狀態（`Active` / `Rotating` / `Locked` / `Suspended` / `Expired` / `Revoked`） |
-| `credentialType` | String? | 篩選憑證類型（`Bearer` / `Signature`） |
-| `pageSize` | Integer? | 分頁大小 |
-| `cursor` | String? | 分頁游標 |
-
-**Response `200 OK`：**
-
-```json
-{
-  "data": [
-    {
-      "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-      "name": "order-service-key",
-      "keyPrefix": "apk_550e8400e29b_prod",
-      "truncatedKey": "...1a2b",
-      "environment": "Production",
-      "scopes": ["orders:read", "orders:write"],
-      "lifecycleStatus": "Active",
-      "suspendedBySecurity": false,
-      "createdAt": "2024-01-15T12:00:00Z",
-      "expiresAt": "2024-07-15T10:30:00Z",
-      "lastUsedAt": "2024-01-20T08:30:00Z"
-    }
-  ],
-  "pagination": {
-    "nextCursor": null,
-    "hasMore": false,
-    "totalCount": 1
-  }
-}
-```
-
-> 列表不回傳 `policyId`、`successorKeyId` 等詳細欄位，需查詢單一金鑰取得。
->
-> `suspendedBySecurity`：本次暫停由資安層級下達，只在 `Suspended` 時可能為 `true`（§3.2.5；§3.2.2a、§3.2.3 同）。
->
-> `truncatedKey` 為 `...` 加金鑰末四碼（屬 checksum）；導入該欄位前建立的金鑰沒有末四碼，回 `null`（§3.2.3 同）。任何查詢回應都不含金鑰雜湊或明文。
-
----
+`suspendedBySecurity` 只在 `Suspended` 時可能為 `true`（§3.2.5；§3.2.2a、§3.2.3 同）。
 
 #### 3.2.2a GET /tenants/{tenantId}/keys — 跨 Consumer 搜尋金鑰
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, SecurityAdmin, PlatformAdmin |
-
-**Query Parameters：**
-
-| 參數 | 類型 | 說明 |
-|:-----|:-----|:-----|
-| `status` | String? | 同 §3.2.2 |
-| `environment` | String? | 同 §3.2.2 |
-| `credentialType` | String? | 同 §3.2.2 |
-| `consumerId` | String? | 只列該 Consumer 的金鑰 |
-| `name` | String? | 名稱包含比對，不分大小寫；`%`、`_` 視為一般字元 |
-| `expiresBefore` | Timestamp? | `expiresAt` 早於該時間 |
-| `unusedSince` | Timestamp? | `lastUsedAt` 早於該時間，或從未使用且 `createdAt` 早於該時間 |
-| `pageSize` | Integer? | 分頁大小 |
-| `cursor` | String? | 分頁游標 |
-
-**Response `200 OK`：** 分頁外形（§2.3），`data` 元素同 §3.2.2 再加 `consumerId`，依 `createdAt` 由新到舊。
-
----
+`SearchKeys`。`name` 是不分大小寫的包含比對，`%`、`_` 視為一般字元。`unusedSince` 比對 `lastUsedAt`，從未使用者比對 `createdAt`。
 
 #### 3.2.3 GET /tenants/{tenantId}/keys/{keyId} — 查詢單一金鑰詳情
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin, SecurityAdmin |
-
-**Response `200 OK`：**
-
-```json
-{
-  "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "consumerId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "order-service-key",
-  "keyPrefix": "apk_550e8400e29b_prod",
-  "truncatedKey": "...1a2b",
-  "environment": "Production",
-  "scopes": ["orders:read", "orders:write"],
-  "lifecycleStatus": "Rotating",
-  "suspendedBySecurity": false,
-  "policyId": "d4e5f6a7-b8c9-0123-4567-890abcdef012",
-  "createdAt": "2024-01-15T12:00:00Z",
-  "expiresAt": "2024-07-15T10:30:00Z",
-  "lastUsedAt": "2024-01-20T08:30:00Z",
-  "successorKeyId": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
-  "predecessorKeyId": null,
-  "graceDeadline": "2024-01-22T12:00:00Z"
-}
-```
-
-> `successorKeyId`、`predecessorKeyId`、`graceDeadline` 僅在輪替相關狀態有值，其他狀態為 `null`。
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | 金鑰不存在或不屬於該 Tenant |
+`GetKey`。`successorKeyId`、`predecessorKeyId`、`graceDeadline` 只在輪替相關狀態有值。
 
 ---
 
 #### 3.2.4 POST /tenants/{tenantId}/keys/{keyId}/rotate — 輪替金鑰
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin |
-| Command | RotateKey |
+`RotateKey`。欄位與錯誤碼見 OpenAPI。
 
-**Request Body：**
-
-```json
-{
-  "gracePeriod": "PT24H"
-}
-```
-
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `gracePeriod` | Duration | 否 | 新舊金鑰並行的寬限期，未提供則使用系統預設值（24 小時）；上限為平台設定 `maxGracePeriodDays`（§3.7，預設 7 天） |
-| `grantId` | UUID | 否 | 未提供時沿用原金鑰的授權（§3.6） |
-| `publicKey` | String | `Signature` 金鑰必填 | 新的公鑰，格式同 §3.2.1；`Bearer` 金鑰不可帶 |
-
-**Response `200 OK`：**
-
-```json
-{
-  "oldKey": {
-    "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-    "lifecycleStatus": "Rotating",
-    "graceDeadline": "2024-01-22T12:00:00Z",
-    "successorKeyId": "b2c3d4e5-f6a7-8901-bcde-f12345678901"
-  },
-  "newKey": {
-    "keyId": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
-    "name": "order-service-key",
-    "keyPrefix": "apk_550e8400e29b_prod",
-    "truncatedKey": "...3c4d",
-    "environment": "Production",
-    "scopes": ["orders:read", "orders:write"],
-    "lifecycleStatus": "Active",
-    "policyId": "e5f6a7b8-c901-2345-6789-0abcdef12345",
-    "createdAt": "2024-01-21T12:00:00Z",
-    "expiresAt": "2024-07-15T10:30:00Z",
-    "predecessorKeyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-    "rawKey": "apk_550e8400e29b_prod_89abcdef0123456789abcdef0123456789abcdef_3c4d"
-  }
-}
-```
-
-> ⚠️ **Display Once**：`newKey.rawKey` 僅在此回應中出現一次。
-
-新金鑰的 IP 白名單與速率限制複製自原金鑰。
-
-**新金鑰沿用原金鑰的 `expiresAt`，輪替不會延長效期。** 輪替用來更換憑證；快到期時要另外建立新金鑰（§3.2.1），換用後再撤銷舊的，步驟見 `docs/sop/sop-13-api-consumer-onboarding.md` 步驟 8。
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | 金鑰不存在 |
-| FORBIDDEN | 403 | 操作者 role 非 TenantAdmin／Consumer／PlatformAdmin，或 Consumer 對非自身金鑰輪替（權限不足） |
-| INVALID_STATE_TRANSITION | 409 | 金鑰狀態非 Active |
-| ROTATION_IN_PROGRESS | 409 | 同 Consumer + Environment 下已有 Rotating 金鑰 |
-| KEY_ALREADY_EXPIRED | 409 | 金鑰已到期，無法輪替 |
-| POLICY_NOT_FOUND | 409 | 原金鑰查無存取策略（資料異常） |
-| TENANT_NOT_FOUND | 404 | Tenant 不存在 |
-| TENANT_SUSPENDED | 403 | Tenant 已暫停 |
-| CONSUMER_NOT_FOUND | 404 | 原金鑰的 Consumer 不存在 |
-| VALIDATION_ERROR:grace_period_invalid | 400 | `gracePeriod` 格式錯誤、非正值或超過 `maxGracePeriodDays` |
-| VALIDATION_ERROR:public_key_invalid | 400 | `Signature` 金鑰未附公鑰，或不是 P-384 SPKI PEM |
-| VALIDATION_ERROR:public_key_unexpected | 400 | `Bearer` 金鑰帶了 `publicKey` |
-| SIGNATURE_REQUIRED_BY_SCOPE | 422 | `Bearer` 金鑰持有需要簽章的 scope，須另建 `Signature` 金鑰 |
-| PUBLIC_KEY_ALREADY_REGISTERED | 409 | 同一租戶已登記過此公鑰（含沿用舊公鑰） |
-| SCOPE_NOT_FOUND | 422 | 原金鑰持有的 scope 已停用 |
+- 只能輪替 `Active` 且未到期的金鑰。同一 Consumer 與環境同時只能有一把 `Rotating`。
+- **新金鑰沿用原金鑰的 `expiresAt`，輪替不會延長效期。** 快到期時建立新金鑰（§3.2.1），換用後再撤銷舊的，步驟見 [SOP-13 步驟 8](../sop/sop-13-api-consumer-onboarding.md)。
+- 新金鑰的 IP 白名單與速率限制複製自原金鑰。
+- `gracePeriod` 預設 24 小時，上限為平台設定 `maxGracePeriodDays`（§3.7）。
+- `grantId` 省略時沿用原金鑰的授權（§3.6）。原金鑰持有的 scope 已停用時不能輪替。
+- `Signature` 金鑰必附新的公鑰，不得沿用舊公鑰。持有需簽章 scope 的 `Bearer` 金鑰不能輪替，須另建 `Signature` 金鑰。
 
 ---
 
 #### 3.2.5 POST /tenants/{tenantId}/keys/{keyId}/suspend — 暫停金鑰
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
-| Command | SuspendKey |
-
-**Request Body：**
-
-```json
-{
-  "reason": "Suspicious activity under investigation",
-  "includeRotationPair": false
-}
-```
-
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `reason` | String | 是 | 暫停原因 |
-| `includeRotationPair` | Boolean | 否 | 省略即 `false`。`true` 時一併暫停同一次輪替的另一把（見下） |
-
-**Response `200 OK`：**
-
-```json
-{
-  "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "lifecycleStatus": "Suspended",
-  "suspendedBy": "user-admin-001",
-  "reason": "Suspicious activity under investigation",
-  "pairedKeyId": null
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | 金鑰不存在 |
-| FORBIDDEN | 403 | 操作者 role 非 SecurityAdmin／TenantAdmin／PlatformAdmin（權限不足） |
-| INVALID_STATE_TRANSITION | 409 | 金鑰狀態非 Active 或 Rotating；資安層級接手租戶的暫停除外（見下） |
-| HUMAN_ACTOR_REQUIRED | 422 | System actor 嘗試暫停（僅限人為操作） |
-
----
+`SuspendKey`。只適用 `Active`、`Rotating`（資安接手除外，見下）。僅限人為操作。
 
 輪替中的金鑰也可暫停：暫停期間驗證一律失敗，`graceDeadline` 不變，到期仍完成輪替（撤銷），同 Consumer + Environment 仍不能開始另一次輪替。恢復時回到 `Rotating`。
 
@@ -860,216 +336,47 @@ OIDC 模式另有：
 
 #### 3.2.6 POST /tenants/{tenantId}/keys/{keyId}/resume — 恢復金鑰
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
-| Command | ResumeKey |
-
-**Response `200 OK`：**
-
-```json
-{
-  "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "lifecycleStatus": "Active",
-  "resumedBy": "user-admin-001"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | 金鑰不存在 |
-| FORBIDDEN | 403 | 操作者 role 非 SecurityAdmin／TenantAdmin／PlatformAdmin（權限不足） |
-| INVALID_STATE_TRANSITION | 409 | 金鑰狀態非 Suspended |
-| RESUME_REQUIRES_SECURITY_ADMIN | 403 | 暫停由資安層級下達（§3.2.5），而操作者不是 SecurityAdmin／PlatformAdmin；狀態檢查先於本項 |
-
----
+`ResumeKey`。只適用 `Suspended`。資安層級的暫停只有 SecurityAdmin、PlatformAdmin 能恢復（`RESUME_REQUIRES_SECURITY_ADMIN`）；狀態檢查先於本項。
 
 #### 3.2.7 POST /tenants/{tenantId}/keys/{keyId}/unlock — 解鎖金鑰
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, PlatformAdmin |
-| Command | UnlockKey |
-
-> 只有 SecurityAdmin 與 PlatformAdmin 可解鎖。Locked 狀態僅由系統（Monitoring）觸發，解鎖是人工確認安全後的操作。
-
-**Response `200 OK`：**
-
-```json
-{
-  "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "lifecycleStatus": "Active",
-  "unlockedBy": "security-admin-001"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | 金鑰不存在 |
-| FORBIDDEN | 403 | 操作者 role 非 SecurityAdmin／PlatformAdmin（權限不足） |
-| INVALID_STATE_TRANSITION | 409 | 金鑰狀態非 Locked |
-
----
+`UnlockKey`。只適用 `Locked`。`Locked` 只由系統偵測觸發，解鎖是人工確認安全後的操作。
 
 #### 3.2.8 POST /tenants/{tenantId}/keys/{keyId}/revoke — 撤銷金鑰
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
-| Command | RevokeKey |
-
-**Request Body：**
-
-```json
-{
-  "reason": "Key leaked in public repository"
-}
-```
-
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `reason` | String | 是 | 撤銷原因 |
-
-**Response `200 OK`：**
-
-```json
-{
-  "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "previousStatus": "Active",
-  "lifecycleStatus": "Revoked",
-  "revokedBy": "security-admin-001",
-  "reason": "Key leaked in public repository"
-}
-```
-
-> 撤銷可從 Active / Rotating / Locked / Suspended 任何非終態觸發。
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | 金鑰不存在 |
-| VALIDATION_ERROR | 400 | `reason` 為空 |
-| KEY_IN_TERMINAL_STATE | 409 | 金鑰已為 Expired 或 Revoked |
+`RevokeKey`。任何非終態（`Active`、`Rotating`、`Locked`、`Suspended`）都可撤銷，不能復原。
 
 ---
 
 #### 3.2.9 POST /internal/security/leaked-keys — Secret Scanner 批次撤銷洩漏金鑰
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | 內部端點（Secret Scanner 服務對服務呼叫，不對外暴露）；JWT 認證＋role policy 限 `LeakReporter`（過渡期含 `System`；匿名 401、其他角色 403），mTLS／Internal Service Token 依 ADR-024 後置 |
-| Command | RevokeKey（逐鍵語意相同，批次觸發） |
+`RevokeLeakedKeys`。內部端點，不對外暴露；mTLS／Internal Service Token 依 ADR-024 後置。欄位與錯誤碼見 OpenAPI。
 
-**Request Body：**
+**金鑰格式**
 
-```json
-{
-  "prefix": "apk_acme_prod",
-  "apiKey": "apk_acme_prod_0123456789abcdef0123456789abcdef01234567_1a2b"
-}
-```
+- 完整金鑰為 `{prefix}_{40 個十六進位字元}_{4 碼校驗}`（隨機段 160 bits）。
+- prefix 為 `apk_{租戶段}_{環境}`。租戶段取 tenantId 去除非英數字、轉小寫後的前 12 碼（不足則全取）；舊金鑰的 4 碼租戶段照常可用。
+- 掃描用正規式：`apk_[a-z0-9]{0,12}_[a-z]{1,4}_[0-9a-f]{40}_[0-9a-f]{4}`。
+- 隨機段為 32 字元的舊格式不支援，一律 `KEY_FORMAT_INVALID`，需重新建立金鑰。
 
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `prefix` | String? | 二擇一 | Secret Scanner 於公開儲存庫偵測到的金鑰 prefix；不帶 `tenantId`（全域掃描，Scanner 通報時不知租戶） |
-| `apiKey` | String? | 二擇一 | 完整金鑰。有值時忽略 `prefix`，以雜湊精確撤銷那一把；不寫入日誌、事件與回應 |
+**撤銷規則**
 
-金鑰 prefix 為 `apk_{租戶段}_{環境}`。租戶段取 tenantId 去除非英數字、轉小寫後的前 12 碼（不足則全取）；舊金鑰的 4 碼租戶段照常可用。
-
-完整金鑰為 `{prefix}_{40 個十六進位字元}_{4 碼校驗}`（隨機段 160 bits）。secret scanner 用的正規式：`apk_[a-z0-9]{0,12}_[a-z]{1,4}_[0-9a-f]{40}_[0-9a-f]{4}`。隨機段由 32 字元加長到 40 字元時不保留舊格式：加長前發出的金鑰一律回 `KEY_FORMAT_INVALID`，需重新建立。
-
-**Response `200 OK`：**
-
-```json
-{
-  "revokedKeys": [
-    {
-      "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-      "lifecycleStatus": "Revoked"
-    }
-  ]
-}
-```
-
-> 對所有符合該 prefix 的非終態金鑰逐鍵套用與 §3.2.8 相同的撤銷語意（reason 固定為 `"Key leaked in public repository"`），並追發 `KeyLeakNotificationRequested` 通知事件（受眾：Security Admin、Consumer）。無匹配金鑰時回傳空陣列，非錯誤。以 prefix 比對且該 prefix 的金鑰（含已撤銷、已過期者）分屬超過一個租戶時，不撤銷任何金鑰，並以 Critical 等級通知 Security Admin；需以 `apiKey` 重送或人工處理。
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| VALIDATION_ERROR | 400 | `prefix` 與 `apiKey` 皆缺，或 `apiKey` 格式不合法 |
-| LEAKED_PREFIX_AMBIGUOUS | 409 | `prefix` 命中多個租戶 |
-
----
+- 通報不帶 `tenantId`（全域掃描，通報時不知租戶）。
+- 有 `apiKey` 時忽略 `prefix`，以雜湊精確撤銷那一把。`apiKey` 不寫入日誌、事件與回應。
+- 對符合的非終態金鑰逐把套用 §3.2.8 的撤銷語意（reason 固定為 `"Key leaked in public repository"`），並發 `KeyLeakNotificationRequested` 通知（受眾：Security Admin、Consumer）。沒有符合的回空陣列。
+- 以 prefix 比對且該 prefix 的金鑰（含已撤銷、已過期者）分屬超過一個租戶時，一把都不撤銷，並以 Critical 等級通知 Security Admin；需以 `apiKey` 重送或人工處理。
 
 #### 3.2.10 POST /internal/keys/{keyId}/lock — Monitoring 異常偵測自動鎖定金鑰
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | 內部端點（偵測系統服務對服務呼叫，不對外暴露）；現階段 JWT 認證＋role policy 限 `KeyLocker`（過渡期含 `System`），mTLS／Internal Service Token 依 ADR-024 後置 |
-| Command | LockKey |
+`LockKey`。給外部偵測系統的內部端點，不對外暴露；mTLS／Internal Service Token 依 ADR-024 後置。欄位與錯誤碼見 OpenAPI。
 
-**Request Body：**（`keyId` 走路徑參數）
-
-```json
-{
-  "tenantId": "tenant-A",
-  "ruleId": "impossible-travel",
-  "severity": "HIGH",
-  "reason": "異地同時存取",
-  "detectedAt": "2026-07-12T08:00:00Z",
-  "evidence": { "sourceIps": ["203.0.113.9", "198.51.100.7"], "distanceKm": 8000, "windowMinutes": 5 }
-}
-```
-
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `tenantId` | String | 是 | 租戶 ID（隔離驗證） |
-| `ruleId` | String | 是 | 觸發的 DetectionRule 識別碼，最長 200 字元 |
-| `severity` | String | 是 | 異常嚴重等級（透傳，本端點不驗證） |
-| `reason` | String | 是 | 鎖定原因描述 |
-| `detectedAt` | Timestamp | 是 | 異常偵測時間（透傳） |
-| `evidence` | Object | 是 | 觸發證據（異常 IP、流量數據等，自由形狀，原樣進 KeyLocked 事件） |
-
-**Response `200 OK`：**
-
-```json
-{
-  "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "previousStatus": "Active",
-  "lockedAt": "2026-07-12T08:00:01Z"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| `VALIDATION_ERROR` | 400 | 缺 `tenantId`／`ruleId`／`reason`／`evidence`，或超過長度上限；在查詢金鑰之前檢查 |
-| `NOT_FOUND` | 404 | 金鑰不存在（tenantId＋keyId 定位失敗） |
-| `INVALID_STATE_TRANSITION` | 409 | 金鑰狀態非 Active（終態、已鎖定、已暫停都回這個碼） |
-| `KEY_ROTATING` | 409 | 金鑰為 Rotating：不鎖定、狀態不變，舊金鑰在寬限期內仍有效，需人工撤銷 |
-| `FORBIDDEN` | 403 | `KeyLocker`／`System` 以外的角色呼叫（endpoint role policy；§2.2 通用碼，403 body 由 ProblemAuthorizationResultHandler 產生） |
-
----
+- 輸入驗證在查詢金鑰之前。`tenantId` 與 `keyId` 一起定位金鑰（租戶隔離）。
+- 只能鎖定 `Active`。`Rotating` 回 `KEY_ROTATING`：不鎖定、狀態不變，舊金鑰在寬限期內仍有效，需人工撤銷。
+- `severity`、`detectedAt` 原樣透傳，不驗證嚴重度。`evidence` 自由形狀，原樣進 `KeyLocked` 事件。
 
 #### 3.2.11 GET /scopes — 列出可指派的 scope
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer |
-
-**Response `200 OK`：** 依名稱排序（ordinal），不分頁。只列已核可（`Approved`）者。TenantAdmin、Consumer 只看得到無擁有者的 scope 與自己租戶團隊擁有的 scope；PlatformAdmin、SecurityAdmin 看全部。
-
-```json
-{ "data": [ { "name": "orders:read", "requiresSignature": false },
-            { "name": "pii:read", "requiresSignature": true } ] }
-```
+`ListScopes`。只列已核可（`Approved`）者，依名稱排序（ordinal），不分頁。TenantAdmin、Consumer 只看得到無擁有者的與自己租戶團隊擁有的；PlatformAdmin、SecurityAdmin 看全部。
 
 #### 3.2.12 金鑰通知（背景工作）
 
@@ -1082,7 +389,6 @@ OIDC 模式另有：
 - 對象：未終結（不是 `Revoked`、`Expired`）且沒有後繼金鑰、尚未過期的金鑰。
 - 到期前 N 天通知一次；N 大於 7 時，到期前 7 天再通知一次。第一次發現時已不足 7 天的只通知一次。
 - 每個租戶每輪合併成一則：`tenantId` 為該租戶，`data` 含 `type`＝`KEY_EXPIRING`、`severity`、`keyCount`、`recipientRole`＝`TenantAdmin`；內文列出最多 20 把（依到期日近者優先）。每輪全平台最多處理 1,000 把，其餘下一輪。
-- 快到期要建立新金鑰再換過去：**輪替沿用原到期日，不會延長效期**。
 
 **久未使用**（`unusedKeyNoticeDays`＝D，0 關閉，同時也不自動暫停）
 
@@ -1093,25 +399,11 @@ OIDC 模式另有：
 - 中斷結束後 14 天內也不暫停。每一輪都偵測並保存最近一次中斷（不論開關與有沒有待暫停的金鑰，跨副本與重啟有效）：使用紀錄靜默超過 24 小時，或本工作距上一輪超過 24 小時（整個服務停機）。從來沒有任何使用紀錄的環境不記中斷。
 - 暫停後通知該租戶，`data.type`＝`KEY_SUSPENDED_UNUSED`、`severity`＝`High`，合併方式同上，內文說明原因與如何恢復。通知失敗不影響暫停，下一輪再送；送出前已恢復的不通知。
 
----
-
 #### 3.2.13 GET /admin/pepper-usage — 還有多少金鑰停在舊的 pepper
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | `PlatformAdmin`、`SecurityAdmin` |
+`GetPepperUsage`。
 
 金鑰雜湊用的 pepper 可以更換：`ApiKeyHashing:Pepper` 是目前的，`ApiKeyHashing:PreviousPepper`（選填）是上一個。新金鑰一律用目前的；驗證與洩漏通報先用目前的查，查不到且設有上一個才再查一次（該期間無效金鑰與舊金鑰各多一次查詢）。沒有原文就算不出新雜湊，舊金鑰不會自動轉換：持有者要輪替或重新建立金鑰，之後才能移除 `PreviousPepper`。移除後仍停在舊 pepper 的金鑰一律回 `KEY_NOT_FOUND`。
-
-**Response `200 OK`：**
-
-```json
-{
-  "previousPepperConfigured": true,
-  "keysNotOnCurrentPepper": 3,
-  "tenants": [{ "tenantId": "acme", "keys": 3 }]
-}
-```
 
 只計算仍可使用（未撤銷、未到期）的 Bearer 金鑰；簽章金鑰不使用 pepper。`keysNotOnCurrentPepper` 為 0 即可移除上一個 pepper。
 
@@ -1119,640 +411,115 @@ OIDC 模式另有：
 
 ### 3.3 Access Policy
 
-> 存取策略在建立金鑰的同一交易內建立，沒有建立端點。
->
-> Policy 透過 `keyId` 定位，反映 1:1 關係。Consumer 思考模式是「我這把金鑰的策略」而非「policyId XXX」。
+> 每把金鑰有自己的存取策略，在建立金鑰的同一交易內建立，沒有建立端點；以 `keyId` 定位（1:1）。scope 屬於金鑰，不屬於策略。
 
 ---
 
 #### 3.3.1 GET /tenants/{tenantId}/keys/{keyId}/policy — 查詢金鑰的存取策略
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin, SecurityAdmin |
+`GetKeyAccessPolicy`。
 
-**Response `200 OK`：**
-
-```json
-{
-  "policyId": "d4e5f6a7-b8c9-0123-4567-890abcdef012",
-  "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "ipAllowlist": [
-    "192.168.1.0/24",
-    "10.0.0.0/8"
-  ],
-  "rateLimitConfig": {
-    "quotaLimit": 10000,
-    "quotaPeriod": "PT1H",
-    "rateLimit": 100,
-    "burstLimit": 150
-  }
-}
-```
-
-> `ipAllowlist` 為空陣列表示不限制來源 IP（預設開放）。
-> `rateLimitConfig` 的系統預設值（建立金鑰時套用）：`quotaLimit` 10000、`quotaPeriod` `PT1H`、`rateLimit` 100、`burstLimit` 150。
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | 金鑰或策略不存在 |
-
----
+- `ipAllowlist` 為空陣列表示不限制來源 IP（預設開放）。
+- 建立金鑰時套用的預設限流：`quotaLimit` 10000、`quotaPeriod` `PT1H`、`rateLimit` 100、`burstLimit` 150。
 
 #### 3.3.2 PUT /tenants/{tenantId}/keys/{keyId}/policy/ip-allowlist — 更新 IP 白名單
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin |
-| Command | UpdateIpAllowlist |
+`UpdateKeyIpAllowlist`。整份取代。
 
-**Request Body：**
-
-```json
-{
-  "ipAllowlist": ["192.168.1.0/24", "10.0.0.0/8"]
-}
-```
-
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `ipAllowlist` | String[] | 是 | 單一 IP 或 CIDR。IPv4 前綴 /8–/32，IPv6 /16–/128；網段須寫網路位址（`10.0.0.1/8` 不合法），不收 IPv4-mapped IPv6。空陣列 = 移除所有限制 |
-
-> Full replacement — 傳入的列表完整取代現有白名單。
-
-**Response `200 OK`：**
-
-```json
-{
-  "policyId": "d4e5f6a7-b8c9-0123-4567-890abcdef012",
-  "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "ipAllowlist": ["192.168.1.0/24", "10.0.0.0/8"]
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | 金鑰或策略不存在 |
-| VALIDATION_ERROR | 400 | CIDR 格式不合法 |
-| WILDCARD_CIDR_FORBIDDEN | 422 | 包含 `0.0.0.0/0` 或 `::/0` |
-| KEY_IN_TERMINAL_STATE | 409 | 關聯金鑰已為 Expired / Revoked |
-
----
+- 不收 IPv4-mapped IPv6、`0.0.0.0/0`、`::/0`。
+- 已撤銷或到期的金鑰不能改（§3.3.3 同）。
 
 #### 3.3.3 PUT /tenants/{tenantId}/keys/{keyId}/policy/rate-limit — 更新速率限制
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | TenantAdmin, Consumer（限自身金鑰）, PlatformAdmin |
-| Command | UpdateRateLimit |
-
-**Request Body：**
-
-```json
-{
-  "quotaLimit": 50000,
-  "quotaPeriod": "PT1H",
-  "rateLimit": 200,
-  "burstLimit": 300
-}
-```
-
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `quotaLimit` | Integer | 是 | 週期內總請求次數上限，必須 > 0 |
-| `quotaPeriod` | Duration | 是 | 配額週期，限 `PT1M` / `PT1H` / `P1D` / `P1M` |
-| `rateLimit` | Integer | 是 | 瞬時 RPS 上限，必須 > 0 |
-| `burstLimit` | Integer | 是 | 突發容忍量，必須 ≥ `rateLimit` |
-
-> Full replacement — 所有欄位皆須提供。
-
-**Response `200 OK`：**
-
-```json
-{
-  "policyId": "d4e5f6a7-b8c9-0123-4567-890abcdef012",
-  "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "rateLimitConfig": {
-    "quotaLimit": 50000,
-    "quotaPeriod": "PT1H",
-    "rateLimit": 200,
-    "burstLimit": 300
-  }
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | 金鑰或策略不存在 |
-| VALIDATION_ERROR | 400 | 欄位驗證失敗（quotaLimit ≤ 0、quotaPeriod 不在允許值等） |
-| BURST_LIMIT_INVALID | 422 | `burstLimit` < `rateLimit` |
-| KEY_IN_TERMINAL_STATE | 409 | 關聯金鑰已為 Expired / Revoked |
+`UpdateKeyRateLimit`。整份取代。限流由 Gateway 執行。
 
 ---
 
 ### 3.4 Monitoring & Detection
 
-> **混合作用域**：DetectionRule 是平台級 Global 資源（`/admin/`）；SecurityAlert 是 Tenant-scoped。
+> **混合作用域**：DetectionRule 是平台級 Global 資源（`/admin/`）；SecurityAlert 屬於租戶。
 
 ---
 
 #### 3.4.1 POST /admin/detection-rules — 建立偵測規則
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, PlatformAdmin |
-| Command | CreateRule |
-
-**Request Body：**
-
-```json
-{
-  "name": "High Frequency Auth Failure",
-  "condition": {
-    "metric": "AUTH_FAILURE_COUNT",
-    "window": "PT1M",
-    "operator": "GT",
-    "threshold": { "type": "static", "value": 50 }
-  },
-  "action": "Lock",
-  "cooldown": "PT10M"
-}
-```
-
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `name` | String | 是 | 規則名稱，不可重複 |
-| `condition.metric` | String | 是 | `AUTH_FAILURE_COUNT` / `AUTH_FAILURE_RATE` / `REQUEST_RATE` / `GEO_DISTANCE` |
-| `condition.window` | Duration | 是 | 偵測時間窗口，大於 0 且不超過 24 小時 |
-| `condition.operator` | String | 是 | `GT` / `GTE` |
-| `condition.threshold` | Object | 是 | 靜態 `{ "type": "static", "value": N }` 或基線 `{ "type": "baseline", "multiplier": N, "baseline": "P95" }`（`baseline` 為 `P95` 或 `AVG`）。`value` ≥ 0，`multiplier` > 0；基線只能搭配 `REQUEST_RATE` |
-| `action` | String | 是 | `Lock` / `Notify` |
-| `cooldown` | Duration | 是 | 冷卻時間，防止重複觸發，必須 > 0 且不超過 30 天 |
+`CreateDetectionRule`。欄位與錯誤碼見 OpenAPI。
 
 **怎麼判讀：**
 
 - `AUTH_FAILURE_RATE` 的門檻是百分比（0–100）；窗口內少於 10 筆嘗試時不判斷。
-- 基線每小時計算一次，取最近 7 天的每分鐘請求數（沒有流量算 0，鎖定期間不計）。金鑰未滿 7 天，或基線為 0 時，基線規則不觸發。
-
-**Response `201 Created`：**
-
-```json
-{
-  "ruleId": "f1e2d3c4-b5a6-7890-1234-567890abcdef",
-  "name": "High Frequency Auth Failure",
-  "condition": { "..." : "..." },
-  "action": "Lock",
-  "cooldown": "PT10M",
-  "isActive": true,
-  "createdAt": "2024-01-15T14:00:00Z"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| VALIDATION_ERROR | 400 | 欄位驗證失敗 |
-| RULE_NAME_DUPLICATE | 409 | `name` 已存在 |
-
----
+- 基線只能搭配 `REQUEST_RATE`。基線每小時計算一次，取最近 7 天的每分鐘請求數（沒有流量算 0，鎖定期間不計）。金鑰未滿 7 天，或基線為 0 時，基線規則不觸發。
 
 #### 3.4.2 GET /admin/detection-rules — 查詢偵測規則列表
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, PlatformAdmin |
-
-**Query Parameters：**
-
-| 參數 | 類型 | 說明 |
-|:-----|:-----|:-----|
-| `isActive` | Boolean? | 篩選啟用/停用 |
-| `pageSize` | Integer? | 分頁大小 |
-| `cursor` | String? | 分頁游標 |
-
-**Response `200 OK`：**
-
-```json
-{
-  "data": [
-    {
-      "ruleId": "f1e2d3c4-b5a6-7890-1234-567890abcdef",
-      "name": "High Frequency Auth Failure",
-      "condition": { "metric": "AUTH_FAILURE_COUNT", "..." : "..." },
-      "action": "Lock",
-      "cooldown": "PT10M",
-      "isActive": true,
-      "createdAt": "2024-01-15T14:00:00Z"
-    }
-  ],
-  "pagination": { "nextCursor": null, "hasMore": false, "totalCount": 1 }
-}
-```
-
----
+`ListDetectionRules`。
 
 #### 3.4.3 PUT /admin/detection-rules/{ruleId} — 更新偵測規則
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, PlatformAdmin |
-| Command | UpdateRule |
-
-**Request Body：**
-
-```json
-{
-  "condition": {
-    "metric": "AUTH_FAILURE_COUNT",
-    "window": "PT5M",
-    "operator": "GT",
-    "threshold": { "type": "static", "value": 100 }
-  },
-  "action": "Lock",
-  "cooldown": "PT15M"
-}
-```
-
-> 部分更新：`condition`／`action`／`cooldown` 至少提供一項，未提供者保持原值（`condition` 為整體替換；`name` 不可變更）。
-
-**Response `200 OK`：**
-
-```json
-{
-  "ruleId": "f1e2d3c4-b5a6-7890-1234-567890abcdef",
-  "name": "High Frequency Auth Failure",
-  "condition": { "..." : "..." },
-  "action": "Lock",
-  "cooldown": "PT15M",
-  "isActive": true
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | Rule 不存在 |
-| VALIDATION_ERROR | 400 | 未提供任何欄位、condition 結構不合法、action 不支援、cooldown ≤ 0 或超過 30 天 |
-
----
+`UpdateDetectionRule`。部分更新，至少一項；`condition` 整體取代，`name` 不可改。
 
 #### 3.4.4 POST /admin/detection-rules/{ruleId}/toggle — 啟用/停用規則
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, PlatformAdmin |
-| Command | ToggleRule |
-
-**Request Body：**
-
-```json
-{
-  "isActive": false
-}
-```
-
-**Response `200 OK`：**
-
-```json
-{
-  "ruleId": "f1e2d3c4-b5a6-7890-1234-567890abcdef",
-  "name": "High Frequency Auth Failure",
-  "isActive": false
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | Rule 不存在 |
-| VALIDATION_ERROR:is_active_required | 400 | 未提供 `isActive` |
-
----
+`ToggleDetectionRule`。
 
 #### 3.4.5 GET /tenants/{tenantId}/alerts — 查詢安全警報列表
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
-
-**Query Parameters：**
-
-| 參數 | 類型 | 說明 |
-|:-----|:-----|:-----|
-| `status` | String? | `Open` / `Acknowledged` / `Resolved` |
-| `severity` | String? | `Low` / `Medium` / `High` / `Critical` |
-| `keyId` | UUID? | 篩選特定金鑰的警報 |
-| `pageSize` | Integer? | 分頁大小 |
-| `cursor` | String? | 分頁游標 |
-
-**Response `200 OK`：**
-
-```json
-{
-  "data": [
-    {
-      "alertId": "c1d2e3f4-a5b6-7890-cdef-1234567890ab",
-      "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-      "ruleId": "f1e2d3c4-b5a6-7890-1234-567890abcdef",
-      "ruleName": "High Frequency Auth Failure",
-      "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-      "severity": "High",
-      "status": "Open",
-      "detectedAt": "2024-01-20T09:15:00Z",
-      "details": {
-        "metric": "AUTH_FAILURE_COUNT",
-        "threshold": 50,
-        "actual": 87,
-        "window": "PT1M"
-      }
-    }
-  ],
-  "pagination": { "nextCursor": null, "hasMore": false, "totalCount": 1 }
-}
-```
-
----
+`ListAlerts`。
 
 #### 3.4.6 POST /tenants/{tenantId}/alerts/{alertId}/acknowledge — 確認警報
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, PlatformAdmin |
-| Command | AcknowledgeAlert |
-
-**Response `200 OK`：**
-
-```json
-{
-  "alertId": "c1d2e3f4-a5b6-7890-cdef-1234567890ab",
-  "status": "Acknowledged",
-  "acknowledgedBy": "security-admin-001",
-  "acknowledgedAt": "2024-01-20T09:30:00Z"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | Alert 不存在 |
-| INVALID_STATE_TRANSITION | 409 | status 非 Open |
-
----
+`AcknowledgeAlert`。只適用 `Open`。
 
 #### 3.4.7 POST /tenants/{tenantId}/alerts/{alertId}/resolve — 解決警報
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, PlatformAdmin |
-| Command | ResolveAlert |
-
-**Request Body：**
-
-```json
-{
-  "resolution": "False positive - traffic spike from deployment"
-}
-```
-
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `resolution` | String | 是 | 解決說明，最長 1000 字元 |
-
-**Response `200 OK`：**
-
-```json
-{
-  "alertId": "c1d2e3f4-a5b6-7890-cdef-1234567890ab",
-  "status": "Resolved",
-  "resolvedBy": "security-admin-001",
-  "resolution": "False positive - traffic spike from deployment",
-  "resolvedAt": "2024-01-20T10:00:00Z"
-}
-```
-
-**Errors：**
-
-| errorCode | HTTP | 條件 |
-|:----------|:-----|:-----|
-| NOT_FOUND | 404 | Alert 不存在 |
-| VALIDATION_ERROR | 400 | `resolution` 為空或超過 1000 字元 |
-| INVALID_STATE_TRANSITION | 409 | status 已為 Resolved |
+`ResolveAlert`。`Open` 與 `Acknowledged` 可以結案。
 
 ### 3.5 Audit & Compliance
 
-> 稽核只由事件訂閱寫入，對外只提供查詢與匯出。
+> 稽核只由事件訂閱寫入，對外只提供查詢與匯出。保存期限與清除見 §3.7。
 
 ---
 
 #### 3.5.1 GET /tenants/{tenantId}/audit-logs — 搜尋審計日誌
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
-| Query | SearchAuditLogs |
-
-**Query Parameters：**
-
-| 參數 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `timeFrom` | Timestamp? | 否 | 起始時間 |
-| `timeTo` | Timestamp? | 否 | 結束時間 |
-| `actor` | String? | 否 | 執行者 ID |
-| `action` | String? | 否 | 操作類型（`KEY_CREATED` / `KEY_REVOKED` / `POLICY_UPDATED` 等） |
-| `resourceType` | String? | 否 | `ApiKey` / `AccessPolicy` / `SecurityAlert` / `Team` / `AccessGrant` |
-| `resourceId` | UUID? | 否 | 特定資源 ID |
-| `pageSize` | Integer? | 否 | 每頁筆數（上限 100） |
-| `cursor` | String? | 否 | 分頁游標 |
-
-**Response `200 OK`：**
-
-```json
-{
-  "data": [
-    {
-      "eventId": "e1f2a3b4-c5d6-7890-ef12-34567890abcd",
-      "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-      "actor": { "type": "User", "id": "user-admin-001", "name": "James Wang" },
-      "action": "KEY_REVOKED",
-      "resourceType": "ApiKey",
-      "resourceId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-      "snapshotBefore": { "status": "Active" },
-      "snapshotAfter": { "status": "Revoked" },
-      "reason": "Key leaked in public repository",
-      "context": {
-        "sourceIp": "203.0.113.42",
-        "userAgent": "Mozilla/5.0",
-        "requestId": "req-abc-123"
-      },
-      "correlationId": "3f2b8c1e-9a4d-4e7b-8f21-6c0d5a9b1e34",
-      "occurredAt": "2024-01-20T08:30:00Z"
-    }
-  ],
-  "pagination": {
-    "nextCursor": "eyJvY2N1cnJlZEF0IjoiMjAyNC0wMS0yMFQwODoyOTowMFoifQ==",
-    "hasMore": true,
-    "totalCount": 1250
-  }
-}
-```
-
----
+`SearchAuditLogs`。`actor` 是執行者 ID。`resourceType` 是資源的型別名稱，例如 `ApiKey`、`AccessPolicy`、`SecurityAlert`、`Team`、`AccessGrant`、`Scope`、`User`。
 
 #### 3.5.2 POST /tenants/{tenantId}/audit-logs/export — 批次匯出審計日誌
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
-| Query | ExportAuditLogs |
+`RequestAuditExport`。非同步任務，完成後透過通知系統提供下載連結。
 
-**Request Body：**
-
-```json
-{
-  "timeFrom": "2024-01-01T00:00:00Z",
-  "timeTo": "2024-01-31T23:59:59Z",
-  "format": "JSON"
-}
-```
-
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `timeFrom` | Timestamp | 是 | 起始時間 |
-| `timeTo` | Timestamp | 是 | 結束時間 |
-| `format` | String | 是 | `JSON` 或 `CSV` |
-
-**Response `202 Accepted`：**
-
-```json
-{
-  "exportId": "exp-a1b2c3d4-e5f6-7890",
-  "status": "Processing",
-  "estimatedCompletionAt": "2024-01-21T10:05:00Z"
-}
-```
-
-> 非同步任務，完成後透過通知系統提供下載連結。
-
-`timeFrom`、`timeTo`、`format` 缺漏或不合法，以及 `timeFrom` 晚於 `timeTo`，回 `400 VALIDATION_ERROR`。
-
-每租戶同時最多 3 個 `Processing` 工作，超過回 `409 EXPORT_LIMIT_EXCEEDED`。背景處理每輪各租戶先各處理一筆，再處理下一筆。
-
----
+每租戶同時最多 3 個 `Processing` 工作（`EXPORT_LIMIT_EXCEEDED`）。背景處理每輪各租戶先各處理一筆，再處理下一筆。
 
 #### 3.5.3 GET /tenants/{tenantId}/audit-logs/exports/{exportId} — 取得匯出結果
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | SecurityAdmin, TenantAdmin, PlatformAdmin |
-| Query | ExportAuditLogs（下載） |
+`GetAuditExport`。檔案格式見 OpenAPI。
 
-**Response `200 OK`**（處理中）：
-
-```json
-{
-  "exportId": "exp-a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "status": "Processing",
-  "estimatedCompletionAt": "2024-01-21T10:05:00Z"
-}
-```
-
-**Response `200 OK`**（完成）：直接回傳檔案（`Content-Disposition: attachment`）。
-
-- `JSON`（`application/json`）：§3.5.1 `data` 元素組成的陣列，依 `occurredAt` 由舊到新。
-- `CSV`（`text/csv`）：首列欄名；值一律加引號並以兩個引號跳脫；以 `=`、`+`、`-`、`@`、Tab、CR 開頭的值前置單引號，避免試算表當公式執行。
-
-**Response `200 OK`**（失敗）：同一工作連續失敗 3 次，或筆數超過單次上限 100,000 筆（需縮小時間範圍）。
-
-```json
-{
-  "exportId": "exp-a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "status": "Failed",
-  "failureReason": "The export exceeds 100000 entries; narrow the time range."
-}
-```
-
-**Response `200 OK`**（已過期）：匯出內容保留 7 天，之後由清理工作刪除，只回 `exportId` 與 `"status": "Expired"`。
-
-匯出不存在或屬於其他租戶時回 `404 NOT_FOUND`。
+- 同一工作連續失敗 3 次，或超過單次上限 100,000 筆時狀態為 `Failed`。
+- 匯出內容保留 7 天，之後由清理工作刪除，狀態為 `Expired`。
+- CSV 的值一律加引號、內含引號以兩個引號跳脫；以 `=`、`+`、`-`、`@`、Tab、CR 開頭的值前置單引號，避免試算表當公式執行。
+- 匯出不存在或屬於其他租戶時回 404。
 
 ---
 
 ### 3.6 Team Access
 
-> 裁決依據 ADR-027、ADR-035。
->
-> 路徑皆以 `/api/v1/tenants/{tenantId}` 為前綴。「團隊管理者」＝操作者的 `sub` 在該團隊名單內，由 Handler 判定；不符回 403 `FORBIDDEN`。
+> 裁決依據 ADR-027、ADR-035。租戶端點的路徑以 `/api/v1/tenants/{tenantId}` 為前綴。
 
-| 端點 | 角色 policy | 追加條件 |
-|:--|:--|:--|
-| POST /teams | TenantAdmin, PlatformAdmin | — |
-| GET /teams、GET /teams/{teamId} | TenantAdmin, Consumer, PlatformAdmin, SecurityAdmin | 欄位依可見性 |
-| PUT /teams/{teamId}/admins | TenantAdmin, PlatformAdmin | — |
-| POST /teams/{teamId}/scopes | TenantAdmin, Consumer, PlatformAdmin | 該團隊管理者 |
-| GET /teams/{teamId}/scopes | TenantAdmin, Consumer, PlatformAdmin, SecurityAdmin | — |
-| POST /teams/{teamId}/access-requests | TenantAdmin, Consumer, PlatformAdmin | `teamId` 是使用方，限其管理者 |
-| GET /access-grants、GET /access-grants/{grantId} | TenantAdmin, Consumer, PlatformAdmin, SecurityAdmin | Consumer 只看得到相關團隊者 |
-| POST /access-grants/{grantId}/approve、reject、approve-amendment、reject-amendment | TenantAdmin, Consumer, PlatformAdmin | 提供方團隊管理者 |
-| POST /access-grants/{grantId}/amend | TenantAdmin, Consumer, PlatformAdmin | 使用方團隊管理者 |
-| POST /access-grants/{grantId}/revoke | TenantAdmin, Consumer, PlatformAdmin, SecurityAdmin | 提供方團隊管理者、SecurityAdmin 或 PlatformAdmin |
+「團隊管理者」＝操作者的 `sub` 在該團隊名單內，由 Handler 判定；不符回 403 `FORBIDDEN`。PlatformAdmin 能執行團隊流程的每一步，需要團隊管理者身分的步驟仍要在名單內（收回授權除外）。
 
-平台端點（不在租戶前綴下）：
-
-| 端點 | 角色 policy |
+| 端點（`operationId`） | 追加條件 |
 |:--|:--|
-| GET /api/v1/admin/scopes | PlatformAdmin, SecurityAdmin |
-| POST /api/v1/admin/scopes/{scope}/approve、reject | PlatformAdmin |
-| PUT /api/v1/admin/scopes/{scope}/owner | PlatformAdmin |
+| `RegisterTeam`、`ChangeTeamAdmins` | 租戶或平台管理員 |
+| `ListTeams`、`GetTeam` | 欄位依可見性 |
+| `RegisterScope` | 該團隊管理者 |
+| `ListTeamScopes` | — |
+| `RequestAccess` | `teamId` 是使用方，限其管理者 |
+| `ListAccessGrants`、`GetAccessGrant` | 依可見性 |
+| `ApproveAccessGrant`、`RejectAccessGrant`、`ApproveAccessGrantAmendment`、`RejectAccessGrantAmendment` | 提供方團隊管理者 |
+| `AmendAccessGrant` | 使用方團隊管理者 |
+| `RevokeAccessGrant` | 提供方團隊管理者、SecurityAdmin 或 PlatformAdmin |
 
-#### Request Body
-
-| 端點 | Body |
-|:--|:--|
-| POST /teams | `{ "name", "consumerId", "adminSubjects": [] }` |
-| PUT /teams/{teamId}/admins | `{ "adminSubjects": [] }` |
-| POST /teams/{teamId}/scopes | `{ "name": "orders:read" }` |
-| PUT /admin/scopes/{scope}/owner | `{ "teamId": "…" \| null, "force": false }`（`teamId` 必須出現；`null` 為收回成無主） |
-| POST /admin/scopes/{scope}/reject | `{ "reason" }` |
-| POST /admin/scopes/{scope}/approve | 無 |
-| POST /teams/{teamId}/access-requests | `{ "providerTeamId", "scopes": [], "justification" }` |
-| amend | `{ "scopes": [] }`（新的完整集合） |
-| reject、reject-amendment、revoke | `{ "reason" }` |
-| approve、approve-amendment | 無 |
-
-#### Response
-
-團隊（POST 201、GET 200、PUT 200）。看不到的欄位為 `null`（見「誰看得到什麼」）：
-
-```json
-{ "teamId": "…", "tenantId": "…", "name": "payments", "consumerId": "…",
-  "adminSubjects": ["alice"], "isAdmin": true, "createdAt": "…" }
-```
-
-授權（申請 201，其餘 200）：
-
-```json
-{ "grantId": "…", "tenantId": "…",
-  "providerTeamId": "…", "providerTeamName": "payments",
-  "consumerTeamId": "…", "consumerTeamName": "orders", "consumerId": "…",
-  "scopes": ["payments:read"], "pendingScopes": null,
-  "status": "Requested", "justification": "…", "decisionReason": null,
-  "isProviderAdmin": false, "isConsumerAdmin": true,
-  "createdAt": "…", "updatedAt": "…" }
-```
-
-`status` 為 `Requested`、`Active`、`Rejected`、`Revoked`。scope 登錄（201）、核可與指派（200）回 `{ "name", "ownerTeamId", "status" }`，拒絕回 204；`GET /teams/{teamId}/scopes` 回 `{ "data": [{ "name", "status", "requiresSignature" }] }`（ordinal 排序，不分頁）。
-`GET /teams` 與 `GET /access-grants` 依 §2.3 分頁（新到舊）；後者可篩 `providerTeamId`、`consumerTeamId`、`status`。
+平台端點（不在租戶前綴下）：`ListScopeRegistrations`、`ApproveScope`、`RejectScope`、`AssignScopeOwner`、`SetScopeSignatureRequirement`。
 
 #### 誰看得到什麼
 
@@ -1763,121 +530,77 @@ OIDC 模式另有：
 | 團隊的 `adminSubjects` | 該團隊管理者、TenantAdmin、PlatformAdmin、SecurityAdmin |
 | 授權 | TenantAdmin、PlatformAdmin、SecurityAdmin 看全部；其他人只看得到自己管理或所屬 Consumer 的團隊相關者 |
 
-#### 欄位限制
+看不到的欄位為 `null`。
 
-| 欄位 | 限制 |
-|:--|:--|
-| 團隊 `name` | 1–200 字，租戶內不重複 |
-| `adminSubjects` | 1–50 人，每項 1–200 字，重複值只留一筆 |
-| scope `name` | `resource:action`，兩段各為小寫英數、`-`、`_`、`.`，全長最多 200 |
-| 授權的 `scopes` | 1–100 筆，須全部屬於提供方 |
-| `justification`、`reason` | 1–1000 字 |
+#### 團隊與授權
 
-收回授權與金鑰的其他寫入相撞時，系統重試 3 次，仍失敗回 409 `CONFLICT`，呼叫端重送即可。
+- 一個團隊對應一個 Consumer，一個 Consumer 只能屬於一個團隊（`TEAM_CONSUMER_ALREADY_LINKED`）。團隊名稱在租戶內不可重複。
+- `adminSubjects` 每項 1–200 字，重複值只留一筆。
+- 不能向自己的團隊申請授權。申請與核准的 scope 必須是提供方已核可的（`SCOPE_NOT_OWNED_BY_PROVIDER`）。
+- 同一對團隊只能有一筆待審或生效的授權（`ACCESS_GRANT_ALREADY_EXISTS`）。
+- 授權沒有到期日。變更待審期間原內容繼續有效。
+- 收回授權與金鑰的其他寫入相撞時，系統重試 3 次，仍失敗回 409 `CONFLICT`，呼叫端重送即可。
 
 #### scope 的核可與歸屬
 
-- `status` 為 `Approved`、`Pending` 或 `Disabled`。團隊註冊者為 `Pending`，核可前不可用於金鑰（`SCOPE_NOT_FOUND`）與授權（`SCOPE_NOT_OWNED_BY_PROVIDER`），不出現在 `GET /api/v1/scopes`。
-- 收回擁有權（`teamId: null`）使 scope 成為 `Disabled`、無擁有者：不能用於新建或輪替金鑰（`SCOPE_NOT_FOUND`），不出現在 `GET /api/v1/scopes`；既有金鑰仍可驗證。有非終態金鑰持有它且未帶 `force: true` 時回 `SCOPE_IN_USE`（`affectedKeys`、`affectedTenants`）。`Disabled` 可再指派團隊（回 `Approved`），或由 PlatformAdmin 以 approve 開放給所有租戶（`Approved`、無擁有者）。設定檔同步不改變它。
-- `GET /api/v1/admin/scopes` 查詢參數：`status`、`owned`（`true`／`false`）、`name`（部分符合，不分大小寫）、`pageSize`、`cursor`。依名稱遞增分頁（§2.3）。元素：
-
-```json
-{ "name": "orders:read", "status": "Pending", "ownerTeamId": "…", "ownerTeamName": "orders",
-  "ownerTenantId": "…", "createdAt": "…", "requiresSignature": true }
-```
-
-無主者三個 `owner*` 欄位為 `null`；設定檔登錄與升級前的列 `createdAt` 為 `null`。
-
-- approve 只適用 `Pending`、`Disabled`，reject 只適用 `Pending`，否則 `INVALID_STATE_TRANSITION`。reject 刪除該列，名稱可再註冊。
+- 團隊登錄的 scope 是 `Pending`，核可前不可用於金鑰（`SCOPE_NOT_FOUND`）與授權（`SCOPE_NOT_OWNED_BY_PROVIDER`），不出現在 `GET /api/v1/scopes`。每個租戶最多 50 個待核可（`SCOPE_PENDING_LIMIT_EXCEEDED`）。
+- approve 適用 `Pending`、`Disabled`；reject 只適用 `Pending`，刪除該列，名稱可再註冊。
 - approve 的 body 可省略或帶 `{ "requiresSignature": false }`。`Pending` 省略即需要簽章（ADR-037 §2）；`Disabled` 省略則沿用原設定。
-- `PUT /api/v1/admin/scopes/{scope}/signature-requirement`（PlatformAdmin），body `{ "required": true, "force": false }`，回 `{ "name", "requiresSignature" }`。適用 `Approved`、`Disabled`。開啟時有非終態 `Bearer` 金鑰持有該 scope 且未帶 `force`，回 409 `SCOPE_IN_USE`，problem 另含 `affectedKeys`、`affectedTenants`。稽核動作 `SCOPE_SIGNATURE_REQUIREMENT_CHANGED`；無擁有者的 scope 記在保留租戶 `platform`。
-- 變更擁有者：`Pending` scope 回 `INVALID_STATE_TRANSITION`；指定目前的擁有者為無操作；對無主且 `Approved` 的 scope 帶 `teamId: null` 即停用它。轉移或收回時仍有 Active 授權包含該 scope，回 `SCOPE_IN_ACTIVE_GRANT`（`force` 不能略過，須先修改或收回授權）。指派或轉移會使其他租戶、或同租戶其他 Consumer 的非終態金鑰無法照原樣輪替時，未帶 `force: true` 回 `SCOPE_IN_USE`，problem 另含 `affectedKeys`、`affectedTenants`（只有數量）。
-- 稽核動作 `SCOPE_APPROVED`、`SCOPE_REJECTED`、`SCOPE_OWNER_CHANGED`（resourceType `Scope`）。事件歸屬擁有團隊的租戶；收回為無主時歸原擁有者的租戶。`SCOPE_APPROVED` 的 after 含 `requiresSignature`（核可者的決定，ADR-037 §2）。`Disabled` 的重新開放同樣記 `SCOPE_APPROVED`（before 為 `Disabled`，租戶 `platform`）。停用無主的 scope 記 `SCOPE_DISABLED`（租戶 `platform`）。
+- 收回擁有權（`teamId: null`）使 scope 成為 `Disabled`、無擁有者：不能用於新建或輪替金鑰（`SCOPE_NOT_FOUND`），不出現在 `GET /api/v1/scopes`；既有金鑰仍可驗證。`Disabled` 可再指派團隊（回 `Approved`），或由 PlatformAdmin 以 approve 開放給所有租戶（`Approved`、無擁有者）。設定檔同步不改變它。
+- 變更擁有者：`Pending` scope 回 `INVALID_STATE_TRANSITION`；指定目前的擁有者為無操作；對無主且 `Approved` 的 scope 帶 `teamId: null` 即停用它。
+- 轉移或收回時仍有 Active 授權包含該 scope，回 `SCOPE_IN_ACTIVE_GRANT`（`force` 不能略過，須先修改或收回授權）。
+- 會使非終態金鑰無法照原樣輪替時（收回時有金鑰持有它；指派或轉移會影響其他租戶、或同租戶其他 Consumer 的金鑰），未帶 `force: true` 回 `SCOPE_IN_USE`，problem 另含 `affectedKeys`、`affectedTenants`（只有數量）。
+- 簽章要求適用 `Approved`、`Disabled`。開啟時有非終態 `Bearer` 金鑰持有該 scope 且未帶 `force`，回 409 `SCOPE_IN_USE`，同樣附 `affectedKeys`、`affectedTenants`。
+- scope 登錄清單依名稱遞增分頁。無主者三個 `owner*` 欄位為 `null`；設定檔登錄與升級前的列 `createdAt` 為 `null`。
+
+**稽核**
+
+- 動作 `SCOPE_APPROVED`、`SCOPE_REJECTED`、`SCOPE_OWNER_CHANGED`、`SCOPE_SIGNATURE_REQUIREMENT_CHANGED`（resourceType `Scope`）。
+- 事件歸屬擁有團隊的租戶；收回為無主時歸原擁有者的租戶；無擁有者的 scope 記在保留租戶 `platform`。
+- `SCOPE_APPROVED` 的 after 含 `requiresSignature`。`Disabled` 的重新開放同樣記 `SCOPE_APPROVED`（before 為 `Disabled`，租戶 `platform`）。停用無主的 scope 記 `SCOPE_DISABLED`（租戶 `platform`）。
 
 #### 金鑰端點的變動
 
-- 建立金鑰與輪替的 body 增加可選 `grantId`；輪替未給時沿用原金鑰的。
-- 金鑰要求的 scope 只要有一個屬於別的團隊，就必須帶 `grantId`，且所有 scope 都在該授權內。
-- 金鑰列表、搜尋與詳情回應增加 `grantId`（無授權為 `null`）。
-- 收回授權只撤銷掛著該 `grantId` 的金鑰；沒有 `grantId` 的存量金鑰（例如 scope 指派擁有者之前發出的）不受影響，仍可通過驗證，下次輪替時才依當下規則檢查。查詢方式見 `docs/operations.md`「資安處置：收回授權」。
-- `GET /api/v1/scopes` 的元素是 `{ "name", "requiresSignature" }`（§3.2.11）。
-
-#### Errors
-
-| errorCode | HTTP | 條件 |
-|:--|:--|:--|
-| VALIDATION_ERROR:{detail} | 400 | 欄位缺漏或超過上限、名單為空、scope 名稱格式不符、向自己申請、原因未填 |
-| FORBIDDEN | 403 | 不是該團隊管理者，或無權查看 |
-| NOT_FOUND | 404 | 團隊、授權或 scope 不存在 |
-| TENANT_NOT_FOUND／CONSUMER_NOT_FOUND | 404 | 註冊團隊時 |
-| TEAM_NAME_DUPLICATE | 409 | 團隊名稱重複 |
-| TEAM_CONSUMER_ALREADY_LINKED | 409 | Consumer 已屬於某團隊 |
-| SCOPE_NAME_DUPLICATE | 409 | scope 名稱已存在 |
-| SCOPE_PENDING_LIMIT_EXCEEDED | 409 | 該租戶已有 50 個待核可的 scope；核可或拒絕後才能再註冊 |
-| SCOPE_IN_USE | 409 | 變更擁有者會使既有金鑰無法照原樣輪替且未帶 `force` |
-| SCOPE_IN_ACTIVE_GRANT | 409 | 轉移或收回時仍有 Active 授權包含該 scope |
-| SCOPE_NOT_OWNED_BY_PROVIDER | 422 | 申請或核准的 scope 不是提供方已核可的 scope |
-| ACCESS_GRANT_ALREADY_EXISTS | 409 | 該對團隊已有待審或生效授權 |
-| INVALID_STATE_TRANSITION | 409 | 授權或 scope 狀態不允許此操作 |
-| GRANT_NOT_FOUND | 422 | 建立或輪替金鑰時的授權不存在或不屬於該 Consumer |
-| GRANT_NOT_ACTIVE | 409 | 授權未生效或已收回 |
-| SCOPE_NOT_GRANTED | 422 | 需要授權而未帶，或 scope 超出授權 |
+- 建立與輪替金鑰可帶 `grantId`；輪替未給時沿用原金鑰的。
+- 金鑰要求的 scope 只要有一個屬於別的團隊，就必須帶 `grantId`，且所有 scope 都在該授權內（否則 `SCOPE_NOT_GRANTED`）。
+- 授權不存在或不屬於該 Consumer 回 `GRANT_NOT_FOUND`；未生效或已收回回 `GRANT_NOT_ACTIVE`。
+- 改授權範圍不回寫既有金鑰：金鑰的權限在建立時固定。
+- 收回授權只撤銷掛著該 `grantId` 的金鑰；沒有 `grantId` 的存量金鑰（例如 scope 指派擁有者之前發出的）不受影響，仍可通過驗證，下次輪替時才依當下規則檢查。查詢方式見[維運手冊](../operations.md)「資安處置：收回授權」。
 
 ---
 
 ### 3.7 平台設定
 
-| 端點 | 角色 |
+`GetPlatformSettings`、`UpdatePlatformSettings`。欄位與範圍見 OpenAPI，預設值見[平台設定](../operations.md#平台設定)。
+
+| 欄位 | OpenAPI 之外的效果 |
 |:--|:--|
-| GET /api/v1/admin/settings | PlatformAdmin, SecurityAdmin |
-| PUT /api/v1/admin/settings | PlatformAdmin |
+| maxGracePeriodDays | 不影響已在輪替中的金鑰（§3.2.4） |
+| suspendedTenantBlocksKeys | 為 true 時暫停中租戶的金鑰驗證失敗（§4.1 `TENANT_SUSPENDED`） |
+| securityEventRetentionDays | 已結案的告警與已過期或失敗的稽核匯出工作沿用同一天數 |
+| auditRetentionDays | 到期永久刪除（見下） |
+| maxKeyValidityDays* | 不影響既有金鑰與輪替（新金鑰沿用原到期日） |
+| suspendUnusedKeys | 通知後 14 天仍沒用就自動暫停（§3.2.12） |
 
-```json
-{ "maxGracePeriodDays": 7, "suspendedTenantBlocksKeys": true, "securityEventRetentionDays": 185, "auditRetentionDays": 1095,
-  "managementRequestsPerMinute": 300, "heavyOperationsPerMinute": 30, "anonymousRequestsPerMinute": 60,
-  "maxKeyValidityDaysProduction": 365, "maxKeyValidityDaysSandbox": 365, "keyExpiryNoticeDays": 30,
-  "unusedKeyNoticeDays": 90, "suspendUnusedKeys": false,
-  "version": "123", "updatedAt": null, "updatedBy": null }
-```
+限速三項見 §2.8；通知兩項見 §3.2.12。
 
-各欄的預設值與範圍見[平台設定](../operations.md#平台設定)。
+- PUT 整份取代。`version` 不是目前值回 409 `CONFLICT`；尚未儲存過時為 `"0"`。
+- 值沒有改變時不寫入、不產生稽核。變更產生稽核 `PLATFORM_SETTINGS_CHANGED`（租戶 `platform`，before／after 為各設定值）。
 
-| 欄位 | 說明 |
-|:--|:--|
-| maxGracePeriodDays | 輪替寬限期上限（§3.2.4）；不影響已在輪替中的金鑰 |
-| suspendedTenantBlocksKeys | 暫停中租戶的金鑰驗證失敗（§4.1 `TENANT_SUSPENDED`） |
-| securityEventRetentionDays | 安全事件保留天數；已結案的告警與已過期或失敗的稽核匯出工作沿用 |
-| auditRetentionDays | 稽核紀錄保留天數，到期永久刪除（見下） |
-| managementRequestsPerMinute | 每個登入者每分鐘的管理 API 請求數（§2.8） |
-| heavyOperationsPerMinute | 每個登入者每分鐘的較重操作數（§2.8） |
-| anonymousRequestsPerMinute | 每個來源每分鐘沒有有效權杖的請求數（§2.8） |
-| maxKeyValidityDaysProduction | 新建 Production 金鑰的最長效期；不影響既有金鑰與輪替（新金鑰沿用原到期日） |
-| maxKeyValidityDaysSandbox | 同上，Sandbox |
-| keyExpiryNoticeDays | 金鑰到期前幾天通知租戶；0 關閉 |
-| unusedKeyNoticeDays | 金鑰多久沒用就通知租戶；0 關閉（此時也不自動暫停） |
-| suspendUnusedKeys | 通知後 14 天仍沒用就自動暫停 |
+**縮短稽核保存期限**
 
-PUT 整份取代，body 為上表各欄與 `version`，回傳更新後的設定。缺欄或超出範圍回 400 `VALIDATION_ERROR:settings_invalid`；`version` 不是目前值回 409 `CONFLICT`。尚未儲存過時 `version` 為 `"0"`。值沒有改變時不寫入、不產生稽核。
-變更產生稽核動作 `PLATFORM_SETTINGS_CHANGED`（租戶 `platform`，before／after 為上表各設定值）。
+- body 要多帶 `"confirmAuditDeletion": true`（其他情況忽略此欄）。沒帶就回 409 `AUDIT_RETENTION_SHORTENED`、什麼都不改，並附 `affectedAuditEntries`（早於新期限的稽核筆數，最多數到 100000）與 `affectedAuditEntriesCapped`。
+- 成功後另發通知（`tenantId`＝`platform`，`data.type`＝`AUDIT_RETENTION_SHORTENED`、`severity`＝`High`，含 `previousDays`、`newDays`、`changedBy`、`estimatedDeletions`（超過 100,000 為 `100000+`））；送不出去不影響設定。
 
-`auditRetentionDays` 改小時，body 要多帶 `"confirmAuditDeletion": true`（其他情況忽略此欄）。沒帶就回 409 `AUDIT_RETENTION_SHORTENED`、什麼都不改，並附 `affectedAuditEntries`（早於新期限的稽核筆數，最多數到 100000）與 `affectedAuditEntriesCapped`（`true` 代表超過該數）。
+**清除**
 
-到期的稽核由每日的資料保留工作分批刪除，截止時間取整到 UTC 日。每個截止時間有刪除時產生一筆 `AUDIT_PURGED`（租戶 `platform`，resourceType `AuditEntry`，actor 為 `System`，after 為 `cutoff` 與 `count`）。資料庫端只允許經由 `purge_audit_entries` 刪除至少 365 天前的紀錄。
-
-成功縮短 `auditRetentionDays` 時另發一則通知（`tenantId`＝`platform`，`data.type`＝`AUDIT_RETENTION_SHORTENED`、`severity`＝`High`，含 `previousDays`、`newDays`、`changedBy`、`estimatedDeletions`（超過 100,000 為 `100000+`））；送不出去不影響設定。
-保存清理工作另檢查稽核清除紀錄（`AUDIT_PURGED`）：截止時間超過目前保存期限允許的範圍（最近一次改動期限之後）時記 Error，並以 `AUDIT_PURGE_OUTSIDE_RETENTION`（`Critical`）通知一次。
+- 到期的稽核由每日的資料保留工作分批刪除，截止時間取整到 UTC 日。每個截止時間有刪除時產生一筆 `AUDIT_PURGED`（租戶 `platform`，resourceType `AuditEntry`，actor 為 `System`，after 為 `cutoff` 與 `count`）。
+- 資料庫端只允許經由 `purge_audit_entries` 刪除至少 365 天前的紀錄。
+- 保存清理工作另檢查清除紀錄（`AUDIT_PURGED`）：截止時間超過目前保存期限允許的範圍（最近一次改動期限之後）時記 Error，並以 `AUDIT_PURGE_OUTSIDE_RETENTION`（`Critical`）通知一次。
 
 #### GET /api/v1/key-policy — 建立金鑰時的限制
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer（機器角色 403） |
-
-```json
-{ "maxValidityDays": { "production": 365, "sandbox": 365 } }
-```
-
-供沒有權限讀平台設定的角色在建立金鑰前顯示上限；不含其他設定。
+`GetKeyPolicy`。供沒有權限讀平台設定的角色在建立金鑰前顯示效期上限；不含其他設定。
 
 ---
 
@@ -1887,25 +610,7 @@ PUT 整份取代，body 為上表各欄與 `version`，回傳更新後的設定�
 
 #### 3.8.1 GET /admin/security-events — 查詢安全事件
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin, SecurityAdmin |
-
-Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `targetTenantId`）、`from`、`to`（比對 `firstSeenAt`）、`pageSize`（預設 20，上限 100）、`cursor`。新到舊；分頁沒有 `totalCount`。`type` 不認得回 `400 VALIDATION_ERROR:unknown_type`。
-
-```json
-{
-  "data": [
-    {
-      "eventId": "0f0b6a0e-…", "type": "TOKEN_REJECTED", "reason": "expired", "count": 12,
-      "firstSeenAt": "2024-01-21T10:00:01Z", "lastSeenAt": "2024-01-21T10:00:48Z",
-      "sourceIp": "203.0.113.10", "subject": null, "role": null, "tenantId": null, "targetTenantId": null,
-      "keyId": null, "method": "GET", "route": "/api/v1/tenants/{tenantId}/keys", "userAgent": "…"
-    }
-  ],
-  "pagination": { "nextCursor": null, "hasMore": false }
-}
-```
+`SearchSecurityEvents`。新到舊，分頁沒有 `totalCount`。`tenantId` 比對 `tenantId` 或 `targetTenantId`；`from`、`to` 比對 `firstSeenAt`。
 
 | type | reason | 記錄時機 |
 |:-----|:-------|:---------|
@@ -1920,38 +625,29 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 | `AUDIT_ACCESSED` | `audit`、`export`、`security_events` | 成功讀取審計日誌（§3.5.1）、取得匯出檔（§3.5.3，只查進度不記）、讀取安全事件。帶 `subject`；讀的是別的租戶時帶 `targetTenantId`。不計入任何告警 |
 | `RATE_LIMITED` | `user`、`heavy`、`anonymous` | 429（§2.8）。帶 `sourceIp`（`anonymous` 的 IPv6 為所屬 /64 的起始位址）、已驗證的 `subject`、`route`（對不到端點時為空） |
 
-同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。每個副本每分鐘每種 `type` 最多 500 個不同組合（已識別金鑰或已驗證使用者的事件另計 500），其餘併入 `reason`＝`overflow`、來源欄位為空的一列。`route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。保留天數由平台設定 `securityEventRetentionDays` 決定（預設 185）。
+- 同一分鐘內 `type`、`reason`、`sourceIp`、`subject`、`tenantId`、`targetTenantId`、`keyId`、`method`、`route` 相同者合併為一列累加 `count`。
+- 每個副本每分鐘每種 `type` 最多 500 個不同組合（已識別金鑰或已驗證使用者的事件另計 500），其餘併入 `reason`＝`overflow`、來源欄位為空的一列。
+- `route` 是路由樣式；不記 token、金鑰、雜湊與請求內容。
+- 寫入為背景批次（每秒），高負載時可能丟棄（指標 `apikeymgmt.security_events.dropped`）。
+- 保留天數由平台設定 `securityEventRetentionDays` 決定。
 
 #### 3.8.2 POST /console/sessions — 記錄管理介面登入
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer（機器角色不可） |
+`RecordConsoleLogin`。管理介面登入時以使用者的 token 呼叫：成功記 `CONSOLE_LOGIN_SUCCEEDED`；token 無效走一般 401，記 `TOKEN_REJECTED`，`route` 即可看出是登入。
 
-無 body，回 `204`。管理介面登入時以使用者的 token 呼叫：成功記 `CONSOLE_LOGIN_SUCCEEDED`；token 無效走一般 401，記 `TOKEN_REJECTED`，`route` 即可看出是登入。沒有 token 可送的登入失敗，呼叫時不帶 `Authorization`、改帶 `X-Console-Login-Failure`（`state`、`expired`、`idp`、`role`、`size`、`rejected`），記為 `login_<值>`；其他值忽略。兩者可並存：管理介面自己拒絕的 token 帶 `rejected`，即使本 API 接受它也記為 `TOKEN_REJECTED`，不記成登入成功。
+沒有 token 可送的登入失敗，不帶 `Authorization`、改帶 `X-Console-Login-Failure`，記為 `login_<值>`；清單外的值忽略。兩者可並存：管理介面自己拒絕的 token 帶 `rejected`，即使本 API 接受它也記為 `TOKEN_REJECTED`，不記成登入成功。
 
 #### 3.8.3 DELETE /console/sessions — 登出
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin, SecurityAdmin, TenantAdmin, Consumer（機器角色不可，403） |
+`EndConsoleSession`。記 `CONSOLE_LOGOUT`。
 
-無 body，回 `204`，記 `CONSOLE_LOGOUT`。本次請求的權杖從此不能用於任何管理端點（含再次登出與 §3.8.2），所有副本立即生效：回 `401 TOKEN_REVOKED`，記 `TOKEN_REJECTED`／`revoked`（不計入 `TOKEN_FORGERY`）。同一使用者的其他權杖不受影響。並行的多次登出各回 `204` 或 `401 TOKEN_REVOKED`。
-
+- 本次請求的權杖從此不能用於任何管理端點（含再次登出與 §3.8.2），所有副本立即生效：回 `401 TOKEN_REVOKED`，記 `TOKEN_REJECTED`／`revoked`（不計入 `TOKEN_FORGERY`）。同一使用者的其他權杖不受影響。並行的多次登出各回 `204` 或 `401 TOKEN_REVOKED`。
 - 只保存權杖 `header.payload` 的 SHA-256，不存權杖；簽章段改寫法不能繞過。保留到權杖的 `exp` 加時鐘容許值之後由背景工作刪除。
 - 人為角色打到管理端點的每個請求查一次資料庫，不快取；查不到資料庫時請求失敗（`503`），不放行。查詢在限速之後，被限速的請求不查。機器角色不查；對稱金鑰模式下兼有人為與機器角色的權杖，打內部端點時也會查，登出後同樣回 `401 TOKEN_REVOKED`。
 
 #### 3.8.4 POST /admin/users/sign-out — 強制登出
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin, SecurityAdmin |
-
-```json
-{ "subject": "auth0|abc123", "reason": "筆電遺失" }
-```
-
-`subject` 是權杖的 `sub`（1–200 字元，區分大小寫，逐字比對），`reason` 必填（1–1000）。回 `200 { "subject", "revokedBefore" }`。缺欄或超長回 400 `VALIDATION_ERROR:subject_required`、`subject_too_long`、`reason_required`、`reason_too_long`。
+`SignOutUser`。`subject` 是權杖的 `sub`，逐字比對、區分大小寫。
 
 - 該 `subject` 的人員權杖只要 `iat` 不晚於 `revokedBefore` 加 60 秒（容許 IdP 時鐘較快），在所有副本立即失效：回 `401 TOKEN_REVOKED`，記 `TOKEN_REJECTED`／`signed_out`。人員權杖一定要有 `iat`（§2.1），所以沒有無從判定的情形。
 - 因此強制登出後 **60 秒內重新登入仍會被拒**，請稍後再登入。
@@ -1996,48 +692,17 @@ Query：`type`、`subject`、`sourceIp`、`tenantId`（比對 `tenantId` 或 `ta
 
 #### 3.9.4 GET /admin/security-alerts — 查詢告警
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin, SecurityAdmin |
-
-Query：`status`（`Open`、`Acknowledged`、`Resolved`）、`type`、`pageSize`、`cursor`。依 `raisedAt` 新到舊；分頁同 §2.3（含 `totalCount`）。`type` 不認得回 `400 VALIDATION_ERROR:unknown_type`。
-
-```json
-{
-  "data": [
-    { "alertId": "0f0b6a0e-…", "type": "KEY_GUESSING", "severity": "High", "status": "Open",
-      "targetKind": "SourceIp", "target": "203.0.113.5", "tenantId": null,
-      "count": 120, "threshold": 50, "windowMinutes": 5,
-      "firstSeenAt": "…", "lastSeenAt": "…", "raisedAt": "…", "lastNotifiedAt": null,
-      "acknowledgedBy": null, "acknowledgedAt": null, "resolvedBy": null, "resolvedAt": null, "resolution": null }
-  ],
-  "pagination": { "nextCursor": null, "hasMore": false, "totalCount": 1 }
-}
-```
-
-`threshold`、`windowMinutes` 是成立當時的規則值。`tenantId` 只出現在 `Subject`、`Key` 類。
+`ListSecurityAlerts`。`threshold`、`windowMinutes` 是成立當時的規則值。`tenantId` 只出現在 `Subject`、`Key` 類。
 
 #### 3.9.5 POST /admin/security-alerts/{alertId}/acknowledge、/resolve
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | PlatformAdmin, SecurityAdmin |
-
-`acknowledge` 無 body（僅 `Open` 可確認）；`resolve` 的 body 為 `{ "resolution": "…" }`。回應為更新後的告警物件。查無資料 `404 NOT_FOUND`；狀態不允許 `409 INVALID_STATE_TRANSITION`；缺結案說明或過長回 `400 VALIDATION_ERROR:resolution_required`／`resolution_too_long`。稽核動作 `SECURITY_ALERT_ACKNOWLEDGED`、`SECURITY_ALERT_RESOLVED`（租戶 `platform`）。
+`AcknowledgeSecurityAlert`（僅 `Open`）、`ResolveSecurityAlert`（`Open`、`Acknowledged`）。稽核動作 `SECURITY_ALERT_ACKNOWLEDGED`、`SECURITY_ALERT_RESOLVED`（租戶 `platform`）。
 
 #### 3.9.6 GET／PUT /admin/security-alert-settings — 告警設定
 
-| 項目 | 值 |
-|:-----|:---|
-| Authorization | GET：PlatformAdmin, SecurityAdmin；PUT：PlatformAdmin |
+`GetSecurityAlertSettings`、`UpdateSecurityAlertSettings`。欄位與範圍見 OpenAPI。
 
-```json
-{ "cooldownMinutes": 60,
-  "rules": [ { "type": "KEY_GUESSING", "enabled": true, "threshold": 50, "windowMinutes": 5 }, "…其餘四條" ],
-  "version": "0", "updatedAt": null, "updatedBy": null }
-```
-
-PUT 整份取代，body 為 `cooldownMinutes`（5–1440）、`rules`（五種各恰好一條；`threshold` 1–100000、`windowMinutes` 1–1440）與 `version`。缺欄、超出範圍、類型重複或缺少回 `400 VALIDATION_ERROR:settings_invalid`；`version` 不符回 `409 CONFLICT`。值沒有改變時不寫入、不稽核。變更產生稽核動作 `SECURITY_ALERT_SETTINGS_CHANGED`（租戶 `platform`，before／after 為冷卻時間與規則）。
+PUT 整份取代，五種類型各恰好一條；`version` 不符回 409 `CONFLICT`。值沒有改變時不寫入、不稽核。變更產生稽核 `SECURITY_ALERT_SETTINGS_CHANGED`（租戶 `platform`，before／after 為冷卻時間與規則）。
 
 ---
 
@@ -2045,127 +710,72 @@ PUT 整份取代，body 為 `cooldownMinutes`（5–1440）、`rules`（五種�
 
 > **用途**：Gateway 在每次 API 請求時呼叫，執行金鑰驗證與存取控制。
 > **認證**：帶 `KeyValidator` 角色的 JWT（過渡期含 `System`，§2.1；ADR-024）。
-> **效能要求**：此 API 的延遲直接影響所有業務 API 的回應時間。驗收門檻為 P99 < 50ms 且 ≥ 100 RPS（ADR-017 Implementation Rule 6）。本系統不快取驗證結果。
+> **效能要求**：延遲直接影響所有業務 API。驗收門檻為 P99 < 50ms 且 ≥ 100 RPS（ADR-017 Implementation Rule 6）。本系統不快取驗證結果。
 
 ---
 
 ### 4.1 POST /api/internal/v1/validate-key — 金鑰驗證
 
+`ValidateKey`。欄位與錯誤碼見 OpenAPI；串接步驟見 [SOP-04](../sop/sop-04-gateway-integration.md)。
+
 #### Request
 
-Gateway 不只傳金鑰字串，還必須提供驗證上下文，以便系統執行 IP 白名單、Scope 權限檢查。
-
-```json
-{
-  "apiKey": "apk_550e8400e29b_prod_0123456789abcdef0123456789abcdef01234567_1a2b",
-  "sourceIp": "203.0.113.42",
-  "requestedScope": "orders:read",
-  "environment": "Production",
-  "requestId": "gw-req-abc-123"
-}
-```
-
-| 欄位 | 類型 | 必填 | 說明 |
-|:-----|:-----|:-----|:-----|
-| `apiKey` | String | 二擇一 | 完整金鑰字串（`Bearer` 金鑰） |
-| `signature` | Object | 二擇一 | 簽章請求的事實（`Signature` 金鑰，見下） |
-| `sourceIp` | String | 是 | 請求來源 IP（用於 IP 白名單檢查） |
-| `requestedScope` | String | 是 | 目標 Endpoint 需要的 Scope（如 `orders:read`） |
-| `environment` | String | 是 | 這個 Gateway 服務的環境：`Sandbox` 或 `Production`（區分大小寫），由 Gateway 自己的設定決定。與金鑰的環境不同時拒絕（ADR-058） |
-| `requestId` | String | 否 | Gateway 請求追蹤 ID |
-
-#### Response — 驗證成功 `200 OK`
-
-不僅回答「是否合法」，還提供 Gateway 執行邊緣防禦所需的 Metadata。
-
-```json
-{
-  "valid": true,
-  "keyId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "tenantId": "550e8400-e29b-41d4-a716-446655440000",
-  "consumerId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-  "environment": "Production",
-  "scopes": ["orders:read", "orders:write"],
-  "rateLimitConfig": {
-    "quotaLimit": 10000,
-    "quotaPeriod": "PT1H",
-    "rateLimit": 100,
-    "burstLimit": 150
-  },
-  "cacheable": true
-}
-```
-
-| 欄位 | 說明 |
-|:-----|:-----|
-| `valid` | 金鑰是否通過所有驗證層 |
-| `keyId` | Gateway 可用於日誌記錄、帳單計算 |
-| `tenantId` / `consumerId` | Gateway 可注入至下游 Header（`X-Tenant-Id`、`X-Consumer-Id`） |
-| `scopes` | Gateway 可執行細粒度 Endpoint 權限檢查 |
-| `rateLimitConfig` | Gateway 執行限流決策 |
-
-`sourceIp`、`requestedScope`、`environment` 缺漏或空白、`apiKey` 與 `signature` 都沒給、或 `signature` 缺必要欄位時，回 `400`（§2.2 信封，`VALIDATION_ERROR:required_field_missing`），不走下面的 200 扁平回應。兩者都給回 `400` `VALIDATION_ERROR:credential_ambiguous`；`bodySha256` 不是 32 bytes 的 Base64 回 `400` `VALIDATION_ERROR:body_hash_invalid`；`environment` 不是 `Sandbox`、`Production` 回 `400` `VALIDATION_ERROR:environment_invalid`。
-
-#### 簽章請求（ADR-037）
-
-```json
-{
-  "signature": {
-    "method": "POST", "authority": "api.example.com", "path": "/orders", "query": "?a=1",
-    "contentType": "application/json", "contentDigest": "sha-256=:…:", "bodySha256": "<Base64>",
-    "signatureInput": "sig1=(…)…", "signature": "sig1=:…:"
-  },
-  "sourceIp": "203.0.113.42", "requestedScope": "orders:write", "environment": "Production"
-}
-```
-
-| 欄位 | 必填 | 說明 |
-|:--|:--|:--|
-| `method` | 是 | 原樣（區分大小寫） |
-| `authority` | 是 | 使用方對外看到的主機名稱（含非預設埠），不是改寫後的上游位址；只支援 https；系統比對前轉小寫並只去掉 `:443`，其他埠原樣保留 |
-| `path` | 否 | 原始、未解碼；空值視為 `/` |
-| `query` | 否 | 原始、未解碼、含開頭 `?`；`null`、`""`、`"?"` 都代表沒有 query（簽章基底中為 `?`）。其他值不以 `?` 開頭回 `400` `VALIDATION_ERROR:query_invalid` |
-| `contentType`、`contentDigest` | 有內容時 | 請求的 `Content-Type`、`Content-Digest` 欄位值 |
-| `bodySha256` | 是 | Gateway 對實際收到的內容（無內容即空字串）計算的 SHA-256，Base64。**不得抄 header**。等於空位元組的雜湊代表沒有內容 |
-| `signatureInput`、`signature` | 是 | `Signature-Input`、`Signature` 欄位值，各最長 4 KiB；同名欄位多行時以 `, ` 串接 |
-
-帶 `Content-Encoding` 的請求不在 profile 內：Gateway 回 415，不呼叫驗證。
+- `apiKey` 與 `signature` 恰好給一個（`VALIDATION_ERROR:credential_ambiguous`）。
+- 呼叫本身有誤（缺必填欄位、`bodySha256` 不是 32 bytes 的 Base64、`environment` 不是 `Sandbox`／`Production`）回 400 Problem Details，不走 200 的判定結果。
+- `environment` 由 Gateway 自己的設定決定，不取自使用方的請求（ADR-058）。
 
 **Gateway 對 `requestedScope` 的義務**（系統無從查核它是否對應實際被呼叫的資源，`Bearer` 與簽章請求皆適用）：決定它所用的路徑解讀必須與上游相同。路徑含可省略的百分比編碼（unreserved 字元被編碼）、`;` 參數、`.`／`..` 片段、編碼斜線（`%2F`、`%5C`）者應拒絕，不呼叫驗證，也不由 Gateway 改寫後放行；路由規則比對採最長前綴，不依設定順序。
 
-簽章 profile：必簽 `@method`、`@authority`、`@path`、`@query`，有內容時加 `content-digest`、`content-type`（沒有內容時不強制，但列入簽章者仍須存在且正確）；不接受其他元件、重複元件或元件參數。參數必填 `created`、`nonce`（22–128 個 base64url 字元）、`keyid`（金鑰的 `keyId`）、`tag="apikeymgmt-v1"`；`expires`、`alg`（只能是 `ecdsa-p384-sha384`）可選；不接受其他參數。`@signature-params` 行由解析後的結構依 RFC 9421 §2.3 重新序列化，參數順序照送來的。簽章為 96 bytes 的 r‖s。`created` 可早於現在至多 300 秒、晚於現在至多 60 秒。帶本 tag 的簽章必須恰有一個。結構化欄位的重複鍵一律拒絕。
+#### 簽章請求（ADR-037）
 
-驗證順序：解析 → keyid 找公鑰 → 驗簽 → 時間窗 → 內容摘要 → 寫入 nonce → 狀態與到期 → 環境 → IP → scope。通過驗簽的請求不論結果只能送一次。成功回應的 `cacheable` 為 `false`，Gateway 不得快取；`Bearer` 為 `true`。
+**Gateway 怎麼填 `signature`**
+
+- `authority`：使用方對外看到的主機名稱（含非預設埠），不是改寫後的上游位址。只支援 https；系統比對前轉小寫並只去掉 `:443`。設有 `SignatureValidation:AllowedAuthorities` 時只接受清單內的值。
+- `path`、`query`：原始、未解碼。`path` 空值視為 `/`。`query` 含開頭 `?`；`null`、`""`、`"?"` 都代表沒有 query（簽章基底中為 `?`），其他值不以 `?` 開頭回 400 `VALIDATION_ERROR:query_invalid`。
+- `bodySha256`：Gateway 對實際收到的內容（無內容即空字串）計算，**不得抄 header**。等於空位元組的雜湊代表沒有內容。
+- `signatureInput`、`signature`：同名欄位多行時以 `, ` 串接。
+- 帶 `Content-Encoding` 的請求不在 profile 內：Gateway 回 415，不呼叫驗證。
+
+**簽章 profile**
+
+- 必簽 `@method`、`@authority`、`@path`、`@query`，有內容時加 `content-digest`、`content-type`（沒有內容時不強制，但列入簽章者仍須存在且正確）。不接受其他元件、重複元件或元件參數。
+- 必填參數 `created`、`nonce`（22–128 個 base64url 字元）、`keyid`（金鑰的 `keyId`）、`tag="apikeymgmt-v1"`；`expires`、`alg`（只能是 `ecdsa-p384-sha384`）可選；不接受其他參數。
+- `@signature-params` 行由解析後的結構依 RFC 9421 §2.3 重新序列化，參數順序照送來的。
+- 簽章為 96 bytes 的 r‖s。`created` 可早於現在至多 300 秒、晚於現在至多 60 秒。
+- 帶本 tag 的簽章必須恰有一個。結構化欄位的重複鍵一律拒絕。
+
+#### 檢查順序
+
+先通過的才往下查，回第一個不通過的 `errorCode`。
+
+**確認身分**
+
+- `Bearer`：格式（前綴、長度、checksum，`KEY_FORMAT_INVALID`）→ 雜湊比對（`KEY_NOT_FOUND`，不區分「不存在」與「錯誤」以防列舉）。
+- 簽章：解析 → `authority` 清單 → `keyid` 找公鑰 → 驗簽 → 時間窗（以上失敗一律 `SIGNATURE_INVALID`，不細分）→ 內容摘要（`CONTENT_DIGEST_MISMATCH`）→ 寫入 nonce（`SIGNATURE_REPLAYED`）。
+
+**確認可否使用**（兩種憑證相同）
+
+| 順序 | 檢查 | errorCode | HTTP hint |
+|:--|:--|:--|:--|
+| 1 | 租戶暫停且 `suspendedTenantBlocksKeys` 為 true（§3.7），或租戶查無資料 | `TENANT_SUSPENDED` | 403 |
+| 2 | 金鑰已撤銷 | `KEY_REVOKED` | 401 |
+| 3 | 金鑰已到期 | `KEY_EXPIRED` | 401 |
+| 4 | 輪替中且寬限期已過 | `KEY_REVOKED` | 401 |
+| 5 | 狀態不是 `Active` 或 `Rotating` | `KEY_INACTIVE` | 401 |
+| 6 | 金鑰的環境與請求的 `environment` 不同 | `ENVIRONMENT_MISMATCH` | 403 |
+| 7 | 來源 IP 不在白名單 | `IP_NOT_ALLOWED` | 403 |
+| 8 | scope 不含 `requestedScope`（完全相符比對） | `SCOPE_INSUFFICIENT` | 403 |
+| 9 | `Bearer` 金鑰持有需要簽章的 scope | `SIGNATURE_REQUIRED` | 401 |
+
+- `TENANT_SUSPENDED`、`ENVIRONMENT_MISMATCH`、`SIGNATURE_REQUIRED` 不計入金鑰的失敗指標（例如 Gateway 環境設錯不會讓金鑰被鎖定），安全事件照常記錄。恢復租戶後立即可用。
+- 通過驗簽的簽章請求不論結果只能送一次；重試必須重新簽章。
+
+#### Response — 驗證成功 `200 OK`
+
+- `tenantId`、`consumerId` 可由 Gateway 注入下游 Header（`X-Tenant-Id`、`X-Consumer-Id`）。
+- `rateLimitConfig` 的限流與配額由 Gateway 執行。
+- 簽章請求的 `cacheable` 為 `false`，Gateway 不得快取；`Bearer` 為 `true`。
 
 #### Response — 驗證失敗
 
-HTTP 狀態仍是 `200`，本文只有 `valid`、`errorCode`、`httpStatusHint` 三個欄位。`httpStatusHint` 告訴 Gateway 該回 `401` 還是 `403`。
-
-```json
-{
-  "valid": false,
-  "errorCode": "KEY_REVOKED",
-  "httpStatusHint": 401
-}
-```
-
-**驗證失敗錯誤碼：**
-
-| errorCode | httpStatusHint | 對應驗證漏斗層 | 說明 |
-|:----------|:---------------|:---------------------|:-----|
-| KEY_FORMAT_INVALID | 401 | Layer 1: 格式檢查 | 前綴/長度/checksum 不合法 |
-| KEY_NOT_FOUND | 401 | Layer 4: 雜湊驗證 | Hash 不匹配（不區分「不存在」與「錯誤」以防列舉） |
-| KEY_INACTIVE | 401 | Layer 2: 狀態檢查 | 金鑰狀態非 Active 或 Rotating |
-| KEY_EXPIRED | 401 | Layer 2: 狀態檢查 | 金鑰已過期 |
-| KEY_REVOKED | 401 | Layer 2: 狀態檢查 | 金鑰已撤銷 |
-| ENVIRONMENT_MISMATCH | 403 | 環境檢查 | 金鑰的環境與請求的 `environment` 不同；在金鑰狀態與到期之後、IP 之前判定；不計入金鑰的失敗指標（Gateway 設錯時不會鎖定金鑰），照常記錄安全事件 |
-| IP_NOT_ALLOWED | 403 | Layer 3: IP 檢查 | 來源 IP 不在白名單 |
-| SCOPE_INSUFFICIENT | 403 | Layer 5: 權限檢查 | 金鑰 Scope 不涵蓋請求的 Endpoint |
-| SIGNATURE_INVALID | 401 | 簽章 | 驗簽通過前的任何失敗：格式、缺必簽元件、時間窗、未知 keyid、簽章不符（不細分） |
-| CONTENT_DIGEST_MISMATCH | 401 | 簽章 | 簽章通過但內容雜湊與 `Content-Digest` 不符 |
-| SIGNATURE_REPLAYED | 401 | 簽章 | 同一把金鑰的 nonce 已用過（包含先前被狀態、IP、scope 拒絕的請求）；重試必須重新簽章 |
-| SIGNATURE_REQUIRED | 401 | Layer 5: 權限檢查 | `Bearer` 金鑰持有需要簽章的 scope；不計入金鑰的失敗指標 |
-| TENANT_SUSPENDED | 403 | 租戶狀態 | 租戶為暫停且平台設定 `suspendedTenantBlocksKeys` 為 true（§3.7），或租戶查無資料；先於金鑰的狀態、IP、scope 判定，簽章請求仍在驗章與 nonce 之後；不計入金鑰的失敗指標。恢復租戶後立即可用 |
-
-> **安全設計**：401 代表「你是誰」辨識失敗（金鑰無效）；403 代表「你不能」（金鑰有效但權限不足）。
-> Gateway 根據 `httpStatusHint` 直接回傳對應的 HTTP Status 給客戶端。
+HTTP 狀態仍是 `200`，本文只有 `valid`、`errorCode`、`httpStatusHint`。Gateway 依 `httpStatusHint` 回應使用方：401 是身分辨識失敗（金鑰無效），403 是金鑰有效但不允許。

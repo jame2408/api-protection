@@ -75,6 +75,55 @@ public class TeamAccessApiTests(MessagingFixture fixture)
         body.RootElement.GetProperty("errorCode").GetString().Should().Be(errorCode);
     }
 
+    [Theory]
+    [InlineData("unknown-consumer", 1, "CONSUMER_NOT_FOUND")]
+    [InlineData("suspended-tenant", 1, "TENANT_SUSPENDED")]
+    [InlineData("free", 51, "VALIDATION_ERROR:admins_too_many")]
+    public async Task RegisteringATeam_NeedsAUsableConsumer_AndAtMost50Admins(
+        string consumer, int admins, string errorCode)
+    {
+        var (tenantId, _) = await SeedTeamAsync();
+        await SeedConsumerAsync(tenantId, "free-" + tenantId);
+        if (consumer == "suspended-tenant")
+        {
+            using var scope = fixture.Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Tenants.FindAsync(tenantId))!.Suspend("test", DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync();
+        }
+
+        using var client = Client(TestTokenFactory.CreatePlatformAdminToken());
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/teams",
+            new
+            {
+                name = "other",
+                consumerId = consumer == "unknown-consumer" ? "nobody" : "free-" + tenantId,
+                adminSubjects = Enumerable.Range(0, admins).Select(i => $"admin-{i}"),
+            });
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        body.RootElement.GetProperty("errorCode").GetString().Should().Be(errorCode);
+    }
+
+    [Theory]
+    [InlineData(0, "a", "VALIDATION_ERROR:admins_empty")]
+    [InlineData(51, "a", "VALIDATION_ERROR:admins_too_many")]
+    [InlineData(1, " ", "VALIDATION_ERROR:admin_invalid")]
+    public async Task ChangingAdmins_ValidatesTheList(int count, string subject, string errorCode)
+    {
+        var (tenantId, teamId) = await SeedTeamAsync();
+        using var client = Client(TestTokenFactory.CreatePlatformAdminToken());
+
+        var response = await client.PutAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/teams/{teamId}/admins",
+            new { adminSubjects = Enumerable.Repeat(subject, count) });
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        body.RootElement.GetProperty("errorCode").GetString().Should().Be(errorCode);
+    }
+
     [Fact]
     public async Task AssigningAnOwner_RejectsUnknownScopesAndTeams_AndRepeatingItChangesNothing()
     {
@@ -110,6 +159,20 @@ public class TeamAccessApiTests(MessagingFixture fixture)
         {
             var response = await platform.PostAsJsonAsync($"/api/v1/admin/scopes/{name}/{verb}", new { reason = "x" });
             response.StatusCode.Should().Be(expected, "{0} {1}", verb, name);
+        }
+
+        var longReason = await platform.PostAsJsonAsync(
+            $"/api/v1/admin/scopes/{pending}/reject", new { reason = new string('a', 1001) });
+        longReason.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        foreach (var (name, expected) in new[]
+                 {
+                     ("no:such", HttpStatusCode.NotFound),
+                     (pending, HttpStatusCode.Conflict),
+                 })
+        {
+            var requirement = await platform.PutAsJsonAsync(
+                $"/api/v1/admin/scopes/{name}/signature-requirement", new { required = true });
+            requirement.StatusCode.Should().Be(expected, name);
         }
 
         var owner = await platform.PutAsJsonAsync(
@@ -157,6 +220,8 @@ public class TeamAccessApiTests(MessagingFixture fixture)
     [InlineData("self", HttpStatusCode.BadRequest, "VALIDATION_ERROR:self_request")]
     [InlineData("no-justification", HttpStatusCode.BadRequest, "VALIDATION_ERROR:justification_empty")]
     [InlineData("no-scopes", HttpStatusCode.BadRequest, "VALIDATION_ERROR:scopes_empty")]
+    [InlineData("long-justification", HttpStatusCode.BadRequest, "VALIDATION_ERROR:justification_too_long")]
+    [InlineData("many-scopes", HttpStatusCode.BadRequest, "VALIDATION_ERROR:scopes_too_many")]
     public async Task RequestingAccess_ValidatesItsInput(string flaw, HttpStatusCode status, string errorCode)
     {
         var (tenantId, teamId) = await SeedTeamAsync();
@@ -177,8 +242,18 @@ public class TeamAccessApiTests(MessagingFixture fixture)
             new
             {
                 providerTeamId = flaw switch { "unknown-provider" => Guid.NewGuid(), "self" => teamId, _ => providerId },
-                scopes = flaw == "no-scopes" ? Array.Empty<string>() : ["a:b-" + tenantId],
-                justification = flaw == "no-justification" ? " " : "why"
+                scopes = flaw switch
+                {
+                    "no-scopes" => [],
+                    "many-scopes" => Enumerable.Range(0, 101).Select(i => $"limit:{i}").ToArray(),
+                    _ => new[] { "a:b-" + tenantId },
+                },
+                justification = flaw switch
+                {
+                    "no-justification" => " ",
+                    "long-justification" => new string('a', 1001),
+                    _ => "why",
+                }
             });
 
         response.StatusCode.Should().Be(status);

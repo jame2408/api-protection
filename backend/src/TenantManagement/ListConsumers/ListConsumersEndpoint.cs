@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using ApiKeyManagement.SharedKernel.Application;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,8 +15,8 @@ public static class ListConsumersEndpoint
             "/api/v1/tenants/{tenantId}/consumers",
             async (
                 string tenantId,
-                int? pageSize,
-                string? cursor,
+                [Description(PagingParameterDescriptions.PageSize)] int? pageSize,
+                [Description(PagingParameterDescriptions.Cursor)] string? cursor,
                 IListConsumersHandler handler,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
@@ -25,6 +27,15 @@ public static class ListConsumersEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value.ToResponse());
             })
-            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "PlatformAdmin", "SecurityAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "PlatformAdmin", "SecurityAdmin"))
+            .WithName("ListConsumers")
+            .WithSummary("列出 Consumer")
+            .WithDescription("依建立時間由新到舊。")
+            .WithTags("Consumer")
+            .Produces<PagedResponse<ConsumerView>>()
+            .ProducesFailures(
+                PagingFailureCodes.ValidationErrorCursorInvalid,
+                PagingFailureCodes.ValidationErrorPageSizeTooLarge,
+                PagingFailureCodes.ValidationErrorPageSizeTooSmall);
     }
 }

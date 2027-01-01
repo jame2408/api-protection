@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.AccessPolicy.Domain;
@@ -16,7 +17,11 @@ public static class QuotaPeriods
     public static readonly IReadOnlyList<string> All = [PerMinute, PerHour, PerDay, PerMonth];
 }
 
-public record RateLimitConfig(int QuotaLimit, string QuotaPeriod, int RateLimit, int BurstLimit)
+public record RateLimitConfig(
+    int QuotaLimit,
+    [property: AllowedValues("PT1M", "PT1H", "P1D", "P1M")] string QuotaPeriod,
+    int RateLimit,
+    int BurstLimit)
 {
     /// <summary>Validating factory for caller-supplied values (INV-4).</summary>
     public static Result<RateLimitConfig, Failure> Create(

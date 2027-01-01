@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using ApiKeyManagement.Audit.Domain;
 
@@ -8,10 +10,14 @@ public sealed record AuditEntryView(
     Guid EventId,
     string TenantId,
     AuditActorView Actor,
+    [property: AuditActionValues]
     string Action,
+    [property: Description("例如 ApiKey、AccessPolicy、SecurityAlert、Team、AccessGrant")]
     string ResourceType,
     string ResourceId,
+    [property: Description("變更前的內容，欄位依 action 而定")]
     JsonElement? SnapshotBefore,
+    [property: Description("變更後的內容，欄位依 action 而定")]
     JsonElement? SnapshotAfter,
     string? Reason,
     AuditContextView Context,
@@ -36,6 +42,7 @@ public sealed record AuditEntryView(
         snapshot is null ? null : JsonSerializer.Deserialize<JsonElement>(snapshot);
 }
 
-public sealed record AuditActorView(string Type, string Id, string Name);
+public sealed record AuditActorView(
+    [property: AllowedValues("User", "System")] string Type, string Id, string Name);
 
 public sealed record AuditContextView(string? SourceIp, string? UserAgent, string? RequestId);

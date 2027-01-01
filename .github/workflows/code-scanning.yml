@@ -8,12 +8,18 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - docs/**
+      - docs/adr/**
+      - docs/design/**
+      - docs/sop/**
+      - docs/standards/**
       - tasks/**
       - .claude/references/**
   pull_request:
     paths-ignore:
-      - docs/**
+      - docs/adr/**
+      - docs/design/**
+      - docs/sop/**
+      - docs/standards/**
       - tasks/**
       - .claude/references/**
   schedule:

@@ -1,5 +1,8 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
+using ApiKeyManagement.TeamAccess.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -8,7 +11,10 @@ namespace ApiKeyManagement.TeamAccess.ChangeAdmins;
 
 public static class ChangeAdminsEndpoint
 {
-    public record Request(IReadOnlyList<string>? AdminSubjects);
+    public record Request(
+        [property: Description("新的管理者名單（權杖的 sub），重複值只留一筆")]
+        [property: Required, MinLength(1), MaxLength(50)]
+        IReadOnlyList<string>? AdminSubjects);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -30,6 +36,16 @@ public static class ChangeAdminsEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value);
             })
-            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "PlatformAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "PlatformAdmin"))
+            .WithName("ChangeTeamAdmins")
+            .WithSummary("更換團隊管理者")
+            .WithDescription("整份取代管理者名單。")
+            .WithTags("團隊")
+            .Produces<TeamView>()
+            .ProducesFailures(
+                TeamFailureCodes.TeamNotFound,
+                TeamFailureCodes.ValidationErrorAdminsEmpty,
+                TeamFailureCodes.ValidationErrorAdminsTooMany,
+                TeamFailureCodes.ValidationErrorAdminInvalid);
     }
 }

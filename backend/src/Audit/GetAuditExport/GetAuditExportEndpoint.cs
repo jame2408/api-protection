@@ -28,26 +28,18 @@ public static class GetAuditExportEndpoint
 
                 var export = result.Value;
                 if (export.Status == AuditExportStatus.Expired)
-                    return Results.Ok(new { export.ExportId, Status = export.Status.ToString() });
+                    return Results.Ok(new AuditExportStatusView(export.ExportId, export.Status.ToString()));
 
                 if (export.Status == AuditExportStatus.Failed)
                 {
-                    return Results.Ok(new
-                    {
-                        export.ExportId,
-                        Status = export.Status.ToString(),
-                        export.FailureReason,
-                    });
+                    return Results.Ok(new AuditExportStatusView(
+                        export.ExportId, export.Status.ToString(), FailureReason: export.FailureReason));
                 }
 
                 if (export.Content is not { } content)
                 {
-                    return Results.Ok(new
-                    {
-                        export.ExportId,
-                        Status = export.Status.ToString(),
-                        export.EstimatedCompletionAt,
-                    });
+                    return Results.Ok(new AuditExportStatusView(
+                        export.ExportId, export.Status.ToString(), export.EstimatedCompletionAt));
                 }
 
                 var (contentType, extension) = export.Format == AuditExportFormat.Csv
@@ -75,6 +67,17 @@ public static class GetAuditExportEndpoint
                     contentType,
                     $"audit-{export.ExportId}.{extension}");
             })
-            .RequireAuthorization(policy => policy.RequireRole(AuditRoles.Readers));
+            .RequireAuthorization(policy => policy.RequireRole(AuditRoles.Readers))
+            .WithName("GetAuditExport")
+            .WithSummary("查詢匯出進度或下載檔案")
+            .WithDescription(
+                "完成前、失敗或過期時回狀態：`Processing` 附 `estimatedCompletionAt`，`Failed` 附 `failureReason`，"
+                + "`Expired` 表示檔案已刪除（保留 7 天）。完成後直接回檔案（`Content-Disposition: attachment`），"
+                + "格式依申請時的 `format`：JSON 是稽核紀錄的陣列，依發生時間由舊到新；CSV 首列是欄名，"
+                + "以 `=`、`+`、`-`、`@`、Tab、CR 開頭的值前面加單引號。")
+            .WithTags("稽核紀錄")
+            .Produces<AuditExportStatusView>()
+            .ProducesDownload<AuditEntryView>("text/csv")
+            .ProducesFailures(GetAuditExportFailureCodes.NotFound);
     }
 }

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.Monitoring.Domain;
@@ -20,9 +22,26 @@ public sealed record RuleThreshold(
     ThresholdType Type, double? Value = null, double? Multiplier = null, BaselineMetric? Baseline = null);
 
 /// <summary>Unvalidated condition exactly as the client sent it.</summary>
-public sealed record RuleConditionInput(string? Metric, string? Window, string? Operator, ThresholdInput? Threshold);
+public sealed record RuleConditionInput(
+    [property: Description("要觀察的指標"), Required, RuleMetricValues]
+    string? Metric,
+    [property: Description("偵測時間窗口，ISO 8601 Duration（例如 PT1M），大於 0、不超過 24 小時"), Required]
+    string? Window,
+    [property: Description("GT 為大於門檻，GTE 為大於等於"), Required, RuleOperatorValues]
+    string? Operator,
+    [property: Required]
+    ThresholdInput? Threshold);
 
-public sealed record ThresholdInput(string? Type, double? Value, double? Multiplier, string? Baseline);
+public sealed record ThresholdInput(
+    [property: Description("static 為固定值；baseline 為基線的倍數，只能搭配 REQUEST_RATE"), Required]
+    [property: ThresholdTypeValues]
+    string? Type,
+    [property: Description("static 時必填，不得小於 0；AUTH_FAILURE_RATE 為百分比")]
+    double? Value,
+    [property: Description("baseline 時必填，大於 0")]
+    double? Multiplier,
+    [property: Description("baseline 時必填：基線取哪個統計值"), BaselineValues]
+    string? Baseline);
 
 public sealed record RuleCondition(MetricType Metric, TimeSpan Window, RuleOperator Operator, RuleThreshold Threshold)
 {

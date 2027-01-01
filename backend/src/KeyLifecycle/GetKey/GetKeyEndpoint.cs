@@ -25,6 +25,12 @@ public static class GetKeyEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value);
             })
-            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin", "SecurityAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin", "SecurityAdmin"))
+            .WithName("GetKey")
+            .WithSummary("查詢單一金鑰")
+            .WithDescription("Consumer 只能查自己的金鑰。不回傳金鑰內容。")
+            .WithTags("金鑰")
+            .Produces<KeyDetailView>()
+            .ProducesFailures(GetKeyFailureCodes.KeyNotFound, GetKeyFailureCodes.Forbidden);
     }
 }

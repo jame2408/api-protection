@@ -1,0 +1,7883 @@
+{
+ "openapi": "3.1.1",
+ "info": {
+  "title": "API 金鑰管理系統：串接 API",
+  "description": "給使用 API 的團隊（租戶管理員、Consumer），以及系統帳號：Gateway、洩漏掃描與偵測工具。\n\n## 認證\n\n所有端點都要帶 `Authorization: Bearer <JWT>`。系統帳號的權杖只能呼叫它自己的那一個端點。路徑含 `{tenantId}` 時，租戶角色只能存取自己的租戶；Consumer 只能存取自己的金鑰。\n\n## 錯誤格式\n\n失敗回應是 RFC 9457 Problem Details（`application/problem+json`）。程式請用 `errorCode` 判斷原因，回報問題時附上 `traceId`。\n例外：`validate-key` 的判定結果一律是 HTTP 200，見該端點。\n\n## 分頁\n\n集合查詢用游標分頁：`pageSize` 預設 20、上限 100；下一頁把 `pagination.nextCursor` 放進 `cursor`，`nextCursor` 為 `null` 表示最後一頁。\n\n## 其他\n\n- 欄位名稱用 camelCase，時間用 ISO 8601。\n- request body 上限 1 MiB，任何輸入都不得含 U+0000。\n- 429 與 503 附 `Retry-After`（秒）。\n- 可帶 `X-Correlation-Id`（UUID），回應會帶回。",
+  "version": "1.0.0"
+ },
+ "servers": [
+  {
+   "url": "/",
+   "description": "路徑相對於部署位址的根目錄"
+  }
+ ],
+ "paths": {
+  "/api/internal/v1/validate-key": {
+   "post": {
+    "tags": [
+     "金鑰驗證"
+    ],
+    "summary": "驗證金鑰",
+    "description": "Gateway 每次收到 API 請求時呼叫。判定結果不論通過與否都是 HTTP 200；400 表示呼叫本身有誤。`apiKey` 與 `signature` 恰好給一個。`requestedScope` 必須對應實際被呼叫的資源，且路徑解讀要與上游一致。`cacheable` 為 `false` 時不得快取結果。限流與配額依 `rateLimitConfig` 由 Gateway 執行。檢查順序：身分（格式與雜湊，或簽章）、租戶、撤銷與到期、狀態、環境、IP、scope、簽章要求。\n\n可用角色：KeyValidator、System（過渡期的舊系統帳號角色）。",
+    "operationId": "ValidateKey",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ValidateKeyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "判定結果：`valid` 為 `true` 表示通過；`false` 表示拒絕，Gateway 依 `httpStatusHint` 回應它的呼叫端。\n\n| errorCode | httpStatusHint |\n|:--|:--|\n| CONTENT_DIGEST_MISMATCH | 401 |\n| ENVIRONMENT_MISMATCH | 403 |\n| IP_NOT_ALLOWED | 403 |\n| KEY_EXPIRED | 401 |\n| KEY_FORMAT_INVALID | 401 |\n| KEY_INACTIVE | 401 |\n| KEY_NOT_FOUND | 401 |\n| KEY_REVOKED | 401 |\n| SCOPE_INSUFFICIENT | 403 |\n| SIGNATURE_INVALID | 401 |\n| SIGNATURE_REPLAYED | 401 |\n| SIGNATURE_REQUIRED | 401 |\n| TENANT_SUSPENDED | 403 |",
+      "content": {
+       "application/json": {
+        "schema": {
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/ValidateKeyResponse"
+          },
+          {
+           "allOf": [
+            {
+             "$ref": "#/components/schemas/ValidateKeyFailureResponse"
+            },
+            {
+             "type": "object",
+             "properties": {
+              "errorCode": {
+               "enum": [
+                "CONTENT_DIGEST_MISMATCH",
+                "ENVIRONMENT_MISMATCH",
+                "IP_NOT_ALLOWED",
+                "KEY_EXPIRED",
+                "KEY_FORMAT_INVALID",
+                "KEY_INACTIVE",
+                "KEY_NOT_FOUND",
+                "KEY_REVOKED",
+                "SCOPE_INSUFFICIENT",
+                "SIGNATURE_INVALID",
+                "SIGNATURE_REPLAYED",
+                "SIGNATURE_REQUIRED",
+                "TENANT_SUSPENDED"
+               ],
+               "type": "string"
+              },
+              "httpStatusHint": {
+               "enum": [
+                401,
+                403
+               ],
+               "type": "integer"
+              }
+             }
+            }
+           ]
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:body_hash_invalid",
+              "VALIDATION_ERROR:credential_ambiguous",
+              "VALIDATION_ERROR:environment_invalid",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:query_invalid",
+              "VALIDATION_ERROR:required_field_missing"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/key-policy": {
+   "get": {
+    "tags": [
+     "金鑰"
+    ],
+    "summary": "查詢金鑰效期上限",
+    "description": "各環境的金鑰最長效期（天）。建立金鑰前用它決定 `expiresAt`。\n\n可用角色：PlatformAdmin、SecurityAdmin、TenantAdmin、Consumer。",
+    "operationId": "GetKeyPolicy",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeyPolicyView"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/scopes": {
+   "get": {
+    "tags": [
+     "Scope"
+    ],
+    "summary": "列出可指派的 scope",
+    "description": "建立金鑰時可用的 scope，依名稱排序、不分頁。租戶角色只看得到沒有擁有者的與自己租戶團隊擁有的。`requiresSignature` 為 true 的 scope 只能發給 `Signature` 金鑰。\n\n可用角色：PlatformAdmin、SecurityAdmin、TenantAdmin、Consumer。",
+    "operationId": "ListScopes",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListScopesResponse"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/access-grants": {
+   "get": {
+    "tags": [
+     "存取授權"
+    ],
+    "summary": "列出存取授權",
+    "description": "依建立時間由新到舊。租戶與平台管理角色看得到全部，其他人只看得到自己管理或所屬 Consumer 的團隊相關者。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "operationId": "ListAccessGrants",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "providerTeamId",
+      "in": "query",
+      "description": "只列該提供方團隊的授權",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "consumerTeamId",
+      "in": "query",
+      "description": "只列該使用方團隊的授權",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "description": "只列該狀態的授權",
+      "schema": {
+       "$ref": "#/components/schemas/AccessGrantStatus"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/PageSize"
+     },
+     {
+      "$ref": "#/components/parameters/Cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PagedResponseOfAccessGrantView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:cursor_invalid",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:page_size_too_large",
+              "VALIDATION_ERROR:page_size_too_small"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/access-grants/{grantId}": {
+   "get": {
+    "tags": [
+     "存取授權"
+    ],
+    "summary": "查詢存取授權",
+    "description": "可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "operationId": "GetAccessGrant",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "grantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccessGrantView"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/access-grants/{grantId}/amend": {
+   "post": {
+    "tags": [
+     "存取授權"
+    ],
+    "summary": "申請變更授權",
+    "description": "限使用方團隊管理者。只適用沒有待審變更的 `Active` 授權；核准前原內容繼續有效。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "AmendAccessGrant",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "grantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AccessGrantWorkflowScopesRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccessGrantView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:scopes_empty",
+              "VALIDATION_ERROR:scopes_too_many",
+              "VALIDATION_ERROR:scopes_unchanged"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "INVALID_STATE_TRANSITION"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "422": {
+      "description": "無法照此內容處理",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "SCOPE_NOT_OWNED_BY_PROVIDER"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/access-grants/{grantId}/approve": {
+   "post": {
+    "tags": [
+     "存取授權"
+    ],
+    "summary": "核准存取授權",
+    "description": "限提供方團隊管理者。只適用 `Requested`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "ApproveAccessGrant",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "grantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccessGrantView"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "INVALID_STATE_TRANSITION"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "422": {
+      "description": "無法照此內容處理",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "SCOPE_NOT_OWNED_BY_PROVIDER"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/access-grants/{grantId}/approve-amendment": {
+   "post": {
+    "tags": [
+     "存取授權"
+    ],
+    "summary": "核准授權變更",
+    "description": "限提供方團隊管理者。`Active` 且有待審的變更時，以 `pendingScopes` 取代 `scopes`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "ApproveAccessGrantAmendment",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "grantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccessGrantView"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "INVALID_STATE_TRANSITION"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "422": {
+      "description": "無法照此內容處理",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "SCOPE_NOT_OWNED_BY_PROVIDER"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/access-grants/{grantId}/reject": {
+   "post": {
+    "tags": [
+     "存取授權"
+    ],
+    "summary": "拒絕存取授權",
+    "description": "限提供方團隊管理者。只適用 `Requested`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "RejectAccessGrant",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "grantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AccessGrantWorkflowReasonRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccessGrantView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:reason_empty",
+              "VALIDATION_ERROR:reason_too_long"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "INVALID_STATE_TRANSITION"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/access-grants/{grantId}/reject-amendment": {
+   "post": {
+    "tags": [
+     "存取授權"
+    ],
+    "summary": "拒絕授權變更",
+    "description": "限提供方團隊管理者。丟棄待審的變更，授權維持原內容。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "RejectAccessGrantAmendment",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "grantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AccessGrantWorkflowReasonRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccessGrantView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:reason_empty",
+              "VALIDATION_ERROR:reason_too_long"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "INVALID_STATE_TRANSITION"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/access-grants/{grantId}/revoke": {
+   "post": {
+    "tags": [
+     "存取授權"
+    ],
+    "summary": "收回存取授權",
+    "description": "限提供方團隊管理者、SecurityAdmin 或 PlatformAdmin。只適用 `Active`。掛著這個授權的金鑰會一併撤銷。回 409 `CONFLICT` 時重送即可。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "operationId": "RevokeAccessGrant",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "grantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RevokeAccessGrantRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccessGrantView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:reason_empty",
+              "VALIDATION_ERROR:reason_too_long"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "INVALID_STATE_TRANSITION"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/alerts": {
+   "get": {
+    "tags": [
+     "偵測警報"
+    ],
+    "summary": "列出偵測警報",
+    "description": "偵測規則對本租戶金鑰發出的警報，依偵測時間由新到舊。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "operationId": "ListAlerts",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "description": "只列該狀態的警報",
+      "schema": {
+       "$ref": "#/components/schemas/AlertStatus"
+      }
+     },
+     {
+      "name": "severity",
+      "in": "query",
+      "description": "只列該嚴重度的警報",
+      "schema": {
+       "$ref": "#/components/schemas/Severity"
+      }
+     },
+     {
+      "name": "keyId",
+      "in": "query",
+      "description": "只列該金鑰的警報",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/PageSize"
+     },
+     {
+      "$ref": "#/components/parameters/Cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PagedResponseOfAlertView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:cursor_invalid",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:page_size_too_large",
+              "VALIDATION_ERROR:page_size_too_small"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/audit-logs": {
+   "get": {
+    "tags": [
+     "稽核紀錄"
+    ],
+    "summary": "查詢稽核紀錄",
+    "description": "租戶的管理操作紀錄，依發生時間由新到舊。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "operationId": "SearchAuditLogs",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "timeFrom",
+      "in": "query",
+      "description": "只列這個時間之後發生的",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "name": "timeTo",
+      "in": "query",
+      "description": "只列這個時間之前發生的",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "name": "actor",
+      "in": "query",
+      "description": "只列該執行者 ID 的紀錄",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "action",
+      "in": "query",
+      "description": "只列該操作類型的紀錄",
+      "schema": {
+       "enum": [
+        "ACCESS_APPROVED",
+        "ACCESS_GRANT_AMENDED",
+        "ACCESS_GRANT_AMENDMENT_REJECTED",
+        "ACCESS_GRANT_AMENDMENT_REQUESTED",
+        "ACCESS_GRANT_REVOKED",
+        "ACCESS_REJECTED",
+        "ACCESS_REQUESTED",
+        "ALERT_ACKNOWLEDGED",
+        "ALERT_RESOLVED",
+        "ANOMALY_DETECTED",
+        "AUDIT_EXPORT_REQUESTED",
+        "AUDIT_PURGED",
+        "CONSUMER_REGISTERED",
+        "CONSUMER_UPDATED",
+        "DETECTION_RULE_CREATED",
+        "DETECTION_RULE_TOGGLED",
+        "DETECTION_RULE_UPDATED",
+        "IMPOSSIBLE_TRAVEL_DETECTED",
+        "KEY_CREATED",
+        "KEY_EXPIRED",
+        "KEY_GRACE_PERIOD_EXPIRED",
+        "KEY_LOCKED",
+        "KEY_RESUMED",
+        "KEY_REVOKED",
+        "KEY_ROTATION_INITIATED",
+        "KEY_SUSPENDED",
+        "KEY_UNLOCKED",
+        "PLATFORM_SETTINGS_CHANGED",
+        "POLICY_CREATED",
+        "POLICY_UPDATED",
+        "SCOPE_APPROVED",
+        "SCOPE_DISABLED",
+        "SCOPE_OWNER_CHANGED",
+        "SCOPE_REJECTED",
+        "SCOPE_SIGNATURE_REQUIREMENT_CHANGED",
+        "SECURITY_ALERT_ACKNOWLEDGED",
+        "SECURITY_ALERT_RESOLVED",
+        "SECURITY_ALERT_SETTINGS_CHANGED",
+        "TEAM_ADMINS_CHANGED",
+        "TEAM_REGISTERED",
+        "TEAM_SCOPE_REGISTERED",
+        "TENANT_CREATED",
+        "TENANT_REACTIVATED",
+        "TENANT_SUSPENDED",
+        "USER_SIGNED_OUT"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "name": "resourceType",
+      "in": "query",
+      "description": "只列該資源類型的紀錄，例如 ApiKey、AccessPolicy、SecurityAlert、Team、AccessGrant、Scope、User",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "resourceId",
+      "in": "query",
+      "description": "只列該資源的紀錄",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/PageSize"
+     },
+     {
+      "$ref": "#/components/parameters/Cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PagedResponseOfAuditEntryView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:cursor_invalid",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:page_size_too_large",
+              "VALIDATION_ERROR:page_size_too_small",
+              "VALIDATION_ERROR:unknown_action"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/audit-logs/export": {
+   "post": {
+    "tags": [
+     "稽核紀錄"
+    ],
+    "summary": "申請匯出稽核紀錄",
+    "description": "非同步產生檔案，完成後發通知，也可用 `exportId` 查進度。每個租戶同時最多 3 個處理中的匯出；單一匯出超過 100,000 筆會失敗，請縮小時間範圍。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "operationId": "RequestAuditExport",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RequestAuditExportRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Accepted",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestAuditExportResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:format_unsupported",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:time_range_invalid",
+              "VALIDATION_ERROR:time_range_required"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "EXPORT_LIMIT_EXCEEDED"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/audit-logs/exports/{exportId}": {
+   "get": {
+    "tags": [
+     "稽核紀錄"
+    ],
+    "summary": "查詢匯出進度或下載檔案",
+    "description": "完成前、失敗或過期時回狀態：`Processing` 附 `estimatedCompletionAt`，`Failed` 附 `failureReason`，`Expired` 表示檔案已刪除（保留 7 天）。完成後直接回檔案（`Content-Disposition: attachment`），格式依申請時的 `format`：JSON 是稽核紀錄的陣列，依發生時間由舊到新；CSV 首列是欄名，以 `=`、`+`、`-`、`@`、Tab、CR 開頭的值前面加單引號。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "operationId": "GetAuditExport",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "exportId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/AuditExportStatusView"
+          },
+          {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/AuditEntryView"
+           }
+          }
+         ]
+        }
+       },
+       "text/csv": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/consumers": {
+   "get": {
+    "tags": [
+     "Consumer"
+    ],
+    "summary": "列出 Consumer",
+    "description": "依建立時間由新到舊。\n\n可用角色：TenantAdmin、PlatformAdmin、SecurityAdmin。",
+    "operationId": "ListConsumers",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/PageSize"
+     },
+     {
+      "$ref": "#/components/parameters/Cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PagedResponseOfConsumerView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:cursor_invalid",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:page_size_too_large",
+              "VALIDATION_ERROR:page_size_too_small"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "Consumer"
+    ],
+    "summary": "註冊 Consumer",
+    "description": "Consumer 是持有金鑰的系統或服務。名稱在同一租戶內不可重複。\n\n可用角色：TenantAdmin、PlatformAdmin。",
+    "operationId": "RegisterConsumer",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RegisterConsumerRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RegisterConsumerResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:description_too_long",
+              "VALIDATION_ERROR:name_empty",
+              "VALIDATION_ERROR:name_too_long",
+              "VALIDATION_ERROR:nul_character"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "description": "不允許此操作",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "FORBIDDEN",
+              "TENANT_SUSPENDED"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "TENANT_NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "CONSUMER_NAME_DUPLICATE"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/consumers/{consumerId}": {
+   "get": {
+    "tags": [
+     "Consumer"
+    ],
+    "summary": "查詢 Consumer",
+    "description": "Consumer 角色只能查自己。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "operationId": "GetConsumer",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "consumerId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConsumerView"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   },
+   "put": {
+    "tags": [
+     "Consumer"
+    ],
+    "summary": "更新 Consumer",
+    "description": "整份取代，`name` 與 `description` 都要帶。\n\n可用角色：TenantAdmin、PlatformAdmin。",
+    "operationId": "UpdateConsumer",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "consumerId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateConsumerRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UpdateConsumerResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:description_required",
+              "VALIDATION_ERROR:description_too_long",
+              "VALIDATION_ERROR:name_empty",
+              "VALIDATION_ERROR:name_too_long",
+              "VALIDATION_ERROR:nul_character"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "CONSUMER_NAME_DUPLICATE"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/consumers/{consumerId}/keys": {
+   "get": {
+    "tags": [
+     "金鑰"
+    ],
+    "summary": "列出 Consumer 的金鑰",
+    "description": "依建立時間由新到舊。不回傳金鑰內容。Consumer 只能查自己的。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "ListConsumerKeys",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "consumerId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "environment",
+      "in": "query",
+      "description": "只列該環境的金鑰",
+      "schema": {
+       "enum": [
+        "Sandbox",
+        "Production"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "description": "只列該狀態的金鑰",
+      "schema": {
+       "$ref": "#/components/schemas/ApiKeyStatus"
+      }
+     },
+     {
+      "name": "credentialType",
+      "in": "query",
+      "description": "只列該憑證類型的金鑰",
+      "schema": {
+       "$ref": "#/components/schemas/CredentialType"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/PageSize"
+     },
+     {
+      "$ref": "#/components/parameters/Cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PagedResponseOfKeySummaryView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:cursor_invalid",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:page_size_too_large",
+              "VALIDATION_ERROR:page_size_too_small"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "金鑰"
+    ],
+    "summary": "建立金鑰",
+    "description": "為 Consumer 建立 API 金鑰。`Bearer` 金鑰的完整內容 `rawKey` 只在這次回應出現一次，之後查不到，請立即安全保存。`Signature` 金鑰要附公鑰，回應沒有 `rawKey`。每個 Consumer 每個環境最多 10 把啟用中的金鑰。Consumer 只能替自己建立。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "CreateApiKey",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "consumerId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateApiKeyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreateApiKeyResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:environment_invalid",
+              "VALIDATION_ERROR:expires_at_past",
+              "VALIDATION_ERROR:name_invalid",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:public_key_invalid",
+              "VALIDATION_ERROR:public_key_unexpected",
+              "VALIDATION_ERROR:scopes_empty",
+              "VALIDATION_ERROR:scopes_too_many"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "description": "不允許此操作",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "FORBIDDEN",
+              "TENANT_SUSPENDED"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONSUMER_NOT_FOUND",
+              "TENANT_NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "GRANT_NOT_ACTIVE",
+              "KEY_LIMIT_EXCEEDED",
+              "KEY_NAME_DUPLICATE",
+              "PUBLIC_KEY_ALREADY_REGISTERED"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "422": {
+      "description": "無法照此內容處理",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "EXPIRES_AT_EXCEEDS_MAX",
+              "GRANT_NOT_FOUND",
+              "SCOPE_NOT_FOUND",
+              "SCOPE_NOT_GRANTED",
+              "SIGNATURE_REQUIRED_BY_SCOPE"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/keys": {
+   "get": {
+    "tags": [
+     "金鑰"
+    ],
+    "summary": "跨 Consumer 搜尋金鑰",
+    "description": "搜尋整個租戶的金鑰，依建立時間由新到舊。\n\n可用角色：TenantAdmin、SecurityAdmin、PlatformAdmin。",
+    "operationId": "SearchKeys",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "description": "只列該狀態的金鑰",
+      "schema": {
+       "$ref": "#/components/schemas/ApiKeyStatus"
+      }
+     },
+     {
+      "name": "environment",
+      "in": "query",
+      "description": "只列該環境的金鑰",
+      "schema": {
+       "enum": [
+        "Sandbox",
+        "Production"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "name": "consumerId",
+      "in": "query",
+      "description": "只列該 Consumer 的金鑰",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "description": "名稱包含比對，不分大小寫；% 與 _ 視為一般字元",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "expiresBefore",
+      "in": "query",
+      "description": "只列在這個時間之前到期的金鑰",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "name": "unusedSince",
+      "in": "query",
+      "description": "只列這個時間之後沒用過的金鑰（含建立得更早且從未使用者）",
+      "schema": {
+       "type": "string",
+       "format": "date-time"
+      }
+     },
+     {
+      "name": "credentialType",
+      "in": "query",
+      "description": "只列該憑證類型的金鑰",
+      "schema": {
+       "$ref": "#/components/schemas/CredentialType"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/PageSize"
+     },
+     {
+      "$ref": "#/components/parameters/Cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PagedResponseOfTenantKeySummaryView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:cursor_invalid",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:page_size_too_large",
+              "VALIDATION_ERROR:page_size_too_small"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/keys/{keyId}": {
+   "get": {
+    "tags": [
+     "金鑰"
+    ],
+    "summary": "查詢單一金鑰",
+    "description": "Consumer 只能查自己的金鑰。不回傳金鑰內容。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "operationId": "GetKey",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "keyId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeyDetailView"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/keys/{keyId}/policy": {
+   "get": {
+    "tags": [
+     "存取策略"
+    ],
+    "summary": "查詢金鑰的存取策略",
+    "description": "IP 白名單與速率限制。白名單為空表示不限來源。Consumer 只能查自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "operationId": "GetKeyAccessPolicy",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "keyId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GetPolicyResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/keys/{keyId}/policy/ip-allowlist": {
+   "put": {
+    "tags": [
+     "存取策略"
+    ],
+    "summary": "更新金鑰的 IP 白名單",
+    "description": "整份取代。已撤銷或到期的金鑰不能改。Consumer 只能改自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "UpdateKeyIpAllowlist",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "keyId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateIpAllowlistRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UpdateIpAllowlistResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:cidr_invalid",
+              "VALIDATION_ERROR:ip_allowlist_required",
+              "VALIDATION_ERROR:ip_allowlist_too_many",
+              "VALIDATION_ERROR:nul_character"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "KEY_IN_TERMINAL_STATE"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "422": {
+      "description": "無法照此內容處理",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "WILDCARD_CIDR_FORBIDDEN"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/keys/{keyId}/policy/rate-limit": {
+   "put": {
+    "tags": [
+     "存取策略"
+    ],
+    "summary": "更新金鑰的速率限制",
+    "description": "整份取代，四個欄位都要給。限制由 Gateway 執行。Consumer 只能改自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "UpdateKeyRateLimit",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "keyId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateRateLimitRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UpdateRateLimitResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:quota_limit_not_positive",
+              "VALIDATION_ERROR:quota_period_invalid",
+              "VALIDATION_ERROR:rate_limit_not_positive"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "KEY_IN_TERMINAL_STATE"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "422": {
+      "description": "無法照此內容處理",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "BURST_LIMIT_INVALID"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/keys/{keyId}/resume": {
+   "post": {
+    "tags": [
+     "金鑰"
+    ],
+    "summary": "恢復金鑰",
+    "description": "恢復 `Suspended` 的金鑰。資安層級下達的暫停只有 SecurityAdmin、PlatformAdmin 能恢復。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "operationId": "ResumeKey",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "keyId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ResumeKeyResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "description": "不允許此操作",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "FORBIDDEN",
+              "RESUME_REQUIRES_SECURITY_ADMIN"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "INVALID_STATE_TRANSITION"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/keys/{keyId}/revoke": {
+   "post": {
+    "tags": [
+     "金鑰"
+    ],
+    "summary": "撤銷金鑰",
+    "description": "永久停用金鑰，不能復原。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。",
+    "operationId": "RevokeKey",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "keyId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RevokeKeyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RevokeKeyResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:reason_empty",
+              "VALIDATION_ERROR:reason_too_long"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "KEY_IN_TERMINAL_STATE"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/keys/{keyId}/rotate": {
+   "post": {
+    "tags": [
+     "金鑰"
+    ],
+    "summary": "輪替金鑰",
+    "description": "產生一把新金鑰取代未到期的 `Active` 舊金鑰。寬限期內兩把都能用，寬限期滿舊金鑰撤銷。同一 Consumer 與環境同時只能有一把輪替中。IP 白名單與速率限制複製到新金鑰。新金鑰沿用原到期日，輪替不會延長效期。`newKey.rawKey` 只出現這一次。Consumer 只能輪替自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "RotateKey",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "keyId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RotateKeyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RotateKeyResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:grace_period_invalid",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:public_key_invalid",
+              "VALIDATION_ERROR:public_key_unexpected"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "description": "不允許此操作",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "FORBIDDEN",
+              "TENANT_SUSPENDED"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONSUMER_NOT_FOUND",
+              "NOT_FOUND",
+              "TENANT_NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "GRANT_NOT_ACTIVE",
+              "INVALID_STATE_TRANSITION",
+              "KEY_ALREADY_EXPIRED",
+              "POLICY_NOT_FOUND",
+              "PUBLIC_KEY_ALREADY_REGISTERED",
+              "ROTATION_IN_PROGRESS"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "422": {
+      "description": "無法照此內容處理",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "GRANT_NOT_FOUND",
+              "SCOPE_NOT_FOUND",
+              "SCOPE_NOT_GRANTED",
+              "SIGNATURE_REQUIRED_BY_SCOPE"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/keys/{keyId}/suspend": {
+   "post": {
+    "tags": [
+     "金鑰"
+    ],
+    "summary": "暫停金鑰",
+    "description": "暫停後驗證一律失敗，可再恢復。輪替中的金鑰也可暫停，寬限期照算。只能由人操作。SecurityAdmin、PlatformAdmin 的暫停，TenantAdmin 不能恢復；他們也可接手租戶已下的暫停。\n\n可用角色：SecurityAdmin、TenantAdmin、System（過渡期的舊系統帳號角色）、PlatformAdmin。",
+    "operationId": "SuspendKey",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "keyId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SuspendKeyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SuspendKeyResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:reason_empty",
+              "VALIDATION_ERROR:reason_too_long"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "INVALID_STATE_TRANSITION"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "422": {
+      "description": "無法照此內容處理",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "HUMAN_ACTOR_REQUIRED"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/teams": {
+   "get": {
+    "tags": [
+     "團隊"
+    ],
+    "summary": "列出團隊",
+    "description": "依建立時間由新到舊。`consumerId` 與 `adminSubjects` 只給有權看的人，其餘為 `null`：租戶與平台管理角色看得到全部，團隊的管理者看得到自己團隊的兩者，團隊所屬的 Consumer 看得到 `consumerId`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "operationId": "ListTeams",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/PageSize"
+     },
+     {
+      "$ref": "#/components/parameters/Cursor"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PagedResponseOfTeamView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:cursor_invalid",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:page_size_too_large",
+              "VALIDATION_ERROR:page_size_too_small"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "團隊"
+    ],
+    "summary": "註冊團隊",
+    "description": "團隊對應一個 Consumer，是 scope 的擁有者與授權的申請方。一個 Consumer 只能屬於一個團隊。\n\n可用角色：TenantAdmin、PlatformAdmin。",
+    "operationId": "RegisterTeam",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RegisterTeamRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TeamView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:admin_invalid",
+              "VALIDATION_ERROR:admins_empty",
+              "VALIDATION_ERROR:admins_too_many",
+              "VALIDATION_ERROR:name_invalid",
+              "VALIDATION_ERROR:nul_character"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "description": "不允許此操作",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "FORBIDDEN",
+              "TENANT_SUSPENDED"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONSUMER_NOT_FOUND",
+              "TENANT_NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "TEAM_CONSUMER_ALREADY_LINKED",
+              "TEAM_NAME_DUPLICATE"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/teams/{teamId}": {
+   "get": {
+    "tags": [
+     "團隊"
+    ],
+    "summary": "查詢團隊",
+    "description": "`consumerId` 與 `adminSubjects` 只給有權看的人，其餘為 `null`。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "operationId": "GetTeam",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "teamId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TeamView"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/teams/{teamId}/access-requests": {
+   "post": {
+    "tags": [
+     "存取授權"
+    ],
+    "summary": "申請存取授權",
+    "description": "`teamId` 是使用方團隊，限其管理者。申請使用提供方團隊已核可的 scope，由提供方團隊管理者審核。同一對團隊只能有一筆待審或生效的授權。授權沒有到期日。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "RequestAccess",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "teamId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RequestAccessRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccessGrantView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:justification_empty",
+              "VALIDATION_ERROR:justification_too_long",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:scopes_empty",
+              "VALIDATION_ERROR:scopes_too_many",
+              "VALIDATION_ERROR:self_request"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "ACCESS_GRANT_ALREADY_EXISTS",
+              "CONFLICT"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "422": {
+      "description": "無法照此內容處理",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "SCOPE_NOT_OWNED_BY_PROVIDER"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/teams/{teamId}/admins": {
+   "put": {
+    "tags": [
+     "團隊"
+    ],
+    "summary": "更換團隊管理者",
+    "description": "整份取代管理者名單。\n\n可用角色：TenantAdmin、PlatformAdmin。",
+    "operationId": "ChangeTeamAdmins",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "teamId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeAdminsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TeamView"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:admin_invalid",
+              "VALIDATION_ERROR:admins_empty",
+              "VALIDATION_ERROR:admins_too_many",
+              "VALIDATION_ERROR:nul_character"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/api/v1/tenants/{tenantId}/teams/{teamId}/scopes": {
+   "get": {
+    "tags": [
+     "Scope"
+    ],
+    "summary": "列出團隊的 scope",
+    "description": "團隊擁有與申請中的 scope，依名稱排序、不分頁。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin、SecurityAdmin。",
+    "operationId": "ListTeamScopes",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "teamId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TeamScopesResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "Scope"
+    ],
+    "summary": "登錄 scope",
+    "description": "團隊管理者為自己的團隊登錄 scope。狀態是 `Pending`，平台管理員核可後才能用於金鑰與授權。每個租戶最多 50 個待核可。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。",
+    "operationId": "RegisterScope",
+    "parameters": [
+     {
+      "name": "tenantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "teamId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RegisterScopeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Created",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScopeOwnerResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:scope_name_invalid"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "SCOPE_NAME_DUPLICATE",
+              "SCOPE_PENDING_LIMIT_EXCEEDED"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/internal/keys/{keyId}/lock": {
+   "post": {
+    "tags": [
+     "偵測與洩漏處理"
+    ],
+    "summary": "鎖定異常金鑰",
+    "description": "給外部偵測系統。只能鎖定 `Active` 的金鑰。`KEY_ROTATING` 表示金鑰在輪替寬限期內、仍可使用，沒有被鎖定，需要人工撤銷。\n\n可用角色：KeyLocker、System（過渡期的舊系統帳號角色）。",
+    "operationId": "LockKey",
+    "parameters": [
+     {
+      "name": "keyId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LockKeyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LockKeyResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:evidence_too_large",
+              "VALIDATION_ERROR:nul_character",
+              "VALIDATION_ERROR:reason_too_long",
+              "VALIDATION_ERROR:required_field_missing",
+              "VALIDATION_ERROR:rule_id_too_long"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "description": "找不到",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "NOT_FOUND"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "INVALID_STATE_TRANSITION",
+              "KEY_ROTATING"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  },
+  "/internal/security/leaked-keys": {
+   "post": {
+    "tags": [
+     "偵測與洩漏處理"
+    ],
+    "summary": "回報外洩金鑰並撤銷",
+    "description": "給洩漏掃描工具。撤銷符合的金鑰並通知；沒有符合的回空陣列。前綴的金鑰分屬多個租戶時一把都不撤銷（`LEAKED_PREFIX_AMBIGUOUS`），請改帶完整金鑰 `apiKey` 重送。\n\n可用角色：LeakReporter、System（過渡期的舊系統帳號角色）。",
+    "operationId": "RevokeLeakedKeys",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RevokeLeakedKeysRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RevokeLeakedKeysResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "輸入不合規則",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "VALIDATION_ERROR",
+              "VALIDATION_ERROR:api_key_format_invalid",
+              "VALIDATION_ERROR:leaked_key_identifier_required",
+              "VALIDATION_ERROR:nul_character"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "409": {
+      "description": "與目前狀態衝突",
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Problem"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "errorCode": {
+             "enum": [
+              "CONFLICT",
+              "LEAKED_PREFIX_AMBIGUOUS"
+             ],
+             "type": "string"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "413": {
+      "$ref": "#/components/responses/PayloadTooLarge"
+     },
+     "500": {
+      "$ref": "#/components/responses/InternalError"
+     },
+     "503": {
+      "$ref": "#/components/responses/ServiceUnavailable"
+     }
+    },
+    "security": [
+     {
+      "Bearer": []
+     }
+    ]
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "AccessGrantStatus": {
+    "enum": [
+     "Requested",
+     "Active",
+     "Rejected",
+     "Revoked"
+    ]
+   },
+   "AccessGrantView": {
+    "required": [
+     "grantId",
+     "tenantId",
+     "providerTeamId",
+     "providerTeamName",
+     "consumerTeamId",
+     "consumerTeamName",
+     "consumerId",
+     "scopes",
+     "pendingScopes",
+     "status",
+     "justification",
+     "decisionReason",
+     "isProviderAdmin",
+     "isConsumerAdmin",
+     "createdAt",
+     "updatedAt"
+    ],
+    "type": "object",
+    "properties": {
+     "grantId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "tenantId": {
+      "type": "string"
+     },
+     "providerTeamId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "providerTeamName": {
+      "type": "string"
+     },
+     "consumerTeamId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "consumerTeamName": {
+      "type": "string"
+     },
+     "consumerId": {
+      "type": "string"
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "pendingScopes": {
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "string"
+      }
+     },
+     "status": {
+      "$ref": "#/components/schemas/AccessGrantStatus"
+     },
+     "justification": {
+      "type": "string"
+     },
+     "decisionReason": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "isProviderAdmin": {
+      "type": "boolean"
+     },
+     "isConsumerAdmin": {
+      "type": "boolean"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "AccessGrantWorkflowReasonRequest": {
+    "required": [
+     "reason"
+    ],
+    "type": "object",
+    "properties": {
+     "reason": {
+      "maxLength": 1000,
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "拒絕原因"
+     }
+    }
+   },
+   "AccessGrantWorkflowScopesRequest": {
+    "required": [
+     "scopes"
+    ],
+    "type": "object",
+    "properties": {
+     "scopes": {
+      "maxItems": 100,
+      "minItems": 1,
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "string"
+      },
+      "description": "變更後的完整 scope 清單"
+     }
+    }
+   },
+   "AlertDetailsView": {
+    "required": [
+     "metric",
+     "threshold",
+     "actual",
+     "window"
+    ],
+    "type": "object",
+    "properties": {
+     "metric": {
+      "enum": [
+       "AUTH_FAILURE_COUNT",
+       "AUTH_FAILURE_RATE",
+       "GEO_DISTANCE",
+       "REQUEST_RATE"
+      ],
+      "type": "string"
+     },
+     "threshold": {
+      "type": "number",
+      "format": "double"
+     },
+     "actual": {
+      "type": "number",
+      "format": "double"
+     },
+     "window": {
+      "type": "string"
+     }
+    }
+   },
+   "AlertStatus": {
+    "enum": [
+     "Open",
+     "Acknowledged",
+     "Resolved"
+    ]
+   },
+   "AlertView": {
+    "required": [
+     "alertId",
+     "tenantId",
+     "ruleId",
+     "ruleName",
+     "keyId",
+     "severity",
+     "status",
+     "detectedAt",
+     "details"
+    ],
+    "type": "object",
+    "properties": {
+     "alertId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "tenantId": {
+      "type": "string"
+     },
+     "ruleId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "ruleName": {
+      "type": "string"
+     },
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "severity": {
+      "$ref": "#/components/schemas/Severity"
+     },
+     "status": {
+      "$ref": "#/components/schemas/AlertStatus"
+     },
+     "detectedAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "details": {
+      "$ref": "#/components/schemas/AlertDetailsView"
+     }
+    }
+   },
+   "ApiKeyStatus": {
+    "enum": [
+     "Active",
+     "Rotating",
+     "Locked",
+     "Suspended",
+     "Revoked",
+     "Expired"
+    ]
+   },
+   "AuditActorView": {
+    "required": [
+     "type",
+     "id",
+     "name"
+    ],
+    "type": "object",
+    "properties": {
+     "type": {
+      "enum": [
+       "User",
+       "System"
+      ],
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "AuditContextView": {
+    "required": [
+     "sourceIp",
+     "userAgent",
+     "requestId"
+    ],
+    "type": "object",
+    "properties": {
+     "sourceIp": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "userAgent": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "requestId": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    }
+   },
+   "AuditEntryView": {
+    "required": [
+     "eventId",
+     "tenantId",
+     "actor",
+     "action",
+     "resourceType",
+     "resourceId",
+     "snapshotBefore",
+     "snapshotAfter",
+     "reason",
+     "context",
+     "correlationId",
+     "occurredAt"
+    ],
+    "type": "object",
+    "properties": {
+     "eventId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "tenantId": {
+      "type": "string"
+     },
+     "actor": {
+      "$ref": "#/components/schemas/AuditActorView"
+     },
+     "action": {
+      "enum": [
+       "ACCESS_APPROVED",
+       "ACCESS_GRANT_AMENDED",
+       "ACCESS_GRANT_AMENDMENT_REJECTED",
+       "ACCESS_GRANT_AMENDMENT_REQUESTED",
+       "ACCESS_GRANT_REVOKED",
+       "ACCESS_REJECTED",
+       "ACCESS_REQUESTED",
+       "ALERT_ACKNOWLEDGED",
+       "ALERT_RESOLVED",
+       "ANOMALY_DETECTED",
+       "AUDIT_EXPORT_REQUESTED",
+       "AUDIT_PURGED",
+       "CONSUMER_REGISTERED",
+       "CONSUMER_UPDATED",
+       "DETECTION_RULE_CREATED",
+       "DETECTION_RULE_TOGGLED",
+       "DETECTION_RULE_UPDATED",
+       "IMPOSSIBLE_TRAVEL_DETECTED",
+       "KEY_CREATED",
+       "KEY_EXPIRED",
+       "KEY_GRACE_PERIOD_EXPIRED",
+       "KEY_LOCKED",
+       "KEY_RESUMED",
+       "KEY_REVOKED",
+       "KEY_ROTATION_INITIATED",
+       "KEY_SUSPENDED",
+       "KEY_UNLOCKED",
+       "PLATFORM_SETTINGS_CHANGED",
+       "POLICY_CREATED",
+       "POLICY_UPDATED",
+       "SCOPE_APPROVED",
+       "SCOPE_DISABLED",
+       "SCOPE_OWNER_CHANGED",
+       "SCOPE_REJECTED",
+       "SCOPE_SIGNATURE_REQUIREMENT_CHANGED",
+       "SECURITY_ALERT_ACKNOWLEDGED",
+       "SECURITY_ALERT_RESOLVED",
+       "SECURITY_ALERT_SETTINGS_CHANGED",
+       "TEAM_ADMINS_CHANGED",
+       "TEAM_REGISTERED",
+       "TEAM_SCOPE_REGISTERED",
+       "TENANT_CREATED",
+       "TENANT_REACTIVATED",
+       "TENANT_SUSPENDED",
+       "USER_SIGNED_OUT"
+      ],
+      "type": "string"
+     },
+     "resourceType": {
+      "type": "string",
+      "description": "例如 ApiKey、AccessPolicy、SecurityAlert、Team、AccessGrant"
+     },
+     "resourceId": {
+      "type": "string"
+     },
+     "snapshotBefore": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "description": "變更前的內容，欄位依 action 而定",
+        "$ref": "#/components/schemas/JsonElement"
+       }
+      ]
+     },
+     "snapshotAfter": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "description": "變更後的內容，欄位依 action 而定",
+        "$ref": "#/components/schemas/JsonElement"
+       }
+      ]
+     },
+     "reason": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "context": {
+      "$ref": "#/components/schemas/AuditContextView"
+     },
+     "correlationId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "AuditExportStatusView": {
+    "required": [
+     "exportId",
+     "status"
+    ],
+    "type": "object",
+    "properties": {
+     "exportId": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "Processing",
+       "Failed",
+       "Expired"
+      ],
+      "type": "string"
+     },
+     "estimatedCompletionAt": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "只在 Processing",
+      "format": "date-time"
+     },
+     "failureReason": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "只在 Failed"
+     }
+    }
+   },
+   "ChangeAdminsRequest": {
+    "required": [
+     "adminSubjects"
+    ],
+    "type": "object",
+    "properties": {
+     "adminSubjects": {
+      "maxItems": 50,
+      "minItems": 1,
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "string"
+      },
+      "description": "新的管理者名單（權杖的 sub），重複值只留一筆"
+     }
+    }
+   },
+   "ConsumerView": {
+    "required": [
+     "consumerId",
+     "tenantId",
+     "name",
+     "description",
+     "createdAt"
+    ],
+    "type": "object",
+    "properties": {
+     "consumerId": {
+      "type": "string"
+     },
+     "tenantId": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "CreateApiKeyRequest": {
+    "required": [
+     "name",
+     "environment",
+     "scopes",
+     "expiresAt"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "maxLength": 200,
+      "type": "string",
+      "description": "金鑰名稱；同一 Consumer 與環境內不可重複"
+     },
+     "environment": {
+      "enum": [
+       "Sandbox",
+       "Production"
+      ],
+      "type": "string",
+      "description": "金鑰用在哪個環境，區分大小寫"
+     },
+     "scopes": {
+      "maxItems": 100,
+      "minItems": 1,
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "至少一個，須是 GET /api/v1/scopes 列出的名稱"
+     },
+     "expiresAt": {
+      "type": "string",
+      "description": "到期時間，須在未來且不超過該環境的最長效期（GET /api/v1/key-policy）",
+      "format": "date-time"
+     },
+     "grantId": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "存取授權 ID。任一 scope 屬於別的團隊時必填，且所有 scope 都要在授權內",
+      "format": "uuid"
+     },
+     "credentialType": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "description": "建立後不可改。省略時：任一 scope 需要簽章則為 Signature，否則 Bearer",
+        "$ref": "#/components/schemas/CredentialType"
+       }
+      ]
+     },
+     "publicKey": {
+      "maxLength": 1024,
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "Signature 金鑰必填、Bearer 金鑰不可帶：P-384 公鑰的 SPKI PEM，只收未壓縮點。同一租戶登記過的公鑰（含已撤銷）不能再用"
+     }
+    }
+   },
+   "CreateApiKeyResponse": {
+    "required": [
+     "keyId",
+     "consumerId",
+     "tenantId",
+     "name",
+     "keyPrefix",
+     "truncatedKey",
+     "environment",
+     "scopes",
+     "lifecycleStatus",
+     "policyId",
+     "createdAt",
+     "expiresAt",
+     "credentialType"
+    ],
+    "type": "object",
+    "properties": {
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "consumerId": {
+      "type": "string"
+     },
+     "tenantId": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "keyPrefix": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "truncatedKey": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "rawKey": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "完整金鑰，只在這次回應出現一次；Signature 金鑰沒有這個欄位"
+     },
+     "environment": {
+      "enum": [
+       "Sandbox",
+       "Production"
+      ],
+      "type": "string"
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "lifecycleStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     },
+     "policyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "credentialType": {
+      "$ref": "#/components/schemas/CredentialType"
+     },
+     "publicKeyThumbprint": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "algorithm": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    }
+   },
+   "CredentialType": {
+    "enum": [
+     "Bearer",
+     "Signature"
+    ]
+   },
+   "GetPolicyResponse": {
+    "required": [
+     "policyId",
+     "keyId",
+     "tenantId",
+     "ipAllowlist",
+     "rateLimitConfig"
+    ],
+    "type": "object",
+    "properties": {
+     "policyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "tenantId": {
+      "type": "string"
+     },
+     "ipAllowlist": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "rateLimitConfig": {
+      "$ref": "#/components/schemas/RateLimitConfig"
+     }
+    }
+   },
+   "JsonElement": {},
+   "KeyDetailView": {
+    "required": [
+     "keyId",
+     "consumerId",
+     "tenantId",
+     "name",
+     "keyPrefix",
+     "truncatedKey",
+     "environment",
+     "scopes",
+     "lifecycleStatus",
+     "suspendedBySecurity",
+     "policyId",
+     "createdAt",
+     "expiresAt",
+     "lastUsedAt",
+     "successorKeyId",
+     "predecessorKeyId",
+     "graceDeadline",
+     "grantId",
+     "credentialType",
+     "algorithm",
+     "publicKeyThumbprint"
+    ],
+    "type": "object",
+    "properties": {
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "consumerId": {
+      "type": "string"
+     },
+     "tenantId": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "keyPrefix": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "truncatedKey": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "... 加金鑰末四碼，只供辨識"
+     },
+     "environment": {
+      "enum": [
+       "Sandbox",
+       "Production"
+      ],
+      "type": "string"
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "lifecycleStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     },
+     "suspendedBySecurity": {
+      "type": "boolean",
+      "description": "true 表示資安層級下達的暫停，TenantAdmin 不能恢復"
+     },
+     "policyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "lastUsedAt": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "format": "date-time"
+     },
+     "successorKeyId": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "format": "uuid"
+     },
+     "predecessorKeyId": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "format": "uuid"
+     },
+     "graceDeadline": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "輪替中才有值：舊金鑰在這個時間之後失效",
+      "format": "date-time"
+     },
+     "grantId": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "format": "uuid"
+     },
+     "credentialType": {
+      "$ref": "#/components/schemas/CredentialType"
+     },
+     "algorithm": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "publicKeyThumbprint": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    }
+   },
+   "KeyPolicyView": {
+    "required": [
+     "maxValidityDays"
+    ],
+    "type": "object",
+    "properties": {
+     "maxValidityDays": {
+      "$ref": "#/components/schemas/KeyValidityDays"
+     }
+    }
+   },
+   "KeySummaryView": {
+    "required": [
+     "keyId",
+     "name",
+     "keyPrefix",
+     "truncatedKey",
+     "environment",
+     "scopes",
+     "lifecycleStatus",
+     "suspendedBySecurity",
+     "createdAt",
+     "expiresAt",
+     "lastUsedAt",
+     "grantId",
+     "credentialType",
+     "algorithm",
+     "publicKeyThumbprint"
+    ],
+    "type": "object",
+    "properties": {
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "name": {
+      "type": "string"
+     },
+     "keyPrefix": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "truncatedKey": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "... 加金鑰末四碼，只供辨識"
+     },
+     "environment": {
+      "enum": [
+       "Sandbox",
+       "Production"
+      ],
+      "type": "string"
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "lifecycleStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     },
+     "suspendedBySecurity": {
+      "type": "boolean",
+      "description": "true 表示資安層級下達的暫停，TenantAdmin 不能恢復"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "lastUsedAt": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "format": "date-time"
+     },
+     "grantId": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "format": "uuid"
+     },
+     "credentialType": {
+      "$ref": "#/components/schemas/CredentialType"
+     },
+     "algorithm": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "publicKeyThumbprint": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    }
+   },
+   "KeyValidityDays": {
+    "required": [
+     "production",
+     "sandbox"
+    ],
+    "type": "object",
+    "properties": {
+     "production": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "sandbox": {
+      "type": "integer",
+      "format": "int32"
+     }
+    }
+   },
+   "ListScopesResponse": {
+    "required": [
+     "data"
+    ],
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ScopeView"
+      }
+     }
+    }
+   },
+   "LockKeyRequest": {
+    "required": [
+     "tenantId",
+     "ruleId",
+     "severity",
+     "reason",
+     "detectedAt",
+     "evidence"
+    ],
+    "type": "object",
+    "properties": {
+     "tenantId": {
+      "type": "string",
+      "description": "金鑰所屬租戶"
+     },
+     "ruleId": {
+      "maxLength": 200,
+      "type": "string",
+      "description": "觸發鎖定的偵測規則識別碼"
+     },
+     "severity": {
+      "type": "string",
+      "description": "異常嚴重程度；原樣記錄，不驗證"
+     },
+     "reason": {
+      "maxLength": 1000,
+      "type": "string",
+      "description": "鎖定原因"
+     },
+     "detectedAt": {
+      "type": "string",
+      "description": "偵測到異常的時間",
+      "format": "date-time"
+     },
+     "evidence": {
+      "description": "佐證資料，格式不限，序列化後上限 16 KiB",
+      "$ref": "#/components/schemas/JsonElement"
+     }
+    }
+   },
+   "LockKeyResponse": {
+    "required": [
+     "keyId",
+     "previousStatus",
+     "lockedAt"
+    ],
+    "type": "object",
+    "properties": {
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "previousStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     },
+     "lockedAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "PagedResponseOfAccessGrantView": {
+    "required": [
+     "data",
+     "pagination"
+    ],
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AccessGrantView"
+      }
+     },
+     "pagination": {
+      "$ref": "#/components/schemas/Pagination"
+     }
+    }
+   },
+   "PagedResponseOfAlertView": {
+    "required": [
+     "data",
+     "pagination"
+    ],
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AlertView"
+      }
+     },
+     "pagination": {
+      "$ref": "#/components/schemas/Pagination"
+     }
+    }
+   },
+   "PagedResponseOfAuditEntryView": {
+    "required": [
+     "data",
+     "pagination"
+    ],
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AuditEntryView"
+      }
+     },
+     "pagination": {
+      "$ref": "#/components/schemas/Pagination"
+     }
+    }
+   },
+   "PagedResponseOfConsumerView": {
+    "required": [
+     "data",
+     "pagination"
+    ],
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ConsumerView"
+      }
+     },
+     "pagination": {
+      "$ref": "#/components/schemas/Pagination"
+     }
+    }
+   },
+   "PagedResponseOfKeySummaryView": {
+    "required": [
+     "data",
+     "pagination"
+    ],
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/KeySummaryView"
+      }
+     },
+     "pagination": {
+      "$ref": "#/components/schemas/Pagination"
+     }
+    }
+   },
+   "PagedResponseOfTeamView": {
+    "required": [
+     "data",
+     "pagination"
+    ],
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TeamView"
+      }
+     },
+     "pagination": {
+      "$ref": "#/components/schemas/Pagination"
+     }
+    }
+   },
+   "PagedResponseOfTenantKeySummaryView": {
+    "required": [
+     "data",
+     "pagination"
+    ],
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TenantKeySummaryView"
+      }
+     },
+     "pagination": {
+      "$ref": "#/components/schemas/Pagination"
+     }
+    }
+   },
+   "Pagination": {
+    "required": [
+     "nextCursor",
+     "hasMore",
+     "totalCount"
+    ],
+    "type": "object",
+    "properties": {
+     "nextCursor": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "下一頁的游標；最後一頁為 null"
+     },
+     "hasMore": {
+      "type": "boolean"
+     },
+     "totalCount": {
+      "type": "integer",
+      "description": "符合篩選條件的總筆數，不是本頁筆數",
+      "format": "int32"
+     }
+    }
+   },
+   "Problem": {
+    "required": [
+     "type",
+     "title",
+     "status",
+     "errorCode",
+     "traceId"
+    ],
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "description": "錯誤類型的 URI，由 errorCode 轉成"
+     },
+     "title": {
+      "type": "string",
+      "description": "給人看的簡短標題"
+     },
+     "status": {
+      "type": "integer",
+      "description": "HTTP 狀態碼"
+     },
+     "errorCode": {
+      "type": "string",
+      "description": "穩定的錯誤碼，程式用它判斷原因"
+     },
+     "traceId": {
+      "type": "string",
+      "description": "對應伺服器日誌的識別碼"
+     }
+    },
+    "description": "RFC 9457 Problem Details。部分錯誤另帶處理所需的欄位，見各端點。"
+   },
+   "RateLimitConfig": {
+    "required": [
+     "quotaLimit",
+     "quotaPeriod",
+     "rateLimit",
+     "burstLimit"
+    ],
+    "type": "object",
+    "properties": {
+     "quotaLimit": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "quotaPeriod": {
+      "enum": [
+       "PT1M",
+       "PT1H",
+       "P1D",
+       "P1M"
+      ],
+      "type": "string"
+     },
+     "rateLimit": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "burstLimit": {
+      "type": "integer",
+      "format": "int32"
+     }
+    }
+   },
+   "RateLimitSettings": {
+    "required": [
+     "quotaLimit",
+     "quotaPeriod",
+     "rateLimit",
+     "burstLimit"
+    ],
+    "type": "object",
+    "properties": {
+     "quotaLimit": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "quotaPeriod": {
+      "enum": [
+       "PT1M",
+       "PT1H",
+       "P1D",
+       "P1M"
+      ],
+      "type": "string"
+     },
+     "rateLimit": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "burstLimit": {
+      "type": "integer",
+      "format": "int32"
+     }
+    }
+   },
+   "RegisterConsumerRequest": {
+    "required": [
+     "name"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "maxLength": 200,
+      "type": "string",
+      "description": "Consumer 名稱"
+     },
+     "description": {
+      "maxLength": 1000,
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "用途說明"
+     }
+    }
+   },
+   "RegisterConsumerResponse": {
+    "required": [
+     "consumerId",
+     "tenantId",
+     "name",
+     "description",
+     "createdAt"
+    ],
+    "type": "object",
+    "properties": {
+     "consumerId": {
+      "type": "string"
+     },
+     "tenantId": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "RegisterScopeRequest": {
+    "required": [
+     "name"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "maxLength": 200,
+      "pattern": "^[a-z0-9._-]+:[a-z0-9._-]+$",
+      "type": "string",
+      "description": "`resource:action`，兩段各為小寫英數、`-`、`_`、`.`"
+     }
+    }
+   },
+   "RegisterTeamRequest": {
+    "required": [
+     "name",
+     "consumerId",
+     "adminSubjects"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "maxLength": 200,
+      "type": "string",
+      "description": "團隊名稱，租戶內不可重複"
+     },
+     "consumerId": {
+      "type": "string",
+      "description": "團隊對應的 Consumer"
+     },
+     "adminSubjects": {
+      "maxItems": 50,
+      "minItems": 1,
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "string"
+      },
+      "description": "團隊管理者的使用者 ID（權杖的 sub），重複值只留一筆"
+     }
+    }
+   },
+   "RequestAccessRequest": {
+    "required": [
+     "providerTeamId",
+     "scopes",
+     "justification"
+    ],
+    "type": "object",
+    "properties": {
+     "providerTeamId": {
+      "type": "string",
+      "description": "提供方團隊",
+      "format": "uuid"
+     },
+     "scopes": {
+      "maxItems": 100,
+      "minItems": 1,
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "string"
+      },
+      "description": "要使用的 scope，須全部屬於提供方"
+     },
+     "justification": {
+      "maxLength": 1000,
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "申請理由"
+     }
+    }
+   },
+   "RequestAuditExportRequest": {
+    "required": [
+     "timeFrom",
+     "timeTo",
+     "format"
+    ],
+    "type": "object",
+    "properties": {
+     "timeFrom": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "起始時間",
+      "format": "date-time"
+     },
+     "timeTo": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "結束時間，不得早於 timeFrom",
+      "format": "date-time"
+     },
+     "format": {
+      "enum": [
+       "JSON",
+       "CSV"
+      ],
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "檔案格式，區分大小寫"
+     }
+    }
+   },
+   "RequestAuditExportResponse": {
+    "required": [
+     "exportId",
+     "status",
+     "estimatedCompletionAt"
+    ],
+    "type": "object",
+    "properties": {
+     "exportId": {
+      "type": "string",
+      "description": "用來查詢進度與下載的 ID"
+     },
+     "status": {
+      "enum": [
+       "Processing"
+      ],
+      "type": "string"
+     },
+     "estimatedCompletionAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "ResumeKeyResponse": {
+    "required": [
+     "keyId",
+     "lifecycleStatus",
+     "resumedBy"
+    ],
+    "type": "object",
+    "properties": {
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "lifecycleStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     },
+     "resumedBy": {
+      "type": "string"
+     }
+    }
+   },
+   "RevokeAccessGrantRequest": {
+    "required": [
+     "reason"
+    ],
+    "type": "object",
+    "properties": {
+     "reason": {
+      "maxLength": 1000,
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "收回原因"
+     }
+    }
+   },
+   "RevokedKeySummary": {
+    "required": [
+     "keyId",
+     "lifecycleStatus"
+    ],
+    "type": "object",
+    "properties": {
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "lifecycleStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     }
+    }
+   },
+   "RevokeKeyRequest": {
+    "required": [
+     "reason"
+    ],
+    "type": "object",
+    "properties": {
+     "reason": {
+      "maxLength": 1000,
+      "type": "string",
+      "description": "撤銷原因"
+     }
+    }
+   },
+   "RevokeKeyResponse": {
+    "required": [
+     "keyId",
+     "previousStatus",
+     "lifecycleStatus",
+     "revokedBy",
+     "reason"
+    ],
+    "type": "object",
+    "properties": {
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "previousStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     },
+     "lifecycleStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     },
+     "revokedBy": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     }
+    }
+   },
+   "RevokeLeakedKeysRequest": {
+    "type": "object",
+    "properties": {
+     "prefix": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "偵測到的金鑰前綴（apk_{租戶段}_{環境}）；沒有 apiKey 時必填"
+     },
+     "apiKey": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "完整金鑰；有值時忽略 prefix，只撤銷這一把。本系統不記錄它。掃描用正規式：apk_[a-z0-9]{0,12}_[a-z]{1,4}_[0-9a-f]{40}_[0-9a-f]{4}"
+     }
+    }
+   },
+   "RevokeLeakedKeysResponse": {
+    "required": [
+     "revokedKeys"
+    ],
+    "type": "object",
+    "properties": {
+     "revokedKeys": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RevokedKeySummary"
+      }
+     }
+    }
+   },
+   "RotateKeyRequest": {
+    "type": "object",
+    "properties": {
+     "gracePeriod": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "新舊金鑰並行的時間，ISO 8601 Duration（例如 PT24H）；省略為 24 小時，上限是平台設定"
+     },
+     "grantId": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "存取授權 ID，省略時沿用原金鑰的。金鑰的所有 scope 都要在授權內",
+      "format": "uuid"
+     },
+     "publicKey": {
+      "maxLength": 1024,
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "Signature 金鑰必填新的公鑰（P-384 SPKI PEM），不可沿用舊的；Bearer 金鑰不可帶"
+     }
+    }
+   },
+   "RotateKeyResponse": {
+    "required": [
+     "oldKey",
+     "newKey"
+    ],
+    "type": "object",
+    "properties": {
+     "oldKey": {
+      "$ref": "#/components/schemas/RotateKeyResponseOldKeyInfo"
+     },
+     "newKey": {
+      "$ref": "#/components/schemas/RotateKeyResponseNewKeyInfo"
+     }
+    }
+   },
+   "RotateKeyResponseNewKeyInfo": {
+    "required": [
+     "keyId",
+     "name",
+     "keyPrefix",
+     "truncatedKey",
+     "environment",
+     "scopes",
+     "lifecycleStatus",
+     "policyId",
+     "createdAt",
+     "expiresAt",
+     "predecessorKeyId",
+     "credentialType"
+    ],
+    "type": "object",
+    "properties": {
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "name": {
+      "type": "string"
+     },
+     "keyPrefix": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "truncatedKey": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "environment": {
+      "enum": [
+       "Sandbox",
+       "Production"
+      ],
+      "type": "string"
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "lifecycleStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     },
+     "policyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "predecessorKeyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "rawKey": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "完整金鑰，只在這次回應出現一次；Signature 金鑰沒有這個欄位"
+     },
+     "credentialType": {
+      "$ref": "#/components/schemas/CredentialType"
+     },
+     "publicKeyThumbprint": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "algorithm": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    }
+   },
+   "RotateKeyResponseOldKeyInfo": {
+    "required": [
+     "keyId",
+     "lifecycleStatus",
+     "graceDeadline",
+     "successorKeyId"
+    ],
+    "type": "object",
+    "properties": {
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "lifecycleStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     },
+     "graceDeadline": {
+      "type": "string",
+      "description": "舊金鑰在這個時間之後失效",
+      "format": "date-time"
+     },
+     "successorKeyId": {
+      "type": "string",
+      "format": "uuid"
+     }
+    }
+   },
+   "ScopeOwnerResponse": {
+    "required": [
+     "name",
+     "ownerTeamId",
+     "status"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "ownerTeamId": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "format": "uuid"
+     },
+     "status": {
+      "$ref": "#/components/schemas/ScopeStatus"
+     }
+    }
+   },
+   "ScopeStatus": {
+    "enum": [
+     "Approved",
+     "Pending",
+     "Disabled"
+    ]
+   },
+   "ScopeView": {
+    "required": [
+     "name",
+     "requiresSignature"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "requiresSignature": {
+      "type": "boolean"
+     }
+    }
+   },
+   "Severity": {
+    "enum": [
+     "Low",
+     "Medium",
+     "High",
+     "Critical"
+    ]
+   },
+   "SuspendKeyRequest": {
+    "required": [
+     "reason"
+    ],
+    "type": "object",
+    "properties": {
+     "reason": {
+      "maxLength": 1000,
+      "type": "string",
+      "description": "暫停原因"
+     },
+     "includeRotationPair": {
+      "type": "boolean",
+      "description": "true 時一併暫停同一次輪替的另一把金鑰",
+      "default": false
+     }
+    }
+   },
+   "SuspendKeyResponse": {
+    "required": [
+     "keyId",
+     "lifecycleStatus",
+     "suspendedBy",
+     "reason",
+     "pairedKeyId"
+    ],
+    "type": "object",
+    "properties": {
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "lifecycleStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     },
+     "suspendedBy": {
+      "type": "string"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "pairedKeyId": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "format": "uuid"
+     }
+    }
+   },
+   "TeamScope": {
+    "required": [
+     "name",
+     "status",
+     "requiresSignature"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "status": {
+      "$ref": "#/components/schemas/ScopeStatus"
+     },
+     "requiresSignature": {
+      "type": "boolean"
+     }
+    }
+   },
+   "TeamScopesResponse": {
+    "required": [
+     "data"
+    ],
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TeamScope"
+      }
+     }
+    }
+   },
+   "TeamView": {
+    "required": [
+     "teamId",
+     "tenantId",
+     "name",
+     "consumerId",
+     "adminSubjects",
+     "isAdmin",
+     "createdAt"
+    ],
+    "type": "object",
+    "properties": {
+     "teamId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "tenantId": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "consumerId": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "adminSubjects": {
+      "type": [
+       "null",
+       "array"
+      ],
+      "items": {
+       "type": "string"
+      }
+     },
+     "isAdmin": {
+      "type": "boolean"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "TenantKeySummaryView": {
+    "required": [
+     "consumerId",
+     "keyId",
+     "name",
+     "keyPrefix",
+     "truncatedKey",
+     "environment",
+     "scopes",
+     "lifecycleStatus",
+     "suspendedBySecurity",
+     "createdAt",
+     "expiresAt",
+     "lastUsedAt",
+     "grantId",
+     "credentialType",
+     "algorithm",
+     "publicKeyThumbprint"
+    ],
+    "type": "object",
+    "properties": {
+     "consumerId": {
+      "type": "string"
+     },
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "name": {
+      "type": "string"
+     },
+     "keyPrefix": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "truncatedKey": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "... 加金鑰末四碼，只供辨識"
+     },
+     "environment": {
+      "enum": [
+       "Sandbox",
+       "Production"
+      ],
+      "type": "string"
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "lifecycleStatus": {
+      "$ref": "#/components/schemas/ApiKeyStatus"
+     },
+     "suspendedBySecurity": {
+      "type": "boolean",
+      "description": "true 表示資安層級下達的暫停，TenantAdmin 不能恢復"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "lastUsedAt": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "format": "date-time"
+     },
+     "grantId": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "format": "uuid"
+     },
+     "credentialType": {
+      "$ref": "#/components/schemas/CredentialType"
+     },
+     "algorithm": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "publicKeyThumbprint": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    }
+   },
+   "UpdateConsumerRequest": {
+    "required": [
+     "name",
+     "description"
+    ],
+    "type": "object",
+    "properties": {
+     "name": {
+      "maxLength": 200,
+      "type": "string",
+      "description": "Consumer 名稱"
+     },
+     "description": {
+      "maxLength": 1000,
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "用途說明，可為空字串"
+     }
+    }
+   },
+   "UpdateConsumerResponse": {
+    "required": [
+     "consumerId",
+     "tenantId",
+     "name",
+     "description",
+     "createdAt"
+    ],
+    "type": "object",
+    "properties": {
+     "consumerId": {
+      "type": "string"
+     },
+     "tenantId": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
+   "UpdateIpAllowlistRequest": {
+    "required": [
+     "ipAllowlist"
+    ],
+    "type": "object",
+    "properties": {
+     "ipAllowlist": {
+      "maxItems": 500,
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "單一 IP 或 CIDR（須寫網路位址）；IPv4 前綴 /8 到 /32，IPv6 /16 到 /128，不收 IPv4-mapped IPv6。空陣列移除限制"
+     }
+    }
+   },
+   "UpdateIpAllowlistResponse": {
+    "required": [
+     "policyId",
+     "keyId",
+     "ipAllowlist"
+    ],
+    "type": "object",
+    "properties": {
+     "policyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "ipAllowlist": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "UpdateRateLimitRequest": {
+    "required": [
+     "quotaLimit",
+     "quotaPeriod",
+     "rateLimit",
+     "burstLimit"
+    ],
+    "type": "object",
+    "properties": {
+     "quotaLimit": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "type": "integer",
+      "description": "週期內的總請求次數上限",
+      "format": "int32"
+     },
+     "quotaPeriod": {
+      "enum": [
+       "PT1M",
+       "PT1H",
+       "P1D",
+       "P1M"
+      ],
+      "type": "string",
+      "description": "配額週期"
+     },
+     "rateLimit": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "type": "integer",
+      "description": "每秒請求數上限",
+      "format": "int32"
+     },
+     "burstLimit": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "type": "integer",
+      "description": "突發容忍量，不得小於 rateLimit",
+      "format": "int32"
+     }
+    }
+   },
+   "UpdateRateLimitResponse": {
+    "required": [
+     "policyId",
+     "keyId",
+     "rateLimitConfig"
+    ],
+    "type": "object",
+    "properties": {
+     "policyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "rateLimitConfig": {
+      "$ref": "#/components/schemas/RateLimitConfig"
+     }
+    }
+   },
+   "ValidateKeyFailureResponse": {
+    "required": [
+     "valid",
+     "errorCode",
+     "httpStatusHint"
+    ],
+    "type": "object",
+    "properties": {
+     "valid": {
+      "type": "boolean"
+     },
+     "errorCode": {
+      "type": "string"
+     },
+     "httpStatusHint": {
+      "type": "integer",
+      "format": "int32"
+     }
+    }
+   },
+   "ValidateKeyRequest": {
+    "required": [
+     "sourceIp",
+     "requestedScope",
+     "environment"
+    ],
+    "type": "object",
+    "properties": {
+     "apiKey": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "完整金鑰（Bearer 金鑰）；與 signature 二擇一"
+     },
+     "sourceIp": {
+      "type": "string",
+      "description": "呼叫端來源 IP，用於比對金鑰的 IP 白名單"
+     },
+     "requestedScope": {
+      "type": "string",
+      "description": "被呼叫的資源需要的 scope，完全相符比對"
+     },
+     "environment": {
+      "enum": [
+       "Sandbox",
+       "Production"
+      ],
+      "type": "string",
+      "description": "這個 Gateway 服務的環境，由 Gateway 自己的設定決定，區分大小寫"
+     },
+     "requestId": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "Gateway 的請求追蹤 ID"
+     },
+     "signature": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "description": "簽章請求的事實（Signature 金鑰）；與 apiKey 二擇一",
+        "$ref": "#/components/schemas/ValidateKeySignatureRequest"
+       }
+      ]
+     }
+    }
+   },
+   "ValidateKeyResponse": {
+    "required": [
+     "valid",
+     "keyId",
+     "tenantId",
+     "consumerId",
+     "environment",
+     "scopes",
+     "rateLimitConfig",
+     "cacheable"
+    ],
+    "type": "object",
+    "properties": {
+     "valid": {
+      "type": "boolean"
+     },
+     "keyId": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "tenantId": {
+      "type": "string"
+     },
+     "consumerId": {
+      "type": "string"
+     },
+     "environment": {
+      "enum": [
+       "Sandbox",
+       "Production"
+      ],
+      "type": "string"
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "rateLimitConfig": {
+      "$ref": "#/components/schemas/RateLimitSettings"
+     },
+     "cacheable": {
+      "type": "boolean"
+     }
+    }
+   },
+   "ValidateKeySignatureRequest": {
+    "required": [
+     "method",
+     "authority",
+     "bodySha256",
+     "signatureInput",
+     "signature"
+    ],
+    "type": "object",
+    "properties": {
+     "method": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "HTTP 方法，原樣，區分大小寫"
+     },
+     "authority": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "使用方對外看到的主機名稱（非預設埠要帶），不是改寫後的上游位址。只支援 https；比對前轉小寫並去掉 :443"
+     },
+     "path": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "原始、未解碼的路徑；空值視為 /"
+     },
+     "query": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "原始、未解碼、含開頭 ? 的查詢字串；null、空字串、? 都代表沒有"
+     },
+     "contentType": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "請求的 Content-Type；有內容時必填"
+     },
+     "contentDigest": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "請求的 Content-Digest；有內容時必填"
+     },
+     "bodySha256": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "Gateway 對實際收到的內容計算的 SHA-256（Base64），無內容即空字串的雜湊；不得抄 header"
+     },
+     "signatureInput": {
+      "maxLength": 4096,
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "Signature-Input 欄位值"
+     },
+     "signature": {
+      "maxLength": 4096,
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "Signature 欄位值"
+     }
+    }
+   }
+  },
+  "responses": {
+   "BadRequest": {
+    "description": "輸入不合規則",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Problem"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "errorCode": {
+           "enum": [
+            "VALIDATION_ERROR",
+            "VALIDATION_ERROR:nul_character"
+           ],
+           "type": "string"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "Conflict": {
+    "description": "與目前狀態衝突",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Problem"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "errorCode": {
+           "enum": [
+            "CONFLICT"
+           ],
+           "type": "string"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "Forbidden": {
+    "description": "不允許此操作",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Problem"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "errorCode": {
+           "enum": [
+            "FORBIDDEN"
+           ],
+           "type": "string"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "InternalError": {
+    "description": "伺服器錯誤",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Problem"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "errorCode": {
+           "enum": [
+            "INTERNAL_ERROR"
+           ],
+           "type": "string"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "PayloadTooLarge": {
+    "description": "request body 太大",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Problem"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "errorCode": {
+           "enum": [
+            "PAYLOAD_TOO_LARGE"
+           ],
+           "type": "string"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "ServiceUnavailable": {
+    "description": "暫時無法服務",
+    "headers": {
+     "Retry-After": {
+      "description": "再次嘗試前要等的秒數",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    },
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Problem"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "errorCode": {
+           "enum": [
+            "SERVICE_UNAVAILABLE"
+           ],
+           "type": "string"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "TooManyRequests": {
+    "description": "超過限速",
+    "headers": {
+     "Retry-After": {
+      "description": "再次嘗試前要等的秒數",
+      "required": true,
+      "schema": {
+       "type": "integer"
+      }
+     }
+    },
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Problem"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "errorCode": {
+           "enum": [
+            "RATE_LIMITED"
+           ],
+           "type": "string"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "Unauthorized": {
+    "description": "未通過認證",
+    "content": {
+     "application/problem+json": {
+      "schema": {
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/Problem"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "errorCode": {
+           "enum": [
+            "TOKEN_REVOKED",
+            "UNAUTHORIZED"
+           ],
+           "type": "string"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "parameters": {
+   "Cursor": {
+    "name": "cursor",
+    "in": "query",
+    "description": "上一頁回應的 pagination.nextCursor；第一頁不帶",
+    "schema": {
+     "type": "string"
+    }
+   },
+   "PageSize": {
+    "name": "pageSize",
+    "in": "query",
+    "description": "每頁筆數，1 到 100，預設 20",
+    "schema": {
+     "type": "integer",
+     "format": "int32"
+    }
+   }
+  },
+  "securitySchemes": {
+   "Bearer": {
+    "type": "http",
+    "description": "身分提供者簽發的存取權杖。每個端點允許的角色寫在該端點的說明。",
+    "scheme": "bearer",
+    "bearerFormat": "JWT"
+   }
+  }
+ },
+ "tags": [
+  {
+   "name": "Consumer"
+  },
+  {
+   "name": "Scope"
+  },
+  {
+   "name": "偵測與洩漏處理"
+  },
+  {
+   "name": "偵測警報"
+  },
+  {
+   "name": "團隊"
+  },
+  {
+   "name": "存取授權"
+  },
+  {
+   "name": "存取策略"
+  },
+  {
+   "name": "稽核紀錄"
+  },
+  {
+   "name": "金鑰"
+  },
+  {
+   "name": "金鑰驗證"
+  }
+ ]
+}
