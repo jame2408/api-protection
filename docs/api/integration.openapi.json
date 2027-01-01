@@ -3969,7 +3969,7 @@
      "金鑰"
     ],
     "summary": "恢復金鑰",
-    "description": "恢復 `Suspended` 的金鑰。資安層級下達的暫停只有 SecurityAdmin、PlatformAdmin 能恢復。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
+    "description": "恢復 `Suspended` 的金鑰。資安層級下達的暫停只有 SecurityAdmin、PlatformAdmin 能恢復。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "ResumeKey",
     "parameters": [
      {
@@ -4116,7 +4116,7 @@
      "金鑰"
     ],
     "summary": "撤銷金鑰",
-    "description": "永久停用金鑰，不能復原。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
+    "description": "永久停用金鑰，不能復原。\n\n可用角色：SecurityAdmin、TenantAdmin、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "RevokeKey",
     "parameters": [
      {
@@ -4279,7 +4279,7 @@
      "金鑰"
     ],
     "summary": "輪替金鑰",
-    "description": "產生一把新金鑰取代未到期的 `Active` 舊金鑰。寬限期內兩把都能用，寬限期滿舊金鑰撤銷。同一 Consumer 與環境同時只能有一把輪替中。IP 白名單與速率限制複製到新金鑰。新金鑰沿用原到期日，輪替不會延長效期。`newKey.rawKey` 只出現這一次。Consumer 只能輪替自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
+    "description": "產生一把新金鑰取代未到期的 `Active` 舊金鑰。寬限期內兩把都能用，寬限期滿舊金鑰撤銷。同一 Consumer 與環境同時只能有一把輪替中。IP 白名單與速率限制複製到新金鑰。新金鑰沿用原到期日，輪替不會延長效期。`newKey.rawKey` 只出現這一次。Consumer 只能輪替自己的金鑰。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "RotateKey",
     "parameters": [
      {
@@ -4522,7 +4522,7 @@
      "金鑰"
     ],
     "summary": "暫停金鑰",
-    "description": "暫停後驗證一律失敗，可再恢復。輪替中的金鑰也可暫停，寬限期照算。只能由人操作。SecurityAdmin、PlatformAdmin 的暫停，TenantAdmin 不能恢復；他們也可接手租戶已下的暫停。\n\n可用角色：SecurityAdmin、TenantAdmin、System（過渡期的舊系統帳號角色）、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
+    "description": "暫停後驗證一律失敗，可再恢復。輪替中的金鑰也可暫停，寬限期照算。只能由人操作。SecurityAdmin、PlatformAdmin 的暫停，TenantAdmin 不能恢復；他們也可接手租戶已下的暫停。\n\n可用角色：SecurityAdmin、TenantAdmin、System（過渡期的舊系統帳號角色）、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "SuspendKey",
     "parameters": [
      {

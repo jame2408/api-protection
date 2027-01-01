@@ -67,3 +67,18 @@ Feature: AI 代理人代表人操作
       | 憑證類型 |
       | Bearer   |
       | 省略     |
+
+  # --- 變更金鑰 ---
+
+  Scenario Outline: AI 輪替、暫停、恢復、撤銷 Sandbox 金鑰 — 成功
+    Given 租戶 "tenant-A" 有 "Sandbox" 的簽章金鑰 "key-S"，狀態為 "<原狀態>"
+    And   操作者為代表租戶 "tenant-A" 的 TenantAdmin 的 AI
+    When  AI <操作> "key-S"
+    Then  "key-S" 目前的狀態為 "<新狀態>"
+
+    Examples:
+      | 原狀態    | 操作 | 新狀態    |
+      | Active    | 輪替 | Rotating  |
+      | Active    | 暫停 | Suspended |
+      | Suspended | 恢復 | Active    |
+      | Active    | 撤銷 | Revoked   |

@@ -33,7 +33,7 @@ API 行為不變。
 - [x] 5. AI 建立 `Sandbox` 簽章金鑰 — 成功，稽核同時記錄本人與 AI
 - [x] 6. AI 建立 `Production` 金鑰 — 403 `AGENT_SANDBOX_ONLY`，沒有建立金鑰
 - [x] 7. AI 建立 Bearer 金鑰 — 403 `AGENT_SIGNATURE_KEY_ONLY`，沒有建立金鑰
-- [ ] 8. AI 輪替、暫停、恢復、撤銷 `Sandbox` 金鑰 — 成功
+- [x] 8. AI 輪替、暫停、恢復、撤銷 `Sandbox` 金鑰 — 成功
 - [ ] 9. AI 對 `Production` 金鑰做同樣操作 — 403 `AGENT_SANDBOX_ONLY`，狀態不變
 - [ ] 10. AI 輪替 `Sandbox` 的 Bearer 金鑰 — 403 `AGENT_SIGNATURE_KEY_ONLY`
 - [ ] 11. AI 用完自己的呼叫額度 — AI 回 429，本人仍可操作

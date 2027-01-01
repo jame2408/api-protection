@@ -6,6 +6,7 @@ using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.FunctionalTests.Signatures;
 using ApiKeyManagement.Infrastructure.Messaging;
 using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using AwesomeAssertions;
@@ -79,6 +80,43 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
             actor.GetProperty("id").GetString().Should().Be(subject);
             actor.GetProperty("agent").GetString().Should().Be(agent);
         });
+    }
+
+    [Given(@"租戶 ""([^""]*)"" 有 ""([^""]*)"" 的簽章金鑰 ""([^""]*)""，狀態為 ""([^""]*)""")]
+    public async Task GivenSignatureKey(string tenantId, string environment, string keyAlias, string status)
+    {
+        _ctx.CurrentTenantId = tenantId;
+        var db = _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.ScopeRegistryEntries.Add(new ScopeRegistryEntry("orders:read"));
+        using var signer = new TestSigner();
+        var key = _ctx.AddSeedSignatureKey(keyAlias, signer, "orders:read", "consumer-1", environment);
+        db.Entry(key).Property(k => k.Status).CurrentValue = Enum.Parse<ApiKeyStatus>(status);
+        await db.SaveChangesAsync();
+    }
+
+    [When(@"AI (輪替|暫停|恢復|撤銷) ""([^""]*)""")]
+    public async Task WhenAgentChangesKey(string action, string keyAlias)
+    {
+        var url = $"/api/v1/tenants/{_ctx.CurrentTenantId}/keys/{_ctx.SeededKeys[keyAlias]}";
+        using var signer = new TestSigner();
+
+        await (action switch
+        {
+            "輪替" => PostAsync($"{url}/rotate", new { publicKey = signer.PublicKeyPem }),
+            "暫停" => PostAsync($"{url}/suspend", new { reason = "agent" }),
+            "恢復" => PostAsync($"{url}/resume", new { }),
+            _ => PostAsync($"{url}/revoke", new { reason = "agent" }),
+        });
+    }
+
+    [Then(@"""([^""]*)"" 目前的狀態為 ""([^""]*)""")]
+    public async Task ThenKeyHasStatus(string keyAlias, string status)
+    {
+        var db = _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+        var keyId = _ctx.SeededKeys[keyAlias];
+        var key = await db.ApiKeys.AsNoTracking().SingleAsync(k => k.Id == keyId);
+
+        key.Status.ToString().Should().Be(status, _ctx.ResponseBody);
     }
 
     [Then(@"沒有建立金鑰，也沒有留下其他資料")]

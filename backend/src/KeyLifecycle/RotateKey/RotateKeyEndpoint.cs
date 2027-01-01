@@ -71,6 +71,7 @@ public static class RotateKeyEndpoint
             // enforced in RotateKeyHandler (ActorConsumerId guard), red-driven by
             // "Consumer 輪替非自身金鑰 — 拒絕" (defect-repro companion scenario).
             .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin"))
+            .AllowAgents()
             .WithName("RotateKey")
             .WithSummary("輪替金鑰")
             .WithDescription(
