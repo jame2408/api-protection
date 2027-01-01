@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using ApiKeyManagement.Api.Auth;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.TestInfrastructure;
 using AwesomeAssertions;
@@ -235,6 +237,43 @@ public sealed class OidcAuthenticationTests(MessagingFixture fixture) : IAsyncLi
         claims["tenantId"] = new[] { "tenant-1", "tenant-2" };
 
         (await StatusAsync(_idp.Sign(claims))).Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    // claim 名稱區分大小寫：IdP 可能把使用者能編輯的屬性放進名稱相近的 claim。
+    [Theory]
+    [InlineData("Role", "PlatformAdmin")]
+    [InlineData("TenantID", "tenant-2")]
+    [InlineData("tenantid", "tenant-2")]
+    public async Task AClaimNamedLikeOurs_ChangesNothing(string name, string value)
+    {
+        var claims = new Dictionary<string, object> { [name] = value };
+        foreach (var (key, own) in _idp.Claims())
+            claims[key] = own;
+        claims["role"] = "TenantAdmin";
+        claims["tenantId"] = "tenant-1";
+        var token = _idp.Sign(claims);
+
+        (await StatusAsync(token, OwnTenant)).Should().Be(HttpStatusCode.OK);
+        (await StatusAsync(token, OtherTenant)).Should().Be(HttpStatusCode.Forbidden);
+        (await StatusAsync(token, "/api/v1/admin/settings")).Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    // 登出以 sub 與 iat 判定：名稱相近的 claim 不能讓已登出的人換一個身分或簽發時間。
+    [Theory]
+    [InlineData("Sub", "someone-else")]
+    [InlineData("IAT", 4102444800L)]
+    public void TheMappedIdentity_IsNotReadByOtherSpellings(string name, object value)
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim(name, value.ToString()!), new Claim("sub", "user-1"), new Claim("iat", "1700000000"),
+            new Claim("role", "TenantAdmin"),
+        ]));
+
+        var mapped = OidcClaims.Normalize(principal, new OidcClaimNames("role", "tenantId", "consumerId"))!;
+
+        mapped.FindFirst("sub")!.Value.Should().Be("user-1");
+        mapped.FindFirst("iat")!.Value.Should().Be("1700000000");
     }
 
     [Fact]
