@@ -81,6 +81,17 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
         });
     }
 
+    [Then(@"沒有建立金鑰，也沒有留下其他資料")]
+    public async Task ThenNothingIsStored()
+    {
+        var db = _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        (await db.ApiKeys.CountAsync()).Should().Be(0);
+        (await db.AccessPolicies.CountAsync()).Should().Be(0);
+        // 前置步驟直接寫資料，不發事件；outbox 有東西就是這次請求留下的。
+        (await db.OutboxMessages.CountAsync()).Should().Be(0);
+    }
+
     // 稽核由事件訂閱寫入；測試主機不跑背景工作，直接把 outbox 的事件交給稽核。
     private async Task RecordAuditEntriesAsync()
     {

@@ -91,6 +91,16 @@ public class ApiKey : AggregateRoot<Guid>
         return scopes.ToArray();
     }
 
+    /// <summary>
+    /// What an AI agent may change: <c>Sandbox</c> keys (ADR-062 §3). Checked after the key is known to
+    /// exist and to be the caller's, before anything about its state.
+    /// </summary>
+    /// <returns>Null when the change is allowed.</returns>
+    public static Failure? RefusedToAgent(bool byAgent, string environment)
+        => byAgent && environment != ApiKeyEnvironments.Sandbox
+            ? FailureProvider.CreateFailure(ApiKeyFailureCodes.AgentSandboxOnly)
+            : null;
+
     /// <summary>A new key expires in the future, within the maximum validity.</summary>
     /// <param name="maxValidityDays">The platform's maximum for the key's environment.</param>
     public static Result<DateTimeOffset, Failure> RequireValidExpiry(

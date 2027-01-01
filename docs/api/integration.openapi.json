@@ -3064,6 +3064,7 @@
             "errorCode": {
              "enum": [
               "AGENT_NOT_ALLOWED",
+              "AGENT_SANDBOX_ONLY",
               "FORBIDDEN",
               "TENANT_SUSPENDED"
              ],
@@ -8670,6 +8671,11 @@
    "retry": "never",
    "cause": "AI 代理人呼叫了沒有開放給它的操作，或代表的不是 `TenantAdmin`、`Consumer`。",
    "nextStep": "對照端點說明；這個操作請使用者自己做。"
+  },
+  "AGENT_SANDBOX_ONLY": {
+   "retry": "never",
+   "cause": "AI 代理人只能建立與變更 `Sandbox` 金鑰。",
+   "nextStep": "改用 `Sandbox`；其他環境請使用者自己操作。"
   },
   "BURST_LIMIT_INVALID": {
    "retry": "fix-input",

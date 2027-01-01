@@ -33,6 +33,8 @@ public class CreateApiKeyHandler(
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorNameInvalid);
         if (!ApiKeyEnvironments.IsKnown(command.Environment))
             return FailureProvider.CreateFailure(CreateApiKeyFailureCodes.ValidationErrorEnvironmentInvalid);
+        if (ApiKey.RefusedToAgent(command.ByAgent, command.Environment) is { } refused)
+            return refused;
 
         // 2 之後的「先查後寫」在同一 Consumer + Environment 下序列化。
         return await keyRepository.InConsumerScopeAsync(

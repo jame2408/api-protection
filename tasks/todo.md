@@ -31,7 +31,7 @@ API 行為不變。
 - [x] 3. AI 代表平台管理員或資安管理員 — 403 `AGENT_NOT_ALLOWED`
 - [x] 4. 啟用後，人員權杖來自未登記的 client — 401
 - [x] 5. AI 建立 `Sandbox` 簽章金鑰 — 成功，稽核同時記錄本人與 AI
-- [ ] 6. AI 建立 `Production` 金鑰 — 403 `AGENT_SANDBOX_ONLY`，沒有建立金鑰
+- [x] 6. AI 建立 `Production` 金鑰 — 403 `AGENT_SANDBOX_ONLY`，沒有建立金鑰
 - [ ] 7. AI 建立 Bearer 金鑰 — 403 `AGENT_SIGNATURE_KEY_ONLY`，沒有建立金鑰
 - [ ] 8. AI 輪替、暫停、恢復、撤銷 `Sandbox` 金鑰 — 成功
 - [ ] 9. AI 對 `Production` 金鑰做同樣操作 — 403 `AGENT_SANDBOX_ONLY`，狀態不變

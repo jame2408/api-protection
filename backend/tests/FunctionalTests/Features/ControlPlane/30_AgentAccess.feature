@@ -44,3 +44,12 @@ Feature: AI 代理人代表人操作
     When  AI 為 "consumer-1" 建立 "Sandbox" 的 "Signature" 金鑰
     Then  金鑰建立成功
     And   稽核紀錄的操作者是 "tenant-admin-1"，AI 是 "ai-assistant"
+
+  Scenario: AI 建立 Production 金鑰 — 403 AGENT_SANDBOX_ONLY，沒有建立金鑰
+    Given 租戶 "tenant-A" 狀態為 Active
+    And   Consumer "consumer-1" 屬於 "tenant-A"
+    And   Scopes "orders:read", "orders:write" 已在 Scope Registry 註冊
+    And   操作者為代表租戶 "tenant-A" 的 TenantAdmin 的 AI
+    When  AI 為 "consumer-1" 建立 "Production" 的 "Signature" 金鑰
+    Then  回應為錯誤 403 AGENT_SANDBOX_ONLY
+    And   沒有建立金鑰，也沒有留下其他資料
