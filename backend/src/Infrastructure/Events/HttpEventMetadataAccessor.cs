@@ -38,7 +38,7 @@ public sealed class HttpEventMetadataAccessor(IHttpContextAccessor httpContextAc
 
         var actor = Actor.FromClaims(http.User);
 
-        return new EventActor(actor.Type, actor.Id, actor.Name);
+        return new EventActor(actor.Type, actor.Id, actor.Name, actor.Agent);
     }
 
     private static EventContext ContextOf(HttpContext http)

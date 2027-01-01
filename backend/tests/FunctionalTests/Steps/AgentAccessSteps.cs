@@ -1,8 +1,16 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
+using ApiKeyManagement.Audit.RecordAuditEntry;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
+using ApiKeyManagement.FunctionalTests.Signatures;
+using ApiKeyManagement.Infrastructure.Messaging;
+using ApiKeyManagement.Infrastructure.Persistence;
+using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 
 namespace ApiKeyManagement.FunctionalTests.Steps;
@@ -11,6 +19,8 @@ namespace ApiKeyManagement.FunctionalTests.Steps;
 [Binding]
 public class AgentAccessSteps(FunctionalTestContext ctx)
 {
+    private static readonly string[] AgentKeyScopes = ["orders:read"];
+
     private readonly FunctionalTestContext _ctx = ctx;
 
     [Given(@"操作者為代表租戶 ""([^""]*)"" 的 TenantAdmin 的 AI")]
@@ -28,6 +38,61 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
 
     [When(@"操作者查詢租戶 ""([^""]*)"" 的金鑰列表")]
     public Task WhenOperatorListsKeys(string tenantId) => GetAsync($"/api/v1/tenants/{tenantId}/keys");
+
+    [When(@"AI 為 ""([^""]*)"" 建立 ""([^""]*)"" 的 ""([^""]*)"" 金鑰")]
+    public async Task WhenAgentCreatesKey(string consumerId, string environment, string credentialType)
+    {
+        using var signer = new TestSigner();
+
+        await PostAsync(
+            $"/api/v1/tenants/{_ctx.CurrentTenantId}/consumers/{consumerId}/keys",
+            new
+            {
+                name = "agent-key",
+                environment,
+                scopes = AgentKeyScopes,
+                expiresAt = DateTimeOffset.UtcNow.AddDays(30),
+                credentialType,
+                publicKey = credentialType == "Signature" ? signer.PublicKeyPem : null,
+            });
+    }
+
+    [Then(@"稽核紀錄的操作者是 ""([^""]*)""，AI 是 ""([^""]*)""")]
+    public async Task ThenAuditNamesBoth(string subject, string agent)
+    {
+        await RecordAuditEntriesAsync();
+        // 稽核不開放給 AI：由本人用自己的工具查。
+        _ctx.AuthenticateAs(TestTokenFactory.CreateTokenWith(
+            "TenantAdmin",
+            new Dictionary<string, object> { ["client_id"] = TestTokenFactory.HumanClient },
+            sub: subject, tenantId: _ctx.CurrentTenantId));
+        await GetAsync($"/api/v1/tenants/{_ctx.CurrentTenantId}/audit-logs");
+
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK, _ctx.ResponseBody);
+        using var body = JsonDocument.Parse(_ctx.ResponseBody!);
+        var actors = body.RootElement.GetProperty("data").EnumerateArray()
+            .Select(entry => entry.GetProperty("actor"))
+            .ToList();
+        actors.Should().NotBeEmpty();
+        actors.Should().AllSatisfy(actor =>
+        {
+            actor.GetProperty("id").GetString().Should().Be(subject);
+            actor.GetProperty("agent").GetString().Should().Be(agent);
+        });
+    }
+
+    // 稽核由事件訂閱寫入；測試主機不跑背景工作，直接把 outbox 的事件交給稽核。
+    private async Task RecordAuditEntriesAsync()
+    {
+        var db = _ctx.ServiceScope!.ServiceProvider.GetRequiredService<AppDbContext>();
+        var messages = await db.OutboxMessages.AsNoTracking().OrderBy(m => m.Sequence).ToListAsync();
+        foreach (var message in messages)
+        {
+            var recorded = await _ctx.InScopedHandlerAsync<IRecordAuditEntryHandler,
+                Result<RecordAuditEntryResponse, Failure>>(h => h.HandleAsync(OutboxRelay.ToEnvelope(message)));
+            recorded.IsSuccess.Should().BeTrue(message.EventType);
+        }
+    }
 
     [When(@"AI 查詢 Scope 清單")]
     public Task WhenAgentListsScopes() => GetAsync("/api/v1/scopes");
@@ -47,6 +112,12 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
         body.RootElement.GetProperty("data").EnumerateArray()
             .Select(key => key.GetProperty("keyId").GetGuid())
             .Should().Contain(_ctx.SeededKeys[keyAlias]);
+    }
+
+    private async Task PostAsync(string url, object body)
+    {
+        _ctx.Response = await _ctx.Client.PostAsJsonAsync(url, body);
+        _ctx.ResponseBody = await _ctx.Response.Content.ReadAsStringAsync();
     }
 
     private async Task GetAsync(string url)

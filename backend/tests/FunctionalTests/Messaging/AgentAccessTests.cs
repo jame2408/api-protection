@@ -3,12 +3,15 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
+using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.SharedKernel.Contracts;
 using ApiKeyManagement.TestInfrastructure;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -234,6 +237,36 @@ public sealed class AgentAccessTests(MessagingFixture fixture)
             new { apiKey = "not-a-key", sourceIp = "203.0.113.1", requestedScope = "orders:read", environment = "Production" });
 
         response.StatusCode.Should().Be(expected);
+    }
+
+    // 沒有啟用 AI 時也一樣：權杖自帶的 agent 不能寫進事件。
+    [Theory]
+    [InlineData("agent")]
+    [InlineData("Agent")]
+    public async Task AnAgentClaimInTheToken_NeverReachesAnEvent(string claim)
+    {
+        using var client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", TestTokenFactory.CreatePlatformAdminToken());
+        var name = $"agent-claim-{Guid.NewGuid():N}";
+        using var created = await client.PostAsJsonAsync("/api/v1/admin/tenants", new { name });
+        created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        var tenantId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("tenantId").GetString()!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            TestTokenFactory.CreateTokenWith(
+                "TenantAdmin", new Dictionary<string, object> { [claim] = "ai-assistant" }, tenantId: tenantId));
+
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/tenants/{tenantId}/consumers", new { name, description = "agent claim" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        using var scope = fixture.Factory.Services.CreateScope();
+        var actors = await scope.ServiceProvider.GetRequiredService<AppDbContext>().OutboxMessages
+            .Where(m => m.EventType == "ConsumerRegistered" && m.TenantId == tenantId)
+            .Select(m => m.Actor)
+            .ToListAsync();
+        actors.Should().ContainSingle().Which.Should().NotContain("ai-assistant");
     }
 
     private WebApplicationFactory<Program> AgentHost()

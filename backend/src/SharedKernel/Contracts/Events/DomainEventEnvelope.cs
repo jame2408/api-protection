@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.SharedKernel.Contracts.Events;
@@ -23,7 +24,12 @@ public sealed record DomainEventEnvelope(
     EventContext Context,
     JsonElement Payload);
 
-public sealed record EventActor(ActorType Type, string Id, string Name)
+/// <param name="Agent">The AI agent that acted for the user; null, and not written, without one.</param>
+public sealed record EventActor(
+    ActorType Type,
+    string Id,
+    string Name,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Agent = null)
 {
     public static readonly EventActor System = new(ActorType.System, "system", "system");
 }

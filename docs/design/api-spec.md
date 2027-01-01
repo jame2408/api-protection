@@ -493,7 +493,7 @@ AI 工具用自己的 OAuth client 取得人員的權杖。`Jwt:AgentClients`（
 
 #### 3.5.1 GET /tenants/{tenantId}/audit-logs — 搜尋審計日誌
 
-`SearchAuditLogs`。`actor` 是執行者 ID。`resourceType` 是資源的型別名稱，例如 `ApiKey`、`AccessPolicy`、`SecurityAlert`、`Team`、`AccessGrant`、`Scope`、`User`。
+`SearchAuditLogs`。`actor` 是執行者 ID。由 AI 代理人代為操作時，回應的 `actor` 另有 `agent`（AI 的 client），CSV 匯出在最後一欄 `actorAgent`（ADR-062）。`resourceType` 是資源的型別名稱，例如 `ApiKey`、`AccessPolicy`、`SecurityAlert`、`Team`、`AccessGrant`、`Scope`、`User`。
 
 #### 3.5.2 POST /tenants/{tenantId}/audit-logs/export — 批次匯出審計日誌
 

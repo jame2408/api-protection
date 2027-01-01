@@ -24,6 +24,8 @@ internal static class AuditExportFormatter
         ("correlationId", e => e.CorrelationId.ToString()),
         ("snapshotBefore", e => e.SnapshotBefore),
         ("snapshotAfter", e => e.SnapshotAfter),
+        // 新欄位只加在最後：依欄位順序讀檔的工具不受影響。
+        ("actorAgent", e => e.ActorAgent),
     ];
 
     // 檔案 = Begin + 每筆 Entry + End。

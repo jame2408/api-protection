@@ -33,3 +33,14 @@ Feature: AI 代理人代表人操作
     Given 操作者為以未登記的 client "unknown-tool" 取得權杖的 TenantAdmin
     When  操作者查詢租戶 "tenant-A" 的金鑰列表
     Then  呼叫被拒絕，回應為 401 UNAUTHORIZED
+
+  # --- 建立金鑰 ---
+
+  Scenario: AI 建立 Sandbox 簽章金鑰 — 成功，稽核同時記錄本人與 AI
+    Given 租戶 "tenant-A" 狀態為 Active
+    And   Consumer "consumer-1" 屬於 "tenant-A"
+    And   Scopes "orders:read", "orders:write" 已在 Scope Registry 註冊
+    And   操作者為代表租戶 "tenant-A" 的 TenantAdmin 的 AI
+    When  AI 為 "consumer-1" 建立 "Sandbox" 的 "Signature" 金鑰
+    Then  金鑰建立成功
+    And   稽核紀錄的操作者是 "tenant-admin-1"，AI 是 "ai-assistant"

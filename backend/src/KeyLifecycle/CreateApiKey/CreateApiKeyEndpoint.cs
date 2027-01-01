@@ -64,6 +64,7 @@ public static class CreateApiKeyEndpoint
                     result.Value);
             })
             .RequireAuthorization(policy => policy.RequireRole("TenantAdmin", "Consumer", "PlatformAdmin"))
+            .AllowAgents()
             .WithName("CreateApiKey")
             .WithSummary("建立金鑰")
             .WithDescription(

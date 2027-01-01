@@ -110,6 +110,7 @@ internal static class ExampleValues
         ["DetectionRuleView.name"] = "請求量暴增",
         ["ToggleDetectionRuleResponse.name"] = "請求量暴增",
         ["AuditActorView.name"] = "王小明",
+        ["agent"] = "ai-assistant",
         ["ruleName"] = "認證失敗過多",
         ["providerTeamName"] = "商品團隊",
         ["consumerTeamName"] = "訂單團隊",

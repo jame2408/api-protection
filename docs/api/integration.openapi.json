@@ -1884,7 +1884,8 @@
            "actor": {
             "type": "User",
             "id": "user-example",
-            "name": "王小明"
+            "name": "王小明",
+            "agent": "ai-assistant"
            },
            "action": "CONSUMER_UPDATED",
            "resourceType": "Consumer",
@@ -2899,7 +2900,7 @@
      "金鑰"
     ],
     "summary": "建立金鑰",
-    "description": "為 Consumer 建立 API 金鑰。`Bearer` 金鑰的完整內容 `rawKey` 只在這次回應出現一次，之後查不到，請立即安全保存。`Signature` 金鑰要附公鑰，回應沒有 `rawKey`。每個 Consumer 每個環境最多 10 把啟用中的金鑰。Consumer 只能替自己建立。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：不可呼叫。",
+    "description": "為 Consumer 建立 API 金鑰。`Bearer` 金鑰的完整內容 `rawKey` 只在這次回應出現一次，之後查不到，請立即安全保存。`Signature` 金鑰要附公鑰，回應沒有 `rawKey`。每個 Consumer 每個環境最多 10 把啟用中的金鑰。Consumer 只能替自己建立。\n\n可用角色：TenantAdmin、Consumer、PlatformAdmin。\n\nAI 代理人：可呼叫。",
     "operationId": "CreateApiKey",
     "parameters": [
      {
@@ -6236,6 +6237,13 @@
      },
      "name": {
       "type": "string"
+     },
+     "agent": {
+      "type": [
+       "null",
+       "string"
+      ],
+      "description": "代替此人操作的 AI 代理人的 OAuth client；本人操作時沒有此欄位"
      }
     }
    },
