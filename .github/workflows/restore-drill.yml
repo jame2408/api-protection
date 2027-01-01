@@ -13,6 +13,8 @@ on:
       - deploy/backup/**
       - deploy/k8s/overlays/local/postgres-init.sh
       - backend/src/Infrastructure/Persistence/Migrations/**
+      - backend/src/Host/ContainerExit.cs
+      - backend/Dockerfile
       - .github/workflows/restore-drill.yml
 
 permissions:

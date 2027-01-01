@@ -21,6 +21,8 @@ using ApiKeyManagement.TeamAccess;
 using ApiKeyManagement.TenantManagement;
 using Microsoft.AspNetCore.Authorization;
 
+ContainerExit.OnUnhandledException();
+
 var builder = WebApplication.CreateBuilder(args);
 
 RequiredConfiguration.Validate(builder.Configuration, builder.Environment.IsDevelopment());

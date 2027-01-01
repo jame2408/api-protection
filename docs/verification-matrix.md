@@ -61,6 +61,7 @@
 | 18e | AI 代理人能呼叫的端點與 ADR-062 §2 完全相同，沒有標明開放者一律拒絕（含之後新增的）— ADR-062 Implementation Rules 1、2 | `backend/tests/FunctionalTests/Messaging/AgentAccessTests.cs` | push 前 / CI | 腳本 |
 | 18f | 告警規則與儀表板用到的本系統指標，程式裡都有 — `docs/operations.md`「指標」 | `backend/tests/FunctionalTests/Infrastructure/MonitoringFilesTests.cs` | push 前 / CI | 腳本 |
 | 18g | `amqps://` 在任何埠都加密，而且只接受信任的 CA 簽發的憑證（套件預設只在 5671 埠加密、不檢查簽發者）— `docs/operations.md`「傳輸加密」 | `backend/tests/FunctionalTests/Infrastructure/BrokerTlsTests.cs` | push 前 / CI | 腳本 |
+| 18h | API 因未處理的例外停止時，容器會以非 0 結束，不會停在那裡占滿 CPU | `deploy/backup/drill.sh`（`.github/workflows/restore-drill.yml`） | 每週 / 推上 main 且動到相關檔案 | 腳本 |
 | **SharedKernel.Tests** ||||
 | 19 | `FailureProvider.CreateFailure()` 是建構 `Failure` 的唯一合法入口：合法 code 忠實回填 `Failure.Code`；`null`／空白／空字串 code 必須丟 `ArgumentException` — `CLAUDE.md` §4「never \`new Failure()\`」的配套單元測試 | `backend/tests/SharedKernel.Tests/Domain/FailureProviderTests.cs`（1 個 `[Fact]` + 1 個 `[Theory]`×5 = 6 個測試案例） | push 前 / CI | 腳本 |
 | **`scripts/coverage-check.sh`（`docs/adr/adr-014-handler-coverage-gate.md`）** ||||
