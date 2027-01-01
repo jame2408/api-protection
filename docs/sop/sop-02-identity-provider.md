@@ -103,10 +103,10 @@
    TOKEN=$(curl -sS <token 端點> -d grant_type=client_credentials -d client_id=<KeyValidator client id> \
      --data-urlencode "client_secret=$CLIENT_SECRET" \
      | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
-   printf '%s' "$TOKEN" | python3 -c 'import sys,json,base64;p=sys.stdin.read().split(".")[1];c=json.loads(base64.urlsafe_b64decode(p+"=="));print(json.dumps({k:c.get(k) for k in ("iss","aud","sub","role","exp","iat")},indent=1))'
+   printf '%s' "$TOKEN" | python3 -c 'import sys,json,base64;p=sys.stdin.read().split(".")[1];c=json.loads(base64.urlsafe_b64decode(p+"=="));print(json.dumps({k:c.get(k) for k in ("iss","aud","sub","role","exp","iat","client_id","azp")},indent=1))'
    ```
 
-   成功：`iss` 與第一行印出的 issuer 完全相同；`aud` 含 `apikeymgmt-api`；`sub` 有值；`role` 裡本系統的角色只有 `KeyValidator`；`exp` 減 `iat` 不超過 1800。再看標頭：
+   成功：`iss` 與第一行印出的 issuer 完全相同；`aud` 含 `apikeymgmt-api`；`sub` 有值；`role` 裡本系統的角色只有 `KeyValidator`；`exp` 減 `iat` 不超過 1800；`client_id` 與 `azp` 同時有值時必須相同（啟用 AI 代理人時要靠它，見「AI 工具接入」）。再看標頭：
 
    ```bash
    printf '%s' "$TOKEN" | python3 -c 'import sys,json,base64;h=sys.stdin.read().split(".")[0];print(json.loads(base64.urlsafe_b64decode(h+"==")))'
@@ -215,10 +215,20 @@
 
 ## AI 工具接入（選用，ADR-062）
 
-1. 請 IdP 管理員替每個 AI 工具建立**自己的** OAuth client：授權碼＋PKCE，由使用者本人登入授權，audience 同 A 段。不要沿用管理介面的 client，也不要用 client credentials。
-2. 解開管理介面與 AI 各一張權杖，確認有 `client_id` 或 `azp`。沒有這兩個欄位不能啟用。
-3. 設定 `Jwt__HumanClients__0`（管理介面的 client id）與 `Jwt__AgentClients__0`（AI 的 client id）。有其他人用工具直接呼叫 API 時，它的 client 也要列進 `HumanClients`。
-4. 告知使用者：**不可把自己的權杖貼給 AI**。貼過去的權杖來自人用的 client，系統分辨不出來。
+順序不能換：舊版 API 與還沒套用清單的副本分不出 AI，AI 的權杖在那裡就是本人的完整權限。
+
+1. **全部 API 副本升到含 ADR-062 的版本**（[升版與回滾](../operations.md#升版與回滾)）。
+2. **檢查現有權杖。** 管理介面（人員）與每個系統帳號各解開一張，看 `client_id` 與 `azp`：
+   - 人員權杖至少要有其中一個，否則啟用後人員全部 401。
+   - 任何權杖兩個都有而值不同，啟用後一律 401。系統帳號也一樣：Gateway 會全部驗證失敗。
+3. **請 IdP 管理員替每個 AI 工具建立自己的 OAuth client，但先停用**（或不指派任何人）：授權碼＋PKCE，由使用者本人登入授權，audience 同 A 段。不要沿用管理介面的 client，也不要用 client credentials。
+4. **設定兩份清單並完成滾動更新**：`Jwt__HumanClients__0`（管理介面的 client id）與 `Jwt__AgentClients__0`（AI 的 client id）。有其他人用工具直接呼叫 API 時，它的 client 也要列進 `HumanClients`。確認人員能登入、Gateway 驗證正常。
+5. **最後才在 IdP 開放 AI 的 client。** 取一張 AI 的權杖確認有 `client_id` 或 `azp`；沒有的話停用該 client。
+6. 告知使用者：**不可把自己的權杖貼給 AI**。貼過去的權杖來自人用的 client，系統分辨不出來。
+
+**停用某個 AI**：先在 IdP 停用它的 client，再從 `Jwt__AgentClients` 移除並重新部署；移除後它的權杖回 401。
+
+**關閉本功能或退版前**：先在 IdP 停用所有 AI client，等已簽發的權杖到期（最長 1 小時）或強制登出相關人員，再拿掉清單或退版。
 
 ## 驗收
 

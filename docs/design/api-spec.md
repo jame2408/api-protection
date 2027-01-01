@@ -111,8 +111,8 @@ AI 工具用自己的 OAuth client 取得人員的權杖。開關是 `Jwt:HumanC
 
 - 只能代表 `TenantAdmin` 與 `Consumer`，原有的租戶與 Consumer 限制照舊；混有其他角色的權杖也不行。
 - 只能呼叫端點說明標示「AI 代理人：可呼叫」者：查詢 scope、金鑰政策、Consumer、金鑰、金鑰的存取策略，以及建立、輪替、暫停、恢復、撤銷金鑰。其他一律 403 `AGENT_NOT_ALLOWED`。
-- 只能變更 `Sandbox` 金鑰（403 `AGENT_SANDBOX_ONLY`），建立與輪替只能是 `Signature` 金鑰（403 `AGENT_SIGNATURE_KEY_ONLY`）。兩者在確認金鑰存在與歸屬之後、檢查狀態之前判定，拒絕時不留任何資料。
-- 拒絕記安全事件 `ROLE_DENIED`，`reason` 是小寫的錯誤碼。
+- 只能變更 `Sandbox` 金鑰（403 `AGENT_SANDBOX_ONLY`），建立與輪替只能是 `Signature` 金鑰（403 `AGENT_SIGNATURE_KEY_ONLY`）。兩者在確認金鑰存在與歸屬之後、檢查狀態之前判定，拒絕時不留任何資料。建立時省略 `credentialType` 者例外：實際類型要等 scope 檢查完才知道，所以在寫入資料前判定，可能先收到其他錯誤。
+- 拒絕記安全事件 `ROLE_DENIED`，`reason` 是小寫的錯誤碼；衝著別的租戶被擋下時改記 `CROSS_TENANT_DENIED`（`tenant`）。事件帶 `agent`。
 - 呼叫額度見 §2.8，稽核見 §3.5.1。
 
 **角色與可存取範圍（概覽）：**

@@ -168,6 +168,9 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
 
 回滾：
 
+- 退回沒有 ADR-062 的版本，或關閉 AI 代理人功能前：**先在身分提供者停用所有 AI client**，等已簽發的權杖到期（最長 1 小時）
+  或強制登出相關人員。舊版分不出 AI，AI 的權杖會是本人的完整權限。新舊版並存期間，舊版副本處理的事件在稽核裡沒有 AI 欄位。
+  `AddAuditActorAgent`、`AddSecurityEventAgent` 的欄位可以留著。
 - 只退程式：把版本號改回舊版，再執行 `kubectl apply -k <overlay> -l 'app.kubernetes.io/component!=migration'`。要跳過
   migration：既有的 Job 不能改 image，會報錯。不要用 `kubectl rollout undo`：改設定後重啟過的話，它退到的可能仍是新版。
   前提是舊版能在新 schema 上運作。
@@ -210,6 +213,8 @@ drain 時 PDB 生效；刪除一個 API Pod 後背景工作由另一個副本完
     SELECT "Id", "TenantId" FROM "ApiKeys" WHERE "Status" = 'Active' AND "SuccessorKeyId" IS NOT NULL;
     ```
   - 沿用版本庫開發用機密的環境會啟動失敗，要換成自己產生的。開發用的 pepper 也不能設成 `PreviousPepper`，已發出的金鑰要重新建立。
+- 升到含 ADR-062 的版本：**全部副本升完之前不要開放任何 AI client**。舊版副本把 AI 的權杖當成本人；舊版副本處理事件時，
+  稽核紀錄會遺失 AI 欄位。啟用步驟見 [SOP-02「AI 工具接入」](sop/sop-02-identity-provider.md#ai-工具接入選用adr-062)。
 - 升到含 ADR-044 至 047 的版本：
 
   **升版前**
@@ -818,8 +823,8 @@ AI 代理人（ADR-062，選填，預設關閉）：兩個鍵都是清單，用 
 | `Jwt__HumanClients__0` | 人用的 client id，至少要有管理介面的 client（`NUXT_OIDC_CLIENT_ID`）。**有設就啟用** |
 | `Jwt__AgentClients__0` | AI 工具的 OAuth client id。可以沒有，代表目前沒有任何 AI 可用 |
 
-啟用前先解開人員與 AI 各一張權杖，確認有 `client_id` 或 `azp`；沒有的話人員會全部 401。停用某個 AI 要改設定並重新部署，
-急用時先在身分提供者停用該 client。
+啟用、停用與關閉的順序見 [SOP-02「AI 工具接入」](sop/sop-02-identity-provider.md#ai-工具接入選用adr-062)：啟用前先檢查人員與系統帳號權杖的
+`client_id`、`azp`；停用某個 AI 先在身分提供者停用，再從清單移除。
 
 `Notifications:WebhookUrl` 與 `OTEL_EXPORTER_OTLP_ENDPOINT` 為選填；有值時須是絕對 http(s) URL，否則啟動失敗。webhook 用 `http://` 時啟動記一筆 Warning：通知含識別碼與 IP。沒設 webhook 時啟動記一筆 Warning，通知只寫日誌，Critical 以 Error、High 以 Warning 等級記錄。webhook 送出失敗時：鎖定相關的 Critical 通知每 30 秒再試；金鑰洩漏通知走 consumer 重試，耗盡後進 `_error` 佇列；其餘只記一筆 Error。
 
