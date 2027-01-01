@@ -237,7 +237,7 @@
 5. **最後才在 IdP 開放 AI 的 client，先只給一個測試帳號**（租戶管理員）。取一張 AI 的權杖，照步驟 2 的指令解開：`client_id` 或 `azp` 是清單上的 AI client，`exp` 減 `iat` 不超過 3600。再用它查稽核紀錄（第一段停下來時貼上這張權杖）：
 
    ```bash
-   read -rs AI_TOKEN
+   stty -icanon; read -rs AI_TOKEN; stty icanon
    ```
 
    ```bash

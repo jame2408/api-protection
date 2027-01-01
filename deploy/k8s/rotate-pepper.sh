@@ -26,6 +26,7 @@ check() {  # <名稱> <值> <指紋>：不靠人眼比對
 finish() {
     local result=$?
     trap - EXIT
+    restore_terminal
     [ -z "$forward" ] || kill "$forward" 2>/dev/null || true
     k delete pod "$CHECK" --ignore-not-found --wait=false >/dev/null 2>&1 || true
     if [ "$patched" = yes ]; then
@@ -38,6 +39,8 @@ finish() {
     rm -rf "$tmp"
     exit "$result"
 }
+terminal=""
+restore_terminal() { [ -z "$terminal" ] || stty "$terminal"; terminal=""; }
 trap finish EXIT
 trap 'exit 130' INT TERM
 
@@ -60,7 +63,10 @@ else
     check "新的 pepper" "$new" "$new_fp"
 fi
 read -rsp "貼上目前的 canary 金鑰：" canary; echo
+# macOS 的終端機一行最多收 1024 個字元，權杖通常更長：逐字元讀取就沒有這個限制。
+[ ! -t 0 ] || { terminal=$(stty -g); stty -icanon; }
 read -rsp "貼上 KeyValidator 的權杖：" token; echo
+restore_terminal
 # 兩者會寫進 curl 的設定內容，引號與反斜線會改變它的意思。
 plain='^[A-Za-z0-9._~+/=-]+$'
 canary_ok='^apk_[A-Za-z0-9_]+$'

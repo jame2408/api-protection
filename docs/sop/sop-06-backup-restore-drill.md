@@ -200,11 +200,10 @@ pepper 是機密 `ApiKeyHashing__Pepper`，用來計算金鑰雜湊。**資料�
 
 CI（自動檢查）每週跑的 `bash deploy/backup/drill.sh` 只用測試資料，不能代替這一段。演練主機會暫時持有正式資料與 pepper，**要和正式環境同等管制，做完必須清除**。
 
-1. 在演練主機取得與正式環境相同版本的原始碼，下載最新一份備份到一個空目錄。最後一行停下來時，貼上「離線副本」的 pepper（要是 canary 金鑰建立時用的那一個）並按 Enter：
+1. 在演練主機取得與正式環境相同版本的原始碼，下載最新一份備份到一個空目錄。最後一行停下來時，貼上「離線副本」的 pepper（要是 canary 金鑰建立時用的那一個）並按 Enter。之後把 `.dump` 與 `.dump.sha256` 放進 `$DRILL_WORK`：
 
    ```bash
    export DRILL_WORK=$(mktemp -d); chmod 777 "$DRILL_WORK"
-   # 把 .dump 與 .dump.sha256 放進 $DRILL_WORK
    export DRILL_DB_PASSWORD=$(openssl rand -hex 16) DRILL_PORT=18090
    read -rs DRILL_PEPPER; export DRILL_PEPPER
    ```

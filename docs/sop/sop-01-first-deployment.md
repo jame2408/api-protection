@@ -15,7 +15,7 @@
 
 - [ ] 叢集是 Kubernetes 1.30 以上，CNI（叢集的網路元件）會執行 NetworkPolicy。
 - [ ] 有 PostgreSQL 17、Redis、RabbitMQ 三個服務，叢集內連得到，且都能用加密連線。
-- [ ] RabbitMQ 已為 API 建立專用帳號，在要使用的 vhost 有 configure、write、read 三項權限（`rabbitmqctl set_permissions -p / <帳號> '.*' '.*' '.*'`）。密碼用 `openssl rand -hex 24` 產生，避開特殊字元；沿用既有密碼時見步驟 5 的編碼說明。
+- [ ] RabbitMQ 已為 API 建立專用帳號，在要使用的 vhost 有 configure、write、read 三項權限（`rabbitmqctl add_user <帳號> <密碼>`，再 `rabbitmqctl set_permissions -p / <帳號> '.*' '.*' '.*'`；代管服務用它的管理介面設定）。密碼用 `openssl rand -hex 24` 產生，避開特殊字元；沿用既有密碼時見步驟 5 的編碼說明。
 - [ ] PostgreSQL 的 `shared_buffers` 設為資料庫主機記憶體的四分之一左右，不要用預設的 128 MB：太小時，背景清理會讓金鑰驗證偶爾停頓。改這個值要重啟資料庫，所以上線前先設好。
 - [ ] 已決定叢集內怎麼加密。本文件用 **API 內建 HTTPS**，不需要額外元件；已有 service mesh 時可以改用它，差異在步驟 5、6 標明。沒有加密時，完整的金鑰會以明文經過叢集網路，見[叢集內加密](../operations.md#叢集內加密)。
 - [ ] 所有節點以 NTP 校時。
@@ -282,7 +282,7 @@
     kubectl -n apikeymgmt wait --for=condition=complete --timeout=10m job/apikeymgmt-migration
     ```
 
-    成功：`job.batch/apikeymgmt-migration condition met`。失敗：`kubectl -n apikeymgmt logs job/apikeymgmt-migration` 看原因；修正後 `kubectl -n apikeymgmt delete job apikeymgmt-migration` 再重做本步。
+    成功：`job.batch/apikeymgmt-migration condition met`。**Job 失敗時這個指令不會提早結束**：超過兩分鐘沒有結果，就另開終端機執行 `kubectl -n apikeymgmt get job apikeymgmt-migration`，狀態是 `Failed` 就按 Ctrl-C。失敗：`kubectl -n apikeymgmt logs job/apikeymgmt-migration` 看原因；修正後 `kubectl -n apikeymgmt delete job apikeymgmt-migration` 再重做本步。
     - `Could not find a part of the path '/ca-bundle/ca.crt'`：步驟 6 沒有啟用 `private-ca`。
     - `remote certificate`：不信任資料庫的憑證；步驟 5 的 bundle 少了資料庫的 CA，或連線字串沒寫 `Root Certificate`。
     - `AddAuditRetention 必須由資料表 AuditEntries 的擁有者…執行`：`migration.env` 沒有用 `apikeymgmt_owner`。
@@ -333,7 +333,6 @@
     kubectl -n apikeymgmt rollout status deployment/apikeymgmt-web
     ```
 
-
     | 輸出含有 | 意思與處理 |
     |:-----|:-----|
     | `listens on plain http only`、`NUXT_API_BASE_URL 是 http` | 叢集內沒有加密。啟用 `api-tls`（步驟 6）；用 service mesh 時，確認已設成只接受加密連線，再設步驟 7、8 的對應設定 |
@@ -355,7 +354,7 @@
 
     成功：金鑰清單出現 `canary`，狀態「啟用中」。把到期日登記到例行維護清單（[SOP-12](sop-12-routine-maintenance.md)）。
 
-18. **取得 `KeyValidator` 權杖並驗證 canary 金鑰。** `<token 端點>` 是 `<issuer>/.well-known/openid-configuration` 回應中的 `token_endpoint`。這個 client 用 `private_key_jwt` 或 mTLS 時，請 Gateway 團隊取一張權杖（以機密管理工具傳遞），用 `read -rs TOKEN` 貼上，略過下面貼 client secret 與取權杖的兩段。
+18. **取得 `KeyValidator` 權杖並驗證 canary 金鑰。** `<token 端點>` 是 `<issuer>/.well-known/openid-configuration` 回應中的 `token_endpoint`。這個 client 用 `private_key_jwt` 或 mTLS 時，請 Gateway 團隊取一張權杖（以機密管理工具傳遞），用 `stty -icanon; read -rs TOKEN; stty icanon` 貼上（權杖很長，只用 `read -rs` 在 macOS 會卡住），略過下面貼 client secret 與取權杖的兩段。
 
     貼上 canary 金鑰（畫面不顯示，貼完按 Enter）：
 
@@ -407,7 +406,7 @@
 
 - [ ] `kubectl -n apikeymgmt get deployment` 顯示兩個 Deployment 的就緒數等於副本數。
 - [ ] `/health/ready` 回 `200`。
-- [ ] API 與管理介面的日誌沒有步驟 15 列出的警告；驗證過金鑰後，日誌沒有 `Connection Failed` 與 `Dropped a batch`。
+- [ ] API 與管理介面的日誌沒有步驟 15 列出的警告；驗證過金鑰後，日誌沒有 `Dropped a batch`；沒有 `Connection Failed`，或同一個 Pod 之後出現過 `Bus started`。
 - [ ] 平台管理員能以公司帳號登入管理介面。
 - [ ] canary 金鑰驗證回 `"valid":true`；撤銷的試用金鑰回 `KEY_REVOKED`。
 - [ ] 稽核頁有建立與撤銷的紀錄。

@@ -44,7 +44,7 @@
      ```
 
      ```bash
-     read -rs TOKEN
+     stty -icanon; read -rs TOKEN; stty icanon
      ```
 
      ```bash
