@@ -91,6 +91,14 @@ wait_audited() {
 
 echo "[1] 建立環境與資料"
 [[ "${SKIP_BUILD:-0}" == 1 ]] || compose build -q migrate api
+# 沒有任何設定時 API 拒絕啟動；容器要跟著結束，不能停在那裡占滿 CPU（.NET 的 SIGABRT 對容器的第一個行程無效）。
+unconfigured=$(docker run -d apikeymgmt-drill/api:local)
+for _ in $(seq 20); do
+    [[ "$(docker inspect -f '{{.State.Running}}' "$unconfigured")" == true ]] || break
+    sleep 1
+done
+check "API 拒絕啟動時容器會結束" "exited 1" "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$unconfigured")"
+docker rm -f "$unconfigured" >/dev/null
 # 上次中斷留下的資料庫用的是另一組密碼。
 compose down -v --remove-orphans >/dev/null 2>&1
 compose up -d --wait postgres redis rabbitmq >>"$log" 2>&1
