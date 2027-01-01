@@ -190,6 +190,19 @@ public class AgentAccessSteps(FunctionalTestContext ctx)
         _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK, _ctx.ResponseBody);
     }
 
+    [Given(@"安全管理員已強制登出本人")]
+    public async Task GivenTheUserIsSignedOut()
+    {
+        var agentToken = _ctx.AuthToken;
+        _ctx.AuthenticateAs(TestTokenFactory.CreateTokenWith(
+            "SecurityAdmin",
+            new Dictionary<string, object> { ["client_id"] = TestTokenFactory.HumanClient },
+            sub: "security-admin-1", tenantId: null));
+        await PostAsync("/api/v1/admin/users/sign-out", new { subject = "tenant-admin-1", reason = "stolen laptop" });
+        _ctx.Response!.StatusCode.Should().Be(HttpStatusCode.OK, _ctx.ResponseBody);
+        _ctx.AuthenticateAs(agentToken);
+    }
+
     [Then(@"查詢成功，列表包含 ""([^""]*)""")]
     public void ThenListContains(string keyAlias)
     {

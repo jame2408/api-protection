@@ -113,3 +113,11 @@ Feature: AI 代理人代表人操作
     When  AI 查詢 Scope 清單
     Then  回應為錯誤 429 RATE_LIMITED
     And   本人用自己的工具查詢 Scope 清單仍成功
+
+  # --- 登出 ---
+
+  Scenario: 本人被強制登出 — 代表本人的 AI 權杖同樣失效
+    Given 操作者為代表租戶 "tenant-A" 的 TenantAdmin 的 AI
+    And   安全管理員已強制登出本人
+    When  AI 查詢 Scope 清單
+    Then  回應為錯誤 401 TOKEN_REVOKED
