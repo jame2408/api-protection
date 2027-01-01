@@ -11,6 +11,8 @@
 
 名詞：**租戶**是你的組織單位；**Consumer** 是一個呼叫 API 的系統；**scope** 是金鑰可以做什麼，例如 `orders:read`；**團隊**只在要使用別團隊的 scope、或自己提供 scope 給別人時需要。
 
+要用程式呼叫管理 API（建立、輪替金鑰等）時，流程見[串接指南](../api/README.md)，欄位與錯誤碼見 [OpenAPI](../api/integration.openapi.json)，規則見 [API 規格](../design/api-spec.md)。
+
 ## 開始前確認
 
 - [ ] 知道要呼叫哪些 API、需要哪些 scope。

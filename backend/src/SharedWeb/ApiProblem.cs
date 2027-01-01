@@ -32,6 +32,8 @@ public static class ApiProblem
 
     public const string TokenRevokedCode = "TOKEN_REVOKED";
 
+    public const string InternalErrorCode = "INTERNAL_ERROR";
+
     /// <summary>Builds the RFC 9457 response for a failure. <c>errorCode</c> carries the stable
     /// <see cref="Failure.Code"/>; <c>traceId</c> ties the response to server logs.</summary>
     /// <param name="details">Extra members the caller needs to act on the failure (ADR-004 §4 keeps
@@ -61,6 +63,13 @@ public static class ApiProblem
 
     private static FailureStatus Resolve(string code, FailureStatusRegistry registry)
     {
+        // Unknown code: still a well-formed RFC 9457 body, surfaced as a 500 with the code preserved.
+        return StatusOf(code, registry) ?? new(StatusCodes.Status500InternalServerError, "Internal Error");
+    }
+
+    /// <returns>Null for a code nobody registered; the API documents refuse to publish one.</returns>
+    public static FailureStatus? StatusOf(string code, FailureStatusRegistry registry)
+    {
         if (registry.Find(code) is { } mapped)
         {
             return mapped;
@@ -73,8 +82,7 @@ public static class ApiProblem
             return new(StatusCodes.Status400BadRequest, "Validation Error");
         }
 
-        // Unknown code: still a well-formed RFC 9457 body, surfaced as a 500 with the code preserved.
-        return new(StatusCodes.Status500InternalServerError, "Internal Error");
+        return null;
     }
 
     // KEY_LIMIT_EXCEEDED -> key-limit-exceeded; VALIDATION_ERROR:scopes_empty -> validation-error-scopes-empty

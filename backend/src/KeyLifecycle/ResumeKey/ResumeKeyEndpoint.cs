@@ -37,7 +37,7 @@ public static class ResumeKeyEndpoint
 
                 return Results.Ok(result.Value);
             })
-            // api-spec.md §3.2.6 Authorization row: SecurityAdmin, TenantAdmin. Unlike
+            // api-spec.md §3.2.6: SecurityAdmin, TenantAdmin. Unlike
             // SuspendKeyEndpoint's role gate, "System" is deliberately NOT included here.
             // SuspendKey admits System into its role gate so the request reaches the handler's
             // actor-type guard, which rejects System with a 422 HUMAN_ACTOR_REQUIRED — preserving
@@ -45,6 +45,15 @@ public static class ResumeKeyEndpoint
             // such actor-type guard (ResumeKeyHandler.cs guard 1: invariant 6 constrains Suspend
             // only, there is no System-resume scenario to protect a 422 for), so there is nothing to
             // preserve — System being rejected here with 403 by the role policy is correct.
-            .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "TenantAdmin", "PlatformAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "TenantAdmin", "PlatformAdmin"))
+            .WithName("ResumeKey")
+            .WithSummary("恢復金鑰")
+            .WithDescription("恢復 `Suspended` 的金鑰。資安層級下達的暫停只有 SecurityAdmin、PlatformAdmin 能恢復。")
+            .WithTags("金鑰")
+            .Produces<ResumeKeyResponse>()
+            .ProducesFailures(
+                ResumeKeyFailureCodes.KeyNotFound,
+                ResumeKeyFailureCodes.InvalidStateTransition,
+                ResumeKeyFailureCodes.RequiresSecurityAdmin);
     }
 }

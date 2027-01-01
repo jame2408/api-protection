@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using ApiKeyManagement.Audit.Domain;
 
 namespace ApiKeyManagement.Audit.SearchSecurityEvents;
@@ -7,7 +8,11 @@ public record SearchSecurityEventsQuery(SecurityEventFilter Filter, int? PageSiz
 public record SearchSecurityEventsResponse(IReadOnlyList<SecurityEventView> Events, string? NextCursor);
 
 public record SecurityEventView(
-    Guid EventId, string Type, string? Reason, long Count, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt,
+    Guid EventId,
+    [property: SecurityEventTypeValues] string Type,
+    [property: Description("事件原因，值依 type 而定")] string? Reason,
+    [property: Description("同一分鐘內相同事件合併的次數")] long Count,
+    DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt,
     string? SourceIp, string? Subject, string? Role, string? TenantId, string? TargetTenantId, Guid? KeyId,
     string? Method, string? Route, string? UserAgent)
 {

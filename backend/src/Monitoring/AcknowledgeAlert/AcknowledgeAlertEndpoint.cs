@@ -28,6 +28,14 @@ public static class AcknowledgeAlertEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value);
             })
-            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.Administrators));
+            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.Administrators))
+            .WithName("AcknowledgeAlert")
+            .WithSummary("確認偵測警報")
+            .WithDescription("只適用 `Open`。")
+            .WithTags("偵測警報")
+            .Produces<AcknowledgeAlertResponse>()
+            .ProducesFailures(
+                MonitoringFailureCodes.NotFound,
+                MonitoringFailureCodes.InvalidStateTransition);
     }
 }

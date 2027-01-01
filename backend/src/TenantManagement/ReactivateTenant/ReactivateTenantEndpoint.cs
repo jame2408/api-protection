@@ -23,6 +23,14 @@ public static class ReactivateTenantEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value);
             })
-            .RequireAuthorization(policy => policy.RequireRole("PlatformAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("PlatformAdmin"))
+            .WithName("ReactivateTenant")
+            .WithSummary("重新啟用租戶")
+            .WithDescription("只有 `Suspended` 的租戶能重新啟用。")
+            .WithTags("租戶")
+            .Produces<ReactivateTenantResponse>()
+            .ProducesFailures(
+                TenantManagementFailureCodes.NotFound,
+                TenantManagementFailureCodes.InvalidStateTransition);
     }
 }

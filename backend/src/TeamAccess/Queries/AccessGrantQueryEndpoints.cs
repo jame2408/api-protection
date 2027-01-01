@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using ApiKeyManagement.SharedKernel.Application;
 using ApiKeyManagement.SharedWeb;
 using ApiKeyManagement.TeamAccess.Domain;
 using Microsoft.AspNetCore.Builder;
@@ -16,11 +18,11 @@ public static class AccessGrantQueryEndpoints
             "/api/v1/tenants/{tenantId}/access-grants",
             async (
                 string tenantId,
-                Guid? providerTeamId,
-                Guid? consumerTeamId,
-                AccessGrantStatus? status,
-                int? pageSize,
-                string? cursor,
+                [Description("只列該提供方團隊的授權")] Guid? providerTeamId,
+                [Description("只列該使用方團隊的授權")] Guid? consumerTeamId,
+                [Description("只列該狀態的授權")] AccessGrantStatus? status,
+                [Description(PagingParameterDescriptions.PageSize)] int? pageSize,
+                [Description(PagingParameterDescriptions.Cursor)] string? cursor,
                 IAccessGrantQueryHandler handler,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
@@ -34,7 +36,17 @@ public static class AccessGrantQueryEndpoints
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value.ToResponse());
             })
-            .RequireAuthorization(policy => policy.RequireRole(Readers));
+            .RequireAuthorization(policy => policy.RequireRole(Readers))
+            .WithName("ListAccessGrants")
+            .WithSummary("列出存取授權")
+            .WithDescription(
+                "依建立時間由新到舊。租戶與平台管理角色看得到全部，其他人只看得到自己管理或所屬 Consumer 的團隊相關者。")
+            .WithTags("存取授權")
+            .Produces<PagedResponse<AccessGrantView>>()
+            .ProducesFailures(
+                PagingFailureCodes.ValidationErrorCursorInvalid,
+                PagingFailureCodes.ValidationErrorPageSizeTooLarge,
+                PagingFailureCodes.ValidationErrorPageSizeTooSmall);
 
         app.MapGet(
             "/api/v1/tenants/{tenantId}/access-grants/{grantId:guid}",
@@ -51,6 +63,13 @@ public static class AccessGrantQueryEndpoints
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value);
             })
-            .RequireAuthorization(policy => policy.RequireRole(Readers));
+            .RequireAuthorization(policy => policy.RequireRole(Readers))
+            .WithName("GetAccessGrant")
+            .WithSummary("查詢存取授權")
+            .WithTags("存取授權")
+            .Produces<AccessGrantView>()
+            .ProducesFailures(
+                AccessGrantFailureCodes.NotFound,
+                TeamFailureCodes.TeamNotFound);
     }
 }

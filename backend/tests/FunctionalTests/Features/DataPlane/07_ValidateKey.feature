@@ -1,6 +1,6 @@
 # 場景來源：docs/design/api-spec.md §4.1「POST /api/internal/v1/validate-key — 金鑰驗證」
 # 產出授權：docs/adr/adr-030-discovery-freeze-scoped-lift.md（Data Plane 範圍化解除；
-#           每條場景可指回 §4.1 的請求欄位表、成功回應欄位表或驗證失敗錯誤碼表某一列）
+#           每條場景可指回 §4.1 的規則或 docs/api/ 的 ValidateKey）
 # 執行側：  docs/adr/adr-029-validation-funnel-execution-side.md（漏斗五層在系統內執行）
 Feature: 金鑰驗證（Data Plane）
 

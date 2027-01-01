@@ -161,7 +161,7 @@ public class LockKeySteps(FunctionalTestContext ctx)
             // re-states the strings so a constant value drift would surface as a test failure.
             ["金鑰狀態非 Locked"] = (HttpStatusCode.Conflict, "INVALID_STATE_TRANSITION"),
             // SecurityAdmin-only role policy (403 FORBIDDEN via ProblemAuthorizationResultHandler)
-            // — §3.2.7 Errors 表已補列（本 commit）。
+            // — §3.2.7。
             ["權限不足"] = (HttpStatusCode.Forbidden, "FORBIDDEN"),
         };
 

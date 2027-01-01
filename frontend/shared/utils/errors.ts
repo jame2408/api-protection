@@ -1,4 +1,4 @@
-// errorCode 對照中文訊息（api-spec.md §2.2、§2.7 與各端點錯誤表）。
+// errorCode 對照中文訊息（api-spec.md §2.2、§2.7 與 docs/api/）。
 const MESSAGES: Record<string, string> = {
   'VALIDATION_ERROR': '輸入內容不符合規定。',
   'VALIDATION_ERROR:action_invalid': '動作只能是鎖定或通知。',

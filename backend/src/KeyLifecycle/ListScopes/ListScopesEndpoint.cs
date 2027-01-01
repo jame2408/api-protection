@@ -25,6 +25,14 @@ public static class ListScopesEndpoint
                     : Results.Ok(result.Value);
             })
             .RequireAuthorization(policy =>
-                policy.RequireRole("PlatformAdmin", "SecurityAdmin", "TenantAdmin", "Consumer"));
+                policy.RequireRole("PlatformAdmin", "SecurityAdmin", "TenantAdmin", "Consumer"))
+            .WithName("ListScopes")
+            .WithSummary("列出可指派的 scope")
+            .WithDescription(
+                "建立金鑰時可用的 scope，依名稱排序、不分頁。租戶角色只看得到沒有擁有者的與自己租戶團隊擁有的。"
+                + "`requiresSignature` 為 true 的 scope 只能發給 `Signature` 金鑰。")
+            .WithTags("Scope")
+            .Produces<ListScopesResponse>()
+            .ProducesFailures();
     }
 }

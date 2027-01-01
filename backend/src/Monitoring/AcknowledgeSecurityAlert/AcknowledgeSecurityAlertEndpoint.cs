@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ApiKeyManagement.Monitoring.ListSecurityAlerts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
@@ -27,6 +28,14 @@ public static class AcknowledgeSecurityAlertEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value);
             })
-            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.Administrators));
+            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.Administrators))
+            .WithName("AcknowledgeSecurityAlert")
+            .WithSummary("確認安全事件告警")
+            .WithDescription("只適用 `Open`。確認後不再重複通知。")
+            .WithTags("安全事件告警")
+            .Produces<SecurityAlertView>()
+            .ProducesFailures(
+                MonitoringFailureCodes.NotFound,
+                MonitoringFailureCodes.InvalidStateTransition);
     }
 }

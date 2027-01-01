@@ -2,26 +2,26 @@ namespace ApiKeyManagement.KeyLifecycle.ValidateKey;
 
 public static class ValidateKeyFailureCodes
 {
-    // Wire value matches api-spec.md §4.1 錯誤碼表 KEY_NOT_FOUND row (Layer 4: 雜湊驗證) — hash
+    // Wire value matches api-spec.md §4.1 KEY_NOT_FOUND — hash
     // miss and hash mismatch share this code on purpose (不區分「不存在」與「錯誤」以防列舉).
     public const string KeyNotFound = "KEY_NOT_FOUND";
 
-    // Wire value matches api-spec.md §4.1 錯誤碼表 KEY_FORMAT_INVALID row (Layer 1: 格式檢查).
+    // Wire value matches api-spec.md §4.1 KEY_FORMAT_INVALID.
     public const string KeyFormatInvalid = "KEY_FORMAT_INVALID";
 
-    // api-spec.md §4.1 KEY_INACTIVE（Layer 2）：非 Active／Rotating。
+    // api-spec.md §4.1 KEY_INACTIVE：非 Active／Rotating。
     public const string KeyInactive = "KEY_INACTIVE";
 
-    // api-spec.md §4.1 KEY_EXPIRED（Layer 2）。
+    // api-spec.md §4.1 KEY_EXPIRED。
     public const string KeyExpired = "KEY_EXPIRED";
 
-    // api-spec.md §4.1 KEY_REVOKED（Layer 2）。
+    // api-spec.md §4.1 KEY_REVOKED。
     public const string KeyRevoked = "KEY_REVOKED";
 
-    // api-spec.md §4.1 IP_NOT_ALLOWED（Layer 3）。
+    // api-spec.md §4.1 IP_NOT_ALLOWED。
     public const string IpNotAllowed = "IP_NOT_ALLOWED";
 
-    // api-spec.md §4.1 SCOPE_INSUFFICIENT（Layer 5）。
+    // api-spec.md §4.1 SCOPE_INSUFFICIENT。
     public const string ScopeInsufficient = "SCOPE_INSUFFICIENT";
 
     // ADR-037 §2：Bearer 金鑰持有需要簽章的 scope。

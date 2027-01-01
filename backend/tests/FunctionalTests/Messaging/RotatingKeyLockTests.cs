@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 using ApiKeyManagement.FunctionalTests.Infrastructure;
 using ApiKeyManagement.Infrastructure.Persistence;
@@ -31,6 +34,20 @@ public class RotatingKeyLockTests(MessagingFixture fixture)
 
         result.Value.Should().Be(KeyLockOutcome.KeyRotating);
         await ShouldStillBeRotatingAsync(keyId);
+    }
+
+    [Fact]
+    public async Task LockRequest_ForARotatingKey_IsAnsweredKeyRotating()
+    {
+        var keyId = await SeedRotatingKeyAsync();
+        using var client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreateKeyLockerToken());
+
+        using var response = await client.PostAsJsonAsync($"/internal/keys/{keyId}/lock", Request(keyId));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("\"KEY_ROTATING\"");
     }
 
     [Fact]

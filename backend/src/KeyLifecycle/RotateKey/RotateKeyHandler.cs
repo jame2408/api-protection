@@ -30,7 +30,7 @@ public class RotateKeyHandler(
         if (keyA is null)
             return FailureProvider.CreateFailure(RotateKeyFailureCodes.KeyNotFound);
 
-        // 2. Guard: ownership (api-spec.md §3.2.4 Authorization row: Consumer（限自身金鑰）).
+        // 2. Guard: ownership (api-spec.md §3.2.4: Consumer（限自身金鑰）).
         //    Authorization logically precedes state validation, but needs keyA.ConsumerId, so it
         //    lands here — right after the exists guard, before status. ActorConsumerId is null
         //    for every role but Consumer (decided by role, not by claim presence), so only Consumers
@@ -77,7 +77,7 @@ public class RotateKeyHandler(
         ApiKey keyA, RotateKeyCommand command, DateTimeOffset now, CancellationToken cancel)
     {
         // 5. Guard: no other Rotating key in the same Consumer + Environment scope
-        //    (api-spec.md §3.2.4 Errors row ROTATION_IN_PROGRESS).
+        //    (api-spec.md §3.2.4 ROTATION_IN_PROGRESS).
         //    Zero-I/O guards (exists/ownership/status/expired) run first; this is the
         //    first I/O guard after them.
         if (await keyRepository.ExistsRotatingAsync(keyA.ConsumerId, keyA.Environment, command.TenantId, cancel))

@@ -28,6 +28,13 @@ public static class EndConsoleSessionEndpoint
 
                 return Results.NoContent();
             })
-            .RequireAuthorization(policy => policy.RequireRole(AuditRoles.ConsoleUsers));
+            .RequireAuthorization(policy => policy.RequireRole(AuditRoles.ConsoleUsers))
+            .WithName("EndConsoleSession")
+            .WithSummary("登出")
+            .WithDescription(
+                "本次請求的權杖立即作廢，之後用它呼叫回 401 `TOKEN_REVOKED`。同一使用者的其他權杖不受影響。")
+            .WithTags("管理介面")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesFailures();
     }
 }

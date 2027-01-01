@@ -9,6 +9,7 @@
 Accepted (2026-12-26)
 
 - 修改：ADR-049 Implementation Rule 1，推上 `main` 與 PR 的源碼掃描略過純文件的改動，每週排程不變；`static` 移到獨立的 workflow。其餘規則不變。
+- 2027-01-01：清單的 `docs/**` 改為逐一列出子目錄，因為測試會讀 `docs/api/`（規則 3，見 ADR-060 §7）。
 - 修改：ADR-012 (e) 的本機 pre-push，純文件時只跑 `scripts/ci-checks.sh static`。
 - 同步項目：`.github/workflows/static.yml`、`.github/workflows/ci.yml`、`.github/workflows/code-scanning.yml`、`scripts/docs-only.sh`、`scripts/ci-checks.sh`、`scripts/git-hooks/pre-push`、`docs/orchestration.md` §7、`docs/user-guide.md`、`docs/verification-matrix.md`、`docs/adr/README.md`，以及 ADR-012、049 的 Status 註記。
 

@@ -3,7 +3,8 @@ using ApiKeyManagement.SharedKernel.Domain;
 
 namespace ApiKeyManagement.Monitoring.Domain;
 
-public sealed record SecurityAlertRule(string Type, bool Enabled, int Threshold, int WindowMinutes);
+public sealed record SecurityAlertRule(
+    [property: SecurityAlertTypeValues] string Type, bool Enabled, int Threshold, int WindowMinutes);
 
 /// <summary>A single row; absent until an administrator first changes a default.</summary>
 public class SecurityAlertSettings : AggregateRoot<string>

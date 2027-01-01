@@ -2,5 +2,5 @@ using ApiKeyManagement.TenantManagement.Domain;
 
 namespace ApiKeyManagement.TenantManagement.CreateTenant;
 
-// api-spec.md §3.1.1 Response.
+// api-spec.md §3.1.1.
 public record CreateTenantResponse(string TenantId, string Name, TenantStatus Status, DateTimeOffset CreatedAt);

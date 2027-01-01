@@ -7,6 +7,7 @@ using ApiKeyManagement.Infrastructure.Persistence;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ApiKeyManagement.FunctionalTests.Messaging;
@@ -134,6 +135,61 @@ public class InputLimitTests(MessagingFixture fixture)
             .Should().Be(rejected);
         (await SendAsync(HttpMethod.Put, consumer, new { name = "renamed", description = Text(1000) }))
             .Status.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task ConsumerName_TakesAtMost200Characters_AndAnUpdateNeedsADescription()
+    {
+        var seed = await SeedAsync();
+        var consumers = $"{seed.Tenant}/consumers";
+        var consumer = $"{consumers}/{seed.ConsumerId}";
+        var rejected = (HttpStatusCode.BadRequest, "VALIDATION_ERROR:name_too_long");
+
+        (await SendAsync(HttpMethod.Post, consumers, new { name = Text(201) })).Should().Be(rejected);
+        (await SendAsync(HttpMethod.Put, consumer, new { name = Text(201), description = "" }))
+            .Should().Be(rejected);
+        (await SendAsync(HttpMethod.Put, consumer, new { name = "renamed" }))
+            .Should().Be((HttpStatusCode.BadRequest, "VALIDATION_ERROR:description_required"));
+    }
+
+    [Theory]
+    [InlineData(201, "Notify", "PT1M", "VALIDATION_ERROR:name_too_long")]
+    [InlineData(10, "Throttle", "PT1M", "VALIDATION_ERROR:action_invalid")]
+    [InlineData(10, "Notify", "PT0S", "VALIDATION_ERROR:cooldown_not_positive")]
+    public async Task ADetectionRule_OutsideItsLimits_IsRejected(
+        int nameLength, string action, string cooldown, string errorCode)
+    {
+        object condition = new
+        {
+            metric = "REQUEST_RATE",
+            window = "PT1M",
+            @operator = "GT",
+            threshold = new { type = "static", value = 1 }
+        };
+        const string rules = "/api/v1/admin/detection-rules";
+
+        (await SendAsync(
+                HttpMethod.Post, rules, new { name = Text(nameLength), condition, action, cooldown }))
+            .Should().Be((HttpStatusCode.BadRequest, errorCode));
+        if (nameLength > 200)
+            return;
+
+        // 更新走另一段檢查。
+        var name = $"limit-{Guid.NewGuid():N}";
+        using var client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", TestTokenFactory.CreatePlatformAdminToken());
+        using var created = await client.PostAsJsonAsync(
+            rules, new { name, condition, action = "Notify", cooldown = "PT1M" });
+        using var rule = JsonDocument.Parse(await created.Content.ReadAsStringAsync());
+        var ruleId = rule.RootElement.GetProperty("ruleId").GetGuid();
+
+        (await SendAsync(HttpMethod.Put, $"{rules}/{ruleId}", new { action, cooldown }))
+            .Should().Be((HttpStatusCode.BadRequest, errorCode));
+        // 偵測引擎會評估所有啟用中的規則。
+        using var scope = fixture.Factory.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().DetectionRules
+            .Where(r => r.Id == ruleId).ExecuteDeleteAsync();
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-# 場景來源：docs/design/api-spec.md §2.1 與各端點 Authorization 列（ADR-033 §1(b)、§2）
+# 場景來源：docs/design/api-spec.md §2.1（ADR-033 §1(b)、§2）
 Feature: 授權邊界
 
   # --- 租戶隔離（§2.1 TenantId 交叉驗證） ---
@@ -20,7 +20,7 @@ Feature: 授權邊界
     Then  呼叫被拒絕，回應為 403 FORBIDDEN
     And   "consumer-2" 沒有任何金鑰
 
-  # --- 角色（各端點 Authorization 列） ---
+  # --- 角色（docs/api/ 各端點的「可用角色」） ---
 
   Scenario: Consumer 撤銷金鑰 — 拒絕
     Given 金鑰 "key-A" 狀態為 Active

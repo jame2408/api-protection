@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using ApiKeyManagement.Monitoring.Domain;
 using ApiKeyManagement.SharedKernel.Domain;
@@ -32,7 +34,15 @@ public class GetAlertSettingsHandler(ISecurityAlertSettingsRepository repository
 }
 
 /// <summary>A null member was missing from the request.</summary>
-public record AlertRuleInput(string? Type, bool? Enabled, int? Threshold, int? WindowMinutes);
+public record AlertRuleInput(
+    [property: Description("告警類型"), Required, SecurityAlertTypeValues]
+    string? Type,
+    [property: Required]
+    bool? Enabled,
+    [property: Description("時間範圍內達到幾次就成立，1 到 100000"), Required]
+    int? Threshold,
+    [property: Description("時間範圍（分鐘），1 到 1440"), Required]
+    int? WindowMinutes);
 
 /// <summary>A full replacement.</summary>
 public record UpdateAlertSettingsCommand(

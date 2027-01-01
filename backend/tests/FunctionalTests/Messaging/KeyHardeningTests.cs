@@ -8,6 +8,7 @@ using ApiKeyManagement.KeyLifecycle.CompleteGracePeriod;
 using ApiKeyManagement.KeyLifecycle.Domain;
 using ApiKeyManagement.KeyLifecycle.ExpireKey;
 using ApiKeyManagement.Monitoring.Domain;
+using ApiKeyManagement.TeamAccess.Domain;
 using ApiKeyManagement.TestInfrastructure;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -60,6 +61,37 @@ public class KeyHardeningTests(MessagingFixture fixture)
         await ShouldFailAsync(response, HttpStatusCode.Conflict, "POLICY_NOT_FOUND");
         await WithDbAsync(async db => (await db.ApiKeys.CountAsync(k => k.TenantId == seed.TenantId))
             .Should().Be(1));
+    }
+
+    [Theory]
+    [InlineData("unknown-grant", HttpStatusCode.UnprocessableEntity, "GRANT_NOT_FOUND")]
+    [InlineData("requested-grant", HttpStatusCode.Conflict, "GRANT_NOT_ACTIVE")]
+    [InlineData("public-key", HttpStatusCode.BadRequest, "VALIDATION_ERROR:public_key_unexpected")]
+    [InlineData("tenant-gone", HttpStatusCode.NotFound, "TENANT_NOT_FOUND")]
+    public async Task Rotation_IsRefused_WhenWhatItReliesOnDoesNotHold(
+        string flaw, HttpStatusCode status, string errorCode)
+    {
+        var seed = await SeedAsync();
+        using var client = PlatformClient();
+        var key = await CreateKeyAsync(client, seed);
+        var grantId = flaw == "unknown-grant" ? Guid.NewGuid() : (Guid?)null;
+        if (flaw == "requested-grant")
+        {
+            using var scope = fixture.Factory.Services.CreateScope();
+            var ctx = new FunctionalTestContext { ServiceScope = scope, CurrentTenantId = seed.TenantId };
+            var provider = ctx.AddSeedTeam("provider", "p-" + seed.TenantId, "provider-admin");
+            var consumer = ctx.AddSeedTeam("consumer", seed.ConsumerId, "consumer-admin");
+            grantId = ctx.AddSeedGrant(provider, consumer, seed.Scope, AccessGrantStatus.Requested).Id;
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
+        }
+
+        if (flaw == "tenant-gone")
+            await WithDbAsync(db => db.Tenants.Where(t => t.Id == seed.TenantId).ExecuteDeleteAsync());
+
+        var response = await client.PostAsJsonAsync(
+            $"{seed.KeyUrl(key.Id)}/rotate", new { grantId, publicKey = flaw == "public-key" ? "x" : null });
+
+        await ShouldFailAsync(response, status, errorCode);
     }
 
     [Theory]

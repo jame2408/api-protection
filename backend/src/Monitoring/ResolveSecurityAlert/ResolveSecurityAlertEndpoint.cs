@@ -1,4 +1,7 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+using ApiKeyManagement.Monitoring.ListSecurityAlerts;
 using ApiKeyManagement.SharedKernel.Domain;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
@@ -9,7 +12,9 @@ namespace ApiKeyManagement.Monitoring.ResolveSecurityAlert;
 
 public static class ResolveSecurityAlertEndpoint
 {
-    public record Request(string? Resolution);
+    public record Request(
+        [property: Description("處理結果；前後空白會去除"), Required, MaxLength(InputLimits.MaxTextLength)]
+        string? Resolution);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -30,6 +35,16 @@ public static class ResolveSecurityAlertEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value);
             })
-            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.Administrators));
+            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.Administrators))
+            .WithName("ResolveSecurityAlert")
+            .WithSummary("結案安全事件告警")
+            .WithDescription("`Open` 與 `Acknowledged` 可以結案。")
+            .WithTags("安全事件告警")
+            .Produces<SecurityAlertView>()
+            .ProducesFailures(
+                MonitoringFailureCodes.ValidationErrorResolutionRequired,
+                MonitoringFailureCodes.ValidationErrorResolutionTooLong,
+                MonitoringFailureCodes.NotFound,
+                MonitoringFailureCodes.InvalidStateTransition);
     }
 }

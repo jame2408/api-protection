@@ -38,6 +38,12 @@ public static class UnlockKeyEndpoint
             })
             // Narrower than ResumeKey, which a TenantAdmin may do: unlocking confirms that a detected
             // threat is over (api-spec.md §3.2.7).
-            .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "PlatformAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "PlatformAdmin"))
+            .WithName("UnlockKey")
+            .WithSummary("解鎖金鑰")
+            .WithDescription("解除系統偵測到異常後的鎖定。確認威脅已排除後再操作。")
+            .WithTags("金鑰")
+            .Produces<UnlockKeyResponse>()
+            .ProducesFailures(UnlockKeyFailureCodes.KeyNotFound, UnlockKeyFailureCodes.InvalidStateTransition);
     }
 }

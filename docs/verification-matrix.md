@@ -52,7 +52,11 @@
 | 16a | repo 內 tracked 檔案的中文一律正體；簡體字元攔截（OpenCC 字表 vendored + variant 白名單 + `zh-lint:allow` 行內豁免） — `docs/adr/adr-009-traditional-chinese-and-zh-lint.md` | `scripts/zh-lint.sh` + `scripts/data/opencc-STCharacters.txt`（`scripts/ci-checks.sh` fast 與 full 皆呼叫） | commit 前 / push 前 / CI | 腳本 |
 | **BDD FunctionalTests（wire contract 鎖定）** ||||
 | 17 | `CreateApiKey` 失敗回應必須符合 RFC 9457 Problem Details（`status` / `errorCode` / `title` / `type` / `traceId` + `Content-Type: application/problem+json`），鎖住所有使用此 step 的場景 — `docs/design/api-spec.md` §2.2 | `backend/tests/FunctionalTests/Steps/CreateApiKeySteps.cs` `ThenCreateFailsWithReason` | push 前 / CI（需 Docker／Testcontainers，屬 `ci-checks.sh full` 的 `build_and_test` 段） | 腳本 |
-| 18 | `CreateApiKey` 成功回應必須含 `truncatedKey`（`"..." +` 明碼末 4 碼） — `docs/design/api-spec.md` §2.2 | `backend/tests/FunctionalTests/Steps/CreateApiKeySteps.cs` `ThenRawKeyIsReturned` | push 前 / CI | 腳本 |
+| 18 | `CreateApiKey` 成功回應必須含 `truncatedKey`（`"..." +` 明碼末 4 碼） — `docs/design/api-spec.md` §3.2.1 | `backend/tests/FunctionalTests/Steps/CreateApiKeySteps.cs` `ThenRawKeyIsReturned` | push 前 / CI | 腳本 |
+| **API 文件（OpenAPI，`docs/adr/adr-060-openapi-generated-and-verified.md`）** ||||
+| 18a | 檔案一致：`docs/api/` 兩份 OpenAPI 與程式產生的結果相同；每個端點恰在其中一份、宣告名稱／摘要／成功回應／錯誤碼，非開發環境不開放 `/openapi/` — ADR-060 Implementation Rules 1、3、5 | `backend/tests/FunctionalTests/Messaging/OpenApiDocumentTests.cs` | push 前 / CI | 腳本 |
+| 18b | 行為一致：功能測試中每個回應的狀態碼、錯誤碼、本文欄位（及通過處理的請求本文）符合文件，否則送出請求的測試失敗 — ADR-060 Implementation Rule 4 | `backend/tests/TestInfrastructure/OpenApiContract.cs`（掛在測試主機）；比對邏輯本身由 `backend/tests/FunctionalTests/Messaging/OpenApiMechanismTests.cs` 測 | push 前 / CI | 腳本 |
+| 18c | 串接指南 `docs/api/README.md` 提到的操作都在 OpenAPI 內，每段 JSON 範例都符合該操作的請求結構 — ADR-060 Implementation Rule 6 | `backend/tests/FunctionalTests/Messaging/OpenApiGuideTests.cs` | push 前 / CI | 腳本 |
 | **SharedKernel.Tests** ||||
 | 19 | `FailureProvider.CreateFailure()` 是建構 `Failure` 的唯一合法入口：合法 code 忠實回填 `Failure.Code`；`null`／空白／空字串 code 必須丟 `ArgumentException` — `CLAUDE.md` §4「never \`new Failure()\`」的配套單元測試 | `backend/tests/SharedKernel.Tests/Domain/FailureProviderTests.cs`（1 個 `[Fact]` + 1 個 `[Theory]`×5 = 6 個測試案例） | push 前 / CI | 腳本 |
 | **`scripts/coverage-check.sh`（`docs/adr/adr-014-handler-coverage-gate.md`）** ||||

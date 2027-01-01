@@ -1,5 +1,7 @@
-using ApiKeyManagement.SharedWeb;
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using ApiKeyManagement.SharedKernel.Domain;
+using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -10,7 +12,9 @@ public static class RevokeKeyEndpoint
 {
     public const string Route = "/api/v1/tenants/{tenantId}/keys/{keyId}/revoke";
 
-    public record Request(string Reason);
+    public record Request(
+        [property: Description("撤銷原因"), MaxLength(1000)]
+        string Reason);
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -41,6 +45,16 @@ public static class RevokeKeyEndpoint
                 return Results.Ok(result.Value);
             })
             // api-spec.md §3.2.8: Consumer 不在撤銷名單內。
-            .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "TenantAdmin", "PlatformAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("SecurityAdmin", "TenantAdmin", "PlatformAdmin"))
+            .WithName("RevokeKey")
+            .WithSummary("撤銷金鑰")
+            .WithDescription("永久停用金鑰，不能復原。")
+            .WithTags("金鑰")
+            .Produces<RevokeKeyResponse>()
+            .ProducesFailures(
+                RevokeKeyFailureCodes.KeyNotFound,
+                RevokeKeyFailureCodes.ValidationErrorReasonEmpty,
+                RevokeKeyFailureCodes.ValidationErrorReasonTooLong,
+                RevokeKeyFailureCodes.KeyInTerminalState);
     }
 }

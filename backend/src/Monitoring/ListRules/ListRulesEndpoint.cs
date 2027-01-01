@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using ApiKeyManagement.SharedKernel.Application;
 using ApiKeyManagement.SharedWeb;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -12,9 +14,9 @@ public static class ListRulesEndpoint
         app.MapGet(
             "/api/v1/admin/detection-rules",
             async (
-                bool? isActive,
-                int? pageSize,
-                string? cursor,
+                [Description("只列啟用或停用的規則")] bool? isActive,
+                [Description(PagingParameterDescriptions.PageSize)] int? pageSize,
+                [Description(PagingParameterDescriptions.Cursor)] string? cursor,
                 IListRulesHandler handler,
                 HttpContext httpContext,
                 CancellationToken cancel) =>
@@ -25,6 +27,15 @@ public static class ListRulesEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value.ToResponse());
             })
-            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.Administrators));
+            .RequireAuthorization(policy => policy.RequireRole(MonitoringRoles.Administrators))
+            .WithName("ListDetectionRules")
+            .WithSummary("列出偵測規則")
+            .WithDescription("依建立時間由新到舊。")
+            .WithTags("偵測規則")
+            .Produces<PagedResponse<DetectionRuleView>>()
+            .ProducesFailures(
+                PagingFailureCodes.ValidationErrorCursorInvalid,
+                PagingFailureCodes.ValidationErrorPageSizeTooLarge,
+                PagingFailureCodes.ValidationErrorPageSizeTooSmall);
     }
 }

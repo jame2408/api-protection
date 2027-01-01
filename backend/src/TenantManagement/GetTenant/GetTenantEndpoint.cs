@@ -19,6 +19,11 @@ public static class GetTenantEndpoint
                     ? ApiProblem.FromFailure(result.Error, httpContext)
                     : Results.Ok(result.Value);
             })
-            .RequireAuthorization(policy => policy.RequireRole("PlatformAdmin"));
+            .RequireAuthorization(policy => policy.RequireRole("PlatformAdmin"))
+            .WithName("GetTenant")
+            .WithSummary("查詢租戶")
+            .WithTags("租戶")
+            .Produces<TenantView>()
+            .ProducesFailures(TenantManagementFailureCodes.NotFound);
     }
 }

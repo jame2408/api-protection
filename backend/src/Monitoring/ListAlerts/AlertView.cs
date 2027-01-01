@@ -27,4 +27,5 @@ public record AlertView(
     }
 }
 
-public record AlertDetailsView(string Metric, double Threshold, double Actual, string Window);
+public record AlertDetailsView(
+    [property: RuleMetricValues] string Metric, double Threshold, double Actual, string Window);
