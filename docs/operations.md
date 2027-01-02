@@ -683,6 +683,7 @@ OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
 | `apikeymgmt.outbox.abandoned` | 已放棄重送的事件數。大於 0 就是稽核有缺漏，見「死信」 |
 | `apikeymgmt.validation.shed` | 驗證請求超過處理上限而回 503，要加副本 |
 | `apikeymgmt.security_events.dropped` | 有安全事件沒寫進資料庫，告警可能漏判 |
+| `apikeymgmt.validation_telemetry.dropped`（`store`） | 有金鑰用量沒寫進去，數字是遺失的驗證筆數。`redis`：連不上 Redis 或不信任它的憑證，**用量異常偵測不會觸發**，金鑰驗證照常；`database`：「最後使用」與每分鐘用量不完整；`buffer`：寫入跟不上，丟掉最舊的 |
 | `apikeymgmt.notifications.failed` | webhook 送不出去，資安告警沒有人收到 |
 | `apikeymgmt.signature.rejected`（`reason`） | 請求簽章未通過。第一次發生後才會出現 |
 | `apikeymgmt.auth.legacy_system_role` | 還有呼叫者使用舊的 `System` 角色 |

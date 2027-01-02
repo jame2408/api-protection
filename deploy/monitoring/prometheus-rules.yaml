@@ -41,6 +41,12 @@ groups:
         annotations:
           summary: 有安全事件沒寫進資料庫，告警可能漏判
 
+      - alert: ApiKeyMgmtUsageRecordsDropped
+        expr: sum by (store) (increase(apikeymgmt_validation_telemetry_dropped_total[10m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: 金鑰用量寫不進 {{ $labels.store }}，用量異常偵測可能不會觸發（redis：查 Redis 連線與憑證）
+
       - alert: ApiKeyMgmtNotificationsFailed
         expr: sum(increase(apikeymgmt_notifications_failed_total[10m])) > 0
         labels: { severity: critical }

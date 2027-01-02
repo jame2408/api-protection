@@ -50,7 +50,7 @@ public sealed partial class ValidationTelemetryWriter(
 
             // Redis 與資料庫同時寫：關機時限內，一邊沒有回應不會拖掉另一邊。
             await Task.WhenAll(
-                TryWriteAsync(() => store.AppendAsync(batch, keepFor, abandon)),
+                WriteToRedisAsync(batch, keepFor, abandon),
                 WriteToDatabaseAsync(batch, abandon));
             batch.Clear();
         }
@@ -59,11 +59,21 @@ public sealed partial class ValidationTelemetryWriter(
             LogAbandoned(logger, channel.Reader.Count);
     }
 
+    private async Task WriteToRedisAsync(
+        List<ValidationAttempt> batch, TimeSpan? keepFor, CancellationToken cancel)
+    {
+        if (!await TryWriteAsync(() => store.AppendAsync(batch, keepFor, cancel)))
+            channel.CountNotInRedis(batch.Count);
+    }
+
     // 同一個 DbContext 不可並行使用。
     private async Task WriteToDatabaseAsync(List<ValidationAttempt> batch, CancellationToken cancel)
     {
-        await TryWriteAsync(() => CountPerMinuteAsync(batch, cancel));
-        await TryWriteAsync(() => TouchLastUsedAsync(batch, cancel));
+        var counted = await TryWriteAsync(() => CountPerMinuteAsync(batch, cancel));
+        var touched = await TryWriteAsync(() => TouchLastUsedAsync(batch, cancel));
+        // 兩個寫入是同一批驗證，只算一次。
+        if (!counted || !touched)
+            channel.CountNotInDatabase(batch.Count);
     }
 
     /// <summary>Attempts older than every active rule's window are never read again.</summary>
@@ -84,15 +94,19 @@ public sealed partial class ValidationTelemetryWriter(
         }
     }
 
-    private async Task TryWriteAsync(Func<Task> write)
+    private async Task<bool> TryWriteAsync(Func<Task> write)
     {
         try
         {
             await write();
+
+            return true;
         }
         catch (Exception ex)
         {
             LogDropped(logger, ex);
+
+            return false;
         }
     }
 
